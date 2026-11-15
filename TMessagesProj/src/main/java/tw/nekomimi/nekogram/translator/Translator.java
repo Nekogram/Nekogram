@@ -61,10 +61,9 @@ public class Translator {
     private static final ListeningExecutorService executorService = MoreExecutors.listeningDecorator(Executors.newCachedThreadPool());
     private static final LruCache<CacheKey, TranslationResult> cache = new LruCache<>(200);
 
-    private record CacheKey(String text, int entitiesHash, String target, String provider,
-                            boolean keepFormatting) {
-        public static CacheKey of(TLRPC.TL_textWithEntities query, String tl, String provider, boolean keepFormatting) {
-            return new CacheKey(query.text, query.entities != null ? query.entities.hashCode() : 0, tl, provider, keepFormatting);
+    private record CacheKey(String text, int entitiesHash, String target, String provider) {
+        public static CacheKey of(TLRPC.TL_textWithEntities query, String tl, String provider) {
+            return new CacheKey(query.text, query.entities != null ? query.entities.hashCode() : 0, tl, provider);
         }
     }
 
@@ -473,7 +472,7 @@ public class Translator {
 
         @Override
         public TranslationResult call() throws Exception {
-            var key = CacheKey.of(query, tl, NekoConfig.translationProvider, NekoConfig.keepFormatting);
+            var key = CacheKey.of(query, tl, NekoConfig.translationProvider);
             var cached = cache.get(key);
             if (cached != null) {
                 return cached;

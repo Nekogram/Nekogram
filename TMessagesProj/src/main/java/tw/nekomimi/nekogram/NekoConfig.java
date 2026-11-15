@@ -103,7 +103,6 @@ public class NekoConfig {
     public static boolean hideTimeOnSticker = false;
     public static boolean ignoreBlocked = false;
     public static boolean ignoreContentRestriction = false;
-    public static boolean keepFormatting = true;
     public static boolean localCustomEmoji = false;
     public static boolean mapDriftingFix = false;
     public static boolean markdownParseLinks = true;
@@ -209,7 +208,6 @@ public class NekoConfig {
             hideTimeOnSticker = preferences.getBoolean("hideTimeOnSticker", false);
             ignoreBlocked = preferences.getBoolean("ignoreBlocked2", false);
             ignoreContentRestriction = preferences.getBoolean("ignoreContentRestriction", false);
-            keepFormatting = preferences.getBoolean("keepFormatting", true);
             localCustomEmoji = preferences.getBoolean("localCustomEmoji", false);
             mapDriftingFix = preferences.getBoolean("mapDriftingFix", userMcc == 460);
             markdownParseLinks = preferences.getBoolean("markdownParseLinks", true);
@@ -319,9 +317,6 @@ public class NekoConfig {
         if (preferences.contains("confirmAVMessage")) {
             object.addProperty("confirmAVMessage", preferences.getBoolean("confirmAVMessage", false));
         }
-        if (preferences.contains("disableAppBarShadow")) {
-            object.addProperty("disableAppBarShadow", preferences.getBoolean("disableAppBarShadow", false));
-        }
         if (preferences.contains("disableGreetingSticker")) {
             object.addProperty("disableGreetingSticker", preferences.getBoolean("disableGreetingSticker", false));
         }
@@ -378,9 +373,6 @@ public class NekoConfig {
         }
         if (preferences.contains("ignoreContentRestriction")) {
             object.addProperty("ignoreContentRestriction", preferences.getBoolean("ignoreContentRestriction", false));
-        }
-        if (preferences.contains("keepFormatting")) {
-            object.addProperty("keepFormatting", preferences.getBoolean("keepFormatting", true));
         }
         if (preferences.contains("localCustomEmoji")) {
             object.addProperty("localCustomEmoji", preferences.getBoolean("localCustomEmoji", false));
@@ -579,9 +571,6 @@ public class NekoConfig {
         if (object.has("confirmAVMessage")) {
             editor.putBoolean("confirmAVMessage", object.get("confirmAVMessage").getAsBoolean());
         }
-        if (object.has("disableAppBarShadow")) {
-            editor.putBoolean("disableAppBarShadow", object.get("disableAppBarShadow").getAsBoolean());
-        }
         if (object.has("disableGreetingSticker")) {
             editor.putBoolean("disableGreetingSticker", object.get("disableGreetingSticker").getAsBoolean());
         }
@@ -638,9 +627,6 @@ public class NekoConfig {
         }
         if (object.has("ignoreContentRestriction")) {
             editor.putBoolean("ignoreContentRestriction", object.get("ignoreContentRestriction").getAsBoolean());
-        }
-        if (object.has("keepFormatting")) {
-            editor.putBoolean("keepFormatting", object.get("keepFormatting").getAsBoolean());
         }
         if (object.has("localCustomEmoji")) {
             editor.putBoolean("localCustomEmoji", object.get("localCustomEmoji").getAsBoolean());
@@ -963,11 +949,6 @@ public class NekoConfig {
     public static void toggleIgnoreContentRestriction() {
         ignoreContentRestriction = !ignoreContentRestriction;
         preferences.edit().putBoolean("ignoreContentRestriction", ignoreContentRestriction).apply();
-    }
-
-    public static void toggleKeepFormatting() {
-        keepFormatting = !keepFormatting;
-        preferences.edit().putBoolean("keepFormatting", keepFormatting).apply();
     }
 
     public static void toggleLocalCustomEmoji() {
