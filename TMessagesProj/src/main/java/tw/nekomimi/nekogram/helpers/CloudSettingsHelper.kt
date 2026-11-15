@@ -137,7 +137,7 @@ class CloudSettingsHelper {
                             } else {
                                 -1L
                             }
-                        restoreOption.setAnimatedSubtext(formatCloudDate(currentAccount), true)
+                        updateText(true)
                     }
                 }
 
