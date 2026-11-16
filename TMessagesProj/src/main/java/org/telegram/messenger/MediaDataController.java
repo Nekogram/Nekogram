@@ -25,7 +25,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.Spannable;
@@ -5013,18 +5012,6 @@ public class MediaDataController extends BaseController {
     private static RectF bitmapRect;
     private static Path roundPath;
 
-    private static final int ADAPTIVE_SIZE = AndroidUtilities.dp(108);
-    private static final int ADAPTIVE_SIDE_SIZE = AndroidUtilities.dp(18);
-
-    public static Bitmap convertBitmapToAdaptive(Bitmap bitmap) {
-        Drawable bitmapDrawable = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), bitmap);
-        Bitmap result = Bitmap.createBitmap(ADAPTIVE_SIZE, ADAPTIVE_SIZE, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(result);
-        bitmapDrawable.setBounds(ADAPTIVE_SIDE_SIZE, ADAPTIVE_SIDE_SIZE, ADAPTIVE_SIZE - ADAPTIVE_SIDE_SIZE, ADAPTIVE_SIZE - ADAPTIVE_SIDE_SIZE);
-        bitmapDrawable.draw(canvas);
-        return result;
-    }
-
     public void buildShortcuts() {
         if (Build.VERSION.SDK_INT < 23) {
             return;
@@ -5087,7 +5074,7 @@ public class MediaDataController extends BaseController {
                 ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, "compose")
                         .setShortLabel(LocaleController.getString(R.string.NewConversationShortcut))
                         .setLongLabel(LocaleController.getString(R.string.NewConversationShortcut))
-                        .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_compose_adaptive))
+                        .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_compose))
                         .setRank(0)
                         .setIntent(intent)
                         .build();
@@ -5151,6 +5138,29 @@ public class MediaDataController extends BaseController {
                         try {
                             File path = getFileLoader().getPathToAttach(photo, true);
                             bitmap = BitmapFactory.decodeFile(path.toString());
+                            if (bitmap != null) {
+                                int size = AndroidUtilities.dp(48);
+                                Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                                Canvas canvas = new Canvas(result);
+                                if (roundPaint == null) {
+                                    roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                                    bitmapRect = new RectF();
+                                    erasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                                    erasePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+                                    roundPath = new Path();
+                                    roundPath.addCircle(size / 2, size / 2, size / 2 - AndroidUtilities.dp(2), Path.Direction.CW);
+                                    roundPath.toggleInverseFillType();
+                                }
+                                bitmapRect.set(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(46), AndroidUtilities.dp(46));
+                                canvas.drawBitmap(bitmap, null, bitmapRect, roundPaint);
+                                canvas.drawPath(roundPath, erasePaint);
+                                try {
+                                    canvas.setBitmap(null);
+                                } catch (Exception ignore) {
+
+                                }
+                                bitmap = result;
+                            }
                         } catch (Throwable e) {
                             FileLog.e(e);
                         }
@@ -5169,9 +5179,9 @@ public class MediaDataController extends BaseController {
                         builder.setCategories(category);
                     }
                     if (bitmap != null) {
-                        builder.setIcon(IconCompat.createWithAdaptiveBitmap(convertBitmapToAdaptive(bitmap)));
+                        builder.setIcon(IconCompat.createWithBitmap(bitmap));
                     } else {
-                        builder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_user_adaptive));
+                        builder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_user));
                     }
 
                     if (recreateShortcuts) {
@@ -5764,63 +5774,118 @@ public class MediaDataController extends BaseController {
                         File path = getFileLoader().getPathToAttach(photo, true);
                         bitmap = BitmapFactory.decodeFile(path.toString());
                     }
-                    if (overrideAvatar) {
-                        int size = AndroidUtilities.dp(Build.VERSION.SDK_INT < 26 ? 58 : 72);
+                    if (overrideAvatar || bitmap != null) {
+                        int size = AndroidUtilities.dp(58);
                         Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                         result.eraseColor(Color.TRANSPARENT);
                         Canvas canvas = new Canvas(result);
-                        AvatarDrawable avatarDrawable = new AvatarDrawable(user);
-                        if (UserObject.isReplyUser(user)) {
-                            avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
+                        if (overrideAvatar) {
+                            AvatarDrawable avatarDrawable = new AvatarDrawable(user);
+                            if (UserObject.isReplyUser(user)) {
+                                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
+                            } else {
+                                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
+                            }
+                            avatarDrawable.setBounds(0, 0, size, size);
+                            avatarDrawable.draw(canvas);
                         } else {
-                            avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
+                            BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                            if (roundPaint == null) {
+                                roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                                bitmapRect = new RectF();
+                            }
+                            float scale = size / (float) bitmap.getWidth();
+                            canvas.save();
+                            canvas.scale(scale, scale);
+                            roundPaint.setShader(shader);
+                            bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+                            canvas.drawRoundRect(bitmapRect, bitmap.getWidth(), bitmap.getHeight(), roundPaint);
+                            canvas.restore();
                         }
-                        avatarDrawable.setBounds(0, 0, size, size);
-                        avatarDrawable.draw(canvas);
+                        Drawable drawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.book_logo);
+                        int w = AndroidUtilities.dp(15);
+                        int left = size - w - AndroidUtilities.dp(2);
+                        int top = size - w - AndroidUtilities.dp(2);
+                        drawable.setBounds(left, top, left + w, top + w);
+                        drawable.draw(canvas);
+                        try {
+                            canvas.setBitmap(null);
+                        } catch (Exception e) {
+                            //don't promt, this will crash on 2.x
+                        }
+                        bitmap = result;
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
             }
-            String idPrefix = type == SHORTCUT_TYPE_USER_OR_CHAT ? "sdid_" : "bdid_";
-            ShortcutInfoCompat.Builder pinShortcutInfo =
+            if (Build.VERSION.SDK_INT >= 26) {
+                String idPrefix = type == SHORTCUT_TYPE_USER_OR_CHAT ? "sdid_" : "bdid_";
+                ShortcutInfoCompat.Builder pinShortcutInfo =
                     new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, idPrefix + dialogId)
-                            .setShortLabel(name)
-                            .setIntent(shortcutIntent);
+                        .setShortLabel(name)
+                        .setIntent(shortcutIntent);
 
-            if (bitmap != null) {
-                pinShortcutInfo.setIcon(IconCompat.createWithAdaptiveBitmap(convertBitmapToAdaptive(bitmap)));
-            } else {
-                if (user != null) {
-                    if (user.bot) {
-                        pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_bot_adaptvie));
-                    } else {
-                        pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_user_adaptvie));
-                    }
+                if (bitmap != null) {
+                    pinShortcutInfo.setIcon(IconCompat.createWithBitmap(bitmap));
                 } else {
-                    if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                        pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_channel_adaptvie));
+                    if (user != null) {
+                        if (user.bot) {
+                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_bot));
+                        } else {
+                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_user));
+                        }
                     } else {
-                        pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_group_adaptvie));
+                        if (ChatObject.isChannel(chat) && !chat.megagroup) {
+                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_channel));
+                        } else {
+                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_group));
+                        }
                     }
                 }
+
+                PendingIntent callbackIntent = null;
+                if (callback != null) {
+                    byte[] bytes = new byte[16];
+                    Utilities.fastRandom.nextBytes(bytes);
+                    final String req_id = Utilities.bytesToHex(bytes);
+
+                    final Intent intent = new Intent(ApplicationLoader.applicationContext, ShortcutResultReceiver.class);
+                    intent.putExtra("account", currentAccount);
+                    intent.putExtra("req_id", req_id);
+                    callbackIntent = PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+                    shortcutCallbacks.put(req_id, callback);
+                }
+
+                ShortcutManagerCompat.requestPinShortcut(ApplicationLoader.applicationContext, pinShortcutInfo.build(), callbackIntent == null ? null : callbackIntent.getIntentSender());
+            } else {
+                Intent addIntent = new Intent();
+                if (bitmap != null) {
+                    addIntent.putExtra(Intent.EXTRA_SHORTCUT_ICON, bitmap);
+                } else {
+                    if (user != null) {
+                        if (user.bot) {
+                            addIntent.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(ApplicationLoader.applicationContext, R.drawable.book_bot));
+                        } else {
+                            addIntent.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(ApplicationLoader.applicationContext, R.drawable.book_user));
+                        }
+                    } else {
+                        if (ChatObject.isChannel(chat) && !chat.megagroup) {
+                            addIntent.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(ApplicationLoader.applicationContext, R.drawable.book_channel));
+                        } else {
+                            addIntent.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(ApplicationLoader.applicationContext, R.drawable.book_group));
+                        }
+                    }
+                }
+
+                addIntent.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcutIntent);
+                addIntent.putExtra(Intent.EXTRA_SHORTCUT_NAME, name);
+                addIntent.putExtra("duplicate", false);
+
+                addIntent.setAction("com.android.launcher.action.INSTALL_SHORTCUT");
+                ApplicationLoader.applicationContext.sendBroadcast(addIntent);
             }
-
-            PendingIntent callbackIntent = null;
-            if (callback != null) {
-                byte[] bytes = new byte[16];
-                Utilities.fastRandom.nextBytes(bytes);
-                final String req_id = Utilities.bytesToHex(bytes);
-
-                final Intent intent = new Intent(ApplicationLoader.applicationContext, ShortcutResultReceiver.class);
-                intent.putExtra("account", currentAccount);
-                intent.putExtra("req_id", req_id);
-                callbackIntent = PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
-                shortcutCallbacks.put(req_id, callback);
-            }
-
-            ShortcutManagerCompat.requestPinShortcut(ApplicationLoader.applicationContext, pinShortcutInfo.build(), callbackIntent == null ? null : callbackIntent.getIntentSender());
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -5828,27 +5893,77 @@ public class MediaDataController extends BaseController {
 
     public void uninstallShortcut(long dialogId, int type) {
         try {
-            ArrayList<String> arrayList = new ArrayList<>();
-            if (type == SHORTCUT_TYPE_USER_OR_CHAT) {
-                arrayList.add("sdid_" + dialogId);
-                arrayList.add("ndid_" + dialogId);
+            if (Build.VERSION.SDK_INT >= 26) {
+                ArrayList<String> arrayList = new ArrayList<>();
+                if (type == SHORTCUT_TYPE_USER_OR_CHAT) {
+                    arrayList.add("sdid_" + dialogId);
+                    arrayList.add("ndid_" + dialogId);
+                }
+                if (type == SHORTCUT_TYPE_ATTACHED_BOT) {
+                    arrayList.add("bdid_" + dialogId);
+                }
+                ShortcutManagerCompat.removeDynamicShortcuts(ApplicationLoader.applicationContext, arrayList);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    ShortcutManager shortcutManager = ApplicationLoader.applicationContext.getSystemService(ShortcutManager.class);
+                    shortcutManager.removeLongLivedShortcuts(arrayList);
+                }
+            } else {
+                TLRPC.User user = null;
+                TLRPC.Chat chat = null;
+                if (DialogObject.isEncryptedDialog(dialogId)) {
+                    int encryptedChatId = DialogObject.getEncryptedChatId(dialogId);
+                    TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(encryptedChatId);
+                    if (encryptedChat == null) {
+                        return;
+                    }
+                    user = getMessagesController().getUser(encryptedChat.user_id);
+                } else if (DialogObject.isUserDialog(dialogId)) {
+                    user = getMessagesController().getUser(dialogId);
+                } else if (DialogObject.isChatDialog(dialogId)) {
+                    chat = getMessagesController().getChat(-dialogId);
+                } else {
+                    return;
+                }
+                if (user == null && chat == null) {
+                    return;
+                }
+                String name;
+
+                if (user != null) {
+                    if (type == SHORTCUT_TYPE_USER_OR_CHAT) {
+                        name = ContactsController.formatName(user.first_name, user.last_name);
+                    } else if (type == SHORTCUT_TYPE_ATTACHED_BOT) {
+                        name = user.first_name;
+                    } else {
+                        name = "";
+                    }
+                } else {
+                    name = chat.title;
+                }
+
+                Intent shortcutIntent = type == SHORTCUT_TYPE_USER_OR_CHAT ? createIntrnalShortcutIntent(dialogId) : createIntrnalAttachedBotShortcutIntent(dialogId);
+                Intent addIntent = new Intent();
+                addIntent.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcutIntent);
+                addIntent.putExtra(Intent.EXTRA_SHORTCUT_NAME, name);
+                addIntent.putExtra("duplicate", false);
+
+                addIntent.setAction("com.android.launcher.action.UNINSTALL_SHORTCUT");
+                ApplicationLoader.applicationContext.sendBroadcast(addIntent);
             }
-            if (type == SHORTCUT_TYPE_ATTACHED_BOT) {
-                arrayList.add("bdid_" + dialogId);
-            }
-            ShortcutManagerCompat.removeLongLivedShortcuts(ApplicationLoader.applicationContext, arrayList);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
     public boolean isShortcutAdded(long dialogId, int type) {
-        String idPrefix = type == SHORTCUT_TYPE_USER_OR_CHAT ? "sdid_" : "bdid_";
-        String id = idPrefix + dialogId;
-        List<ShortcutInfoCompat> shortcuts = ShortcutManagerCompat.getShortcuts(ApplicationLoader.applicationContext, ShortcutManagerCompat.FLAG_MATCH_PINNED);
-        for (int i = 0; i < shortcuts.size(); i++) {
-            if (shortcuts.get(i).getId().equals(id)) {
-                return true;
+        if (Build.VERSION.SDK_INT >= 26) {
+            String idPrefix = type == SHORTCUT_TYPE_USER_OR_CHAT ? "sdid_" : "bdid_";
+            String id = idPrefix + dialogId;
+            List<ShortcutInfoCompat> shortcuts = ShortcutManagerCompat.getShortcuts(ApplicationLoader.applicationContext, ShortcutManagerCompat.FLAG_MATCH_PINNED);
+            for (int i = 0; i < shortcuts.size(); i++) {
+                if (shortcuts.get(i).getId().equals(id)) {
+                    return true;
+                }
             }
         }
         return false;
