@@ -1035,8 +1035,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     boolean keyboardAnimationEnabled;
     private Theme.ResourcesProvider resourcesProvider;
 
-    private boolean pausedOnPause = false;
-
     private Runnable setLoadingRunnable = new Runnable() {
         @Override
         public void run() {
@@ -18974,10 +18972,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoPaintView != null) {
             photoPaintView.onResume();
         }
-        if (pausedOnPause && NekoConfig.autoPauseVideo && videoPlayer != null && !videoPlayer.isPlaying()) {
-            pausedOnPause = false;
-            videoPlayer.play();
-        }
     }
 
     public void onConfigurationChanged(Configuration newConfig) {}
@@ -18993,19 +18987,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (videoPlayer != null && playerLooping) {
             videoPlayer.setLooping(allowLoopingOnPause());
         }
-        if (NekoConfig.autoPauseVideo && videoPlayer != null && videoPlayer.isPlaying()) {
-            pausedOnPause = true;
-            videoPlayer.pause();
-        }
     }
 
     private boolean allowLoopingOnPause() {
-        return AndroidUtilities.isInPictureInPictureMode(parentActivity);
+        return !NekoConfig.autoPauseVideo || AndroidUtilities.isInPictureInPictureMode(parentActivity);
     }
 
     public void onStop() {
         // the app went to the background without picture-in-picture: the video must not keep playing there
-        if (AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
+        if (!NekoConfig.autoPauseVideo || AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
             return;
         }
         if (videoPlayer != null ? isPlaying : photoViewerWebView != null && photoViewerWebView.isControllable() && photoViewerWebView.isPlaying()) {
