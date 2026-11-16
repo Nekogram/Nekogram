@@ -10,9 +10,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
-
-import androidx.appcompat.content.res.AppCompatResources;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildConfig;
@@ -25,12 +24,14 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SettingsSearchCell;
-import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.LauncherIconController;
 import org.telegram.ui.ProfileActivity.SearchAdapter.SearchResult;
+import org.telegram.ui.ThemeActivity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,9 +78,19 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         topView = new FrameLayout(context);
 
         var logoContainer = new FrameLayout(context);
-        var logoView = new BackupImageView(context);
+        var logoView = new ImageView(context);
 
-        logoView.setImageDrawable(AppCompatResources.getDrawable(context, R.mipmap.ic_launcher));
+        for (var icon : LauncherIconController.LauncherIcon.values()) {
+            if (LauncherIconController.isEnabled(icon)) {
+                logoView.setImageDrawable(new LauncherIconDrawable(context, icon));
+                break;
+            }
+        }
+        ScaleStateListAnimator.apply(logoContainer);
+        logoContainer.setOnClickListener(v -> {
+            presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+            AndroidUtilities.scrollToFragmentRow(getParentLayout(), "appIconSelectorRow");
+        });
         logoContainer.addView(logoView, LayoutHelper.createFrame(90, 90, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 15, 0, 0));
         topView.addView(logoContainer, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
 
