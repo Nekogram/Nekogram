@@ -10,7 +10,6 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.ClickableSpan;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -38,6 +37,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
@@ -47,6 +47,7 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import tw.nekomimi.nekogram.helpers.EntitiesHelper;
@@ -449,7 +450,7 @@ public class JsonActivity extends BaseNekoSettingsActivity {
             }
             var colorKey = node.getColorKey();
             if (colorKey > 0) {
-                valueText.setSpan(new ForegroundColorSpan(getThemedColor(colorKey)), 0, valueText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                valueText.setSpan(new ForegroundColorSpanThemable(colorKey), 0, valueText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             var showTrailingComma = node.trailingComma &&
                     (node.type != Node.Type.OBJECT_START && node.type != Node.Type.ARRAY_START || !node.expanded);
@@ -459,7 +460,7 @@ public class JsonActivity extends BaseNekoSettingsActivity {
             if (!node.expanded) {
                 var comment = " // " + LocaleController.formatPluralStringComma("items", node.childCount);
                 valueText.append(comment);
-                valueText.setSpan(new ForegroundColorSpan(getThemedColor(Theme.key_code_comment)), valueText.length() - comment.length(), valueText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                valueText.setSpan(new ForegroundColorSpanThemable(Theme.key_code_comment), valueText.length() - comment.length(), valueText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             valueTextView.setText(valueText);
         }
@@ -483,6 +484,11 @@ public class JsonActivity extends BaseNekoSettingsActivity {
         @Override
         public void updateColors() {
             guidePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+        }
+
+        @Override
+        public void addColorKeys(HashSet<Integer> colors) {
+            colors.add(Theme.key_windowBackgroundWhiteHintText);
         }
     }
 }
