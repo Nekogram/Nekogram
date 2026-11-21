@@ -108,6 +108,10 @@ public class UpdateHelper extends BaseRemoteHelper {
             delegate.onTLResponse(null, null);
             return;
         }
+        if (json.minSdk != null && json.minSdk > 0 && json.minSdk > Build.VERSION.SDK_INT) {
+            delegate.onTLResponse(null, null);
+            return;
+        }
         update.version = json.version;
         update.can_not_skip = json.canNotSkip;
         if (json.url != null) {
@@ -155,5 +159,8 @@ public class UpdateHelper extends BaseRemoteHelper {
         @SerializedName("url")
         @Expose
         public String url;
+        @SerializedName("min_sdk")
+        @Expose
+        public Integer minSdk;
     }
 }
