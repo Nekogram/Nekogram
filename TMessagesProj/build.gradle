@@ -128,7 +128,7 @@ dependencies {
     implementation 'androidx.graphics:graphics-shapes:1.1.0'
 
     implementation 'com.google.firebase:firebase-analytics:23.2.0'
-    implementation 'io.sentry:sentry-android:8.64.0'
+    implementation 'io.sentry:sentry-android:8.66.0'
 }
 
 android {
