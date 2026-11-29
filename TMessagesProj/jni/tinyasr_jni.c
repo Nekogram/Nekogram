@@ -116,6 +116,22 @@ JNIEXPORT jint Java_org_telegram_ui_Dictation_DictationAsr_nativeVersion(JNIEnv 
     return (jint) tinyasr_version();
 }
 
+/** The models' language codes, in the file's order (tinyasr 3: the file names them, "uz-Latn", "uz-Cyrl"…). */
+JNIEXPORT jobjectArray Java_org_telegram_ui_Dictation_DictationAsr_nativeLangs(JNIEnv *env, jclass clazz, jlong models) {
+    const tinyasr_models *m = (const tinyasr_models *) (intptr_t) models;
+    const uint32_t n = tinyasr_lang_count(m);
+    jobjectArray out = (*env)->NewObjectArray(env, (jsize) n, (*env)->FindClass(env, "java/lang/String"), NULL);
+    if (out == NULL) return NULL;
+    for (uint32_t i = 0; i < n; i++) {
+        const char *code = tinyasr_lang(m, i);
+        if (code == NULL) continue;
+        jstring s = (*env)->NewStringUTF(env, code);
+        (*env)->SetObjectArrayElement(env, out, (jsize) i, s);
+        (*env)->DeleteLocalRef(env, s);
+    }
+    return out;
+}
+
 JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeSessionNew(JNIEnv *env, jclass clazz, jlong models, jstring langs, jstring startLang, jint beam) {
     const char *l = langs != NULL ? (*env)->GetStringUTFChars(env, langs, NULL) : NULL;
     const char *sl = startLang != NULL ? (*env)->GetStringUTFChars(env, startLang, NULL) : NULL;

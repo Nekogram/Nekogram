@@ -37,10 +37,13 @@ public final class DictationAsr {
     private static final long VAD_BYTES = 2_300_000L; // until the server says (gzipped: less)
     private static final long UPDATE_CHECK_PERIOD = 24 * 60 * 60 * 1000L;
 
-    /** One recognizer file and the languages it knows (in the native library's codes). */
+    /** One recognizer file and the languages it knows: base languages ("uz", as tinylid and the settings know them), and
+     *  the file's own codes ("uz-Latn", "uz-Latin-Russian", "uz-Cyrl": a language's variants, tinyasr 3 on). */
     public static final class Model {
-        public final String name; // its languages, "en-ru-uk": the file's name
+        public final String name; // its base languages, "en-ru-uk": the file's name
         public final String[] langs;
+        volatile String[] tags; // the server's codes for it (its list entry); a downloaded file it no longer lists: langs
+        private volatile String[] fileTags; // the loaded file's own codes (tinyasr_lang), over `tags`
         public volatile long bytes; // as downloaded (gzipped)
 
         private volatile long handle;
@@ -50,10 +53,37 @@ public final class DictationAsr {
         private volatile float progress;
         private final ArrayList<Ready> waiting = new ArrayList<>();
 
-        Model(String name, String[] langs, long bytes) {
+        Model(String name, String[] langs, String[] tags, long bytes) {
             this.name = name;
             this.langs = langs;
+            this.tags = tags;
             this.bytes = bytes;
+        }
+
+        /** The codes of base language {@code lang} (its variants): the one in the language's usual script first
+         *  ({@link #usual}), then the model's order; empty: none. */
+        public String[] variants(String lang) {
+            final String[] all = fileTags != null ? fileTags : tags;
+            final ArrayList<String> out = new ArrayList<>();
+            for (String t : all) {
+                if (base(t).equals(lang)) out.add(t);
+            }
+            final String u = usual(out);
+            if (u != null) {
+                out.remove(u);
+                out.add(0, u);
+            }
+            return out.toArray(new String[0]);
+        }
+
+        /** {@code langs} ("uz,en") in the file's codes: each language as its chosen variant ({@link #variant}). */
+        String codes(String langs) {
+            final StringBuilder b = new StringBuilder();
+            for (String l : langs.split(",")) {
+                if (b.length() > 0) b.append(',');
+                b.append(variant(this, l));
+            }
+            return b.toString();
         }
 
         /** Shown in the settings. */
@@ -95,30 +125,56 @@ public final class DictationAsr {
         modelsBuilt = true;
         final Model[] old = modelArray;
         final ArrayList<Model> out = new ArrayList<>();
-        final ArrayList<String[]> local = new ArrayList<>(); // downloaded files' languages, by their names
+        final ArrayList<String[]> local = new ArrayList<>(); // downloaded files' codes, by their names
         final File[] files = dir().listFiles();
         if (files != null) {
             for (File f : files) {
                 final String n = f.getName();
-                if (n.endsWith(".tzf")) local.add(n.substring(0, n.length() - 4).split("-"));
+                if (n.endsWith(".tzf")) local.add(codesOfName(n.substring(0, n.length() - 4)));
             }
         }
         final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
         if (list != null) {
             for (TLRPC.TL_transcriptionModel e : list) {
                 if (e.languages.isEmpty() || e.languages.contains(DictationModels.LID) || e.languages.contains(DictationModels.VAD)) continue;
-                final String[] langs = e.languages.toArray(new String[0]);
-                String[] name = langs; // a downloaded file with these languages keeps its name (order)
+                final String[] tags = e.languages.toArray(new String[0]);
+                String[] name = tags; // a downloaded file with these codes keeps its name (order)
                 for (String[] l : local) {
-                    if (sameLangs(l, langs)) name = l;
+                    if (sameLangs(l, tags)) name = l;
                 }
-                addModel(out, old, name, e.document.size);
+                addModel(out, old, name, tags, e.document.size);
             }
         }
         for (String[] l : local) {
             boolean listed = false;
-            for (Model m : out) listed |= sameLangs(m.langs, l);
-            if (!listed) addModel(out, old, l, new File(dir(), TextUtils.join("-", l) + ".tzf").length());
+            for (Model m : out) listed |= sameLangs(m.tags, l);
+            if (!listed) addModel(out, old, l, l, new File(dir(), nameOf(l) + ".tzf").length());
+        }
+        // [ASR-VARIANTS] a model none of whose languages is its own best is skipped: another model has each of them, and
+        // one in more or more concrete variants (version 2's en-ru-uz "uz", still listed, next to the Uzbek model's
+        // "uz-Latn" / "uz-Latin-Russian" / "uz-Cyrl"; its en and ru are en-ru-uk's)
+        for (boolean changed = true; changed; ) {
+            changed = false;
+            for (Model m : out) {
+                boolean covered = true, worse = false;
+                for (String l : m.langs) {
+                    final int q = quality(m, l);
+                    int best = 0;
+                    for (Model o : out) {
+                        if (o != m) best = Math.max(best, quality(o, l));
+                    }
+                    if (best < q || best == 0) {
+                        covered = false;
+                        break;
+                    }
+                    worse |= best > q;
+                }
+                if (covered && worse) {
+                    out.remove(m);
+                    changed = true;
+                    break;
+                }
+            }
         }
         final java.util.LinkedHashSet<String> langs = new java.util.LinkedHashSet<>();
         for (Model m : out) java.util.Collections.addAll(langs, m.langs);
@@ -126,23 +182,99 @@ public final class DictationAsr {
         languageArray = langs.toArray(new String[0]);
     }
 
-    private static void addModel(ArrayList<Model> out, Model[] old, String[] langs, long bytes) {
-        final String name = TextUtils.join("-", langs);
+    private static void addModel(ArrayList<Model> out, Model[] old, String[] nameCodes, String[] tags, long bytes) {
+        final String name = nameOf(nameCodes);
+        final String[] langs = bases(java.util.Arrays.asList(tags));
         for (Model m : out) {
             if (m.name.equals(name)) return;
         }
         for (Model m : old) {
             if (m.name.equals(name)) {
                 if (bytes > 0) m.bytes = bytes;
+                m.tags = tags;
                 out.add(m);
                 return;
             }
         }
-        out.add(new Model(name, langs, bytes));
+        out.add(new Model(name, langs, tags, bytes));
+    }
+
+    /** How well {@code m} offers base language {@code lang}: 0 not at all; more variants better, and a concrete one
+     *  ("uz-Cyrl") better than the bare code ("uz"). */
+    private static int quality(Model m, String lang) {
+        final String[] v = m.variants(lang);
+        boolean concrete = false;
+        for (String t : v) concrete |= t.indexOf('-') >= 0;
+        return v.length * 2 + (concrete ? 1 : 0);
+    }
+
+    /** A model's name (its file's, without .tzf) from its codes: plain codes joined by "-" as before ("en-ru-uk", "uz");
+     *  with variants, the codes joined by "+" ("uz-Latn+uz-Latin-Russian+uz-Cyrl"), so it never takes an older model's
+     *  name for the same language. */
+    private static String nameOf(String[] codes) {
+        for (String c : codes) {
+            if (c.indexOf('-') >= 0) return TextUtils.join("+", codes);
+        }
+        return TextUtils.join("-", codes);
+    }
+
+    /** The codes a model's name stands for ({@link #nameOf} back). */
+    private static String[] codesOfName(String name) {
+        if (name.indexOf('+') >= 0) return name.split("\\+");
+        final String[] parts = name.split("-");
+        for (String p : parts) {
+            if (!p.matches("[a-z]{2,3}")) return new String[]{name}; // one code with variants ("uz-Cyrl")
+        }
+        return parts;
+    }
+
+    /** A code's base language: "uz-Latin-Russian" → "uz". */
+    public static String base(String tag) {
+        final int i = tag.indexOf('-');
+        return (i < 0 ? tag : tag.substring(0, i)).toLowerCase(Locale.ROOT);
+    }
+
+    /** The distinct base languages of {@code tags}, in order. */
+    private static String[] bases(java.util.Collection<String> tags) {
+        final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String t : tags) out.add(base(t));
+        return out.toArray(new String[0]);
+    }
+
+    /** The variant of {@code lang} recognition uses with {@code m}: the one picked ({@link #setVariant}) if the model has
+     *  it, else the model's first; {@code lang} itself for a model without variants of it. */
+    public static String variant(Model m, String lang) {
+        final String[] v = m.variants(lang);
+        if (v.length == 0) return lang;
+        final String picked = prefs().getString("asr_variant_" + lang, null);
+        for (String t : v) {
+            if (t.equalsIgnoreCase(picked)) return t; // BCP 47 codes: any case (the server may lower them)
+        }
+        return v[0];
+    }
+
+    /** Of one language's codes, the one in its usual script with nothing more ("uz": Latin, CLDR's likely subtags →
+     *  "uz-Latn", not "uz-Latin-Russian"); null: none, or no way to tell. */
+    private static String usual(List<String> codes) {
+        if (codes.size() < 2 || android.os.Build.VERSION.SDK_INT < 24) return null;
+        final String script = android.icu.util.ULocale.addLikelySubtags(new android.icu.util.ULocale(base(codes.get(0)))).getScript();
+        if (TextUtils.isEmpty(script)) return null;
+        for (String c : codes) {
+            final String[] p = c.split("-");
+            if (p.length == 2 && p[1].equalsIgnoreCase(script)) return c;
+        }
+        return null;
+    }
+
+    /** The variant picked for base language {@code lang} (e.g. "uz-Cyrl"); null: the model's first. */
+    public static void setVariant(String lang, String tag) {
+        prefs().edit().putString("asr_variant_" + lang, tag).apply();
     }
 
     private static boolean sameLangs(String[] a, String[] b) {
-        final String[] x = a.clone(), y = b.clone();
+        final String[] x = new String[a.length], y = new String[b.length]; // codes: any case
+        for (int i = 0; i < a.length; i++) x[i] = a[i].toLowerCase(Locale.ROOT);
+        for (int i = 0; i < b.length; i++) y[i] = b[i].toLowerCase(Locale.ROOT);
         java.util.Arrays.sort(x);
         java.util.Arrays.sort(y);
         return java.util.Arrays.equals(x, y);
@@ -290,10 +422,11 @@ public final class DictationAsr {
 
     /** The model a language row belongs to. */
     public static Model modelOf(String lang) {
+        Model best = null; // the one with the most / most concrete variants of it; the first of equals
         for (Model m : models()) {
-            if (m.has(lang)) return m;
+            if (m.has(lang) && (best == null || quality(m, lang) > quality(best, lang))) best = m;
         }
-        return null;
+        return best;
     }
 
     private static File dir() {
@@ -388,7 +521,7 @@ public final class DictationAsr {
     public static boolean hasUpdate(Model m) {
         if (m == null || !isDownloaded(m)) return false;
         final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
-        return DictationModels.hasUpdate(DictationModels.find(list, m.langs), new File(dir(), m.file()))
+        return DictationModels.hasUpdate(DictationModels.find(list, m.tags), new File(dir(), m.file()))
             || DictationModels.hasUpdate(DictationModels.find(list, DictationModels.VAD), new File(dir(), VAD_FILE));
     }
 
@@ -524,7 +657,7 @@ public final class DictationAsr {
             int best = -1;
             for (Model c : models()) {
                 if (!c.has(first)) continue;
-                int score = isDownloaded(c) ? 1 : 0;
+                int score = quality(c, first) * 1000 + (isDownloaded(c) ? 1 : 0); // [ASR-VARIANTS] more variants first
                 for (String o : others) {
                     if (!first.equals(o) && c.has(o)) score += 10;
                 }
@@ -690,6 +823,8 @@ public final class DictationAsr {
                 changed();
                 return;
             }
+            final String[] fileTags = nativeLangs(h);
+            if (fileTags != null && fileTags.length > 0) m.fileTags = fileTags; // the file's own codes win
             synchronized (m) {
                 final long old = m.handle;
                 m.handle = h;
@@ -726,7 +861,7 @@ public final class DictationAsr {
             // user 11-14: the VAD and the model at the same time (one after the other, the small VAD alone took ~2.3 s —
             // mostly the server's first-reply wait); model downloads stay one at a time, so the VAD is never fetched twice
             final java.util.concurrent.Future<Integer> vadF = vadDownloader.submit(() -> downloadFile(VAD_FILE, DictationModels.find(list, DictationModels.VAD), null, update));
-            final int rm = downloadFile(m.file(), DictationModels.find(list, m.langs), m, update);
+            final int rm = downloadFile(m.file(), DictationModels.find(list, m.tags), m, update);
             int rv;
             try {
                 rv = vadF.get();
@@ -864,9 +999,10 @@ public final class DictationAsr {
                 runFile(m, from);
                 return;
             }
-            final String start = langs.split(",")[0];
-            final long s = nativeSessionNew(m, langs, start, beam());
-            Log.d(TAG, "tinyasr: session " + model.name + " in " + langs + " (from " + start + "), audio from " + (from / BYTES_PER_MS) + " ms");
+            final String codes = model.codes(langs); // the file's own codes: "uz" → the variant picked ("uz-Cyrl")
+            final String start = codes.split(",")[0];
+            final long s = nativeSessionNew(m, codes, start, beam());
+            Log.d(TAG, "tinyasr: session " + model.name + " in " + codes + " (from " + start + "), audio from " + (from / BYTES_PER_MS) + " ms");
             int pos = from;
             long busy = 0;
             final long t0 = SystemClock.elapsedRealtime();
@@ -906,7 +1042,7 @@ public final class DictationAsr {
             readPos = from + pcm16.length;
             final float[] pcm = new float[pcm16.length / 2];
             for (int i = 0; i < pcm.length; i++) pcm[i] = (short) ((pcm16[2 * i] & 0xff) | (pcm16[2 * i + 1] << 8)) / 32768f;
-            final long f = nativeFileNew(m, pcm, langs, beam());
+            final long f = nativeFileNew(m, pcm, model.codes(langs), beam());
             try {
                 if (f == 0) return;
                 String piece;
@@ -968,7 +1104,7 @@ public final class DictationAsr {
                         case "language": {
                             final String lang = e.optString("lang");
                             Log.d(TAG, "tinyasr: language → " + lang);
-                            if (!TextUtils.isEmpty(lang)) heardLanguage = lang;
+                            if (!TextUtils.isEmpty(lang)) heardLanguage = base(lang); // the file's code → the language
                             break;
                         }
                     }
@@ -1008,7 +1144,8 @@ public final class DictationAsr {
             final long m = acquire(route.model);
             if (m == 0) return null;
             final Stream s = new Stream(route, listener);
-            s.session = nativeSessionNew(m, route.langs, route.langs.split(",")[0], beam());
+            final String codes = route.model.codes(route.langs);
+            s.session = nativeSessionNew(m, codes, codes.split(",")[0], beam());
             if (s.session == 0) {
                 release(route.model);
                 return null;
@@ -1121,6 +1258,18 @@ public final class DictationAsr {
     public interface FileListener {
         /** On the main thread: the text so far with its word timings (4 ints a word, see appendWords); null text = failed. */
         void onText(String text, int[] words, boolean done);
+
+        /** On the main thread: failed because the model isn't on the device and can't download by itself (see
+         *  {@link #needsManualDownload}). */
+        default void onModelMissing() {
+            onText(null, null, true);
+        }
+    }
+
+    /** {@code m} can't be had now: not loaded, not on the device, and auto-download is off for this network —
+     *  {@link #whenReady} gives up at once; only the speech settings can download it. */
+    public static boolean needsManualDownload(Model m) {
+        return m != null && m.handle == 0 && !isDownloaded(m) && !DictationModels.canAutoDownload();
     }
 
     /**
@@ -1157,7 +1306,8 @@ public final class DictationAsr {
                 whenReady(r.model, ok -> {
                     if (cancelled[0]) return;
                     if (!ok) {
-                        listener.onText(null, null, true);
+                        if (needsManualDownload(r.model)) listener.onModelMissing(); // tinylid may have picked a model that isn't here
+                        else listener.onText(null, null, true);
                         return;
                     }
                     new Thread(() -> {
@@ -1209,7 +1359,7 @@ public final class DictationAsr {
         final Model model = route.model;
         final long m = acquire(model);
         final long t0 = SystemClock.elapsedRealtime();
-        final long f = m == 0 ? 0 : nativeFileNew(m, pcm, route.langs, beam());
+        final long f = m == 0 ? 0 : nativeFileNew(m, pcm, model.codes(route.langs), beam());
         if (f == 0) {
             if (m != 0) release(model);
             Log.d(TAG, "tinyasr: can't transcribe");
@@ -1254,8 +1404,9 @@ public final class DictationAsr {
 
     private static int version;
 
-    /** The speech library's version (its API and the model files it reads), 1 without the native part. */
-    static int version() {
+    /** The speech library's version (its API and the model files it reads), 1 without the native part (also asked by
+     *  FileRefController: an expired model reference is refreshed with the same getTranscriptionModels request). */
+    public static int version() {
         if (version == 0) {
             try {
                 version = nativeVersion();
@@ -1277,6 +1428,8 @@ public final class DictationAsr {
     private static native long nativeLoad(String asrPath, String vadPath);
     private static native void nativeFree(long models);
     private static native int nativeVersion();
+    /** The loaded models' language codes (tinyasr 3: the file names them), in its order. */
+    private static native String[] nativeLangs(long models);
     private static native long nativeSessionNew(long models, String langs, String startLang, int beam);
     private static native String nativeSessionPush(long session, byte[] pcm, int offset, int length);
     private static native String nativeSessionFinish(long session);

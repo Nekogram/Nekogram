@@ -5,6 +5,8 @@ package org.telegram.ui.Dictation;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
+import static org.telegram.messenger.LocaleController.getString;
+import static org.telegram.ui.Stars.StarGiftSheet.replaceUnderstood;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -79,10 +81,7 @@ public class SpeechPrivacySheet {
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 16));
 
         final ButtonWithCounterView button = new ButtonWithCounterView(context, rp).setRound();
-        final SpannableStringBuilder label = new SpannableStringBuilder("👌  Got it");
-        final ColoredImageSpan finger = new ColoredImageSpan(R.drawable.filled_understood);
-        label.setSpan(finger, 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        button.setText(label, false);
+        button.setText(replaceUnderstood("👌 " + getString(R.string.GotIt)), false);
         button.setOnClickListener(v -> {
             if (sheet[0] != null) sheet[0].dismiss();
         });

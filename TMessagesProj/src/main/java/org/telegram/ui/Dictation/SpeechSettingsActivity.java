@@ -29,7 +29,6 @@ import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
@@ -83,13 +82,45 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final boolean firstOfModel = i == 0 || DictationAsr.modelOf(langs[i - 1]) != m;
             final boolean lastOfModel = i < langs.length - 1 && DictationAsr.modelOf(langs[i + 1]) != m;
             // the name in the interface's language; the size on the first language of a model; a divider only between models
-            final String name = TranslateAlert2.languageNameCapital(langs[i]);
+            final String name = DictationController.languageName(langs[i]); // in the app's language
             final Row row = languageRows[i] = new Row(context, langs[i], name != null ? name : langs[i], firstOfModel && m.bytes > 0 ? m.size() : null, lastOfModel);
+            row.onName = () -> showVariants(row); // a language with variants: its name opens them
             row.setOnClickListener(v -> {
                 row.onClick();
                 updateRows(); // a language picked from Auto-Detect takes Auto-Detect's tick away
             });
         }
+    }
+
+    /** The glass menu of {@code row}'s language variants (Uzbek: Latin / Latin, Russian / Cyrillic), grown from its
+     *  name; the one picked is used from now on. */
+    private void showVariants(Row row) {
+        if (!(fragmentView instanceof android.view.ViewGroup) || row.anchor == null) return;
+        final android.view.ViewGroup container = (android.view.ViewGroup) fragmentView;
+        final org.telegram.ui.Gifts.GiftMarketMorphMenu menu = new org.telegram.ui.Gifts.GiftMarketMorphMenu(getContext(), row.anchor, getResourceProvider(), c -> {
+            c.save();
+            c.translate(listView.getX(), listView.getY());
+            listView.draw(c);
+            c.restore();
+        });
+        menu.setMinWidth(220).setAnchorFill(0).setKeepAnchorBackground(true);
+        final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+        final String current = DictationAsr.variant(row.model, row.lang);
+        for (String tag : row.variants) {
+            menu.addRow(DictationController.makeCheckRow(getContext(), DictationController.variantFullName(tag), textColor, tag.equals(current)), 44, () -> {
+                DictationAsr.setVariant(row.lang, tag);
+                row.update();
+            });
+        }
+        menu.setFocusableInTouchMode(true);
+        menu.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != android.view.KeyEvent.KEYCODE_BACK) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) menu.close(null);
+            return true;
+        });
+        container.addView(menu, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        menu.requestFocus();
+        menu.open();
     }
 
     private void onModelsChanged() {
@@ -205,7 +236,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static class Row extends FrameLayout {
 
         private final String lang;
-        private final String name;
+        private String name; // a language with variants: with the one in use, "Uzbek (Latin)"
+        private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG); // the ⌄ after it: a tap opens the variants
         private final String size;
         private final boolean divider;
         private final DictationAsr.Model model;
@@ -226,8 +258,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final org.telegram.ui.Components.ButtonBounce pillBounce = new org.telegram.ui.Components.ButtonBounce(this);
         private float spinAngle;
         private long spinLast;
-        private boolean downloaded, downloading, updatable, updating;
+        private boolean downloaded, downloading, updatable, updating, on;
         private float progress;
+
+        final String[] variants; // the language's variants (more than one: an arrow after the name opens them)
+        View anchor; // over the name and its arrow: the variants menu grows from it
+        Runnable onName;
 
         Row(Context context, String lang, String name, String size, boolean divider) {
             super(context);
@@ -237,6 +273,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
             this.size = size;
             this.divider = divider;
             model = lang != null ? DictationAsr.modelOf(lang) : null;
+            variants = model != null ? model.variants(lang) : new String[0];
+            if (variants.length > 1) {
+                anchor = new View(context);
+                addView(anchor, new FrameLayout.LayoutParams(0, 0));
+                this.name = DictationController.variantFullName(DictationAsr.variant(model, lang));
+                arrowPaint.setStyle(Paint.Style.STROKE);
+                arrowPaint.setStrokeWidth(dpf2(1.66f));
+                arrowPaint.setStrokeCap(Paint.Cap.ROUND);
+                arrowPaint.setStrokeJoin(Paint.Join.ROUND);
+            }
             namePaint.setTextSize(dp(16));
             sizePaint.setTextSize(dp(14));
             ringPaint.setStyle(Paint.Style.STROKE);
@@ -250,6 +296,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
             check.setColor(-1, -1, Theme.key_featuredStickers_addButton);
             check.setDrawBackgroundAsArc(-1);
             addView(check, LayoutHelper.createFrame(26, 26, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 20, 0, 20, 0));
+            // TalkBack: the row is one node (name, size, state, tick — see onInitializeAccessibilityNodeInfo)
+            check.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (anchor != null) anchor.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setFocusable(true);
             update();
             progressT.force(progress);
             downloadedT.force(pill() ? 0 : 1);
@@ -257,7 +307,14 @@ public class SpeechSettingsActivity extends UniversalFragment {
         }
 
         void update() {
-            final boolean on;
+            if (anchor != null) { // the variant picked may have changed
+                final String n = DictationController.variantFullName(DictationAsr.variant(model, lang));
+                if (!n.equals(name)) {
+                    name = n;
+                    requestLayout();
+                }
+            }
+            final boolean wasDownloading = downloading;
             if (model == null) {
                 downloaded = true;
                 on = DictationAsr.isAutoDetect();
@@ -274,6 +331,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
             if (pill() && !downloading) label = downloaded ? UPDATE : DOWNLOAD;
             progress = model != null ? DictationAsr.languageProgress(lang) : 0;
             check.setChecked(on, isAttachedToWindow());
+            if (wasDownloading && !downloading && downloaded && isAttachedToWindow() && AndroidUtilities.isAccessibilityTouchExplorationEnabled()) {
+                announceForAccessibility(LocaleController.formatString(R.string.SpeechToTextAccDownloaded, name));
+            }
             // not downloaded: the pill bounces instead of the whole row rippling
             final boolean ripple = downloaded;
             if (ripple != (getBackground() != null)) setBackground(ripple ? Theme.getSelectorDrawable(false) : null);
@@ -313,8 +373,75 @@ public class SpeechSettingsActivity extends UniversalFragment {
         }
 
         @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            // all drawn on the canvas: "Uzbek (Latin), 34 MB, Not downloaded", a checkbox once downloaded
+            final StringBuilder text = new StringBuilder(name);
+            if (size != null) text.append(", ").append(size);
+            if (downloading) {
+                text.append(", ").append(LocaleController.formatString(R.string.SpeechToTextAccDownloading, Math.round(progress * 100)));
+            } else if (!downloaded) {
+                text.append(", ").append(LocaleController.getString(R.string.SpeechToTextAccNotDownloaded));
+            } else if (updatable) {
+                text.append(", ").append(LocaleController.getString(R.string.SpeechToTextAccUpdateAvailable));
+            }
+            info.setText(text);
+            info.setClassName(downloaded ? "android.widget.CheckBox" : "android.widget.Button");
+            info.setCheckable(downloaded);
+            info.setChecked(downloaded && on);
+            if (!downloaded && !downloading) { // a double tap downloads (as the pill)
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, DOWNLOAD));
+            }
+            // the pill and the name's arrow are reached by touch only: actions for them
+            if (updatable) {
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.acc_action_speech_update, UPDATE));
+            }
+            if (anchor != null && onName != null) {
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.acc_action_speech_variants, LocaleController.getString(R.string.SpeechToTextAccVariants)));
+            }
+        }
+
+        @Override
+        public boolean performAccessibilityAction(int action, android.os.Bundle arguments) {
+            if (action == R.id.acc_action_speech_update && updatable) {
+                onPillClick();
+                return true;
+            }
+            if (action == R.id.acc_action_speech_variants && anchor != null && onName != null) {
+                onName.run();
+                return true;
+            }
+            return super.performAccessibilityAction(action, arguments);
+        }
+
+        /** The name and its arrow, where a tap opens the variants (none: no variants). */
+        private boolean onNameArea(float x) {
+            if (anchor == null || onName == null) return false;
+            return x >= anchor.getLeft() - dp(8) && x <= anchor.getRight() + dp(8);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (anchor != null) {
+                final int w = (int) (namePaint.measureText(name) + dp(6 + 12)), h = dp(34), y = (dp(50) - h) / 2;
+                final int x = LocaleController.isRTL ? getWidth() - dp(21) - w : dp(21);
+                anchor.layout(x - dp(6), y, x + w + dp(6), y + h);
+            }
+        }
+
+        @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
             final int a = e.getAction();
+            if (a == android.view.MotionEvent.ACTION_UP && onNameArea(e.getX()) && !pillBounce.isPressed()) { // downloaded or not
+                // the language's name (with its arrow): the variants, not the tick
+                final android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
+                cancel.setAction(android.view.MotionEvent.ACTION_CANCEL); // the row's own click (the tick) doesn't fire
+                super.onTouchEvent(cancel);
+                cancel.recycle();
+                onName.run();
+                return true;
+            }
             if (a == android.view.MotionEvent.ACTION_DOWN) {
                 final boolean onPill = pill() && !downloading && pill.contains(e.getX(), e.getY());
                 pillBounce.setPressed(onPill);
@@ -350,9 +477,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final float cy = dp(25);
             namePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             sizePaint.setColor(gray);
-            final float nameW = namePaint.measureText(name);
+            float nameW = namePaint.measureText(name);
             final float baseline = cy + dp(5.5f);
             canvas.drawText(name, rtl ? getWidth() - dp(21) - nameW : dp(21), baseline, namePaint);
+            if (anchor != null) { // a small ⌄ after the name: it opens the variants
+                arrowPaint.setColor(gray);
+                final float ax = rtl ? getWidth() - dp(21) - nameW - dp(12) : dp(21) + nameW + dp(12);
+                canvas.drawLine(ax - dp(4.5f), cy - dp(2), ax, cy + dp(2.5f), arrowPaint);
+                canvas.drawLine(ax, cy + dp(2.5f), ax + dp(4.5f), cy - dp(2), arrowPaint);
+                nameW += dp(18);
+            }
             if (size != null) {
                 final float sizeW = sizePaint.measureText(size);
                 canvas.drawText(size, rtl ? getWidth() - dp(21) - nameW - dp(8) - sizeW : dp(21) + nameW + dp(8), baseline, sizePaint);

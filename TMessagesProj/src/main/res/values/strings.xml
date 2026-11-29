@@ -11913,6 +11913,12 @@
     <string name="SpeechToTextTranscriptionsDeleted_other">%1$d local transcriptions deleted</string>
     <string name="SpeechToTextDownload">Download</string>
     <string name="SpeechToTextUpdate">Update</string>
+    <string name="SpeechToTextAccNotDownloaded">Not downloaded</string>
+    <string name="SpeechToTextAccDownloading">Downloading, %1$d%%</string>
+    <string name="SpeechToTextAccDownloaded">%1$s downloaded</string>
+    <string name="SpeechToTextAccUpdateAvailable">Update available</string>
+    <string name="SpeechToTextAccVariants">Choose variant</string>
+    <string name="AccDescrHoldToDictate">Hold to dictate</string>
     <string name="SpeechToTextPrivacyTitle">Private by design</string>
     <string name="SpeechToTextPrivacySubtitle">Voice messages turn into text\nright here, on your phone.</string>
     <string name="SpeechToTextPrivacyOnPhone">Recognized on your phone</string>

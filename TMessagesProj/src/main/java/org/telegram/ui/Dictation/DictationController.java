@@ -503,7 +503,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         // the round ■ island flies out of the record circle to its place above the blue button
         if (!embedded) controls.setStopIsland(true);
         final String single = DictationAsr.singleLanguage(); // one language picked: shown right away, no "Detecting…"
-        overlay.setLanguage(single != null ? languageName(single) : null);
+        overlay.setLanguage(single != null ? shownName(single) : null);
         overlay.setSettings(true);
         lastLoudTime = lastTextTime = modeSince = SystemClock.uptimeMillis();
         loudSince = 0;
@@ -1000,13 +1000,36 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final boolean auto = DictationAsr.isAutoDetect();
         menu.addRow(new CheckRow(context, LocaleController.getString(R.string.SpeechToTextAutoDetect), textColor, auto), 44, () -> DictationAsr.setAutoDetect(true));
         for (String lang : DictationAsr.languages()) {
-            menu.addRow(new CheckRow(context, languageName(lang), textColor, !auto && DictationAsr.isLanguageEnabled(lang)), 44, () -> selectLanguage(lang));
+            final boolean on = !auto && DictationAsr.isLanguageEnabled(lang);
+            final DictationAsr.Model m = DictationAsr.modelOf(lang);
+            final String[] variants = m != null ? m.variants(lang) : new String[0];
+            if (variants.length < 2) {
+                menu.addRow(new CheckRow(context, languageName(lang), textColor, on), 44, () -> selectLanguage(lang));
+                continue;
+            }
+            // a language with variants (Uzbek: Latin / Latin, Russian / Cyrillic): the one in use under its name, ›; the row
+            // opens them on a second page
+            final CheckRow row = new CheckRow(context, languageName(lang), variantName(DictationAsr.variant(m, lang)), textColor, on);
+            menu.addRow(row, SUBTITLE_ROW_DP, null);
+            row.setOnClickListener(v -> {
+                final java.util.ArrayList<View> rows = new java.util.ArrayList<>();
+                final java.util.ArrayList<Runnable> actions = new java.util.ArrayList<>();
+                final String current = DictationAsr.variant(m, lang);
+                for (String tag : variants) {
+                    rows.add(new CheckRow(context, variantFullName(tag), textColor, on && tag.equals(current)));
+                    actions.add(() -> {
+                        DictationAsr.setVariant(lang, tag);
+                        selectLanguage(lang);
+                    });
+                }
+                menu.openPage(rows, actions, 44);
+            });
         }
         overlay.addMenu(menu);
         menu.setFocusableInTouchMode(true);
         menu.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode != android.view.KeyEvent.KEYCODE_BACK) return false;
-            if (event.getAction() == android.view.KeyEvent.ACTION_UP) menu.close(null);
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP && !menu.closePage()) menu.close(null);
             return true;
         });
         menu.requestFocus();
@@ -1022,19 +1045,76 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private void selectLanguage(String lang) {
         DictationAsr.selectLanguage(lang);
         DictationAsr.download(DictationAsr.modelOf(lang));
-        overlay.setLanguage(languageName(lang));
+        overlay.setLanguage(shownName(lang));
         if (state == LISTENING && recognizer != null) recognizer.setLanguage(lang);
     }
 
     public static String languageName(String tag) {
         final String lang = java.util.Locale.forLanguageTag(tag.replace('_', '-')).getLanguage();
+        // in the app's language (as the variant's label), not the system's: TranslateAlert2 names it in the system locale
+        final java.util.Locale ui = LocaleController.getInstance().getCurrentLocale();
+        final String own = ui != null ? new java.util.Locale(lang).getDisplayLanguage(ui) : null;
+        if (own != null && !own.isEmpty() && !own.equalsIgnoreCase(lang)) return own.substring(0, 1).toUpperCase(ui) + own.substring(1);
         final String name = org.telegram.ui.Components.TranslateAlert2.languageNameCapital(lang);
         return name != null ? name : lang;
     }
 
+    /** A model code's variant label ("uz-Latin-Russian": "Latin, Russian"): the server string Language + its subtags
+     *  (LanguageUzLatinRussian); else the system's script / region names when it knows each one ("uz-Cyrl": "Cyrillic");
+     *  else the subtags as written, capitalized, joined by ", ". Null for a code without subtags ("en"). */
+    public static String variantName(String tag) {
+        final String[] p = tag.split("-");
+        if (p.length < 2) return null;
+        final StringBuilder key = new StringBuilder("Language");
+        for (String s : p) key.append(capital(s));
+        final String server = LocaleController.getServerString(key.toString());
+        if (!android.text.TextUtils.isEmpty(server)) return server;
+        final java.util.Locale ui = LocaleController.getInstance().getCurrentLocale();
+        final StringBuilder system = new StringBuilder(), raw = new StringBuilder();
+        boolean known = true;
+        for (int i = 1; i < p.length; i++) {
+            String name = null;
+            try {
+                if (p[i].matches("[A-Za-z]{4}")) {
+                    name = new java.util.Locale.Builder().setScript(p[i]).build().getDisplayScript(ui);
+                } else if (p[i].matches("[A-Za-z]{2}|[0-9]{3}")) {
+                    name = new java.util.Locale.Builder().setRegion(p[i]).build().getDisplayCountry(ui);
+                }
+            } catch (Exception ignore) {
+                // not a script or region code the system takes
+            }
+            if (android.text.TextUtils.isEmpty(name) || name.equalsIgnoreCase(p[i])) known = false;
+            if (i > 1) {
+                system.append(", ");
+                raw.append(", ");
+            }
+            if (name != null && !name.isEmpty()) system.append(name.substring(0, 1).toUpperCase(ui)).append(name.substring(1));
+            raw.append(capital(p[i]));
+        }
+        return known ? system.toString() : raw.toString();
+    }
+
+    /** A base language as the dictation shows it: with its variant in use when its model has several ("Uzbek (Latin)"). */
+    public static String shownName(String lang) {
+        final String base = java.util.Locale.forLanguageTag(lang.replace('_', '-')).getLanguage();
+        final DictationAsr.Model m = DictationAsr.modelOf(base);
+        if (m == null || m.variants(base).length < 2) return languageName(lang);
+        return variantFullName(DictationAsr.variant(m, base));
+    }
+
+    /** "Uzbek (Latin, Russian)": the language's name with its variant's label (none: the name alone). */
+    public static String variantFullName(String tag) {
+        final String v = variantName(tag);
+        return v == null ? languageName(tag) : languageName(tag) + " (" + v + ")";
+    }
+
+    private static String capital(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + s.substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
     @Override
     public void onLanguage(String lang) {
-        if (overlay != null) overlay.setLanguage(lang == null ? null : languageName(lang));
+        if (overlay != null) overlay.setLanguage(lang == null ? null : shownName(lang));
     }
 
     @Override
@@ -1482,11 +1562,61 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     /** A language menu row: the name, and a ✓ at the end when it's the current choice (as on the style rows). */
+    /** [ASR-VARIANTS] A › drawn as two strokes (a glyph's is too small at the subtitle's size), centred on the text; it
+     *  takes no line height, so the line stays where it was. */
+    public static final class ChevronSpan extends android.text.style.ReplacementSpan {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final float half; // half its height (dp)
+
+        public ChevronSpan() {
+            this(4.5f, 1.6f);
+        }
+
+        /** {@code half}: half its height, {@code stroke}: line width (dp) */
+        public ChevronSpan(float half, float stroke) {
+            this.half = half;
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(dpf2(stroke));
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        }
+
+        @Override
+        public int getSize(@androidx.annotation.NonNull android.graphics.Paint paint, CharSequence text, int start, int end, android.graphics.Paint.FontMetricsInt fm) {
+            return dp(3 + half + 1);
+        }
+
+        @Override
+        public void draw(@androidx.annotation.NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @androidx.annotation.NonNull android.graphics.Paint paint) {
+            draw(canvas, x + dp(3), y - paint.getTextSize() * .36f, paint.getColor());
+        }
+
+        /** The chevron's left edge at {@code x}, its middle at {@code cy}; {@code color} as the text's (its alpha too): one
+         *  path, so a translucent colour isn't doubled where two strokes would overlap at the tip. */
+        public void draw(Canvas canvas, float x, float cy, int color) {
+            p.setColor(color);
+            path.rewind();
+            path.moveTo(x, cy - dp(half));
+            path.lineTo(x + dp(half), cy);
+            path.lineTo(x, cy + dp(half));
+            canvas.drawPath(path, p);
+        }
+    }
+
+    /** [ASR-VARIANTS] the height of a language row with its variant underneath (dp) */
+    public static final int SUBTITLE_ROW_DP = 54;
+
     private static class CheckRow extends FrameLayout {
         private final boolean checked;
         private final android.graphics.Paint checkPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
         CheckRow(Context context, CharSequence text, int textColor, boolean checked) {
+            this(context, text, null, textColor, checked);
+        }
+
+        /** {@code subtitle}: a language's variant in use, under its name, with a › (the row opens the variants) */
+        CheckRow(Context context, CharSequence text, CharSequence subtitle, int textColor, boolean checked) {
             super(context);
             this.checked = checked;
             setWillNotDraw(false);
@@ -1496,7 +1626,23 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             title.setTextColor(textColor);
             title.setSingleLine(true);
             title.setGravity(Gravity.CENTER_VERTICAL);
-            addView(title, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT, 18, 0, 44, 0));
+            if (subtitle != null) {
+                final android.widget.LinearLayout lines = new android.widget.LinearLayout(context);
+                lines.setOrientation(android.widget.LinearLayout.VERTICAL);
+                lines.setGravity(Gravity.CENTER_VERTICAL);
+                lines.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                final TextView sub = new TextView(context);
+                final android.text.SpannableStringBuilder st = new android.text.SpannableStringBuilder(subtitle).append("\u00A0>");
+                st.setSpan(new ChevronSpan(3.25f, 1.25f), st.length() - 1, st.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // menus: a small one
+                sub.setText(st);
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                sub.setTextColor(Theme.multAlpha(textColor, .55f));
+                sub.setSingleLine(true);
+                lines.addView(sub, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+                addView(lines, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT, 18, 0, 44, 0));
+            } else {
+                addView(title, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT, 18, 0, 44, 0));
+            }
             checkPaint.setStyle(android.graphics.Paint.Style.STROKE);
             checkPaint.setStrokeWidth(dpf2(1.75f));
             checkPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
@@ -1505,10 +1651,18 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
 
         @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setCheckable(true); // the ✓ is drawn: TalkBack says "checked" / "not checked"
+            info.setChecked(checked);
+        }
+
+        @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
+            final float cy = getHeight() / 2f;
             if (checked) {
-                final float cy = getHeight() / 2f, x = getWidth() - dp(26);
+                final float x = getWidth() - dp(26);
                 canvas.drawLine(x - dp(5), cy, x - dp(1.5f), cy + dp(3.5f), checkPaint);
                 canvas.drawLine(x - dp(1.5f), cy + dp(3.5f), x + dp(5.5f), cy - dp(4), checkPaint);
             }
@@ -1518,6 +1672,12 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     /** [VOICE-LIVE] a language-menu row (name + ✓) for menus outside the dictation */
     public static View makeCheckRow(Context context, CharSequence text, int textColor, boolean checked) {
         return new CheckRow(context, text, textColor, checked);
+    }
+
+    /** [ASR-VARIANTS] the same with the language's variant in use under its name, with a › ({@code subtitle} null: none);
+     *  {@link #SUBTITLE_ROW_DP} tall. The row opens a second page (the variants). */
+    public static View makeCheckRow(Context context, CharSequence text, CharSequence subtitle, int textColor, boolean checked) {
+        return new CheckRow(context, text, subtitle, textColor, checked);
     }
 
     /** [VOICE-LIVE-AI] a styles-menu row (emoji / Ai icon + title) for menus outside the dictation */

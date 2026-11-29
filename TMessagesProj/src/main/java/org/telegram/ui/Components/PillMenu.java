@@ -87,7 +87,32 @@ public class PillMenu implements MenuOverlayHost {
         this.menuColors = menuColors;
         this.pillColors = pillColors;
         this.resourcesProvider = resourcesProvider;
-        layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, resourcesProvider);
+        // [ASR-VARIANTS] with a swipeback, as the chat's ⋮ menu: a row may open a second page (openPage)
+        layout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, org.telegram.messenger.R.drawable.popup_fixed_alert2, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
+    }
+
+    /** [ASR-VARIANTS] Slides in a second page (e.g. a language's variants): Back on top, then {@code rows}, each folding the
+     *  menu back and running its action, as {@link #addRow}. Back (or a swipe) returns to the first page. */
+    public PillMenu openPage(java.util.List<View> rows, java.util.List<Runnable> actions, int heightDp) {
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout page = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, org.telegram.messenger.R.drawable.popup_fixed_alert2, resourcesProvider);
+        final org.telegram.ui.ActionBar.ActionBarMenuSubItem back = ActionBarMenuItem.addItem(page, org.telegram.messenger.R.drawable.msg_arrow_back,
+            org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Back), false, resourcesProvider);
+        back.setOnClickListener(v -> layout.getSwipeBack().closeForeground());
+        page.addView(new ActionBarPopupWindow.GapView(context, resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+        for (int i = 0; i < rows.size(); i++) {
+            final View row = rows.get(i);
+            final Runnable action = actions.get(i);
+            row.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), .12f), Theme.RIPPLE_MASK_ALL));
+            row.setMinimumWidth(dp(220));
+            row.setOnClickListener(v -> {
+                if (!overlay.isOpened()) return;
+                pendingAction = action;
+                overlay.close(true);
+            });
+            page.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
+        }
+        layout.getSwipeBack().openForeground(layout.addViewToSwipeBack(page));
+        return this;
     }
 
     /** A row of any view (its own icon / text); tapping it folds the menu back and then runs {@code action}. */

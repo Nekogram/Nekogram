@@ -254,7 +254,7 @@ public class VoiceFieldOverlay extends View {
             // a new voice: nothing styled yet — only Enhance (the ↶ of an earlier voice must not carry over)
             revertShown = false;
             revertT = 0f;
-            languageName = null;
+            languageName = languageShort = languageShown = null;
             placeholder = null;
             hintLayout = null;
             langT = 0f;
@@ -1112,6 +1112,9 @@ public class VoiceFieldOverlay extends View {
     // listening, Send (the text as a message), each its own glass island
     private final String DETECTING = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDetecting);
     private String languageName, placeholder;
+    // [ASR-VARIANTS] the name without its variant ("Узбекский (кириллица)" → "Узбекский"), and the one drawn: the short one
+    // when the full one and Send don't fit in the field's width
+    private String languageShort, languageShown;
     private float langT, pressLang, pressGear, pressSendText, sendTextT, langLabelW, languageKnownT;
     private boolean langHidden;
     private final RectF langRect = new RectF(), gearRect = new RectF(), sendTextRect = new RectF();
@@ -1127,6 +1130,9 @@ public class VoiceFieldOverlay extends View {
     /** the language heard, or null: "Detecting…" */
     public void setLanguage(CharSequence name) {
         languageName = name == null ? null : name.toString();
+        final int v = languageName != null && languageName.endsWith(")") ? languageName.lastIndexOf(" (") : -1;
+        languageShort = v > 0 ? languageName.substring(0, v) : null;
+        languageShown = languageName;
         invalidate();
     }
 
@@ -1148,13 +1154,19 @@ public class VoiceFieldOverlay extends View {
     }
 
     private float langWidth() {
-        final float lw = langLabelW > 0 ? langLabelW : labelPaint.measureText(languageName != null ? languageName : DETECTING);
+        final float lw = langLabelW > 0 ? langLabelW : labelPaint.measureText(languageShown != null ? languageShown : DETECTING);
         return dp(12) + dp(18) + dp(6) + lw + dp(8) + dp(8) + dp(13);
     }
 
     private void drawLangPill(Canvas canvas, float a, float dt, boolean hasText) {
         languageKnownT = approach(languageKnownT, languageName != null ? 1f : 0f, dt, .09f);
-        final String label = languageName != null ? languageName : DETECTING;
+        languageShown = languageName;
+        if (languageShort != null) { // [ASR-VARIANTS] the variant goes when the pill and Send don't fit beside ⚙
+            final float room = field.right - (field.left + dp(2) + GEAR_W + dp(8))
+                - (!paused && hasText ? dp(8) + dp(12) + dp(22) + dp(8) + labelPaint.measureText(org.telegram.messenger.LocaleController.getString(R.string.Send)) + dp(16) : 0);
+            if (dp(12) + dp(18) + dp(6) + labelPaint.measureText(languageName) + dp(8) + dp(8) + dp(13) > room) languageShown = languageShort;
+        }
+        final String label = languageShown != null ? languageShown : DETECTING;
         final float lw = labelPaint.measureText(label);
         langLabelW = langLabelW <= 0 ? lw : approach(langLabelW, lw, dt, .11f);
         final float h = dp(36);
@@ -1294,11 +1306,11 @@ public class VoiceFieldOverlay extends View {
             canvas.drawText(DETECTING, tx0, ty0, detectHuePaint);
             if (languageKnownT > .01f && languageName != null) {
                 labelPaint.setAlpha((int) (255 * a * languageKnownT));
-                canvas.drawText(languageName, tx0, ty0, labelPaint);
+                canvas.drawText(languageShown, tx0, ty0, labelPaint);
             }
         } else {
             labelPaint.setAlpha((int) (255 * a * (.5f + .5f * languageKnownT)));
-            canvas.drawText(languageName != null ? languageName : DETECTING, tx0, ty0, labelPaint);
+            canvas.drawText(languageShown != null ? languageShown : DETECTING, tx0, ty0, labelPaint);
         }
         if (glint && (SystemClock.uptimeMillis() % 2200L) < 1100L) {
             detectGlintPaint.setShader(detectGlint);

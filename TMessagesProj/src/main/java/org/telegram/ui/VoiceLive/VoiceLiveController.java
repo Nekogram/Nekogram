@@ -92,11 +92,11 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         default Object enhanceStyle() { return null; }
         /** [VOICE-LIVE-LANG] the language menu growing out of the overlay's language pill: {@code names}, a ✓ on
          *  {@code checked}; {@code onPick} gets the index */
-        void showLanguageMenu(VoiceLiveOverlay overlay, java.util.List<CharSequence> names, int checked, org.telegram.messenger.Utilities.Callback<Integer> onPick);
+        void showLanguageMenu(VoiceLiveOverlay overlay, java.util.List<CharSequence> names, int checked, java.util.List<LangVariants> variants, org.telegram.messenger.Utilities.Callback<Integer> onPick);
         /** the speech recognition settings */
         void openSpeechSettings();
         /** [VOICE-FIELD-LANG] the language menu grown out of the field's language pill */
-        default void showFieldLanguageMenu(VoiceFieldOverlay f, java.util.List<CharSequence> names, int checked, org.telegram.messenger.Utilities.Callback<Integer> onPick, Runnable onSettings) {}
+        default void showFieldLanguageMenu(VoiceFieldOverlay f, java.util.List<CharSequence> names, int checked, java.util.List<LangVariants> variants, org.telegram.messenger.Utilities.Callback<Integer> onPick, Runnable onSettings) {}
         /** [VOICE-FIELD] the mic / once pills rise so the mic's centre is at {@code centerYInRoot} (k = how far, 0..1);
          *  NaN = back in place */
         default void setFieldMicLine(float centerYInRoot, float k) {}
@@ -906,10 +906,10 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         final boolean auto = org.telegram.ui.Dictation.DictationAsr.isAutoDetect();
         int checked = auto ? 0 : -1;
         for (int i = 0; i < langs.length; i++) {
-            names.add(org.telegram.ui.Dictation.DictationController.languageName(langs[i]));
+            names.add(org.telegram.ui.Dictation.DictationController.languageName(langs[i])); // [ASR-VARIANTS] a variant, if any, goes under it (LangVariants.subtitle)
             if (!auto && checked < 0 && org.telegram.ui.Dictation.DictationAsr.isLanguageEnabled(langs[i])) checked = i + 1;
         }
-        host.showFieldLanguageMenu(fieldOverlay, names, checked, i -> {
+        final org.telegram.messenger.Utilities.Callback<Integer> onPick = i -> {
             if (i == 0) {
                 org.telegram.ui.Dictation.DictationAsr.setAutoDetect(true);
                 return;
@@ -925,11 +925,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 sess.clear();
                 pushWords();
             }
-            fieldLanguage = org.telegram.ui.Dictation.DictationController.languageName(lang);
+            fieldLanguage = org.telegram.ui.Dictation.DictationController.shownName(lang);
             if (fieldOverlay != null) fieldOverlay.setLanguage(fieldLanguage);
             if (state == LIVE && recognizer != null) recognizer.setLanguage(lang); // the recording so far is heard again in it
             updatePlaceholder();
-        }, this::fieldSpeechSettings); // Settings is the menu's last item too
+        };
+        host.showFieldLanguageMenu(fieldOverlay, names, checked, variants(langs, auto, onPick), onPick, this::fieldSpeechSettings); // Settings is the menu's last item too
     }
 
     /** ⚙: the voice pauses into its preview (the field with it), the speech settings open */
@@ -1206,7 +1207,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     @Override
     public void onLanguage(String lang) {
-        final String name = lang == null ? null : org.telegram.ui.Dictation.DictationController.languageName(lang);
+        final String name = lang == null ? null : org.telegram.ui.Dictation.DictationController.shownName(lang);
         if (overlay != null && state == LIVE) overlay.setLanguage(name);
         if (fieldOverlay != null && field && state == LIVE) { // [VOICE-FIELD-LANG]
             fieldLanguage = name;
@@ -1224,7 +1225,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private void applySingleLanguage() {
         final String single = org.telegram.ui.Dictation.DictationAsr.singleLanguage();
         if (single == null) return;
-        final String name = org.telegram.ui.Dictation.DictationController.languageName(single);
+        final String name = org.telegram.ui.Dictation.DictationController.shownName(single);
         if (overlay != null) overlay.setLanguage(name);
         if (fieldOverlay != null && field) {
             fieldLanguage = name;
@@ -1254,10 +1255,10 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         final boolean auto = org.telegram.ui.Dictation.DictationAsr.isAutoDetect();
         int checked = auto ? 0 : -1;
         for (int i = 0; i < langs.length; i++) {
-            names.add(org.telegram.ui.Dictation.DictationController.languageName(langs[i]));
+            names.add(org.telegram.ui.Dictation.DictationController.languageName(langs[i])); // [ASR-VARIANTS] a variant, if any, goes under it (LangVariants.subtitle)
             if (!auto && checked < 0 && org.telegram.ui.Dictation.DictationAsr.isLanguageEnabled(langs[i])) checked = i + 1;
         }
-        host.showLanguageMenu(overlay, names, checked, i -> {
+        final org.telegram.messenger.Utilities.Callback<Integer> onPick = i -> {
             if (i == 0) {
                 org.telegram.ui.Dictation.DictationAsr.setAutoDetect(true);
                 return;
@@ -1274,10 +1275,56 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 text = "";
                 overlay.restartText();
             }
-            if (overlay != null) overlay.setLanguage(org.telegram.ui.Dictation.DictationController.languageName(lang));
+            if (overlay != null) overlay.setLanguage(org.telegram.ui.Dictation.DictationController.shownName(lang));
             if (state == LIVE && recognizer != null) recognizer.setLanguage(lang);
             updatePlaceholder();
-        });
+        };
+        host.showLanguageMenu(overlay, names, checked, variants(langs, auto, onPick), onPick);
+    }
+
+    /** [ASR-VARIANTS] A language row's variants: the one in use (its label, under the language's name: "Latin"), their
+     *  names ("Uzbek (Latin)"…), the one ticked (-1: none), and picking one by its index. */
+    public static final class LangVariants {
+        public final CharSequence subtitle;
+        public final java.util.List<CharSequence> names;
+        public final int checked;
+        public final org.telegram.messenger.Utilities.Callback<Integer> onPick;
+
+        LangVariants(CharSequence subtitle, java.util.List<CharSequence> names, int checked, org.telegram.messenger.Utilities.Callback<Integer> onPick) {
+            this.subtitle = subtitle;
+            this.names = names;
+            this.checked = checked;
+            this.onPick = onPick;
+        }
+    }
+
+    /** [ASR-VARIANTS] The variants of each language menu row (row 0, Auto-Detect, and a language with one: null); the one in
+     *  use ticked when its language is the one picked; picking one makes it its language's and picks the row. */
+    private static java.util.List<LangVariants> variants(String[] langs, boolean auto, org.telegram.messenger.Utilities.Callback<Integer> onPick) {
+        final java.util.ArrayList<LangVariants> out = new java.util.ArrayList<>();
+        out.add(null);
+        for (int i = 0; i < langs.length; i++) {
+            final String lang = langs[i];
+            final int row = i + 1;
+            final org.telegram.ui.Dictation.DictationAsr.Model m = org.telegram.ui.Dictation.DictationAsr.modelOf(lang);
+            final String[] v = m != null ? m.variants(lang) : new String[0];
+            if (v.length < 2) {
+                out.add(null);
+                continue;
+            }
+            final String current = org.telegram.ui.Dictation.DictationAsr.variant(m, lang);
+            final java.util.ArrayList<CharSequence> names = new java.util.ArrayList<>();
+            int checked = -1;
+            for (int j = 0; j < v.length; j++) {
+                names.add(org.telegram.ui.Dictation.DictationController.variantFullName(v[j]));
+                if (!auto && org.telegram.ui.Dictation.DictationAsr.isLanguageEnabled(lang) && v[j].equals(current)) checked = j;
+            }
+            out.add(new LangVariants(org.telegram.ui.Dictation.DictationController.variantName(current), names, checked, j -> {
+                org.telegram.ui.Dictation.DictationAsr.setVariant(lang, v[j]);
+                onPick.run(row);
+            }));
+        }
+        return out;
     }
 
     @Override

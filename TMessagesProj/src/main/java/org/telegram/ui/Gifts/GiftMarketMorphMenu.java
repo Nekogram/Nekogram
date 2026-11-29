@@ -37,7 +37,9 @@ public class GiftMarketMorphMenu extends FrameLayout {
     private final View anchor;
     private final Theme.ResourcesProvider rp;
     private final Backdrop backdrop;
-    private final LinearLayout column;
+    private LinearLayout column; // the page shown (the first, or one opened by openPage)
+    private LinearLayout firstPage;
+    private final FrameLayout pages; // [DICTATION] the pages, side by side while one slides over the other
     private final android.widget.ScrollView scroll; // holds the column: scrolls past maxHeight
     private int maxHeight = Integer.MAX_VALUE;
     private final Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -85,7 +87,9 @@ public class GiftMarketMorphMenu extends FrameLayout {
         scroll = new android.widget.ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
-        scroll.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pages = new FrameLayout(context);
+        pages.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(pages, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setOnClickListener(v -> close(null)); // tap outside
     }
@@ -212,6 +216,113 @@ public class GiftMarketMorphMenu extends FrameLayout {
         return this;
     }
 
+    // ---------------------------------------------------------------- [DICTATION] pages (swipeback)
+
+    private android.animation.ValueAnimator pageAnimator;
+    private final RectF pageFrom = new RectF(), pageTo = new RectF();
+    private int firstPageScroll; // where the first page was scrolled to when a page opened over it (back returns there)
+
+    /** Slides in a second page over this one (e.g. a language's variants): a Back row on top, then {@code rows} (each
+     *  runs its action as the menu folds back, as {@link #addRow}); the glass resizes to it. Back / the back key return. */
+    public GiftMarketMorphMenu openPage(java.util.List<View> rows, java.util.List<Runnable> actions, int heightDp) {
+        final LinearLayout page = new LinearLayout(getContext());
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(0, dp(6), 0, dp(6));
+        final ActionBarMenuSubItem back = new ActionBarMenuSubItem(getContext(), false, false, rp);
+        back.setTextAndIcon(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Back), org.telegram.messenger.R.drawable.msg_arrow_back);
+        back.setPadding(dp(18), 0, dp(18), 0);
+        back.setColors(textColor, Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, rp));
+        back.setBackground(Theme.createSelectorDrawable(lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+        styleRow(back);
+        back.setOnClickListener(v -> closePage());
+        page.addView(back, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
+        final View gap = new View(getContext());
+        gap.setBackgroundColor(lightContent ? 0x1AFFFFFF : Theme.multAlpha(textColor, .06f));
+        page.addView(gap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+        for (int i = 0; i < rows.size(); i++) {
+            final View row = rows.get(i);
+            final Runnable action = actions.get(i);
+            row.setBackground(Theme.createSelectorDrawable(lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+            if (action != null) row.setOnClickListener(v -> close(action));
+            page.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
+        }
+        firstPage = column;
+        slideTo(page, true);
+        return this;
+    }
+
+    /** On a page opened by {@link #openPage}: back to the first one. */
+    public boolean isInPage() {
+        return firstPage != null;
+    }
+
+    /** Back to the first page (false: already there). */
+    public boolean closePage() {
+        if (firstPage == null || closing) return false;
+        final LinearLayout first = firstPage;
+        firstPage = null;
+        slideTo(first, false);
+        return true;
+    }
+
+    /** {@code next} slides in from the right ({@code forward}) or the left, the shown page out the other way; the glass
+     *  resizes between their sizes (260 ms, ease-out). */
+    private void slideTo(LinearLayout next, boolean forward) {
+        if (pageAnimator != null) pageAnimator.end();
+        final LinearLayout prev = column;
+        // each page keeps its own scroll: the one coming in shows from its own place (a new page from its top, the first
+        // page where it was left) while the scroll view still stands at the one going out; set for real at the end
+        final int fromY = scroll.getScrollY(), toY = forward ? 0 : firstPageScroll;
+        if (forward) firstPageScroll = fromY;
+        pageFrom.set(to);
+        column = next;
+        if (next.getParent() == null) pages.addView(next, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < next.getChildCount(); i++) { // rows shown as is (the open cascade is over)
+            final View c = next.getChildAt(i);
+            c.setAlpha(1f);
+            c.setTranslationY(0);
+            c.setScaleX(1f);
+            c.setScaleY(1f);
+        }
+        computeRects();
+        pageTo.set(to);
+        to.set(pageFrom);
+        final float dir = forward ? 1f : -1f;
+        pageAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        pageAnimator.addUpdateListener(a -> {
+            final float t = (float) a.getAnimatedValue();
+            to.set(AndroidUtilities.lerp(pageFrom.left, pageTo.left, t), AndroidUtilities.lerp(pageFrom.top, pageTo.top, t),
+                AndroidUtilities.lerp(pageFrom.right, pageTo.right, t), AndroidUtilities.lerp(pageFrom.bottom, pageTo.bottom, t));
+            final float w = Math.max(pageFrom.width(), pageTo.width());
+            prev.setTranslationX(-dir * w * t);
+            prev.setAlpha(1f - t);
+            next.setTranslationX(dir * w * (1f - t));
+            next.setTranslationY(fromY - toY);
+            next.setAlpha(t);
+            requestLayout();
+            invalidate();
+        });
+        pageAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                pageAnimator = null;
+                pages.removeView(prev);
+                prev.setTranslationX(0);
+                prev.setAlpha(1f);
+                next.setTranslationX(0);
+                next.setTranslationY(0);
+                next.setAlpha(1f);
+                scroll.scrollTo(0, toY); // same frame as the offset going: no jump
+                to.set(pageTo);
+                requestLayout();
+                invalidate();
+            }
+        });
+        pageAnimator.setDuration(260);
+        pageAnimator.setInterpolator(EASE_OUT_CUBIC);
+        pageAnimator.start();
+    }
+
     private void computeRects() {
         computeFrom();
         column.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
@@ -246,7 +357,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        computeRects();
+        if (pageAnimator == null) computeRects(); // a page sliding in sets the size itself
         scroll.measure(MeasureSpec.makeMeasureSpec((int) to.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) to.height(), MeasureSpec.EXACTLY));
         scroll.layout((int) to.left, (int) to.top, (int) to.right, (int) to.bottom);
     }
@@ -281,11 +392,12 @@ public class GiftMarketMorphMenu extends FrameLayout {
             scroll.setScaleX(s);
             scroll.setScaleY(s);
         }
-        // rows cascade top → bottom: each fades + slides 6 dp + scales from 96%, ~22 ms apart in progress terms
+        // rows cascade top → bottom: each fades + slides 6 dp + scales from 96%, ~22 ms apart in progress terms; the delay
+        // stops growing after the 7th row, or the rows further down (a scrolling list) never got fully opaque at value 1
         final int n = column.getChildCount();
         for (int i = 0; i < n; ++i) {
             final View child = column.getChildAt(i);
-            final float local = Math.max(0f, Math.min(1f, (value - .30f - i * .045f) / .42f));
+            final float local = Math.max(0f, Math.min(1f, (value - .30f - Math.min(i, 6) * .045f) / .42f));
             final float e = 1f - (1f - local) * (1f - local); // ease-out
             child.setAlpha(e);
             child.setTranslationY(-dp(6) * (1f - e));
