@@ -34,42 +34,10 @@ public sealed class TlGen_updates_ChannelDifference : TlGen_Object {
     }
   }
 
-  public data class TL_updates_channelDifference(
-    public val `final`: Boolean,
-    public val pts: Int,
-    public val timeout: Int?,
-    public val new_messages: List<TlGen_Message>,
-    public val other_updates: List<TlGen_Update>,
-    public val chats: List<TlGen_Chat>,
-    public val users: List<TlGen_User>,
-  ) : TlGen_updates_ChannelDifference() {
-    internal val flags: UInt
-      get() {
-        var result = 0U
-        if (final) result = result or 1U
-        if (timeout != null) result = result or 2U
-        return result
-      }
-
-    public override fun serializeToStream(stream: OutputSerializedData) {
-      stream.writeInt32(MAGIC.toInt())
-      stream.writeInt32(flags.toInt())
-      stream.writeInt32(pts)
-      timeout?.let { stream.writeInt32(it) }
-      TlGen_Vector.serialize(stream, new_messages)
-      TlGen_Vector.serialize(stream, other_updates)
-      TlGen_Vector.serialize(stream, chats)
-      TlGen_Vector.serialize(stream, users)
-    }
-
-    public companion object {
-      public const val MAGIC: UInt = 0x2064674EU
-    }
-  }
-
   public data class TL_updates_channelDifferenceTooLong(
     public val `final`: Boolean,
     public val timeout: Int?,
+    public val topics: List<TlGen_ForumTopic>?,
     public val dialog: TlGen_Dialog,
     public val messages: List<TlGen_Message>,
     public val chats: List<TlGen_Chat>,
@@ -80,6 +48,7 @@ public sealed class TlGen_updates_ChannelDifference : TlGen_Object {
         var result = 0U
         if (final) result = result or 1U
         if (timeout != null) result = result or 2U
+        if (topics != null) result = result or 4U
         return result
       }
 
@@ -87,6 +56,7 @@ public sealed class TlGen_updates_ChannelDifference : TlGen_Object {
       stream.writeInt32(MAGIC.toInt())
       stream.writeInt32(flags.toInt())
       timeout?.let { stream.writeInt32(it) }
+      topics?.let { TlGen_Vector.serialize(stream, it) }
       dialog.serializeToStream(stream)
       TlGen_Vector.serialize(stream, messages)
       TlGen_Vector.serialize(stream, chats)
@@ -94,7 +64,43 @@ public sealed class TlGen_updates_ChannelDifference : TlGen_Object {
     }
 
     public companion object {
-      public const val MAGIC: UInt = 0xA4BCC6FEU
+      public const val MAGIC: UInt = 0x15B37781U
+    }
+  }
+
+  public data class TL_updates_channelDifference(
+    public val `final`: Boolean,
+    public val pts: Int,
+    public val timeout: Int?,
+    public val topics: List<TlGen_ForumTopic>?,
+    public val new_messages: List<TlGen_Message>,
+    public val other_updates: List<TlGen_Update>,
+    public val chats: List<TlGen_Chat>,
+    public val users: List<TlGen_User>,
+  ) : TlGen_updates_ChannelDifference() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (final) result = result or 1U
+        if (timeout != null) result = result or 2U
+        if (topics != null) result = result or 4U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt32(pts)
+      timeout?.let { stream.writeInt32(it) }
+      topics?.let { TlGen_Vector.serialize(stream, it) }
+      TlGen_Vector.serialize(stream, new_messages)
+      TlGen_Vector.serialize(stream, other_updates)
+      TlGen_Vector.serialize(stream, chats)
+      TlGen_Vector.serialize(stream, users)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0xD29DE13DU
     }
   }
 }

@@ -397,10 +397,16 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
                     invalidate();
                 }
             });
-            loadingAnimator.setDuration(320);
+            loadingAnimator.setDuration(scaleLoading ? 240 : 320);
             loadingAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             loadingAnimator.start();
         }
+    }
+
+    // [AI-ALWAYS] opt-in: label scales 1 -> .8 + fades, centred spinner scales .6 -> 1 + fades in (no vertical slide)
+    private boolean scaleLoading;
+    public void setScaleLoading(boolean scaleLoading) {
+        this.scaleLoading = scaleLoading;
     }
 
     public void setFlickeringLoading(boolean flickeringLoading) {
@@ -555,10 +561,20 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             if (loadingDrawable == null) {
                 loadingDrawable = new CircularProgressDrawable(text.getTextColor());
             }
-            int y = (int) ((1f - loadingT) * dp(24));
-            loadingDrawable.setBounds(0, y, getWidth(), y + getHeight());
-            loadingDrawable.setAlpha((int) (0xFF * loadingT));
-            loadingDrawable.draw(canvas);
+            if (scaleLoading) {
+                loadingDrawable.setBounds(0, 0, getWidth(), getHeight());
+                loadingDrawable.setAlpha((int) (0xFF * loadingT));
+                final float sc = AndroidUtilities.lerp(.6f, 1f, loadingT);
+                canvas.save();
+                canvas.scale(sc, sc, getWidth() / 2f, getHeight() / 2f);
+                loadingDrawable.draw(canvas);
+                canvas.restore();
+            } else {
+                int y = (int) ((1f - loadingT) * dp(24));
+                loadingDrawable.setBounds(0, y, getWidth(), y + getHeight());
+                loadingDrawable.setAlpha((int) (0xFF * loadingT));
+                loadingDrawable.draw(canvas);
+            }
             invalidate();
         }
 
@@ -566,8 +582,13 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             boolean restore = false;
             if (loadingT != 0) {
                 canvas.save();
-                canvas.translate(0, (int) (loadingT * dp(-24)));
-                canvas.scale(1, 1f - .4f * loadingT);
+                if (scaleLoading) {
+                    final float sc = 1f - .2f * loadingT;
+                    canvas.scale(sc, sc, getWidth() / 2f, getHeight() / 2f);
+                } else {
+                    canvas.translate(0, (int) (loadingT * dp(-24)));
+                    canvas.scale(1, 1f - .4f * loadingT);
+                }
                 restore = true;
             }
             float textWidth = text.getCurrentWidth();

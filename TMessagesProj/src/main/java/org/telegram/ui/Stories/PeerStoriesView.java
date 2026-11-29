@@ -7135,7 +7135,21 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
             if (storyItem != null) {
                 if (storyItem.media != null && storyItem.media.getDocument() != null) {
-                    return FileLoader.getInstance(currentAccount).getPathToAttach(storyItem.media.getDocument());
+                    // the viewer may have loaded the original or another quality: use whichever is on disk
+                    FileLoader fileLoader = FileLoader.getInstance(currentAccount);
+                    File file = fileLoader.getPathToAttach(StoriesController.getStoryVideoDocument(currentAccount, storyItem));
+                    if (file.exists()) {
+                        return file;
+                    }
+                    if (storyItem.media.document != null && (file = fileLoader.getPathToAttach(storyItem.media.document)).exists()) {
+                        return file;
+                    }
+                    for (TLRPC.Document document : storyItem.media.alt_documents) {
+                        if (document != null && (file = fileLoader.getPathToAttach(document)).exists()) {
+                            return file;
+                        }
+                    }
+                    return fileLoader.getPathToAttach(storyItem.media.getDocument());
                 } else if (storyItem.media != null && storyItem.media.photo != null) {
                     TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.photo.sizes, Integer.MAX_VALUE);
                     File file = FileLoader.getInstance(currentAccount).getPathToAttach(size, true);

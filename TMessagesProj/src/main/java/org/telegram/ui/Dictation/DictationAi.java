@@ -1,0 +1,118 @@
+// [DICTATION] AI styles for the dictation island. Uses the SAME tones as the composer's AI button / AIEditorAlert
+// (AiTonesController → TL_aicompose tones, rendered with their custom emoji) and the same request
+// (messages.composeMessageWithAI). "Enhance" = the default style (server: the default "voice" tone, made for transcribed
+// speech — drops filler words and repetitions, fixes punctuation). Only the server's tones are offered; a failed request
+// leaves the text as it was and reports the error.
+package org.telegram.ui.Dictation;
+
+import android.text.TextUtils;
+
+import org.telegram.messenger.AiTonesController;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_aicompose;
+
+import java.util.ArrayList;
+
+public class DictationAi {
+
+    /** One entry of the styles menu. */
+    public static class Style {
+        private final String title;
+        public final long emojiId;       // custom emoji of a server tone (0 = none)
+        public final TL_aicompose.AiComposeTone tone; // null = Enhance
+        public final boolean enhance;
+
+        Style(String title, long emojiId, TL_aicompose.AiComposeTone tone, boolean enhance) {
+            this.title = title;
+            this.emojiId = emojiId;
+            this.tone = tone;
+            this.enhance = enhance;
+        }
+
+        public String title() {
+            return enhance ? LocaleController.getString(R.string.SpeechToTextEnhance) : title;
+        }
+    }
+
+    public interface Result {
+        /** {@code text} null = failed; {@code error} is the server's (null on a timeout). */
+        void done(String text, TLRPC.TL_error error);
+    }
+
+    public static final Style ENHANCE = new Style(null, 0, null, true);
+
+    private static final long TIMEOUT_MS = 25_000;
+
+    private final int currentAccount;
+    private int requestId = -1;
+
+    public DictationAi(int currentAccount) {
+        this.currentAccount = currentAccount;
+        try {
+            MessagesController.getInstance(currentAccount).getTonesController().load();
+        } catch (Exception ignore) {}
+    }
+
+    /** The account's AI tones (from the server); empty until they're loaded. */
+    public ArrayList<Style> styles() {
+        final ArrayList<Style> list = new ArrayList<>();
+        final AiTonesController c = MessagesController.getInstance(currentAccount).getTonesController();
+        if (c != null) {
+            for (TL_aicompose.AiComposeTone tone : c.tones) {
+                if (tone == null || TextUtils.isEmpty(tone.title)) continue;
+                list.add(new Style(tone.title, tone.emoji_id, tone, false));
+            }
+        }
+        return list;
+    }
+
+    public void cancel() {
+        if (requestId >= 0) {
+            ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
+            requestId = -1;
+        }
+    }
+
+    public void apply(Style style, String text, Result result) {
+        cancel();
+        if (!style.enhance && style.tone == null) {
+            AndroidUtilities.runOnUIThread(() -> result.done(null, null));
+            return;
+        }
+        final long started = System.currentTimeMillis();
+        final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
+        final TLRPC.TL_textWithEntities t = new TLRPC.TL_textWithEntities();
+        t.text = text;
+        req.text = t;
+        if (style.enhance) {
+            req.tone = TL_aicompose.InputAiComposeTone.fromDefault("voice");
+        } else {
+            req.tone = TL_aicompose.InputAiComposeTone.from(style.tone);
+        }
+        final boolean[] done = new boolean[1];
+        // tones can take a while server-side; don't leave "Style…" shimmering forever
+        AndroidUtilities.runOnUIThread(() -> {
+            if (done[0]) return;
+            done[0] = true;
+            cancel();
+            result.done(null, null);
+        }, TIMEOUT_MS);
+        requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+            requestId = -1;
+            if (done[0]) return;
+            done[0] = true;
+            if (res != null && res.result_text != null && !TextUtils.isEmpty(res.result_text.text)) {
+                // keep the "Enhancing…" shimmer on screen for at least a beat
+                final long wait = Math.max(0, 900 - (System.currentTimeMillis() - started));
+                AndroidUtilities.runOnUIThread(() -> result.done(res.result_text.text, null), wait);
+            } else {
+                result.done(null, err);
+            }
+        });
+    }
+}

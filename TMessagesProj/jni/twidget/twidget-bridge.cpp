@@ -1,9 +1,10 @@
-// Android binding only. WidgetHost, validator and QuickJS are compiled directly from
+// Android binding only. WidgetHost, the validator and QuickJS are compiled directly from
 // jni/twidget/widget-sandbox; the renderer is TwidgetCore on its litehtml fork (jni/twidget/twidget).
 #include "twidget-bridge.h"
 #include "backend.h"
 #include "display_list.h"
 #include "renderer.h"
+#include "twidget/trusted_validator.h"
 #include "twidget/widget_host.h"
 #include <algorithm>
 #include <atomic>
@@ -18,7 +19,9 @@
 #include <string_view>
 #include <unordered_map>
 #ifdef __ANDROID__
+#include <android/log.h>
 #include <android/trace.h>
+#include <sys/resource.h>
 #endif
 
 namespace {
@@ -446,6 +449,7 @@ class AndroidBackend final : public twlite::Backend {
         image_ = e->GetMethodID(type, "loadImage", "(I[B)[F");
         record_ = e->GetMethodID(type, "record", "([B[BDIIFFII)V");
         signal_ = e->GetMethodID(type, "signal", "(I[B)V");
+        state_ = e->GetMethodID(type, "state", "(IF)V");
         intl_ = e->GetMethodID(type, "formatIntl", "([B)[B");
         canvas_run_ = e->GetMethodID(type, "canvasRun", "(III[I)V");
         canvas_read_ = e->GetMethodID(type, "canvasRead", "(IIIII)[B");
@@ -531,6 +535,13 @@ class AndroidBackend final : public twlite::Backend {
         e->DeleteLocalRef(text);
         check(e);
     }
+    // What changed for the client's frame clock (AndroidRenderer's kFrameWanted…): bits, and with kSchedule the delay to
+    // the next tick, ms. Flags only, so the isolated engine sends it one way and never waits for the client.
+    void state(int bits, float delay) {
+        auto *e = env();
+        e->CallVoidMethod(object_, state_, bits, delay);
+        check(e);
+    }
     void canvas_run(int id, int w, int h, const std::vector<twlite::CanvasOp> &ops) override {
         auto *e = env();
         canvasWords_.clear();
@@ -601,7 +612,7 @@ class AndroidBackend final : public twlite::Backend {
   private:
     jobject object_;
     std::vector<jint> canvasWords_;
-    jmethodID font_, delete_, width_, image_, record_, signal_, intl_, canvas_run_, canvas_read_, canvas_release_, text_,
+    jmethodID font_, delete_, width_, image_, record_, signal_, state_, intl_, canvas_run_, canvas_read_, canvas_release_, text_,
         layer_;
 };
 
@@ -632,6 +643,7 @@ class AndroidRenderer final : public twidget::Renderer {
         document_.set_compositing(true);
     }
     void load() override {
+        Turn turn(*this);
         guard([&] {
             if (onMessage)
                 onMessage("{\"type\":\"ready\"}");
@@ -639,12 +651,13 @@ class AndroidRenderer final : public twidget::Renderer {
         });
     }
     void send(const std::string &json) override {
+        Turn turn(*this);
         guard([&] {
             auto message = twidget::Json::parse(json);
             if (!message)
                 return;
             if ((*message)["type"].asString() == "requestFrame") {
-                backend_->signal(1);
+                note(kFrameWanted);
                 return;
             }
             if ((*message)["type"].asString() == "frozen")
@@ -686,6 +699,7 @@ class AndroidRenderer final : public twidget::Renderer {
         }
     }
     void setTheme(const std::string &theme) override {
+        Turn turn(*this);
         guard([&] {
             std::vector<twidget::Json> out;
             document_.set_theme(theme == "dark", out);
@@ -694,6 +708,7 @@ class AndroidRenderer final : public twidget::Renderer {
         });
     }
     void setWidth(double width) override {
+        Turn turn(*this);
         guard([&] {
             std::vector<twidget::Json> out;
             TraceScope trace("WidgetSandbox:ResizeLayout");
@@ -704,15 +719,17 @@ class AndroidRenderer final : public twidget::Renderer {
     }
     void destroy() override { destroyed_ = true; }
     void repaint() {
+        Turn turn(*this);
         guard([&] {
             // The UI lost its display lists: layers are recorded again too.
             repaintNeeded_ = true;
             layerVersions_.clear();
-            backend_->signal(2);
+            note(kDirty);
         });
     }
     // A mouse sends no touch events; `modifiers` bit0 alt, bit1 ctrl, bit2 meta, bit3 shift; `button` 2 the secondary.
     void touch(int action, float x, float y, int pointer, bool primary, bool mouse, int modifiers, int button) {
+        Turn turn(*this);
         guard([&] {
             // TwidgetCore keeps the finger rule itself (widget-sandbox v0.3.0, twidget 710bb77): a finger's pointerdown
             // and mousedown are untrusted, a mouse keeps its press.
@@ -728,6 +745,7 @@ class AndroidRenderer final : public twidget::Renderer {
     }
     // A mouse over the widget with no button down (0) or leaving it (1): :hover and the over/out events.
     void hover(int action, float x, float y, int modifiers) {
+        Turn turn(*this);
         guard([&] {
             dispatch(document_.hover(action, x, y, modifiers));
             cursor();
@@ -735,6 +753,10 @@ class AndroidRenderer final : public twidget::Renderer {
         });
     }
     void tick(float ms, bool frame, bool animate, bool paint) {
+        Turn turn(*this);
+        // The client's tick that paints is on its way no more: the next change tells it again.
+        if (paint)
+            dirtySent_ = false;
         guard([&] {
             ticks_++;
             if (frame && !frozen_ && onMessage) {
@@ -820,10 +842,7 @@ class AndroidRenderer final : public twidget::Renderer {
             recorder_.async([this, job] { record(*job); });
             repaintNeeded_ = false;
         });
-        try {
-            backend_->signal(6);
-        } catch (...) {
-        }
+        note(kTickDone);
     }
 
   private:
@@ -869,10 +888,11 @@ class AndroidRenderer final : public twidget::Renderer {
             }
         }
         recording_ = false;
-        // A frame painted while this one was recording waited for it: ask for the tick that paints it.
+        // A frame painted while this one was recording waited for it: ask for the tick that paints it (the recorder's
+        // thread: straight to the client, the host thread's turn is not its own).
         if (paintWaiting_.exchange(false) && !destroyed_) {
             try {
-                backend_->signal(2);
+                backend_->state(kDirty, 0);
             } catch (...) {
             }
         }
@@ -888,9 +908,41 @@ class AndroidRenderer final : public twidget::Renderer {
                 onDiag("android-renderer", error.what());
         }
     }
+    // What the host thread's work changed for the client's frame clock (WidgetSandboxSession#onWorkerState). The bits
+    // of one piece of work (a tick, a batch of ops, a touch) go out together when it ends, in one call: four separate
+    // calls a frame, each a round trip to the client's process, was what the isolated engine paid before.
+    enum : int { kFrameWanted = 1, kDirty = 2, kTickDone = 4, kSchedule = 8 };
+    struct Turn {
+        AndroidRenderer &renderer;
+        explicit Turn(AndroidRenderer &r) : renderer(r) { renderer.turns_++; }
+        ~Turn() {
+            if (--renderer.turns_ == 0)
+                renderer.flush();
+        }
+    };
+    void note(int bits) {
+        pending_ |= bits;
+        if (turns_ == 0)
+            flush();
+    }
+    void flush() {
+        int bits = pending_;
+        pending_ = 0;
+        if (!bits || destroyed_)
+            return;
+        if (bits & kDirty)
+            dirtySent_ = true;
+        try {
+            backend_->state(bits, float(scheduled_));
+        } catch (...) {
+            // The client is gone: its death ends the session.
+        }
+    }
     void dirty() {
-        if (document_.dirty())
-            backend_->signal(2);
+        // Once per paint: the client keeps the flag until its tick that paints (tick() lets the next one out), so
+        // the batches and moves between two frames do not each cross the process boundary.
+        if (document_.dirty() && !dirtySent_)
+            note(kDirty);
         schedule();
     }
     // Tells the View when the next tick is due: every frame, after a delay, or never.
@@ -908,7 +960,7 @@ class AndroidRenderer final : public twidget::Renderer {
         if (delay == 0 && scheduled_ == 0)
             return;
         scheduled_ = delay;
-        backend_->signal(7, std::to_string(delay));
+        note(kSchedule);
     }
     // The CSS cursor where the mouse is, to the View when it changes (signal 11).
     void cursor() {
@@ -935,6 +987,10 @@ class AndroidRenderer final : public twidget::Renderer {
     std::string lastText_ = "[]";
     std::string cursor_ = "auto";
     double scheduled_ = -1;
+    // The host thread's: the bits waiting for the end of its work, how deep in it, and whether the client knows the
+    // document is dirty.
+    int pending_ = 0, turns_ = 0;
+    bool dirtySent_ = false;
     // The native work since the last recorded frame, ms (the stress runner's breakdown).
     double receiveMs_ = 0, animateMs_ = 0;
     // The frame pipeline since the last recorded frame: ticks, rAF frames sent to the widget, and how long the widget
@@ -1008,6 +1064,9 @@ twidget::WidgetContext parseContext(const twidget::Json &value) {
     context.wallet = value["wallet"].asBool();
     if (value["chatType"].isString())
         context.chatType = value["chatType"].asString();
+    // The bot's profile page (docs/sdk-v1.md §2.19): no chat there, the glue drops a chat type itself.
+    if (value["surface"].asString() == "profile")
+        context.surface = twidget::WidgetSurface::Profile;
     const auto &viewer = value["viewer"];
     if (viewer["id"].isNumber()) {
         twidget::WidgetViewer v;
@@ -1033,6 +1092,16 @@ twidget::WidgetContentSafeArea parseSafeArea(const twidget::Json &value) {
     area.left = get("left");
     area.cornerLeft = get("cornerLeft");
     area.cornerRight = get("cornerRight");
+    return area;
+}
+// {"top","right","bottom","left"} in CSS px, the device's edges (docs/sdk-v1.md §2.17); a missing one is 0.
+twidget::WidgetSafeArea parseDeviceSafeArea(const twidget::Json &value) {
+    twidget::WidgetSafeArea area;
+    auto get = [&](const char *name) { return value[name].isNumber() ? value[name].asNumber() : 0.0; };
+    area.top = get("top");
+    area.right = get("right");
+    area.bottom = get("bottom");
+    area.left = get("left");
     return area;
 }
 // {"local":{k:v},"session":{k:v}} as WidgetSandboxStorage keeps it.
@@ -1114,10 +1183,37 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxN
     resourceCache[bytes(e, key)] = std::move(value);
 }
 
+// A process kept ready for a widget makes the widget-independent half of its validator now (its thread, its context
+// with the bundle evaluated: most of what `create` otherwise waits for); the next session of these bundles takes it.
+// The engine's own context is not made ahead: the sandbox bundle reads the clock while it is evaluated (the origin of
+// the widget's performance.now()), so a context evaluated early would start the widget's clock early.
+extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_prepare(JNIEnv *e, jclass,
+                                                                                               jbyteArray path) {
+    try {
+        twidget::TrustedValidator::prepare(resources(bytes(e, path)), twidget::QuickJSBackend::Native);
+    } catch (const std::exception &) {
+        // The session makes its own.
+    }
+}
+
 extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_create(
     JNIEnv *e, jclass, jbyteArray path, jbyteArray html, jbyteArray theme, jfloat width, jfloat dpr,
     jint cpuMultiplier, jbyteArray locale, jbyteArray storage, jbyteArray sdk, jbyteArray stoppedLabel,
     jboolean visible, jobject backend) {
+    // The session's threads are made in this call and take this thread's priority. In the isolated engine that is the
+    // caller's, carried over by binder: the client starts sessions from a background thread (nice 10), and the
+    // widget's JavaScript, its layout and its frames then all ran at nice 10, behind everything else on the phone.
+    struct Priority {
+        int before = getpriority(PRIO_PROCESS, 0);
+        Priority() {
+            if (before > 0)
+                setpriority(PRIO_PROCESS, 0, 0);
+        }
+        ~Priority() {
+            if (before > 0)
+                setpriority(PRIO_PROCESS, 0, before);
+        }
+    } priority;
     try {
         auto session = std::make_shared<Session>();
         session->backend = std::make_shared<AndroidBackend>(e, backend);
@@ -1134,6 +1230,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandbox
             options.context = parseContext((*value)["context"]);
             // The client's time over the widget's corner at boot, so the first height already has its band.
             options.contentSafeArea = parseSafeArea((*value)["contentSafeArea"]);
+            // A profile page (context.surface): the device's edges and the whole area edge to edge, before the first render.
+            options.safeArea = parseDeviceSafeArea((*value)["safeArea"]);
+            if ((*value)["viewportHeight"].isNumber())
+                options.viewportHeight = (*value)["viewportHeight"].asNumber();
         }
         options.cpuLimitMs *= cpuMultiplier;
         options.cpuQuotaMs *= cpuMultiplier;
@@ -1164,7 +1264,34 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandbox
             std::make_shared<AndroidIntl>(session->backend));
         session->host->stoppedLabel = bytes(e, stoppedLabel);
         auto target = session->backend;
-        session->host->onChange = [target](const twidget::WidgetDiagnostics &d) {
+        auto bootLogged = std::make_shared<bool>(!conformanceReports);
+        // Debug runs: every diagnostic of the widget goes to logcat once (a dropped batch, a throttled task).
+        struct DiagLog {
+            std::mutex mutex;
+            std::map<std::string, size_t> seen;
+            std::string error;
+        };
+        auto diagLog = std::make_shared<DiagLog>();
+        session->host->onChange = [target, bootLogged, diagLog](const twidget::WidgetDiagnostics &d) {
+            if (conformanceReports) {
+                std::lock_guard<std::mutex> lock(diagLog->mutex);
+                for (const auto &[kind, entry] : d.diags) {
+                    size_t &seen = diagLog->seen[kind];
+                    for (size_t i = seen; i < entry.second.size(); i++)
+                        __android_log_print(ANDROID_LOG_INFO, "WidgetEngine", "diag %s: %.400s", kind.c_str(), entry.second[i].c_str());
+                    seen = entry.second.size();
+                }
+                if (d.lastError && *d.lastError != diagLog->error)
+                    __android_log_print(ANDROID_LOG_INFO, "WidgetEngine", "error: %.400s", d.lastError->c_str());
+                diagLog->error = d.lastError.value_or("");
+            }
+            // Debug runs: how long the engine's own bundle took, once.
+            if (!*bootLogged) {
+                if (auto boot = d.diags.find("boot"); boot != d.diags.end() && !boot->second.second.empty()) {
+                    *bootLogged = true;
+                    __android_log_print(ANDROID_LOG_INFO, "WidgetEngine", "boot: %s", boot->second.second.front().c_str());
+                }
+            }
             auto j = twidget::Json::object();
             j.set("loaded", d.loaded)
                 .set("rendered", d.rendered)
@@ -1174,10 +1301,18 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandbox
             j.set("queries", d.stats.queries)
                 .set("queryMs", d.stats.queryMs)
                 .set("throttled", d.stats.throttledTasks);
+            // What the quotas count besides the widget's own JavaScript: the validator's time goes to the JS quota, layout
+            // queries and ops to the main-thread window; and the engine's last word on a deferral, which names the window.
+            j.set("validatorMs", d.stats.validatorMs);
+            if (auto held = d.diags.find("cpu-throttled"); held != d.diags.end() && !held->second.second.empty())
+                j.set("throttle", held->second.second.back());
             j.set("memoryBytes", double(d.stats.memoryBytes)).set("height", d.height);
             // The edge that stays put when the height changes (docs/sdk-v1.md §2.12): set before the size it anchors.
             j.set("resizeAnchor", d.resizeAnchor);
             j.set("dead", d.dead.value_or("")).set("error", d.lastError.value_or(""));
+            // How the sandbox bundle was evaluated and how long it took ("sandbox bundle eval 8 ms (bytecode)").
+            if (auto boot = d.diags.find("boot"); boot != d.diags.end() && !boot->second.second.empty())
+                j.set("boot", boot->second.second.back());
             if (!d.diags.empty()) {
                 auto last = d.diags.rbegin();
                 j.set("diagnostic",
@@ -1333,8 +1468,24 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxN
     if (!s)
         return;
     auto value = twidget::Json::parse(bytes(e, area));
-    if (value)
-        s->input([owner = s.get(), inset = parseSafeArea(*value)](auto &) { owner->host->setContentSafeArea(inset); });
+    if (!value)
+        return;
+    // A profile page passes {"content":{…},"device":{…},"viewportHeight":h} on a rotation or a window resize; a bubble
+    // the content inset alone.
+    const twidget::Json &v = *value;
+    if (v["content"].isObject() || v["device"].isObject() || v["viewportHeight"].isNumber()) {
+        auto content = parseSafeArea(v["content"]);
+        auto device = parseDeviceSafeArea(v["device"]);
+        double viewport = v["viewportHeight"].isNumber() ? v["viewportHeight"].asNumber() : -1;
+        s->input([owner = s.get(), content, device, viewport](auto &) {
+            if (viewport >= 0)
+                owner->host->setViewportHeight(viewport);
+            owner->host->setSafeArea(device);
+            owner->host->setContentSafeArea(content);
+        });
+        return;
+    }
+    s->input([owner = s.get(), inset = parseSafeArea(v)](auto &) { owner->host->setContentSafeArea(inset); });
 }
 // The widget's state changed (updateMessageWidgetData, a polled public_data): the full state, `data` of the sdk JSON.
 extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_data(JNIEnv *e, jclass,
@@ -1458,6 +1609,7 @@ extern "C" bool registerTwidgetNatives(JNIEnv *e) {
     const JNINativeMethod methods[] = {
         BIND(create, "([B[B[BFFI[B[B[B[BZLjava/lang/Object;)J"),
         BIND(registerResources, "([B[B[B[B[B[B)V"),
+        BIND(prepare, "([B)V"),
         BIND(destroy, "(J)V"),
         BIND(visible, "(JZ)V"),
         BIND(theme, "(J[B)V"),

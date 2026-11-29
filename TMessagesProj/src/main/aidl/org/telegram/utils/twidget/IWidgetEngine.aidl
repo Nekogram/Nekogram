@@ -23,9 +23,14 @@ interface IWidgetEngine {
             int modifiers, int button);
     oneway void hover(long session, int action, float x, float y, int modifiers);
 
-    /** The bundles read and registered now, so that the first session does not wait for them (WidgetRemoteEngine#prewarm). */
+    /**
+     * The bundles read and registered now, so that the first session does not wait for them (WidgetRemoteEngine#prewarm).
+     */
     oneway void warmup();
 
-    /** Debug switches for sessions made from now on (WidgetSandboxNative#conformance, #attackScan, #limits). */
+    /**
+     * Debug switches for sessions made from now on (WidgetSandboxNative#conformance, #attackScan, #limits). Private
+     * builds only: the client of any other build does not call it and the engine ignores it.
+     */
     void debug(boolean conformance, boolean attackScan, in byte[] limits);
 }

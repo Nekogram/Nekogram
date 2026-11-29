@@ -74,10 +74,36 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
 
     private final ColoredImageSpan[] coloredImageSpansTon = new ColoredImageSpan[1];
 
-    private void updateBalance(boolean animated) {
-        final StarsController c = StarsController.getInstance(currentAccount, currency);
-        final AmountUtils.Amount balance = c.getBalanceAmount();
+    private boolean walletBalance;
 
+    /** Shows the built-in wallet's Gram balance instead of the Stars/TON earnings balance. */
+    public void setWalletBalance() {
+        walletBalance = true;
+        currency = AmountUtils.Currency.TON;
+        // Design "Offer to Buy": a light one-line pill "Balance: 💎 1,434.45 ›".
+        setPadding(dp(14), dp(7), dp(12), dp(7));
+        ThemeBind.fillBackground(this, Theme.createRoundRectDrawable(dp(18), Theme.getColor(Theme.key_dialogBackground, resourcesProvider)), ThemeBind.of(Theme.key_dialogBackground), resourcesProvider);
+        setElevation(dp(2));
+        ThemeBind.textColor(textView1, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        textView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        textView2.setVisibility(GONE);
+        if (org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).getBalance() == 0) {
+            org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).invalidateState();
+        }
+        updateBalance(false);
+    }
+
+    private void updateBalance(boolean animated) {
+        final AmountUtils.Amount balance = walletBalance ?
+            AmountUtils.Amount.fromNano(org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).getBalance(), AmountUtils.Currency.TON) :
+            StarsController.getInstance(currentAccount, currency).getBalanceAmount();
+
+        if (walletBalance) {
+            final String amount = balance.round(2).asFormatString(',');
+            textView1.setText(AndroidUtilities.replaceArrows(StarsIntroActivity.replaceStarsWithPlain(true,
+                LocaleController.formatString(R.string.GiftOnchainOfferBalance, "⭐️ " + amount), .85f, coloredImageSpansTon), true, dp(2), dp(.5f)));
+            return;
+        }
         if (currency == AmountUtils.Currency.STARS) {
             textView1.setText(StarsIntroActivity.replaceStarsWithPlain(LocaleController.formatString(R.string.Gift2MessageStarsInfo, LocaleController.formatNumber(balance.asDecimal(), ',')), .60f));
 
@@ -111,6 +137,7 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
         updateBalance(false);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starBalanceUpdated);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.botStarsUpdated);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.walletUpdate);
     }
 
     @Override
@@ -118,11 +145,12 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
         super.onDetachedFromWindow();
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.starBalanceUpdated);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.botStarsUpdated);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.walletUpdate);
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.starBalanceUpdated) {
+        if (id == NotificationCenter.starBalanceUpdated || id == NotificationCenter.walletUpdate && walletBalance) {
             updateBalance(true);
         }
     }

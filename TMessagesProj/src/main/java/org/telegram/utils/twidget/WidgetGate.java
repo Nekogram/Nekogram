@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
  * <li>links and copyText: one per press the client delivered to the visible widget, within {@link #PRESS_MS};
  * <li>requests: with `can_query`, one in flight; as a press's (consuming it) or, with `background_query` and no wallet,
  * at most one per {@link #BACKGROUND_MS}; wallet calls with `context.wallet`, as a press's or within {@link #PRESS_MS}
- * of the answer to a request with the wallet card that a press sent (the engine's grant);
+ * of the answer to a request or a wallet call that a press or such an answer let out (the engine's grant, §2.18);
  * <li>haptics: shown, at most {@link #HAPTICS_PER_SECOND}; the engine's sizes for links, texts and request data.
  * </ul>
  * Thread-safe: presses come from UI, the engine's calls from its threads.
@@ -70,7 +70,9 @@ final class WidgetGate {
         long now = SystemClock.elapsedRealtime();
         if (visible && pressAvailable(now)) {
             usedPress = presses;
-            granting = withWallet;
+            // A press's call uses the grant up and its answer brings the next one; a background request does neither.
+            grantAt = Long.MIN_VALUE / 2;
+            granting = true;
         } else {
             if (!backgroundQuery || withWallet || now - lastBackground < BACKGROUND_MS) return false;
             lastBackground = now;
@@ -79,12 +81,14 @@ final class WidgetGate {
         return true;
     }
 
-    /** A wallet call: a press's, or within the grant of an answered request with the wallet card. */
+    /** A wallet call: a press's, or within the grant of the answer to a call a press or a grant let out. */
     synchronized boolean walletCall(String call, boolean visible) {
         if (!wallet || requestInFlight || call == null || call.length() > MAX_WALLET_CALL || !visible) return false;
         long now = SystemClock.elapsedRealtime();
         if (pressAvailable(now)) usedPress = presses;
         else if (now - grantAt > PRESS_MS) return false;
+        grantAt = Long.MIN_VALUE / 2;
+        granting = true;
         requestInFlight = true;
         return true;
     }

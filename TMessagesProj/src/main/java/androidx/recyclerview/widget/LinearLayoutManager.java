@@ -2619,4 +2619,14 @@ public class LinearLayoutManager extends RecyclerView.LayoutManager implements
     public void setNeedFixEndGap(boolean needFixEndGap) {
         this.needFixEndGap = needFixEndGap;
     }
+
+    // same as scrollToPositionWithOffset, but without requestLayout: to be called from inside onLayoutChildren
+    public void setPendingScrollPositionNoLayout(int position, int offset, boolean bottom) {
+        mPendingScrollPosition = position;
+        mPendingScrollPositionOffset = offset;
+        mPendingScrollPositionBottom = bottom;
+        if (mPendingSavedState != null) {
+            mPendingSavedState.invalidateAnchor();
+        }
+    }
 }

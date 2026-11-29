@@ -14,6 +14,7 @@ import static org.telegram.ui.Components.TranslateAlert2.languageName;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
@@ -85,6 +86,7 @@ import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.EditTextCell;
+import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
@@ -131,6 +133,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private String to_lang;
     private String translateTone;
     private String translateToneTitle;
+    private TL_aicompose.AiComposeTone translateToneObj; // [AI-ALWAYS] style picked in the Translate language popup (null = Neutral)
     private boolean emojify;
 
     private final AiTonesController tonesController;
@@ -153,7 +156,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private final FrameLayout bulletinContainer;
 
     public AIEditorAlert(Context context, Theme.ResourcesProvider resourcesProvider) {
-        super(context, null, true, false, false, false, ActionBarType.SLIDING, resourcesProvider);
+        // [AI-ALWAYS] stackFromEnd: the sheet's bottom (Apply row) stays put; content changes (loading -> result, the
+        // 50/60dp Always cell) grow / shrink the sheet upward, the item animator moves the top edge smoothly
+        super(context, null, true, false, false, true, ActionBarType.SLIDING, resourcesProvider);
 
         tonesController = MessagesController.getInstance(currentAccount).getTonesController();
         tonesController.load();
@@ -302,6 +307,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }));
 
         button = new ButtonWithCounterView(context, resourcesProvider).setRound();
+        button.setScaleLoading(true); // [AI-ALWAYS]
         buttonContainer.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 1, Gravity.FILL));
 
         sendButton = new ButtonWithCounterView(context, resourcesProvider).setRound();
@@ -379,7 +385,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         itemAnimator.setSupportsChangeAnimations(false);
         itemAnimator.setDelayAnimations(false);
         itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        itemAnimator.setDurations(350);
+        itemAnimator.setDurations(300); // [AI-ALWAYS] was 350
         recyclerListView.setItemAnimator(itemAnimator);
         recyclerListView.setOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -454,6 +460,28 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private boolean errored;
     private boolean showLimit;
     private boolean buttonShowLimit;
+    // [AI-ALWAYS] Apply loading: the spinner only for requests longer than 150 ms, and once shown it stays >= 300 ms
+    private boolean buttonLoadingShown;
+    private long buttonLoadingShownAt;
+    private Runnable buttonLoadingRunnable;
+
+    private void setButtonLoading(boolean want) {
+        if (buttonLoadingRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(buttonLoadingRunnable);
+            buttonLoadingRunnable = null;
+        }
+        if (want == buttonLoadingShown) return;
+        final long delay = want ? 150 : Math.max(0, 300 - (android.os.SystemClock.uptimeMillis() - buttonLoadingShownAt));
+        buttonLoadingRunnable = () -> {
+            buttonLoadingRunnable = null;
+            buttonLoadingShown = want;
+            if (want) buttonLoadingShownAt = android.os.SystemClock.uptimeMillis();
+            button.setLoading(want);
+        };
+        if (delay <= 0) buttonLoadingRunnable.run();
+        else AndroidUtilities.runOnUIThread(buttonLoadingRunnable, delay);
+    }
+
     private void updateButton(boolean animated) {
         if (errored) {
             button.setText(getString(R.string.OK));
@@ -487,7 +515,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 button.setOnClickListener(v -> dismiss());
             }
         }
-        button.setLoading(loading);
+        setButtonLoading(loading); // [AI-ALWAYS] debounced, scale + crossfade
 
         if (animated && buttonShowLimit == showLimit) return;
         buttonShowLimit = showLimit;
@@ -519,6 +547,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
 
     private void showStyleHint() {
+        if (styleTabs != null && styleTabs.getSelectedTone() != null) return; // [AI-ALWAYS] the chat's style is already picked
         if (styleHint != null) {
             styleHint.hide();
             styleHint = null;
@@ -530,6 +559,12 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         styleHint.setRounding(20);
         styleHint.setShadow(dp(12), 0, dp(4), Theme.multAlpha(0xFF000000, .25f));
         styleHint.setText(getString(R.string.AIEditorChooseStyle));
+        if (androidx.core.graphics.ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) < .5f) {
+            // [AI-ALWAYS] night: lighten instead of darken (light translucent glass, light primary text)
+            styleHint.setBgColor(0x38FFFFFF);
+            styleHint.setTextColor(0xFFFFFFFF);
+            styleHint.setShadow(dp(12), 0, dp(4), Theme.multAlpha(0xFF000000, .12f));
+        }
         styleHint.setJoint(0.5f, 0);
         styleHint.setDuration(8000L);
         containerView.addView(styleHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 200, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 0, 0, 0));
@@ -627,9 +662,29 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 .show();
             return;
         }
-        if (styleTabs.getSelectedTone() == tone) return;
+        if (styleTabs.getSelectedTone() == tone) {
+            deselectStyle(); // [AI-ALWAYS] second tap on the selected chip deselects it
+            return;
+        }
         styleTabs.selectTone(tone);
         request();
+        adapter.update(true);
+    }
+
+    /** [AI-ALWAYS] Back to the initial "no style" state: Original preview, "Always" off + its subtitle gone. */
+    private void deselectStyle() {
+        if (loading || styledTextLoading) cancelRequest();
+        styleTabs.selectTab(-1);
+        styledTextLoading = false;
+        styledText = null;
+        styledTextRich = null;
+        lastRequest[TAB_STYLE] = null;
+        if (hasAlways() && AiAlways.get(currentAccount, dialogId) != null) {
+            AiAlways.set(currentAccount, dialogId, null);
+            if (onAlwaysChanged != null) onAlwaysChanged.run();
+        }
+        updateButton();
+        request(); // emoji-only still rewrites; otherwise a no-op that refreshes the Always cell
         adapter.update(true);
     }
 
@@ -926,6 +981,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         this.dialogId = dialogId;
         this.editing = editing;
         this.onSendListener = onSend;
+        ensureAlwaysCell(); // [AI-ALWAYS]
         return this;
     }
     public AIEditorAlert setOnSendRich(long dialogId, Utilities.Callback4<TL_iv.RichMessage, Integer, Integer, Boolean> onSend) {
@@ -1098,7 +1154,258 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             items.add(isRich() ? previewItem(6, fixedTextLoading || fixedTextRich == null ? textRich : fixedTextRich, fixedTextLoading) : TranslateAlert3.Text.Factory.of(fixedTextLoading ? 7 : 6, fixedText, false, false, null, null, !fixedTextLoading ? this::copyResult : null));
         }
         adapter.whiteSectionEnd();
+        if (hasAlways()) { // [AI-ALWAYS]
+            items.add(UItem.asShadow(21, null));
+            adapter.whiteSectionStart();
+            items.add(UItem.asCustom(20, alwaysCell));
+            adapter.whiteSectionEnd();
+            items.add(UItem.asShadow(22, ALWAYS_FOOTER));
+            return;
+        }
         items.add(UItem.asShadow(null));
+    }
+
+    // ---------------------------------------------------------------- [AI-ALWAYS] "Always use in this chat"
+
+    private static final String ALWAYS_TITLE = "Always use in this chat";
+    private static final String ALWAYS_FOOTER = "Every message you send in this chat will be rewritten with these settings.";
+    private AlwaysCell alwaysCell;
+    private Runnable onAlwaysChanged;
+    private boolean alwaysRestored;
+
+    /** Called after the per-chat setting was turned on / off / changed (the composer updates its send button). */
+    public AIEditorAlert setOnAlwaysChanged(Runnable r) {
+        onAlwaysChanged = r;
+        return this;
+    }
+
+    private boolean hasAlways() {
+        return alwaysCell != null && onSendListener != null && !editing && !isRich() && dialogId != 0;
+    }
+
+    private void ensureAlwaysCell() {
+        if (alwaysCell != null) return;
+        alwaysCell = new AlwaysCell(getContext(), resourcesProvider);
+        // ON = the same accent as the Apply / send buttons (key_featuredStickers_addButton), Day and Night
+        alwaysCell.getCheckBox().setColors(Theme.key_switchTrack, Theme.key_featuredStickers_addButton, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
+        // same selector as the island rows in Profile / Settings (RecyclerListView.setSections -> key_settings_listSelector);
+        // the list clips each child to its rounded section, so a full-rect mask ends up island-shaped
+        alwaysCell.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_settings_listSelector), Theme.RIPPLE_MASK_ALL));
+        alwaysCell.setOnClickListener(v -> {
+            final AiAlways.Setting stored = AiAlways.get(currentAccount, dialogId);
+            if (stored != null) {
+                AiAlways.set(currentAccount, dialogId, null);
+            } else {
+                final AiAlways.Setting cur = currentAlways();
+                if (cur == null) {
+                    AndroidUtilities.shakeViewSpring(alwaysCell, 4);
+                    return;
+                }
+                AiAlways.set(currentAccount, dialogId, cur);
+            }
+            updateAlways();
+            if (onAlwaysChanged != null) onAlwaysChanged.run();
+        });
+    }
+
+    /** The current selection as a storable setting, or null when it rewrites nothing (e.g. Style with no style picked). */
+    private AiAlways.Setting currentAlways() {
+        if (tabs == null) return null;
+        final int tab = tabs.getSelectedTab();
+        final TLRPC.TL_messages_composeMessageWithAI req = buildRequest(tab);
+        if (!req.proofread && req.translate_to_lang == null && req.tone == null) return null;
+        if (req.tone instanceof TL_aicompose.inputAiComposeToneSingleUse) return null; // a one-off prompt can't be kept for the chat
+        final AiAlways.Setting s = new AiAlways.Setting();
+        s.tab = tab;
+        s.proofread = req.proofread;
+        s.emojify = req.emojify;
+        s.lang = req.translate_to_lang;
+        s.tone = req.tone;
+        if (tab == TAB_TRANSLATE) {
+            final String lng = capitalFirst(TranslateAlert2.languageName(to_lang));
+            s.label = translateToneTitle != null ? translateToneTitle + " " + lng : lng;
+        } else if (tab == TAB_STYLE) {
+            final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
+            s.label = tone instanceof PromptTone ? getString(R.string.AIEditorTabStyle) : tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : getString(R.string.AIEditorTabStyle);
+        } else {
+            s.label = getString(R.string.AIEditorTabFix);
+        }
+        if (s.emojify) s.label += " + Emoji";
+        return s;
+    }
+
+    private ArrowRightSpan alwaysArrowSpan;
+
+    /** [AI-ALWAYS] TextCheckCell that morphs 50dp single-line <-> 60dp title + subtitle. */
+    private static class AlwaysCell extends TextCheckCell {
+        boolean inited;
+        private float progress, target;
+        private android.animation.ValueAnimator animator;
+
+        AlwaysCell(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context, 21, false, resourcesProvider);
+        }
+
+        void setSubtitle(CharSequence sub, boolean animated) {
+            if (sub != null) getValueTextView().setText(sub); // on hide the old text stays while it fades out
+            final float t = sub != null ? 1.0f : 0.0f;
+            if (target == t && (animator != null || progress == t)) return;
+            target = t;
+            if (animator != null) {
+                animator.removeAllListeners();
+                animator.cancel();
+                animator = null;
+            }
+            if (!animated) {
+                progress = t;
+                requestLayout();
+                return;
+            }
+            animator = android.animation.ValueAnimator.ofFloat(progress, t);
+            animator.addUpdateListener(a -> {
+                progress = (float) a.getAnimatedValue();
+                requestLayout();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(android.animation.Animator animation) {
+                    animator = null;
+                    progress = target;
+                    requestLayout();
+                }
+            });
+            animator.setDuration(240);
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animator.start();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            setMeasuredDimension(getMeasuredWidth(), Math.round(AndroidUtilities.lerp(dp(50), dp(60), progress)));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            final View title = getChildAt(0), value = getValueTextView();
+            if (title == null || value == null) return;
+            final int th = title.getMeasuredHeight(), vh = value.getMeasuredHeight(), gap = dp(3);
+            final float oneLineTop = (dp(50) - th) / 2f;
+            final float twoLineTop = (dp(60) - (th + gap + vh)) / 2f;
+            title.setTranslationY(AndroidUtilities.lerp(oneLineTop, twoLineTop, progress) - title.getTop());
+            value.setTranslationY(twoLineTop + th + gap + (1f - progress) * dp(5) - value.getTop());
+            value.setAlpha(progress);
+        }
+    }
+
+    /** Small right-pointing arrow (BackDrawable geometry mirrored), sized from the text, coloured with the text. */
+    private static class ArrowRightSpan extends ReplacementSpan {
+        private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final android.graphics.Rect xBounds = new android.graphics.Rect();
+        private float cachedSize = -1, w, stroke, gap, xHeight;
+
+        ArrowRightSpan() {
+            arrowPaint.setStyle(Paint.Style.STROKE);
+            arrowPaint.setStrokeCap(Paint.Cap.ROUND);
+            arrowPaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        private void measure(Paint paint) {
+            final float size = paint.getTextSize();
+            if (size == cachedSize) return;
+            cachedSize = size;
+            w = size * 0.62f;              // shaft length, ~8dp at 13sp
+            stroke = size * 0.1f;          // BackDrawable: 2dp on a ~15dp arrow
+            gap = size * 0.3f;
+            paint.getTextBounds("x", 0, 1, xBounds);
+            xHeight = xBounds.height();
+            // BackDrawable proportions: head reaches 0.475 of the length back and 0.46 up/down
+            final float hx = w * 0.475f, hy = w * 0.46f;
+            path.rewind();
+            path.moveTo(0, 0);
+            path.lineTo(w, 0);
+            path.moveTo(w - hx, -hy);
+            path.lineTo(w, 0);
+            path.lineTo(w - hx, hy);
+            arrowPaint.setStrokeWidth(stroke);
+        }
+
+        @Override
+        public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
+            measure(paint);
+            return (int) Math.ceil(stroke + w + gap);
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {
+            measure(paint);
+            arrowPaint.setColor(paint.getColor());
+            canvas.save();
+            canvas.translate(x + stroke / 2f, y - xHeight / 2f);
+            canvas.drawPath(path, arrowPaint);
+            canvas.restore();
+        }
+    }
+
+    private void updateAlways() {
+        if (!hasAlways()) return;
+        AiAlways.Setting stored = AiAlways.get(currentAccount, dialogId);
+        final AiAlways.Setting cur = currentAlways();
+        if (stored != null && cur != null && (!AiAlways.same(stored, cur) || !TextUtils.equals(stored.label, cur.label))) {
+            // while on, the setting follows what the user picks in the sheet
+            AiAlways.set(currentAccount, dialogId, cur);
+            stored = cur;
+            if (onAlwaysChanged != null) onAlwaysChanged.run();
+        }
+        final boolean on = stored != null;
+        final AiAlways.Setting shown = on ? stored : cur;
+        // text first (keeps the switch where it is), then the switch animates to the new state
+        if (!alwaysCell.inited) {
+            alwaysCell.inited = true;
+            alwaysCell.setTextAndValueAndCheck(ALWAYS_TITLE, "", false, false, false);
+        }
+        CharSequence sub = null;
+        if (shown != null) {
+            if (alwaysArrowSpan == null) alwaysArrowSpan = new ArrowRightSpan();
+            final SpannableStringBuilder ssb = new SpannableStringBuilder("→");
+            ssb.setSpan(alwaysArrowSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.append(shown.label);
+            sub = ssb;
+        }
+        // no subtitle -> single-line 50dp cell; subtitle -> 60dp two-line, animated
+        alwaysCell.setSubtitle(sub, alwaysCell.isLaidOut() && alwaysCell.isAttachedToWindow());
+        alwaysCell.setChecked(on);
+    }
+
+    /** On open: a chat that already rewrites shows its stored mode / language. */
+    private TL_aicompose.AiComposeTone findTone(TL_aicompose.InputAiComposeTone in) {
+        return AiAlways.findTone(currentAccount, in);
+    }
+
+    private void restoreAlways() {
+        if (alwaysRestored || !hasAlways()) return;
+        alwaysRestored = true;
+        final AiAlways.Setting stored = AiAlways.get(currentAccount, dialogId);
+        if (stored == null) return;
+        if (stored.tab == TAB_STYLE) {
+            // the chat's style (server, possibly set on another device): its chip, if that tone is loaded
+            final TL_aicompose.AiComposeTone tone = findTone(stored.tone);
+            if (tone != null && styleTabs != null) {
+                emojify = stored.emojify;
+                tabs.selectTab(TAB_STYLE, false);
+                styleTabs.selectTone(tone, false);
+            }
+        } else if (stored.tab == TAB_TRANSLATE && stored.lang != null) {
+            emojify = stored.emojify;
+            to_lang = stored.lang;
+            translateToneObj = findTone(stored.tone);
+            translateToneTitle = translateToneObj != null && !TextUtils.isEmpty(translateToneObj.title) ? translateToneObj.title : null;
+            tabs.selectTab(TAB_TRANSLATE, false);
+        } else if (stored.tab == TAB_FIX) {
+            tabs.selectTab(TAB_FIX, false);
+        }
     }
 
     @Override
@@ -1108,6 +1415,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             actionBar.setTitle(getTitle());
         }
         updateSendButtonIcon();
+        restoreAlways(); // [AI-ALWAYS]
         adapter.update(false);
         request();
 
@@ -1119,17 +1427,109 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         o.setMaxHeight(dp(450));
         o.setDrawScrim(false);
         o.setOnTopOfScrim();
+        o.setDimAlpha(0x33); // [AI-ALWAYS] black 20 % under the popup, Day and Night; fades with the popup, tap closes
+        o.setBlur(false, true); // [SHEET-POPUP-BLUR] a real blur of the sheet under the two menu islands (the dim stays)
 
         final ScrollView scrollView = new ScrollView(getContext());
+        scrollView.setVerticalScrollBarEnabled(false);
         final LinearLayout list = new LinearLayout(getContext());
         list.setOrientation(LinearLayout.VERTICAL);
 
         scrollView.addView(list);
-        o.addView(scrollView);
+        // [AI-ALWAYS] two separate islands (iOS): languages | gap | narrow vertical style column; each has its own
+        // rounded popup background + shadow (ItemOptions.addSpaceGap(false)) and scrolls on its own; same height
+        // + a search row on top of the languages (iOS): both islands one row taller
+        final int colH = Math.min(dp(468), AndroidUtilities.displaySize.y / 2 + dp(48));
+        o.needsFocus(); // the search field may take the keyboard (only when tapped)
+        final int textColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
+        final int iconColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider);
+        final LinearLayout langColumn = new LinearLayout(getContext());
+        langColumn.setOrientation(LinearLayout.VERTICAL);
+        final FrameLayout searchRow = new FrameLayout(getContext());
+        final ImageView searchIcon = new ImageView(getContext());
+        searchIcon.setScaleType(ImageView.ScaleType.FIT_CENTER); // 18dp glyph in the placeholder colour (like the app's search fields)
+        searchIcon.setImageResource(R.drawable.msg_search);
+        searchIcon.setColorFilter(new PorterDuffColorFilter(Theme.multAlpha(textColor, .45f), PorterDuff.Mode.SRC_IN));
+        searchRow.addView(searchIcon, LayoutHelper.createFrame(18, 18, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0));
+        final EditTextBoldCursor searchField = new EditTextBoldCursor(getContext());
+        searchField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        searchField.setTextColor(textColor);
+        searchField.setHintText(getString(R.string.Search));
+        searchField.setHintColor(Theme.multAlpha(textColor, .45f));
+        searchField.setCursorColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+        searchField.setCursorSize(dp(18));
+        searchField.setCursorWidth(1.5f);
+        searchField.setBackground(null);
+        searchField.setPadding(0, 0, 0, 0);
+        searchField.setSingleLine(true);
+        searchField.setMaxLines(1);
+        searchField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        searchField.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        searchField.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                AndroidUtilities.hideKeyboard(searchField);
+                return true;
+            }
+            return false;
+        });
+        searchRow.addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 42, 0, 40, 0));
+        final ImageView clearButton = new ImageView(getContext());
+        clearButton.setScaleType(ImageView.ScaleType.CENTER);
+        clearButton.setImageResource(R.drawable.ic_close_white);
+        clearButton.setColorFilter(new PorterDuffColorFilter(Theme.multAlpha(iconColor, .75f), PorterDuff.Mode.SRC_IN));
+        clearButton.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .12f), Theme.RIPPLE_MASK_CIRCLE_20DP));
+        clearButton.setContentDescription(getString(R.string.ClearButton));
+        clearButton.setVisibility(View.GONE);
+        clearButton.setOnClickListener(v -> searchField.setText(""));
+        searchRow.addView(clearButton, LayoutHelper.createFrame(36, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
+        langColumn.addView(searchRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        final View searchDivider = new View(getContext());
+        searchDivider.setBackgroundColor(Theme.multAlpha(textColor, .10f));
+        langColumn.addView(searchDivider, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, Math.max(1, dp(.66f))));
+        langColumn.addView(scrollView, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, 0, 1f));
+        final TextView emptyView = new TextView(getContext());
+        emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        emptyView.setTextColor(Theme.multAlpha(textColor, .5f));
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setText(getString(R.string.NoResult));
+        emptyView.setVisibility(View.GONE);
+        list.addView(emptyView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 96));
+        o.addView(langColumn, new LinearLayout.LayoutParams(dp(196), colH));
+        o.setOnDismiss(() -> AndroidUtilities.hideKeyboard(searchField));
+        o.addSpaceGap(false);
+        final Tabs toneTabs = new Tabs(getContext(), currentAccount, LinearLayout.VERTICAL, true, resourcesProvider);
+        toneTabs.setPadding(dp(6), dp(6), dp(6), dp(6));
+        toneTabs.setRoundRadius(12);
+        toneTabs.addTab("\u274C", getString(R.string.AIEditorToneNeutral), null, idx -> { // ❌ emoji, like the style emoji
+            if (translateToneObj == null) return;
+            toneTabs.selectTab(0);
+            setTranslateTone(null);
+        });
+        for (TL_aicompose.AiComposeTone tone : tonesController.tones) {
+            toneTabs.addTab(tone, picked -> {
+                if (translateToneObj == picked) return;
+                toneTabs.selectTone(picked);
+                setTranslateTone(picked);
+            });
+        }
+        if (translateToneObj != null) toneTabs.selectTone(translateToneObj, false);
+        else toneTabs.selectTab(0, false);
+        o.addView(toneTabs, new LinearLayout.LayoutParams(dp(84), colH));
+        // both islands wrap their content (addSpaceGap gives MATCH_PARENT widths); visible gap between the cards = 8dp
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout langIsland = popupLayoutOf(langColumn);
+        final ActionBarPopupWindow.ActionBarPopupWindowLayout toneIsland = popupLayoutOf(toneTabs);
+        if (langIsland != null && toneIsland != null) {
+            langIsland.setLayoutParams(new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+            lp.leftMargin = dp(8) - langIsland.getPadding().right - toneIsland.getPadding().left;
+            toneIsland.setLayoutParams(lp);
+        }
 
         final ArrayList<TranslateController.Language> suggestedLanguages = TranslateController.getSuggestedLanguages(null);
         final ArrayList<TranslateController.Language> allLanguages = TranslateController.getLanguages();
 
+        final int topRows = list.getChildCount(); // the empty view
         if (!TextUtils.isEmpty(to_lang)) {
             addChecked(o, list, true, TranslateAlert2.capitalFirst(TranslateAlert2.languageName(to_lang)), null);
         }
@@ -1137,8 +1537,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             if (!TextUtils.equals(lng.code, to_lang)) {
                 addChecked(o, list, false, lng.displayName, () -> {
                     cancelRequest();
-                    to_lang = lng.code;
-                    TranslateAlert2.setToLanguage(to_lang);
+                    to_lang = lng.code; // [AI-ALWAYS] local to the sheet / per-chat setting, not the app-wide translate language
                     request();
                 });
             }
@@ -1148,14 +1547,36 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         gap.setTag(R.id.fit_width_tag, 1);
         list.addView(gap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
+        final int allStart = list.getChildCount();
         for (final TranslateController.Language lng : allLanguages) {
             addChecked(o, list, TextUtils.equals(lng.code, to_lang), lng.displayName, () -> {
                 cancelRequest();
                 to_lang = lng.code;
-                TranslateAlert2.setToLanguage(to_lang);
                 request();
             });
         }
+        // [AI-ALWAYS] search: by localized + native name (Language.q); while searching only the full list (no duplicates
+        // from the suggested block), "No results" when nothing matches
+        searchField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable e) {
+                final String q = e.toString().trim().toLowerCase();
+                final boolean searching = !q.isEmpty();
+                clearButton.setVisibility(e.length() > 0 ? View.VISIBLE : View.GONE);
+                for (int i = topRows; i < allStart; ++i) list.getChildAt(i).setVisibility(searching ? View.GONE : View.VISIBLE);
+                int shown = 0;
+                for (int i = 0; i < allLanguages.size() && allStart + i < list.getChildCount(); ++i) {
+                    final TranslateController.Language lng = allLanguages.get(i);
+                    final String hay = lng.q != null ? lng.q : (lng.displayName + " " + lng.ownDisplayName).toLowerCase();
+                    final boolean match = !searching || hay.contains(q) || lng.code != null && lng.code.toLowerCase().startsWith(q);
+                    list.getChildAt(allStart + i).setVisibility(match ? View.VISIBLE : View.GONE);
+                    if (match) shown++;
+                }
+                emptyView.setVisibility(searching && shown == 0 ? View.VISIBLE : View.GONE);
+                scrollView.scrollTo(0, 0);
+            }
+        });
 
 //        o.addSpaceGap(false);
 //
@@ -1185,6 +1606,22 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 //        }
 
         o.show();
+    }
+
+    /** [AI-ALWAYS] the popup card (island) a view was added to */
+    private static ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayoutOf(View v) {
+        android.view.ViewParent p = v.getParent();
+        while (p != null && !(p instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) p = p.getParent();
+        return (ActionBarPopupWindow.ActionBarPopupWindowLayout) p;
+    }
+
+    /** [AI-ALWAYS] translate + style: the header reads "Russian (Viking)", Always follows ("→ Viking Russian"). */
+    private void setTranslateTone(TL_aicompose.AiComposeTone tone) {
+        translateToneObj = tone;
+        translateToneTitle = tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : null;
+        cancelRequest();
+        request();
+        adapter.update(true);
     }
 
     private int indexOf(String[] strings, String string) {
@@ -1229,28 +1666,12 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         return MathUtils.clamp(layout.getLineCount(), 1, 10);
     }
 
-    private int requestId = -1;
-
-    private boolean loading;
-    private TLRPC.TL_messages_composeMessageWithAI[] lastRequest = new TLRPC.TL_messages_composeMessageWithAI[3];
-    private TLRPC.TL_messages_composeRichMessageWithAI[] lastRequestRich = new TLRPC.TL_messages_composeRichMessageWithAI[3];
-    private void request() {
-        if (isRich()) {
-            requestRich();
-            return;
-        }
-        final TLRPC.TL_textWithEntities fromText = new TLRPC.TL_textWithEntities();
-        final CharSequence[] message = new CharSequence[] { text };
-        fromText.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
-        fromText.text = message[0] == null ? "" : message[0].toString();
-
-        final int tab = tabs.getSelectedTab();
-
+    /** [AI-ALWAYS] The compose request for a tab (everything but the text) — shared by the sheet and "Always use". */
+    private TLRPC.TL_messages_composeMessageWithAI buildRequest(int tab) {
         final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
-        req.text = fromText;
         if (tab == TAB_TRANSLATE) {
             req.translate_to_lang = normalizeLanguage(to_lang);
-            req.tone = TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
+            req.tone = translateToneObj != null ? TL_aicompose.InputAiComposeTone.from(translateToneObj) : TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
             req.emojify = emojify;
         } else if (tab == TAB_STYLE) {
             final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
@@ -1272,6 +1693,29 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         } else if (tab == TAB_FIX) {
             req.proofread = true;
         }
+        return req;
+    }
+
+    private int requestId = -1;
+
+    private boolean loading;
+    private TLRPC.TL_messages_composeMessageWithAI[] lastRequest = new TLRPC.TL_messages_composeMessageWithAI[3];
+    private TLRPC.TL_messages_composeRichMessageWithAI[] lastRequestRich = new TLRPC.TL_messages_composeRichMessageWithAI[3];
+    private void request() {
+        updateAlways(); // [AI-ALWAYS] the subtitle follows the current mode / style / language
+        if (isRich()) {
+            requestRich();
+            return;
+        }
+        final TLRPC.TL_textWithEntities fromText = new TLRPC.TL_textWithEntities();
+        final CharSequence[] message = new CharSequence[] { text };
+        fromText.entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+        fromText.text = message[0] == null ? "" : message[0].toString();
+
+        final int tab = tabs.getSelectedTab();
+
+        final TLRPC.TL_messages_composeMessageWithAI req = buildRequest(tab);
+        req.text = fromText;
 
         final TLRPC.TL_messages_composeMessageWithAI lastRequest = this.lastRequest[tab];
         if (lastRequest != null && (
@@ -1376,7 +1820,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         req.text = toInput(textRich);
         if (tab == TAB_TRANSLATE) {
             req.translate_to_lang = normalizeLanguage(to_lang);
-            req.tone = TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
+            req.tone = translateToneObj != null ? TL_aicompose.InputAiComposeTone.from(translateToneObj) : TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
             req.emojify = emojify;
         } else if (tab == TAB_STYLE) {
             final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
@@ -1501,6 +1945,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
         private int selectedTab;
         private AnimatedFloat animatedSelectedTab;
+        private int lastSelectedTab = -1; // [AI-ALWAYS] where the selector fades out after a deselect
+        private AnimatedFloat animatedSelectorAlpha;
 
         private Utilities.CallbackReturn<Tab, Boolean> onLongClick;
         public Tabs setOnItemLongClick(Utilities.CallbackReturn<Tab, Boolean> onLongClick) {
@@ -1523,7 +1969,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 private final Paint selectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override
                 protected void dispatchDraw(@NonNull Canvas canvas) {
-                    final float selected = animatedSelectedTab == null ? 0.0f : animatedSelectedTab.set(selectedTab);
+                    // [AI-ALWAYS] deselect (-1) fades the selector out in place instead of sliding it off to the left
+                    final float alpha = animatedSelectorAlpha == null ? 1.0f : animatedSelectorAlpha.set(selectedTab >= 0 ? 1.0f : 0.0f);
+                    final float selected = animatedSelectedTab == null ? 0.0f : animatedSelectedTab.set(selectedTab >= 0 ? selectedTab : lastSelectedTab);
 
                     final int floor = (int) Math.floor(selected);
                     final int ceil = (int) Math.ceil(selected);
@@ -1538,13 +1986,13 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                         ceilRect.set(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
                     }
                     lerp(floorRect, ceilRect, t, rect);
-                    selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), .10f));
-                    canvas.drawRoundRect(rect, dp(roundRadiusDp), dp(roundRadiusDp), selectorPaint);
+                    selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), .10f * alpha));
+                    if (alpha > 0) canvas.drawRoundRect(rect, dp(roundRadiusDp), dp(roundRadiusDp), selectorPaint);
 
                     for (int i = 0; i < getChildCount(); ++i) {
                         final View child = getChildAt(i);
                         if (child instanceof Tab) {
-                            final float childSelected = Math.max(0, 1.0f - Math.abs(i - selected));
+                            final float childSelected = Math.max(0, 1.0f - Math.abs(i - selected)) * alpha;
                             ((Tab) child).updateSelected(childSelected, false);
                         }
                     }
@@ -1560,7 +2008,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                     int maximumChildWidth = 0;
                     for (int i = 0; i < getChildCount(); i++) {
                         final View child = getChildAt(i);
-                        child.setPadding(dp(8), 0, dp(8), 0);
+                        child.setPadding(dp(10), 0, dp(10), 0); // [AI-ALWAYS] tab cells: >= 10dp air each side of the label
                         child.measure(
                              horiz ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) : widthMeasureSpec,
                             !horiz ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) : heightMeasureSpec
@@ -1573,7 +2021,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                     for (int i = 0; i < getChildCount(); i++) {
                         final View child = getChildAt(i);
                         final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                        child.setPadding(dp(8), 0, dp(8), 0);
+                        child.setPadding(dp(10), 0, dp(10), 0); // [AI-ALWAYS] tab cells: >= 10dp air each side of the label
                         if (useWeight) {
                             if (horiz) lp.width = 0; else lp.height = 0;
                             lp.weight = 1f;
@@ -1591,6 +2039,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             };
             layout.setOrientation(orientation);
             animatedSelectedTab = new AnimatedFloat(layout, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
+            animatedSelectorAlpha = new AnimatedFloat(layout, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
 
             if (withScroll) {
                 if (orientation == LinearLayout.HORIZONTAL) {
@@ -1634,7 +2083,13 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 //            if (scrollView != null) {
 //                tab.layout.setPadding(dp(8), 0, dp(8), 0);
 //            }
-            layout.addView(tab, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1, Gravity.FILL));
+            // [AI-ALWAYS] orientation-aware (a vertical column gave this tab 0 width -> invisible "Neutral")
+            layout.addView(tab, LayoutHelper.createLinear(
+                layout.getOrientation() == LinearLayout.HORIZONTAL ? 0 : LayoutHelper.MATCH_PARENT,
+                layout.getOrientation() == LinearLayout.VERTICAL   ? 0 : LayoutHelper.MATCH_PARENT,
+                1,
+                Gravity.FILL
+            ));
             return tab;
         }
 
@@ -1717,9 +2172,16 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
         public void selectTab(int tab, boolean animated) {
             if (selectedTab == tab) return;
+            final int prevTab = selectedTab;
             selectedTab = tab;
+            if (tab >= 0) {
+                // [AI-ALWAYS] coming from "nothing selected": appear on the chip (fade) instead of sliding in from the old spot
+                if (prevTab < 0 && animatedSelectorAlpha.get() < 0.01f) animatedSelectedTab.force(tab);
+                lastSelectedTab = tab;
+            }
             if (!animated) {
-                animatedSelectedTab.force(selectedTab);
+                animatedSelectedTab.force(selectedTab >= 0 ? selectedTab : lastSelectedTab);
+                animatedSelectorAlpha.force(selectedTab >= 0 ? 1.0f : 0.0f);
             }
             if (tab >= 0 && tab < layout.getChildCount()) {
                 final View child = layout.getChildAt(tab);

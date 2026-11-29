@@ -579,6 +579,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                         backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                         backgroundDrawable.draw(canvas);
                     } else {
+                        // a negative value (system bar insets) would leave the bottom edge uncovered
+                        final int keyboardHeight = Math.max(0, PasscodeView.this.keyboardHeight);
                         float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
                         float scaleY = (float) (getMeasuredHeight() + keyboardHeight) / (float) backgroundDrawable.getIntrinsicHeight();
                         float scale = Math.max(scaleX, scaleY);

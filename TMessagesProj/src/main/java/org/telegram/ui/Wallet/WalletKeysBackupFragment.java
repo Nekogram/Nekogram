@@ -516,16 +516,8 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
                                     .setNegativeButton(LocaleController.getString(R.string.WalletNotNow), (di3, w3) -> {
 
                                     })
-                                    .setPositiveButton(LocaleController.getString(R.string.WalletTopUp), (di3, w3) -> {
-                                        final Browser.Progress progress3 = di3.makeButtonLoading(w3);
-                                        progress3.init();
-                                        WalletActivity.openOnramp(currentAccount, 0, error3 -> {
-                                            progress3.end();
-                                            if (!TextUtils.isEmpty(error3)) {
-                                                BulletinFactory.of(this).showForError(error3);
-                                            }
-                                        });
-                                    })
+                                    .setPositiveButton(LocaleController.getString(R.string.WalletTopUp), (di3, w3) ->
+                                        WalletActivity.openWalletQRAlert(getContext(), currentAccount, getResourceProvider()))
                                     .show();
                                 return;
                             }

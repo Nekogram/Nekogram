@@ -18814,6 +18814,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
             return;
         }
+        // floating windows and split screen: some systems (e.g. MagicOS) stop the window once another one gets focus, though it stays on screen
+        if (AndroidUtilities.isInMultiwindow || Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && parentActivity != null && parentActivity.isInMultiWindowMode()) {
+            FileLog.d("PhotoViewer: onStop in multi-window mode, keep playing");
+            return;
+        }
         if (videoPlayer != null ? isPlaying : photoViewerWebView != null && photoViewerWebView.isControllable() && photoViewerWebView.isPlaying()) {
             pauseVideoOrWeb();
         }

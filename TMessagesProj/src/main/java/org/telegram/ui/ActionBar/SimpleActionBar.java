@@ -9,6 +9,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
@@ -38,6 +39,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.utils.glass.source.GlassSourceCrossfade;
@@ -53,7 +55,7 @@ import me.vkryl.android.animator.FactorAnimator;
  * subtitle, menu with popup sub items, search and action mode. Buttons sit on glass pills; the
  * menu pill morphs into the search field and into the action mode pill.
  */
-public class SimpleActionBar extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable, MenuOverlayHost {
+public class SimpleActionBar extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable, MenuOverlayHost, ItemOptions.ScrimOccluder {
     static final long DURATION = 380;
 
     private static final int ANIMATOR_SEARCH = 0;
@@ -301,6 +303,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return menu;
     }
 
+    /**
+     * Opens {@code content} (e.g. the layout of an {@link ItemOptions} that is not shown) as the menu of {@code item}
+     * of this bar: it grows out of the menu pill like a sub menu, nested swipe back pages included. False without
+     * an overlay, then the caller shows it as a popup.
+     */
+    public boolean openMenu(ActionBarMenuItem item, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
+        final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
+        if (overlay == null || item == null || item.getParent() != menu) {
+            return false;
+        }
+        overlay.open(this, item, content);
+        return true;
+    }
+
     public boolean isMenuOverlayOpened() {
         return openMenuOverlay != null && openMenuOverlay.isOpened();
     }
@@ -372,6 +388,41 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private final RectF menuPillRect = new RectF();
+
+    private final Path occlusionPath = new Path();
+    private final RectF occlusionRect = new RectF();
+
+    /** The glass pills over the content: the back and done buttons, the menu's pill, and screens' own glass children. */
+    @Override
+    public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
+        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
+            addButtonOcclusion(backButton, shapes);
+        }
+        if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
+            addButtonOcclusion(doneButton, shapes);
+        }
+        if (glassMenu != null && computeMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
+            occlusionPath.rewind();
+            occlusionPath.addRoundRect(occlusionRect, occlusionRect.height() / 2f, occlusionRect.height() / 2f, Path.Direction.CW);
+            shapes.run(occlusionPath);
+        }
+        for (int i = 0, N = getChildCount(); i < N; i++) {
+            final View child = getChildAt(i);
+            if (isOwnChild(child) || child.getVisibility() != VISIBLE || child.getAlpha() <= 0 || !(child.getBackground() instanceof BlurredBackgroundDrawable)) continue;
+            occlusionPath.rewind();
+            occlusionPath.addPath(((BlurredBackgroundDrawable) child.getBackground()).getPath(), child.getX(), child.getY());
+            shapes.run(occlusionPath);
+        }
+    }
+
+    private void addButtonOcclusion(View button, Utilities.Callback<Path> shapes) {
+        final float cx = button.getX() + button.getWidth() / 2f, cy = button.getY() + button.getHeight() / 2f;
+        final float hw = button.getWidth() / 2f * button.getScaleX(), hh = button.getHeight() / 2f * button.getScaleY();
+        occlusionRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        occlusionPath.rewind();
+        occlusionPath.addRoundRect(occlusionRect, hh, hh, Path.Direction.CW);
+        shapes.run(occlusionPath);
+    }
 
     /** Where the glass of the right pill starts. */
     public float getMenuPillLeft() {

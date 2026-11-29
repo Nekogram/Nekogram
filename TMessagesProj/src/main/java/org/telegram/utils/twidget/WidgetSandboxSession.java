@@ -82,6 +82,15 @@ public final class WidgetSandboxSession {
         default void onEngineDied() {
             onFailure("Widget engine stopped");
         }
+
+        /**
+         * The engine's process was taken for another bot's widget (WidgetRemoteEngine#acquire): this widget was off
+         * screen, or its bot's widgets were brought into one process. Not the widget's doing; the session is over
+         * as after a death.
+         */
+        default void onEngineEvicted() {
+            onEngineDied();
+        }
     }
 
     /** The answers to a request or a wallet call ({@link #answerRequest}); the last two only for a wallet call. */
@@ -115,8 +124,43 @@ public final class WidgetSandboxSession {
     private volatile int lastFrameHeight;
     private volatile boolean framed;
     private volatile long session;
+
+    // The storage commits that wait for UI, the last of each area (onWorkerSignal); guarded by itself.
+    private final java.util.HashMap<String, JSONObject> pendingCommits = new java.util.HashMap<>();
+    // The engine's last answer about its next tick, and whether a post is on its way to UI with it (onWorkerState).
+    private volatile float scheduleDelay;
+    private final AtomicBoolean schedulePosted = new AtomicBoolean();
+
+    // Whose widget this is, for the engine's choice of a process (WidgetRemoteEngine#acquire): the bot's id, 0 unknown.
+    volatile long processKey;
+
+    /**
+     * Before {@link #start}: whose widget this is, a bot on an account ({@link #processKey(int, long)}), 0 when
+     * unknown. Only its widgets may share an engine process.
+     */
+    public void setProcessKey(long key) {
+        processKey = key;
+    }
+
+    /** The key of `botId`'s widgets on `account`: one bot is another owner on another account (0: unknown). */
+    public static long processKey(int account, long botId) {
+        return botId == 0 ? 0 : botId ^ ((long) (account + 1) << 56);
+    }
+
+    /** Any thread: on screen now (WidgetRemoteEngine takes a process from widgets that are not). */
+    boolean shown() {
+        return visible && !closed;
+    }
+
+    /** Debug (WidgetHostileClientCheck): the engine's id of this session, 0 before it started. */
+    long engineSession() {
+        return session;
+    }
     private volatile boolean closed;
     private volatile boolean loaded;
+    // SystemClock.uptimeMillis of the boot's steps, 0 until reached: start() called, the engine's session made, the
+    // first frame recorded, the first frame of the loaded widget recorded (WidgetBootRunner; the engine's start log).
+    volatile long bootStartedAt, bootCreatedAt, bootFirstFrameAt, bootLoadedAt;
     // The renderer applied what the widget built on load (WidgetHost's `rendered`): a frame recorded from
     // then on is the loaded widget's (Frame#loaded); so is the last one before, when it has the height the
     // renderer reported then (`renderedHeight`).
@@ -182,9 +226,37 @@ public final class WidgetSandboxSession {
                 boolean animate = visible && (animationDue.getAndSet(false) | animating.get());
                 boolean frame = visible && frameWanted.getAndSet(false);
                 if (frame) frameSentAt = nanos;
+                watchTick();
                 engine.tick(
                         id, (nanos - clockOrigin) / 1e6f, frame, animate, dirty.getAndSet(false));
             };
+    // An engine that stops answering ticks (its host thread stuck, the process stopped) would leave the widget
+    // frozen for good, with no death to restart it from: a tick unanswered this long while the widget is shown
+    // gives the engine's process up (WidgetEngine#hung), and the widget starts again as after a death.
+    private static final long TICK_TIMEOUT_MS = 15_000, TICK_CHECK_MS = 5_000;
+    private long tickSentAt;
+    private boolean tickWatched;
+    private final Runnable tickWatch =
+            () -> {
+                tickWatched = false;
+                long id = session;
+                if (closed || id == 0 || !tickInFlight.get()) return;
+                // The debug runs lift the quotas (WidgetEngine#limits): a widget may hold its engine as long as it likes.
+                if (visible && WidgetEngine.limits == null && android.os.SystemClock.uptimeMillis() - tickSentAt > TICK_TIMEOUT_MS) {
+                    engine.hung(id);
+                    return;
+                }
+                tickWatched = true;
+                main.postDelayed(this.tickWatch, TICK_CHECK_MS);
+            };
+
+    // UI: a tick goes to the engine now.
+    private void watchTick() {
+        tickSentAt = android.os.SystemClock.uptimeMillis();
+        if (tickWatched) return;
+        tickWatched = true;
+        main.postDelayed(tickWatch, TICK_CHECK_MS);
+    }
     // When the last rAF frame went to the widget (System.nanoTime, as Choreographer's frame times).
     private long frameSentAt;
     /**
@@ -205,6 +277,7 @@ public final class WidgetSandboxSession {
                 }
                 frameWanted.set(false);
                 frameSentAt = now;
+                watchTick();
                 engine.tick(id, (now - clockOrigin) / 1e6f, true, false, false);
             };
 
@@ -282,6 +355,34 @@ public final class WidgetSandboxSession {
     }
 
     /**
+     * A widget message without a session came in (WidgetMedia): the engine gets a process ready for it ahead of its
+     * start (WidgetRemoteEngine#expect). Any thread.
+     */
+    public static void expectSession() {
+        if (WidgetEngine.isolated && !disabledByConfig()) WidgetRemoteEngine.INSTANCE.expect();
+    }
+
+    /**
+     * Debug, private builds only (the runners' `--ei processes N`, `--ez zygote false`): how many engine processes
+     * there may be (1: one for every widget; below 0: the app config's) and whether they come from the app zygote.
+     */
+    public static void setDebugProcesses(int max, boolean zygote) {
+        if (!org.telegram.messenger.BuildVars.DEBUG_PRIVATE_VERSION) return;
+        WidgetRemoteEngine.debugMaxProcesses = max;
+        WidgetRemoteEngine.debugForked = zygote;
+    }
+
+    /**
+     * Debug, private builds only (the runners' `--ez noFilter true`): engine processes started from now on refuse
+     * sessions as one whose kernel has no seccomp filter does, and the client stops starting them; false takes that
+     * back.
+     */
+    public static void setDebugNoFilter(boolean noFilter) {
+        if (!org.telegram.messenger.BuildVars.DEBUG_PRIVATE_VERSION) return;
+        WidgetRemoteEngine.INSTANCE.debugNoFilter(noFilter);
+    }
+
+    /**
      * Starts the isolated engine now and keeps it (WidgetRemoteEngine#prewarm): called once the app is up. Not on
      * low-RAM devices, where the engine starts with the first widget and goes 30 s after the last; not while the kill
      * switch is on. Background thread.
@@ -290,14 +391,17 @@ public final class WidgetSandboxSession {
         if (!WidgetEngine.isolated || disabledByConfig()) return;
         android.app.ActivityManager activityManager = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (activityManager == null || activityManager.isLowRamDevice()) return;
-        try {
-            WidgetRemoteEngine.INSTANCE.prewarm(context);
-        } catch (Exception e) {
-            org.telegram.messenger.FileLog.e(e);
+        org.telegram.ui.Components.ForegroundDetector detector = org.telegram.ui.Components.ForegroundDetector.getInstance();
+        // A process started for a push, with nothing on screen, keeps no engine: the app's first screen brings it.
+        if (detector == null || detector.isForeground()) {
+            try {
+                WidgetRemoteEngine.INSTANCE.prewarm(context);
+            } catch (Exception e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
         }
-        // An engine that died while the app was in the background is bound again when it comes back.
+        // The engine is let go while the app is off the screen, and bound again when it comes back.
         if (!foregroundWatched) {
-            org.telegram.ui.Components.ForegroundDetector detector = org.telegram.ui.Components.ForegroundDetector.getInstance();
             if (detector != null) {
                 foregroundWatched = true;
                 detector.addListener(new org.telegram.ui.Components.ForegroundDetector.Listener() {
@@ -308,6 +412,7 @@ public final class WidgetSandboxSession {
 
                     @Override
                     public void onBecameBackground() {
+                        WidgetRemoteEngine.INSTANCE.background();
                     }
                 });
             }
@@ -340,6 +445,7 @@ public final class WidgetSandboxSession {
         if (disabledByConfig()) throw new IllegalStateException("Widgets are disabled by the app config");
         // Set before the session exists: nothing reads it until the creator hands this object over.
         if (this.widthPx == 0) this.widthPx = widthPx;
+        bootStartedAt = android.os.SystemClock.uptimeMillis();
         Trace.beginSection("WidgetSandbox:Create");
         long id = 0;
         try {
@@ -361,6 +467,7 @@ public final class WidgetSandboxSession {
                             LocaleController.getString(R.string.WidgetStopped),
                             visible,
                             backend);
+            bootCreatedAt = android.os.SystemClock.uptimeMillis();
             final String createdTheme = theme;
             final long created = id;
             main.post(
@@ -476,6 +583,8 @@ public final class WidgetSandboxSession {
     public void setVisible(boolean visible) {
         if (closed || this.visible == visible) return;
         this.visible = visible;
+        // Hidden, the engine may have been stopped with the app (a cached process is frozen): its time starts over.
+        if (visible) tickSentAt = android.os.SystemClock.uptimeMillis();
         long id = session;
         if (id != 0) engine.visible(id, visible);
         if (visible) scheduleFrame();
@@ -539,15 +648,35 @@ public final class WidgetSandboxSession {
     void onWorkerSignal(int kind, String message) {
         if (kind == 8) {
             if (!WidgetGate.storageCommit(message)) return;
+            // Parsed here, on the engine's thread, where a text no parser should see fails the engine's call and
+            // nothing else. A commit is an area's whole content, so of several that wait for UI the last one of an
+            // area is enough: an engine that commits without end posts once.
+            String area;
+            JSONObject values;
+            try {
+                JSONObject commit = new JSONObject(message);
+                area = commit.optString("area");
+                values = commit.optJSONObject("values");
+            } catch (Exception ignored) {
+                return;
+            }
+            if (!"local".equals(area) && !"session".equals(area)) return;
+            boolean post;
+            synchronized (pendingCommits) {
+                post = pendingCommits.isEmpty();
+                pendingCommits.put(area, values == null ? new JSONObject() : values);
+            }
             // Storage commits are kept even after close(): the widget's last state is worth keeping.
-            main.post(
+            if (post) main.post(
                     () -> {
+                        java.util.HashMap<String, JSONObject> commits;
+                        synchronized (pendingCommits) {
+                            commits = new java.util.HashMap<>(pendingCommits);
+                            pendingCommits.clear();
+                        }
                         if (storageListener == null) return;
-                        try {
-                            JSONObject commit = new JSONObject(message);
-                            JSONObject values = commit.optJSONObject("values");
-                            storageListener.onStorageCommit(commit.optString("area"), values == null ? new JSONObject() : values);
-                        } catch (Exception ignored) {
+                        for (java.util.Map.Entry<String, JSONObject> commit : commits.entrySet()) {
+                            storageListener.onStorageCommit(commit.getKey(), commit.getValue());
                         }
                     });
             return;
@@ -633,17 +762,7 @@ public final class WidgetSandboxSession {
             if (report != null) main.post(() -> report.run(message));
             return;
         }
-        if (kind == 6) {
-            tickInFlight.set(false);
-            main.post(wake);
-        } else if (kind == 1) {
-            frameWanted.set(true);
-            main.post(frameRequested);
-        } else if (kind == 2) {
-            dirty.set(true);
-            main.removeCallbacks(wake);
-            main.post(wake);
-        } else if (kind == 3) {
+        if (kind == 3) {
             boolean x, y, hold;
             try {
                 JSONObject claim = new JSONObject(message);
@@ -665,7 +784,11 @@ public final class WidgetSandboxSession {
                 if (value.optBoolean("rendered") && !rendered) {
                     double height = value.optDouble("height", -1);
                     double last = Math.min(600, Math.max(50, lastFrameHeight / density));
-                    if (framed && height > 0 && Math.abs(last - height) <= 1) renderedHeight = true;
+                    if (framed && height > 0 && Math.abs(last - height) <= 1) {
+                        renderedHeight = true;
+                        // The frame recorded last already shows the loaded widget.
+                        if (bootLoadedAt == 0) bootLoadedAt = android.os.SystemClock.uptimeMillis();
+                    }
                     rendered = true;
                 }
                 synchronized (publicationLock) {
@@ -696,22 +819,41 @@ public final class WidgetSandboxSession {
                     () -> {
                         if (!closed && listener != null) listener.onAction(action);
                     });
-        } else if (kind == 7) {
-            // When the core wants its next tick: 0 every frame, > 0 after that many ms, < 0 never.
-            float delay;
-            try {
-                delay = Float.parseFloat(message);
-            } catch (NumberFormatException error) {
-                return;
-            }
+        }
+    }
+
+    static final int STATE_FRAME_WANTED = 1, STATE_DIRTY = 2, STATE_TICK_DONE = 4, STATE_SCHEDULE = 8;
+
+    /**
+     * Called on a native worker (in-process) or a binder thread (the isolated engine, one way): what the engine's work
+     * changed for the frame clock, the bits of one piece of work together (twidget-bridge.cpp, AndroidRenderer#note).
+     */
+    void onWorkerState(int bits, float delay) {
+        if (closed) return;
+        if ((bits & STATE_SCHEDULE) != 0 && delay == delay) {
+            // When the core wants its next tick: 0 every frame, > 0 after that many ms, < 0 never. The last answer
+            // counts, and one post takes it to UI however many came before it ran.
             animating.set(delay == 0);
-            main.post(
+            scheduleDelay = delay;
+            if (schedulePosted.compareAndSet(false, true)) main.post(
                     () -> {
+                        schedulePosted.set(false);
+                        float wanted = scheduleDelay;
                         if (closed) return;
                         main.removeCallbacks(animationWake);
-                        if (delay > 0) main.postDelayed(animationWake, (long) Math.ceil(delay));
-                        else if (delay == 0) scheduleFrame();
+                        if (wanted > 0) main.postDelayed(animationWake, (long) Math.ceil(Math.min(wanted, 3_600_000f)));
+                        else if (wanted == 0) scheduleFrame();
                     });
+        }
+        if ((bits & STATE_TICK_DONE) != 0) tickInFlight.set(false);
+        if ((bits & STATE_DIRTY) != 0) dirty.set(true);
+        if ((bits & (STATE_TICK_DONE | STATE_DIRTY)) != 0) {
+            main.removeCallbacks(wake);
+            main.post(wake);
+        }
+        if ((bits & STATE_FRAME_WANTED) != 0) {
+            frameWanted.set(true);
+            main.post(frameRequested);
         }
     }
 
@@ -728,6 +870,11 @@ public final class WidgetSandboxSession {
             int ops,
             WidgetText text) {
         boolean loaded = rendered;
+        if (bootLoadedAt == 0) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (bootFirstFrameAt == 0) bootFirstFrameAt = now;
+            if (loaded) bootLoadedAt = now;
+        }
         synchronized (publicationLock) {
             if (closed) {
                 node.discard();
@@ -797,6 +944,7 @@ public final class WidgetSandboxSession {
         main.removeCallbacks(wake);
         main.removeCallbacks(publish);
         main.removeCallbacks(animationWake);
+        main.removeCallbacks(tickWatch);
         if (frameScheduled) Choreographer.getInstance().removeFrameCallback(frameCallback);
         frameScheduled = false;
         synchronized (publicationLock) {
@@ -815,6 +963,15 @@ public final class WidgetSandboxSession {
 
     /** Any thread: the isolated engine's process died with this session in it (WidgetRemoteEngine). */
     void onEngineDied() {
+        engineGone(false);
+    }
+
+    /** Any thread: the engine's process was taken for another bot's widget (WidgetRemoteEngine#acquire). */
+    void onEngineEvicted() {
+        engineGone(true);
+    }
+
+    private void engineGone(boolean evicted) {
         main.post(
                 () -> {
                     if (closed || session == 0) return;
@@ -822,7 +979,9 @@ public final class WidgetSandboxSession {
                     session = 0;
                     tickInFlight.set(false);
                     failure = "Widget engine stopped";
-                    if (listener != null) listener.onEngineDied();
+                    if (listener == null) return;
+                    if (evicted) listener.onEngineEvicted();
+                    else listener.onEngineDied();
                 });
     }
 

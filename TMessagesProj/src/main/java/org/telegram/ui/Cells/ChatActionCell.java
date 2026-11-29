@@ -137,6 +137,7 @@ import org.telegram.ui.Components.TopicSeparator;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
+import org.telegram.ui.Gifts.OnchainGiftOffers;
 import org.telegram.ui.Gifts.GiftSheet;
 import org.telegram.ui.GradientClip;
 import org.telegram.ui.LaunchActivity;
@@ -192,7 +193,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.startSpoilers) {
             setSpoilersSuppressed(false);
-        } else if (id == NotificationCenter.emojiLoaded) {
+        } else if (id == NotificationCenter.emojiLoaded || id == NotificationCenter.onchainOfferBusyChanged) {
             invalidate();
         } else if (id == NotificationCenter.stopSpoilers) {
             setSpoilersSuppressed(true);
@@ -640,9 +641,20 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     private boolean offerExpired;
     private int walletSendState = -1;
 
+    // On-chain offer card of 777000 (layer 234): button inside the card, ribbon on the gift, ticking countdown.
+    private TLRPC.TL_messageActionStarGiftOnchainOffer onchainOffer;
+    private boolean onchainOfferPending;
+    private int onchainOfferShownRemaining = -1;
+    // the button laid out as "Loading…": a confirmed withdrawal, acceptance or decline on its way
+    private boolean onchainOfferShownBusy;
+    private GiftSheet.RibbonDrawable onchainOfferRibbon;
+    private static final float ONCHAIN_RIBBON_SCALE = 0.85f;
+
     public void setMessageObject(MessageObject messageObject, boolean force) {
         if (messageObject == null) return;
         if (currentMessageObject != messageObject && walletSlidingOffset != 0) setWalletSlidingOffset(0);
+        // a recycled cell doesn't carry the previous message's loading border over to this one
+        if (currentMessageObject != messageObject) loadingDrawable = null;
         final boolean walletStateChanged = messageObject.messageOwner != null
                 && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer
                 && walletSendState != messageObject.messageOwner.send_state;
@@ -655,6 +667,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
         botButtons.clear();
         botInlineButtons = null;
+        onchainOffer = null;
         /*
         botButtonsByData.clear();
         botButtonsByPosition.clear();
@@ -892,6 +905,34 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         final BotInlineKeyboard.Builder b = new BotInlineKeyboard.Builder();
                         b.addGiftOfferKeyboard();
                         botInlineButtons = b.build();
+                    }
+                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
+                    final TLRPC.TL_messageActionStarGiftOnchainOffer action = (TLRPC.TL_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
+                    final TL_stars.StarGift gift = action.gift;
+                    if (gift != null) {
+                        document = TlUtils.getGiftDocument(gift);
+                        if (cardBackground == null) {
+                            cardBackground = new GiftSheet.CardBackground(this, themeDelegate, false);
+                        }
+                        cardBackground.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
+                        cardBackground.setPattern(findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+                    }
+                    onchainOffer = action;
+                    // the buyer's Withdraw stays after expires_at, until the server's expiry gave the card its outcome
+                    onchainOfferPending = OnchainGiftOffers.hasAction(currentAccount, action);
+                    onchainOfferShownRemaining = -1;
+                    offerExpired = !onchainOfferPending;
+                    if (gift instanceof TL_stars.TL_starGiftUnique) {
+                        if (onchainOfferRibbon == null) {
+                            onchainOfferRibbon = new GiftSheet.RibbonDrawable(this, ONCHAIN_RIBBON_SCALE);
+                        }
+                        if (OnchainGiftOffers.isSold(action)) {
+                            onchainOfferRibbon.setColor(0xFFF55951);
+                            onchainOfferRibbon.setText(10, getString(R.string.GiftOnchainOfferRibbonSold), false);
+                        } else {
+                            onchainOfferRibbon.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class), false, false);
+                            onchainOfferRibbon.setText(9, "#" + LocaleController.formatNumber(((TL_stars.TL_starGiftUnique) gift).num, ','), true);
+                        }
                     }
                 } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {
                     final TLRPC.TL_messageActionSetChatTheme action = (TLRPC.TL_messageActionSetChatTheme) messageObject.messageOwner.action;
@@ -1237,6 +1278,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.diceStickersDidLoad);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.walletUpdate);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.onchainOfferBusyChanged);
         avatarStoryParams.onDetachFromWindow();
 
         transitionParams.onDetach();
@@ -1276,6 +1318,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.diceStickersDidLoad);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.walletUpdate);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.onchainOfferBusyChanged);
 
         if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_SUGGEST_PHOTO) {
             setMessageObject(currentMessageObject, true);
@@ -1383,6 +1426,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     imagePressed = true;
                     result = true;
                 }
+                // the whole card of an offer opens its gift, all but its button
+                if (messageObject.type == MessageObject.TYPE_GIFT_OFFER && backgroundRect.contains(x, y) && !(giftPremiumButtonLayout != null && giftButtonRect.contains(x, y))) {
+                    imagePressed = true;
+                    result = true;
+                }
                 if (radialProgress.getIcon() == MediaActionDrawable.ICON_NONE && (messageObject.type == MessageObject.TYPE_SUGGEST_PHOTO || messageObject.type == MessageObject.TYPE_ACTION_WALLPAPER) && backgroundRect.contains(x, y)) {
                     imagePressed = true;
                     result = true;
@@ -1394,7 +1442,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         result = true;
                     }
                 }
-                if (isButtonLayout(messageObject) && giftPremiumButtonLayout != null && (giftButtonRect.contains(x, y) || buttonClickableAsImage && backgroundRect.contains(x, y))) {
+                if (isButtonLayout(messageObject) && giftPremiumButtonLayout != null && !onchainOfferBusy() && (giftButtonRect.contains(x, y) || buttonClickableAsImage && backgroundRect.contains(x, y))) {
                     rippleView.setPressed(giftButtonPressed = true);
                     bounce.setPressed(true);
                     result = true;
@@ -1474,7 +1522,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         imagePressed = false;
                         rippleView.setPressed(giftButtonPressed = false);
                         bounce.setPressed(false);
-                        if (delegate != null) {
+                        if (onchainOffer != null) {
+                            playSoundEffect(SoundEffectConstants.CLICK);
+                            onOnchainOfferButton();
+                            invalidate();
+                        } else if (delegate != null) {
                             if (messageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED) {
                                 playSoundEffect(SoundEffectConstants.CLICK);
                                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
@@ -1544,6 +1596,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             openPremiumGiftPreview();
                         } else if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
                             openStarsGiftTransaction();
+                        } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER) {
+                            // the picture of an offer's card opens the gift (the action has no photo for didClickImage)
+                            openOfferGift();
                         } else if (delegate != null) {
                             boolean consumed = false;
                             if (messageObject.type == MessageObject.TYPE_SUGGEST_PHOTO) {
@@ -1728,7 +1783,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             if (action.theme instanceof TLRPC.TL_chatThemeUniqueGift) {
                 TL_stars.StarGift gift = ((TLRPC.TL_chatThemeUniqueGift) action.theme).gift;
                 if (gift instanceof TL_stars.TL_starGiftUnique) {
-                    new StarGiftSheet(getContext(), currentAccount, currentMessageObject.getDialogId(), themeDelegate)
+                    // no dialog: with the chat's id a gift that is on sale would be bought for the chat's other side
+                    new StarGiftSheet(getContext(), currentAccount, 0, themeDelegate)
                         .set(gift.slug, (TL_stars.TL_starGiftUnique) gift, null)
                         .show();
                 }
@@ -2176,9 +2232,17 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             t.comment_encrypted = action.comment_encrypted;
             t.comment_encrypted_preparing = action.comment_encrypted_preparing;
             t.amount = action.amount;
-            t.peer = new TL_wallet.walletTransactionPeerUser();
-            t.peer.address = action.peer_address;
-            t.peer.user_id = msg.getDialogId();
+            if (!TextUtils.isEmpty(action.onramp_provider_name) && UserObject.isService(msg.getDialogId())) {
+                // an external top-up, shown as the history shows it (not as a transfer from the service account)
+                final TL_wallet.walletTransactionPeerOnramp onramp = new TL_wallet.walletTransactionPeerOnramp();
+                onramp.provider_name = action.onramp_provider_name;
+                onramp.address = action.peer_address;
+                t.peer = onramp;
+            } else {
+                t.peer = new TL_wallet.walletTransactionPeerUser();
+                t.peer.address = action.peer_address;
+                t.peer.user_id = msg.getDialogId();
+            }
             t.preview = true;
             t.date = msg.messageOwner.date;
         }
@@ -2512,6 +2576,23 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     titleHeight = 0;
                     textY = 0;
                 }
+            } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
+                final TLRPC.TL_messageActionStarGiftOnchainOffer action = (TLRPC.TL_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
+                onchainOfferShownRemaining = OnchainGiftOffers.remainingSeconds(currentAccount, action);
+                onchainOfferShownBusy = onchainOfferSent();
+                final CharSequence button = !onchainOfferPending ? null : onchainOfferShownBusy ? getString(R.string.Loading) :
+                    getString(action.buyer ? R.string.GiftOnchainOfferWithdraw : R.string.GiftOnchainOfferReview);
+                // a pending incoming offer opens Review from anywhere on the card; Withdraw stays on its button only
+                createGiftPremiumLayouts(null, null, null,
+                        onchainOfferText(OnchainGiftOffers.cardText(action), action), false,
+                        button, 11, null,
+                        giftRectSize, onchainOfferPending && !action.buyer, false);
+                textLayout = null;
+                textHeight = 0;
+                titleLayout = null;
+                titleHeight = 0;
+                textY = 0;
+                giftRectEmpty = false;
             } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER) {
                 final TLRPC.TL_messageActionStarGiftPurchaseOffer action = (TLRPC.TL_messageActionStarGiftPurchaseOffer) messageObject.messageOwner.action;
 
@@ -2813,6 +2894,115 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         giftPremiumButtonWidth = measureLayoutWidth(giftPremiumButtonLayout);
     }
 
+    private CharSequence onchainOfferText(CharSequence text, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+        final CharSequence status = OnchainGiftOffers.cardStatus(currentAccount, action);
+        if (status == null) {
+            return text;
+        }
+        final SpannableStringBuilder ssb = new SpannableStringBuilder(text);
+        ssb.append("\n\n");
+        ssb.append(status);
+        return ssb;
+    }
+
+    /** Ticks the "expires in 23:59:59" line once a second; when the offer runs out the card is laid out again without its button. */
+    private void updateOnchainOfferCountdown() {
+        if (onchainOffer != null && onchainOfferPending && currentMessageObject != null && onchainOfferSent() != onchainOfferShownBusy) {
+            // the button's text follows the operation: "Loading…" while it is on its way
+            onchainOfferShownBusy = !onchainOfferShownBusy;
+            final MessageObject messageObject = currentMessageObject;
+            post(() -> {
+                if (currentMessageObject == messageObject) {
+                    setMessageObject(messageObject, true);
+                    requestLayout();
+                }
+            });
+        }
+        if (onchainOffer == null || !onchainOfferPending || currentMessageObject == null || giftPremiumText == null) {
+            return;
+        }
+        final int remaining = OnchainGiftOffers.remainingSeconds(currentAccount, onchainOffer);
+        if (remaining <= 0) {
+            if (onchainOfferShownRemaining == 0) {
+                // already laid out as run out: the buyer's card keeps Withdraw under "The offer is expiring…"
+                return;
+            }
+            onchainOfferShownRemaining = 0;
+            onchainOfferPending = OnchainGiftOffers.hasAction(currentAccount, onchainOffer);
+            final MessageObject messageObject = currentMessageObject;
+            post(() -> {
+                if (currentMessageObject == messageObject) {
+                    setMessageObject(messageObject, true);
+                    requestLayout();
+                }
+            });
+            return;
+        }
+        if (remaining != onchainOfferShownRemaining) {
+            onchainOfferShownRemaining = remaining;
+            giftPremiumText.setText(onchainOfferText(OnchainGiftOffers.cardText(onchainOffer), onchainOffer), giftTextPaint, giftPremiumText.width);
+        }
+        postInvalidateDelayed(1000 - System.currentTimeMillis() % 1000 + 16);
+    }
+
+    private void drawOnchainOfferRibbon(Canvas canvas) {
+        if (onchainOffer == null || onchainOfferRibbon == null || !(onchainOffer.gift instanceof TL_stars.TL_starGiftUnique)) {
+            return;
+        }
+        // The gift preview is the image with 10dp of backdrop around it; the ribbon hangs over its top right corner
+        // like on GiftSheet.GiftCell. RibbonDrawable draws its path from (right - 48dp, top) and puts the text's centre
+        // at (width / 2 + 6dp, height / 2 - 6dp) from there: (30, 18) dp, the middle of the band, for 48x48 bounds.
+        // The bounds are sized so it lands at (30 s, 18 s), the middle of the scaled band.
+        final float s = ONCHAIN_RIBBON_SCALE;
+        final float right = imageReceiver.getImageX() + imageReceiver.getImageWidth() + dp(10) + dp(2.33f * s);
+        final float top = imageReceiver.getImageY() - dp(10) - dp(2 * s);
+        final int boundsRight = (int) (right + dp(48) - dp(48 * s));
+        onchainOfferRibbon.setBounds(boundsRight - dp(60 * s - 12), (int) top, boundsRight, (int) top + dp(36 * s + 12));
+        onchainOfferRibbon.draw(canvas);
+    }
+
+    private void openOfferGift() {
+        if (currentMessageObject == null || currentMessageObject.messageOwner == null) return;
+        final TLRPC.MessageAction action = currentMessageObject.messageOwner.action;
+        final TL_stars.StarGift gift;
+        if (action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
+            gift = ((TLRPC.TL_messageActionStarGiftOnchainOffer) action).gift;
+        } else if (action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer) {
+            gift = ((TLRPC.TL_messageActionStarGiftPurchaseOffer) action).gift;
+        } else {
+            return;
+        }
+        if (!(gift instanceof TL_stars.TL_starGiftUnique) || TextUtils.isEmpty(gift.slug)) return;
+        playSoundEffect(SoundEffectConstants.CLICK);
+        // no dialog: a lot opened here is bought for oneself, not for the chat's other side
+        new StarGiftSheet(getContext(), currentAccount, 0, themeDelegate)
+            .set(gift.slug, (TL_stars.TL_starGiftUnique) gift, null)
+            .show();
+    }
+
+    /** Review or Withdraw is under way: the button takes no taps and its border shimmers, as a bot button's does. */
+    private boolean onchainOfferBusy() {
+        return onchainOffer != null && onchainOfferPending && OnchainGiftOffers.isBusy(currentAccount, onchainOffer.offer_id);
+    }
+
+    /** A confirmed operation on the offer is on its way: the button reads "Loading…". */
+    private boolean onchainOfferSent() {
+        return onchainOffer != null && onchainOfferPending && OnchainGiftOffers.isSent(currentAccount, onchainOffer.offer_id);
+    }
+
+    private void onOnchainOfferButton() {
+        final BaseFragment fragment = delegate != null ? delegate.getBaseFragment() : LaunchActivity.getSafeLastFragment();
+        if (fragment == null || onchainOffer == null || currentMessageObject == null) {
+            return;
+        }
+        final BulletinFactory bulletins = BulletinFactory.of(fragment);
+        if (onchainOffer.buyer) {
+            OnchainGiftOffers.withdraw(getContext(), currentAccount, currentMessageObject.getId(), onchainOffer, themeDelegate, bulletins);
+        } else {
+            OnchainGiftOffers.accept(getContext(), currentAccount, currentMessageObject.getId(), onchainOffer, themeDelegate, bulletins);
+        }
+    }
+
     private void createGiftPremiumLayouts(CharSequence title, CharSequence subtitle, CharSequence releasedBy, CharSequence text, boolean allowCollapsing, CharSequence button, int ribbonTextDp, CharSequence ribbon, int width, boolean buttonClickableAsImage, boolean hideImage) {
         width -= dp(16);
         if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_GIFT_STARS) {
@@ -2842,7 +3032,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         } else {
             giftPremiumReleasedText = null;
         }
-        if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_SHARING_OFFER) {
+        if (onchainOffer != null) {
+            // The designs set the on-chain offer card in the size of the service lines around it.
+            giftTextPaint.setTextSize(getThemedPaint(Theme.key_paint_chatActionText).getTextSize());
+        } else if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_SHARING_OFFER) {
             giftTextPaint.setTextSize(dp(14.3f));
         } else if (currentMessageObject != null && (isNewStyleButtonLayout() || currentMessageObject.type == MessageObject.TYPE_GIFT_STARS || currentMessageObject.type == MessageObject.TYPE_GIFT_PREMIUM || currentMessageObject.type == MessageObject.TYPE_GIFT_THEME_UPDATE || currentMessageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED || currentMessageObject.type == MessageObject.TYPE_GIFT_OFFER)) {
             giftTextPaint.setTextSize(dp(13));
@@ -3058,6 +3251,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else {
                 imageReceiver.draw(canvas);
             }
+            drawOnchainOfferRibbon(canvas);
+            updateOnchainOfferCountdown();
             if (messageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED) {
                 DrawableUtils.drawCommunityCardDrawable(canvas, Theme.dialogs_communityCardsDrawable,
                         imageReceiver.getImageX() + dp(26), imageReceiver.getImageY() + dp(26), dp(52));
@@ -3375,7 +3570,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     dimPaint.setColor(sC);
                 }
 
-                if (getMessageObject().type != MessageObject.TYPE_GIFT_THEME_UPDATE && getMessageObject().type != MessageObject.TYPE_COMMUNITY_CHANGED&& getMessageObject().type != MessageObject.TYPE_GIFT_OFFER && getMessageObject().type != MessageObject.TYPE_SUGGEST_PHOTO && getMessageObject().type != MessageObject.TYPE_ACTION_WALLPAPER && getMessageObject().type != MessageObject.TYPE_STORY_MENTION) {
+                if (onchainOffer != null && !onchainOffer.buyer || getMessageObject().type != MessageObject.TYPE_GIFT_THEME_UPDATE && getMessageObject().type != MessageObject.TYPE_COMMUNITY_CHANGED&& getMessageObject().type != MessageObject.TYPE_GIFT_OFFER && getMessageObject().type != MessageObject.TYPE_SUGGEST_PHOTO && getMessageObject().type != MessageObject.TYPE_ACTION_WALLPAPER && getMessageObject().type != MessageObject.TYPE_STORY_MENTION) {
                     starsPath.rewind();
                     starsPath.addRoundRect(giftButtonRect, dp(16), dp(16), Path.Direction.CW);
                     canvas.save();
@@ -3419,9 +3614,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 canvas.restore();
             }
 
-            if (messageObject.flickerLoading) {
+            if (messageObject.flickerLoading || onchainOfferBusy()) {
                 if (loadingDrawable == null) {
                     loadingDrawable = new LoadingDrawable(themeDelegate);
+                    loadingDrawable.setCallback(this);
                     loadingDrawable.setGradientScale(2f);
                     loadingDrawable.setAppearByGradient(true);
                     loadingDrawable.setColors(
@@ -3516,6 +3712,145 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         backgroundRight = (int) Math.max(backgroundRight, rect.right);
     }
 
+    /**
+     * Stepped service-message background around a centred layout (what drawBackground draws behind textLayout).
+     * @return the top y again, the path walks down the right side and back up the left one
+     */
+    private int buildPillPath(Path path, Layout layout, int x, int y, boolean trackBounds) {
+        lineWidths.clear();
+        final int count = layout == null ? 0 : layout.getLineCount();
+        final int corner = dp(11);
+        final int cornerIn = dp(8);
+
+        int prevLineWidth = 0;
+        for (int a = 0; a < count; a++) {
+            int lineWidth = (int) Math.ceil(layout.getLineWidth(a));
+            if (a != 0) {
+                int diff = prevLineWidth - lineWidth;
+                if (diff > 0 && diff <= 1.5f * corner + cornerIn) {
+                    lineWidth = prevLineWidth;
+                }
+            }
+            lineWidths.add(lineWidth);
+            prevLineWidth = lineWidth;
+        }
+        for (int a = count - 2; a >= 0; a--) {
+            int lineWidth = lineWidths.get(a);
+            int diff = prevLineWidth - lineWidth;
+            if (diff > 0 && diff <= 1.5f * corner + cornerIn) {
+                lineWidth = prevLineWidth;
+            }
+            lineWidths.set(a, lineWidth);
+            prevLineWidth = lineWidth;
+        }
+
+        int previousLineBottom = 0;
+
+        final int cornerOffset = dp(3);
+        final int cornerInSmall = dp(6);
+        final int cornerRest = corner - cornerOffset;
+
+        lineHeights.clear();
+        path.reset();
+        path.moveTo(x, y);
+
+        for (int a = 0; a < count; a++) {
+            int lineWidth = lineWidths.get(a);
+            int lineBottom = layout.getLineBottom(a);
+            int nextLineWidth = a < count - 1 ? lineWidths.get(a + 1) : 0;
+
+            int height = lineBottom - previousLineBottom;
+            if (a == 0 || lineWidth > prevLineWidth) {
+                height += dp(3);
+            }
+            if (a == count - 1 || lineWidth > nextLineWidth) {
+                height += dp(3);
+            }
+
+            previousLineBottom = lineBottom;
+
+            float startX = x + lineWidth / 2.0f;
+
+            int innerCornerRad;
+            if (a != count - 1 && lineWidth < nextLineWidth && a != 0 && lineWidth < prevLineWidth) {
+                innerCornerRad = cornerInSmall;
+            } else {
+                innerCornerRad = cornerIn;
+            }
+
+            if (a == 0 || lineWidth > prevLineWidth) {
+                rect.set(startX - cornerOffset - corner, y, startX + cornerRest, y + corner * 2);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, -90, 90);
+            } else if (lineWidth < prevLineWidth) {
+                rect.set(startX + cornerRest, y, startX + cornerRest + innerCornerRad * 2, y + innerCornerRad * 2);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, -90, -90);
+            }
+            y += height;
+            int yOffset = y;
+            if (a != count - 1 && lineWidth < nextLineWidth) {
+                y -= dp(3);
+                height -= dp(3);
+            }
+            if (a != 0 && lineWidth < prevLineWidth) {
+                y -= dp(3);
+                height -= dp(3);
+            }
+            lineHeights.add(height);
+
+            if (a == count - 1 || lineWidth > nextLineWidth) {
+                rect.set(startX - cornerOffset - corner, y - corner * 2, startX + cornerRest, y);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 0, 90);
+            } else if (lineWidth < nextLineWidth) {
+                rect.set(startX + cornerRest, y - innerCornerRad * 2, startX + cornerRest + innerCornerRad * 2, y);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 180, -90);
+            }
+
+            prevLineWidth = lineWidth;
+        }
+        for (int a = count - 1; a >= 0; a--) {
+            prevLineWidth = a != 0 ? lineWidths.get(a - 1) : 0;
+            int lineWidth = lineWidths.get(a);
+            int nextLineWidth = a != count - 1 ? lineWidths.get(a + 1) : 0;
+            int lineBottom = layout.getLineBottom(a);
+            float startX = x - lineWidth / 2;
+
+            int innerCornerRad;
+            if (a != count - 1 && lineWidth < nextLineWidth && a != 0 && lineWidth < prevLineWidth) {
+                innerCornerRad = cornerInSmall;
+            } else {
+                innerCornerRad = cornerIn;
+            }
+
+            if (a == count - 1 || lineWidth > nextLineWidth) {
+                rect.set(startX - cornerRest, y - corner * 2, startX + cornerOffset + corner, y);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 90, 90);
+            } else if (lineWidth < nextLineWidth) {
+                rect.set(startX - cornerRest - innerCornerRad * 2, y - innerCornerRad * 2, startX - cornerRest, y);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 90, -90);
+            }
+
+            y -= lineHeights.get(a);
+
+            if (a == 0 || lineWidth > prevLineWidth) {
+                rect.set(startX - cornerRest, y, startX + cornerOffset + corner, y + corner * 2);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 180, 90);
+            } else if (lineWidth < prevLineWidth) {
+                rect.set(startX - cornerRest - innerCornerRad * 2, y, startX - cornerRest, y + innerCornerRad * 2);
+                if (trackBounds) checkLeftRightBounds();
+                path.arcTo(rect, 0, -90);
+            }
+        }
+        path.close();
+        return y;
+    }
+
     public void drawBackground(Canvas canvas, boolean fromParent) {
         if (canDrawInParent) {
             if (hasGradientService() && !fromParent) {
@@ -3545,139 +3880,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             invalidatePath = false;
             backgroundLeft = getWidth();
             backgroundRight = 0;
-            lineWidths.clear();
-            final int count = textLayout == null ? 0 : textLayout.getLineCount();
-            final int corner = dp(11);
-            final int cornerIn = dp(8);
-
-            int prevLineWidth = 0;
-            for (int a = 0; a < count; a++) {
-                int lineWidth = (int) Math.ceil(textLayout.getLineWidth(a));
-                if (a != 0) {
-                    int diff = prevLineWidth - lineWidth;
-                    if (diff > 0 && diff <= 1.5f * corner + cornerIn) {
-                        lineWidth = prevLineWidth;
-                    }
-                }
-                lineWidths.add(lineWidth);
-                prevLineWidth = lineWidth;
-            }
-            for (int a = count - 2; a >= 0; a--) {
-                int lineWidth = lineWidths.get(a);
-                int diff = prevLineWidth - lineWidth;
-                if (diff > 0 && diff <= 1.5f * corner + cornerIn) {
-                    lineWidth = prevLineWidth;
-                }
-                lineWidths.set(a, lineWidth);
-                prevLineWidth = lineWidth;
-            }
-
-            int y = dp(4);
+            int y = buildPillPath(backgroundPath, textLayout, getMeasuredWidth() / 2, dp(4), true);
             int x = getMeasuredWidth() / 2;
-            int previousLineBottom = 0;
-
-            final int cornerOffset = dp(3);
-            final int cornerInSmall = dp(6);
-            final int cornerRest = corner - cornerOffset;
-
-            lineHeights.clear();
-            backgroundPath.reset();
-            backgroundPath.moveTo(x, y);
-
-            for (int a = 0; a < count; a++) {
-                int lineWidth = lineWidths.get(a);
-                int lineBottom = textLayout.getLineBottom(a);
-                int nextLineWidth = a < count - 1 ? lineWidths.get(a + 1) : 0;
-
-                int height = lineBottom - previousLineBottom;
-                if (a == 0 || lineWidth > prevLineWidth) {
-                    height += dp(3);
-                }
-                if (a == count - 1 || lineWidth > nextLineWidth) {
-                    height += dp(3);
-                }
-
-                previousLineBottom = lineBottom;
-
-                float startX = x + lineWidth / 2.0f;
-
-                int innerCornerRad;
-                if (a != count - 1 && lineWidth < nextLineWidth && a != 0 && lineWidth < prevLineWidth) {
-                    innerCornerRad = cornerInSmall;
-                } else {
-                    innerCornerRad = cornerIn;
-                }
-
-                if (a == 0 || lineWidth > prevLineWidth) {
-                    rect.set(startX - cornerOffset - corner, y, startX + cornerRest, y + corner * 2);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, -90, 90);
-                } else if (lineWidth < prevLineWidth) {
-                    rect.set(startX + cornerRest, y, startX + cornerRest + innerCornerRad * 2, y + innerCornerRad * 2);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, -90, -90);
-                }
-                y += height;
-                int yOffset = y;
-                if (a != count - 1 && lineWidth < nextLineWidth) {
-                    y -= dp(3);
-                    height -= dp(3);
-                }
-                if (a != 0 && lineWidth < prevLineWidth) {
-                    y -= dp(3);
-                    height -= dp(3);
-                }
-                lineHeights.add(height);
-
-                if (a == count - 1 || lineWidth > nextLineWidth) {
-                    rect.set(startX - cornerOffset - corner, y - corner * 2, startX + cornerRest, y);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 0, 90);
-                } else if (lineWidth < nextLineWidth) {
-                    rect.set(startX + cornerRest, y - innerCornerRad * 2, startX + cornerRest + innerCornerRad * 2, y);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 180, -90);
-                }
-
-                prevLineWidth = lineWidth;
-            }
-            for (int a = count - 1; a >= 0; a--) {
-                prevLineWidth = a != 0 ? lineWidths.get(a - 1) : 0;
-                int lineWidth = lineWidths.get(a);
-                int nextLineWidth = a != count - 1 ? lineWidths.get(a + 1) : 0;
-                int lineBottom = textLayout.getLineBottom(a);
-                float startX = x - lineWidth / 2;
-
-                int innerCornerRad;
-                if (a != count - 1 && lineWidth < nextLineWidth && a != 0 && lineWidth < prevLineWidth) {
-                    innerCornerRad = cornerInSmall;
-                } else {
-                    innerCornerRad = cornerIn;
-                }
-
-                if (a == count - 1 || lineWidth > nextLineWidth) {
-                    rect.set(startX - cornerRest, y - corner * 2, startX + cornerOffset + corner, y);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 90, 90);
-                } else if (lineWidth < nextLineWidth) {
-                    rect.set(startX - cornerRest - innerCornerRad * 2, y - innerCornerRad * 2, startX - cornerRest, y);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 90, -90);
-                }
-
-                y -= lineHeights.get(a);
-
-                if (a == 0 || lineWidth > prevLineWidth) {
-                    rect.set(startX - cornerRest, y, startX + cornerOffset + corner, y + corner * 2);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 180, 90);
-                } else if (lineWidth < prevLineWidth) {
-                    rect.set(startX - cornerRest - innerCornerRad * 2, y, startX - cornerRest, y + innerCornerRad * 2);
-                    checkLeftRightBounds();
-                    backgroundPath.arcTo(rect, 0, -90);
-                }
-            }
-            backgroundPath.close();
 
             if (isMessageActionSuggestedPostApproval() && !isNewStyleButtonLayout()) {
                 rect.left = x - textWidth / 2f - dp(17);
@@ -4339,7 +4543,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     @Override
     protected boolean verifyDrawable(@NonNull Drawable who) {
-        return who == wallpaperPreviewDrawable || super.verifyDrawable(who);
+        return who == wallpaperPreviewDrawable || who == loadingDrawable || super.verifyDrawable(who);
     }
 
     public boolean isFloating() {

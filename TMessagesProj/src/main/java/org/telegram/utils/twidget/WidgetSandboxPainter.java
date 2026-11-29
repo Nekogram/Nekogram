@@ -69,16 +69,72 @@ final class WidgetSandboxPainter {
     private final float[] cmdRadii = new float[8];
     private boolean hasRadii, hasClip;
     private float[] points = new float[64];
+    /**
+     * What one frame (its list and its layers' lists) may ask beyond what a widget can: the engine stops a widget past 16
+     * heavy boxes, of them 2 with backdrop-filter (paint_policy.h), but a compromised engine sends any list. Filters
+     * nested past MAX_NESTED_FILTERS are nodes inside nodes that the RenderThread prepares and draws by recursion
+     * (2,000 overflowed its stack); each backdrop replays the list before it into a node of its own (10,000 after
+     * 10,000 fills recorded 10^8 commands, gigabytes of native memory); each filter below API 31 is a bitmap of up to
+     * 64 MB. Past the limits a filter or backdrop is dropped and its content painted plain, as a stopped widget's is.
+     */
+    static final int MAX_NESTED_FILTERS = 16, MAX_FRAME_FILTERS = 64, MAX_FRAME_BACKDROPS = 8;
+    /**
+     * The pixels a frame's filters and backdrops may take together, as RGBA: each is an offscreen of its own, a node
+     * with a RenderEffect (a texture the RenderThread allocates when the frame is drawn; one it cannot get ends the
+     * app, "Unable to create layer", on the UI thread) or a bitmap. A filter's offscreen is cut to what the frame
+     * shows of it first (#visible), so this is 5 filters over a whole bubble of the largest size (1470 x 2100 px), or
+     * two over the whole frame where that is more (a profile page). Past it a filter is dropped like one past the
+     * counts above.
+     */
+    static final long MAX_FRAME_FILTER_BYTES = 64L * 1024 * 1024;
+    /** The CPU pass's bitmap (before API 31): filter_pixels works in three float copies of it, 48 bytes a pixel. */
+    static final long MAX_CPU_FILTER_PIXELS = 4L * 1024 * 1024;
+    /**
+     * Text a frame may draw (its list, its layers' lists and what backdrops replay), in UTF-8 bytes: every text command
+     * is shaped when it is recorded, and commands share the strings of the list's table, so 200,000 commands naming
+     * one 8 MB string were 1.6 TB to shape. A document has 48 KB of text under the strict limits (validator.ts
+     * TEXT_BUDGET), a word a command; this is 20 times that. Past it text is not drawn.
+     */
+    static final int MAX_FRAME_TEXT_BYTES = 1 << 20;
+    /**
+     * Opacity groups are offscreens too (saveLayerAlpha), one inside the other while they nest and each as large as
+     * what the frame shows of it. A widget has at most 16 heavy boxes (paint_policy.h; a disabled or pressed button's
+     * own dimming aside, a small box): 32 may nest, and a paint's groups together may cover MAX_GROUP_FRAMES times the
+     * area it shows (16 boxes over all of it, replayed by two backdrops, and a third as much again). Past either a
+     * group is painted without its opacity, as a filter past its limits is painted plain.
+     */
+    static final int MAX_NESTED_GROUPS = 32, MAX_GROUP_FRAMES = 64;
+    private int frameFilters, frameBackdrops, frameTextBytes;
+    private long frameFilterBytes, filterBudget = MAX_FRAME_FILTER_BYTES;
+    // What the list being painted shows, in its own CSS px (the frame, or a layer's box), and its groups' pixels.
+    private final RectF shown = new RectF();
+    private final RectF mapped = new RectF();
+    private final Matrix inverse = new Matrix();
+    private long groupPixels, groupBudget;
 
     WidgetSandboxPainter() {
         stroke.setStyle(Paint.Style.STROKE);
     }
 
+    /** Before a frame's first paint: the per-frame limits start again. The frame is `width` x `height` px. */
+    void beginFrame(int width, int height) {
+        frameFilters = 0;
+        frameBackdrops = 0;
+        frameFilterBytes = 0;
+        frameTextBytes = 0;
+        filterBudget = Math.max(MAX_FRAME_FILTER_BYTES, 2L * 4 * Math.max(0, width) * Math.max(0, height));
+    }
+
     /**
      * Paints `list`. `density` is device px per CSS px, used for blur radii. Clips and groups nest
-     * in paint order and unwind together: each is one save.
+     * in paint order and unwind together: each is one save. (left, top) - (right, bottom) is what the canvas shows of
+     * the list, in the list's CSS px (the frame, or a layer's box): offscreens are cut to it and counted against it.
      */
-    void paint(Canvas canvas, WidgetDisplayList list, Resources resources, float density) {
+    void paint(Canvas canvas, WidgetDisplayList list, Resources resources, float density, float left, float top,
+            float right, float bottom) {
+        shown.set(left, top, right, bottom);
+        groupPixels = 0;
+        groupBudget = MAX_GROUP_FRAMES * pixels(shown.width(), shown.height(), density);
         // A backdrop replaces what lies under its box with the filtered copy (backdrop-filter), so the list goes into
         // a layer of its own that the backdrop can clear its box in: drawn straight onto the bubble, the copy only
         // went over the sharp original, which showed through wherever the copy is not opaque.
@@ -137,10 +193,15 @@ final class WidgetSandboxPainter {
                 case 4: { // Text
                     int color = c.i(), fontId = c.i();
                     float x = c.f(), y = c.f();
-                    String text = list.string(c.i());
+                    int string = c.i();
                     // At the device's size, as it was measured (WidgetSandboxBackend#createFont).
                     Paint font = textPaint(resources.deviceFont(fontId));
                     if (font == null) break;
+                    // Shaped as it is recorded, every command anew: the frame's budget (MAX_FRAME_TEXT_BYTES).
+                    int bytes = list.stringBytes(string);
+                    if (bytes > MAX_FRAME_TEXT_BYTES - frameTextBytes) break;
+                    frameTextBytes += bytes;
+                    String text = list.string(string);
                     font.setColor(color);
                     font.setShader(null);
                     canvas.save();
@@ -199,17 +260,20 @@ final class WidgetSandboxPainter {
                     // bounded by the group's rect (its box and the ink of what it draws, TwidgetCore's
                     // paint_group.bounds) through its matrix: unbounded, a RenderNode allocates an offscreen
                     // buffer the size of the whole clip for every such group, every frame.
+                    boolean layer = false;
                     if (opacity < 1 && !hidden) {
                         int alpha = Math.round(Math.max(0, Math.min(1, opacity)) * 255);
-                        if (!cmdRect.isEmpty()) {
+                        boolean bounded = !cmdRect.isEmpty();
+                        if (bounded) {
                             matrix.mapRect(rect, cmdRect);
                             rect.inset(-1, -1);
-                            canvas.saveLayerAlpha(rect, alpha);
-                        } else {
-                            canvas.saveLayerAlpha(null, alpha);
                         }
+                        layer = takeGroup(s, bounded ? rect : null, density);
+                        if (!layer) canvas.save();
+                        else if (bounded) canvas.saveLayerAlpha(rect, alpha);
+                        else canvas.saveLayerAlpha(null, alpha);
                     } else canvas.save();
-                    s.push();
+                    s.push(layer);
                     canvas.concat(matrix);
                     s.current.preConcat(matrix);
                     if (hidden) canvas.clipRect(0, 0, 0, 0);
@@ -226,7 +290,8 @@ final class WidgetSandboxPainter {
                     break;
                 case 17: { // Backdrop
                     Filters functions = readFilters(c);
-                    if (backdrops && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated())
+                    if (backdrops && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated()
+                            && frameBackdrops < MAX_FRAME_BACKDROPS)
                         Effects.backdrop(this, s, list, i, functions, new RectF(cmdRect),
                                 hasRadii ? cmdRadii.clone() : null, resources, density);
                     break;
@@ -275,6 +340,11 @@ final class WidgetSandboxPainter {
     private static final class State {
         Canvas canvas;
         int depth;
+        // Open filters drawn apart (a node or a bitmap): how deep they nest.
+        int nested;
+        // Open opacity groups with a layer of their own (saveLayerAlpha), and which of the saves they are.
+        int groups;
+        final java.util.BitSet layered = new java.util.BitSet();
         final Matrix current = new Matrix();
         final ArrayList<Matrix> saved = new ArrayList<>();
         final ArrayList<FilterFrame> filters = new ArrayList<>();
@@ -285,6 +355,13 @@ final class WidgetSandboxPainter {
 
         /** After a save. */
         void push() {
+            push(false);
+        }
+
+        /** After a save; `layer`: a saveLayerAlpha, counted in `groups` until its pop. */
+        void push(boolean layer) {
+            layered.set(saved.size(), layer);
+            if (layer) groups++;
             saved.add(new Matrix(current));
             depth++;
         }
@@ -292,6 +369,7 @@ final class WidgetSandboxPainter {
         void pop() {
             canvas.restore();
             current.set(saved.remove(saved.size() - 1));
+            if (layered.get(saved.size())) groups--;
             depth--;
         }
     }
@@ -321,15 +399,21 @@ final class WidgetSandboxPainter {
         frame.depth = s.depth;
         s.filters.add(frame);
         if (functions.size() == 0) return;
+        if (s.nested >= MAX_NESTED_FILTERS || frameFilters >= MAX_FRAME_FILTERS) return;
         box.set(cmdRect);
         if (box.isEmpty()) return;
         // The rect is the content's ink: blurs and shadows paint past it.
-        reach(functions, box);
+        float margin = reach(functions, box);
+        // The offscreen is as large as its box: only what the frame shows of it is drawn (a box the engine made
+        // 16,000 px a side was a texture or a bitmap of a gigabyte).
+        if (!visible(s, box, margin)) return;
         if (Build.VERSION.SDK_INT >= 31 && s.canvas.isHardwareAccelerated()) {
-            Canvas inner = Effects.beginFilter(frame, box, functions, density);
+            Canvas inner = Effects.beginFilter(this, frame, box, functions, density);
             if (inner != null) {
                 s.canvas = inner;
                 s.depth = 0;
+                s.nested++;
+                frameFilters++;
             }
             return;
         }
@@ -338,13 +422,26 @@ final class WidgetSandboxPainter {
         frame.device.set(s.current);
         frame.device.postScale(density, density);
         frame.device.mapRect(rect, box);
+        float scale = density * Math.abs(values[Matrix.MSCALE_X]);
+        // The CPU pass takes 48 bytes a pixel: a larger box is filtered at a lower resolution and drawn scaled back.
+        double area = (double) rect.width() * rect.height();
+        if (!(area > 0)) return;
+        if (area > MAX_CPU_FILTER_PIXELS) {
+            float down = (float) Math.sqrt(MAX_CPU_FILTER_PIXELS / area);
+            frame.device.postScale(down, down);
+            frame.device.mapRect(rect, box);
+            scale *= down;
+        }
         int x0 = (int) Math.floor(rect.left), y0 = (int) Math.floor(rect.top);
         int w = (int) Math.ceil(rect.right) - x0, h = (int) Math.ceil(rect.bottom) - y0;
-        if (w <= 0 || h <= 0 || (long) w * h > 4096L * 4096L) return;
+        if (w <= 0 || h <= 0 || (long) w * h > 2 * MAX_CPU_FILTER_PIXELS) return;
+        if (!takeFilter((long) w * h)) return;
         frame.bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        s.nested++;
+        frameFilters++;
         frame.left = x0;
         frame.top = y0;
-        frame.scale = density * Math.abs(values[Matrix.MSCALE_X]);
+        frame.scale = scale;
         frame.functions = functions;
         Canvas inner = new Canvas(frame.bitmap);
         inner.translate(-x0, -y0);
@@ -355,6 +452,7 @@ final class WidgetSandboxPainter {
 
     private void popFilter(State s, float density) {
         FilterFrame frame = s.filters.remove(s.filters.size() - 1);
+        if (frame.node != null || frame.bitmap != null) s.nested--;
         while (s.depth > (frame.node != null || frame.bitmap != null ? 0 : frame.depth)) s.pop();
         if (frame.node != null) {
             Effects.endFilter(frame, density);
@@ -376,8 +474,11 @@ final class WidgetSandboxPainter {
         s.depth = frame.depth;
     }
 
-    /** Grows `box` (CSS px) by how far `functions` paint past it: blurs 3 deviations, a shadow that and its offset. */
-    private static void reach(Filters functions, RectF box) {
+    /**
+     * Grows `box` (CSS px) by how far `functions` paint past it: blurs 3 deviations, a shadow that and its offset.
+     * Returns the most it grew on a side, which is also how far content outside a place shows in it.
+     */
+    private static float reach(Filters functions, RectF box) {
         float left = 0, top = 0, right = 0, bottom = 0;
         for (int k = 0; k < functions.size(); k++) {
             float amount = Math.max(0, functions.amount[k]);
@@ -395,6 +496,51 @@ final class WidgetSandboxPainter {
             }
         }
         box.set(box.left - left, box.top - top, box.right + right, box.bottom + bottom);
+        return Math.max(Math.max(left, right), Math.max(top, bottom));
+    }
+
+    /** Device px of a `width` x `height` CSS px box, each side rounded up; 0 for an empty or malformed one. */
+    private static long pixels(float width, float height, float density) {
+        double w = Math.ceil((double) width * density), h = Math.ceil((double) height * density);
+        if (!(w > 0 && h > 0)) return 0;
+        return (long) Math.min(w * h, 1e15);
+    }
+
+    /**
+     * Cuts `box` (CSS px under the current transform) to what the painted list shows of it and `margin` around that
+     * (what lies further out changes no pixel shown). False when nothing of it shows, or the transform has no inverse.
+     */
+    private boolean visible(State s, RectF box, float margin) {
+        if (!s.current.invert(inverse)) return false;
+        inverse.mapRect(mapped, shown);
+        mapped.inset(-margin - 1, -margin - 1);
+        return box.intersect(mapped);
+    }
+
+    /** An offscreen of `pixels` px for a filter or a backdrop, within the frame's budget; false: over it. */
+    private boolean takeFilter(long pixels) {
+        if (pixels <= 0 || pixels * 4 > filterBudget - frameFilterBytes) return false;
+        frameFilterBytes += pixels * 4;
+        return true;
+    }
+
+    /**
+     * An opacity group's layer over `bounds` (CSS px under the current transform; null: all that is shown), within
+     * MAX_NESTED_GROUPS and the paint's group budget; false: the group is painted without one.
+     */
+    private boolean takeGroup(State s, RectF bounds, float density) {
+        if (s.groups >= MAX_NESTED_GROUPS) return false;
+        long pixels;
+        if (bounds == null) {
+            pixels = pixels(shown.width(), shown.height(), density);
+        } else {
+            s.current.mapRect(mapped, bounds);
+            // Outside what is shown the layer is clipped away and costs nothing.
+            pixels = mapped.intersect(shown) ? pixels(mapped.width(), mapped.height(), density) : 0;
+        }
+        if (pixels > groupBudget - groupPixels) return false;
+        groupPixels += pixels;
+        return true;
     }
 
     /** CSS brightness(): the colour channels scaled, alpha kept. */
@@ -449,14 +595,20 @@ final class WidgetSandboxPainter {
             return effect;
         }
 
-        /** A node over `box` (CSS px) at the device's resolution, and its canvas in CSS px; null: no effect. */
-        static Canvas beginFilter(FilterFrame frame, RectF box, Filters functions, float density) {
+        /**
+         * A node over `box` (CSS px) at the device's resolution, and its canvas in CSS px; null: no effect, or the
+         * frame's filters have no room for it.
+         */
+        static Canvas beginFilter(WidgetSandboxPainter painter, FilterFrame frame, RectF box, Filters functions, float density) {
             RenderEffect effect = effect(functions, density, Shader.TileMode.DECAL);
             if (effect == null) return null;
+            int left = (int) Math.floor(box.left * density) - 1, top = (int) Math.floor(box.top * density) - 1;
+            int right = (int) Math.ceil(box.right * density) + 1, bottom = (int) Math.ceil(box.bottom * density) + 1;
+            if (!painter.takeFilter(((long) right - left) * ((long) bottom - top))) return null;
             RenderNode node = new RenderNode("widget-filter");
-            frame.left = (int) Math.floor(box.left * density) - 1;
-            frame.top = (int) Math.floor(box.top * density) - 1;
-            node.setPosition(frame.left, frame.top, (int) Math.ceil(box.right * density) + 1, (int) Math.ceil(box.bottom * density) + 1);
+            frame.left = left;
+            frame.top = top;
+            node.setPosition(left, top, right, bottom);
             node.setRenderEffect(effect);
             frame.node = node;
             Canvas canvas = node.beginRecording();
@@ -484,9 +636,16 @@ final class WidgetSandboxPainter {
             Matrix inverse = new Matrix();
             if (effect == null || !s.current.invert(inverse)) return;
             if (box.isEmpty()) return;
+            // The node is a texture as large as the box: what the frame shows of it, and the blur's reach around
+            // that, within the frame's budget for filters. The box itself still clips the copy, corners and all.
+            RectF cut = new RectF(box);
+            if (!painter.visible(s, cut, reach(functions, new RectF(box)))) return;
+            int left = (int) Math.floor(cut.left * density), top = (int) Math.floor(cut.top * density);
+            int right = (int) Math.ceil(cut.right * density), bottom = (int) Math.ceil(cut.bottom * density);
+            if (!painter.takeFilter(((long) right - left) * ((long) bottom - top))) return;
+            painter.frameBackdrops++;
             RenderNode node = new RenderNode("widget-backdrop");
-            int left = (int) Math.floor(box.left * density), top = (int) Math.floor(box.top * density);
-            node.setPosition(left, top, (int) Math.ceil(box.right * density), (int) Math.ceil(box.bottom * density));
+            node.setPosition(left, top, right, bottom);
             Canvas canvas = node.beginRecording();
             canvas.translate(-left, -top);
             canvas.scale(density, density);

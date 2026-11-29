@@ -403,6 +403,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         subtextView.setText(text);
     }
 
+    public TextView getSubtextView() {
+        return subtextView;
+    }
+
     public AnimatedEmojiSpan.TextViewEmojis getTextView() {
         return textView;
     }

@@ -2295,17 +2295,23 @@ public class TL_update {
     }
 
     public static class TL_updateChannelTooLong extends TLRPC.Update {
-        public static final int constructor = 0x108d941f;
+        public static final int constructor = 0x0f4e4e5a;
 
         public int flags;
         public long channel_id;
         public int pts;
+        public int last_msg_id;
+        public int last_msg_date;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             channel_id = stream.readInt64(exception);
             if (hasFlag(flags, FLAG_0)) {
                 pts = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                last_msg_id = stream.readInt32(exception);
+                last_msg_date = stream.readInt32(exception);
             }
         }
 
@@ -2315,6 +2321,10 @@ public class TL_update {
             stream.writeInt64(channel_id);
             if (hasFlag(flags, FLAG_0)) {
                 stream.writeInt32(pts);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt32(last_msg_id);
+                stream.writeInt32(last_msg_date);
             }
         }
     }
@@ -2420,6 +2430,30 @@ public class TL_update {
             stream.writeInt32(flags);
             peer.serializeToStream(stream);
             stream.writeInt32(msg_id);
+            stream.writeInt64(transcription_id);
+            stream.writeString(text);
+        }
+    }
+
+    public static class TL_updateTranscribedAudioFile extends TLRPC.Update {
+        public static final int constructor = 0x734c2e7b;
+
+        public int flags;
+        public boolean pending;
+        public long transcription_id;
+        public String text;
+
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            pending = hasFlag(flags, FLAG_0);
+            transcription_id = stream.readInt64(exception);
+            text = stream.readString(exception);
+        }
+
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, pending);
+            stream.writeInt32(flags);
             stream.writeInt64(transcription_id);
             stream.writeString(text);
         }

@@ -7,6 +7,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.SharedConfig;
 import org.webrtc.ContextUtils;
 import org.webrtc.VideoSink;
+import org.webrtc.voiceengine.WebRtcAudioRecord;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.CountDownLatch;
@@ -207,6 +208,17 @@ public class NativeInstance {
 
     public native void onMediaDescriptionAvailable(long taskPtr, VoIPService.RequestedParticipant[] ssrcs);
     public native void setNoiseSuppressionEnabled(boolean value);
+    /** Live captions: keep the incoming audio of group call participants, and the own microphone's (as recorded, under
+     *  ssrc 0), 16 kHz mono, for {@link #readIncomingAudio}. */
+    public static void setIncomingAudioCapture(boolean enabled) {
+        // the own microphone comes from the recorder itself, so tgcalls stays untouched
+        WebRtcAudioRecord.setOnAudioSamplesReady(enabled ? samples -> pushOwnAudio(samples.getData(), samples.getSampleRate(), samples.getChannelCount()) : null);
+        setIncomingAudioCaptureNative(enabled);
+    }
+    private static native void setIncomingAudioCaptureNative(boolean enabled);
+    private static native void pushOwnAudio(byte[] data, int sampleRate, int channels);
+    /** The incoming audio since the last call: [ssrc int32, samples int32, PCM16 × samples] per participant, little-endian; null if none. */
+    public static native byte[] readIncomingAudio();
     public native void activateVideoCapturer(long videoCapturer);
     public native void clearVideoCapturer();
     public native long addIncomingVideoOutput(int quality, String endpointId, SsrcGroup[] ssrcGroups, VideoSink remoteSink, long userId);

@@ -56,7 +56,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FireworksOverlay;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.StarParticlesView;
-import org.telegram.ui.Components.Premium.boosts.UserSelectorBottomSheet;
+import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SiblingRecyclerPagerLayout;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
@@ -135,6 +135,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.botStarsUpdated);
         StarsController.getTonInstance(currentAccount).invalidateTransactions(true);
         StarsController.getTonInstance(currentAccount).invalidateSubscriptions(true);
+        BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), true);
         StarsController.getTonInstance(currentAccount).getOptions();
         return super.onFragmentCreate();
     }
@@ -264,7 +265,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         iconTextureView = new WalletDiamondView(context, 170);
         iconTextureView.setStarParticlesView(particlesView);
         aboveTitleView.addView(iconTextureView, LayoutHelper.createFrame(170, 170, Gravity.CENTER, 0, 32, 0, 12));
-        configureHeader(getString(R.string.GramEarningsTitle), AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.GramEarningsText), () -> {
+        configureHeader(getString(R.string.GramEarningsTitle), AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(GramEarningsWithdraw.isAvailable(currentAccount) ? R.string.GramEarningsTextWallet : R.string.GramEarningsText), () -> {
             new ExplainStarsSheet(context).show();
         }), true), aboveTitleView, null);
 
@@ -323,7 +324,14 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         };
         buttonsLayout.addView(oneButtonsLayout);
 
-        if (allowTopUp) {
+        // With the wallet the card has only Withdraw (design "GramEarnings · Gram Earnings") from the first frame:
+        // no Top Up / Stats switch once the revenue stats load.
+        walletWithdraw = GramEarningsWithdraw.isAvailable(currentAccount);
+        if (walletWithdraw) {
+            twoButtons = true;
+        }
+
+        if (allowTopUp && !walletWithdraw) {
             buyButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
             buyButton.setRound();
             buyButton.setText(getString(R.string.TopUpViaFragment), false);
@@ -350,8 +358,13 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         topUpButton.setOnClickListener(v -> {
             Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
         });
-        if (allowTopUp) {
-            twoButtonsLayout.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 8, 0));
+        if (walletWithdraw) {
+            // Gram Earnings go straight to the built-in wallet (layer 234) instead of topping up via Fragment.
+            topUpButton.setText(getString(R.string.GramEarningsWithdrawButton), false);
+            topUpButton.setOnClickListener(v -> GramEarningsWithdraw.showAvailable(this, topUpButton));
+        }
+        if (allowTopUp || walletWithdraw) {
+            twoButtonsLayout.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, walletWithdraw ? 0 : 8, 0));
         }
 
         withdrawButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
@@ -362,7 +375,9 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         withdrawButton.setOnClickListener(v -> {
             presentFragment(new BotStarsActivity(BotStarsActivity.TYPE_TON, getUserConfig().getClientUserId()));
         });
-        twoButtonsLayout.addView(withdrawButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 0, 0));
+        if (!walletWithdraw) {
+            twoButtonsLayout.addView(withdrawButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 0, 0));
+        }
 
         balanceLayout.addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 6, 20, 4));
 
@@ -400,11 +415,14 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             starBalanceTitleView.setText(LocaleController.getString(R.string.YourTonBalance));
         }
 
-        final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), true);
+        // not forced: the loaded stats post botStarsUpdated, which calls this again (an endless request loop)
+        final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), false);
+        if (walletWithdraw) return;
         updateButtonsLayouts(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
     }
 
     private boolean twoButtons;
+    private boolean walletWithdraw;
     private void updateButtonsLayouts(boolean two, boolean animated) {
         if (twoButtons == two) return;
         twoButtons = two;
@@ -713,12 +731,12 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
 
         items.add(UItem.asFullyCustom(getHeader(getContext())));
         items.add(UItem.asCustom(balanceLayout));
-        if (allowTopUp) {
+        if (allowTopUp && !GramEarningsWithdraw.isAvailable(currentAccount)) {
             items.add(UItem.asShadow(getString(R.string.GramEarningsHint)));
         }
 
         if (hadTransactions = c.hasTransactions()) {
-            if (!allowTopUp) items.add(UItem.asShadow(null));
+            if (!allowTopUp || GramEarningsWithdraw.isAvailable(currentAccount)) items.add(UItem.asShadow(null));
             transactionsRow = items.size();
             items.add(UItem.asCustomShadow(transactionsBoundary, LayoutHelper.WRAP_CONTENT));
             if (wasPinned && listView != null) {
@@ -736,7 +754,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             adapter.update(true);
         } else if (item.id == BUTTON_GIFT) {
             StarsController.getTonInstance(currentAccount).getGiftOptions();
-            UserSelectorBottomSheet.open(UserSelectorBottomSheet.TYPE_STARS, 0, BirthdayController.getInstance(currentAccount).getState());
+            GiftRecipientSheet.openStars(BirthdayController.getInstance(currentAccount).getState());
         } else if (item.id == BUTTON_SUBSCRIPTIONS_EXPAND) {
             StarsController.getTonInstance(currentAccount).loadSubscriptions();
             adapter.update(true);

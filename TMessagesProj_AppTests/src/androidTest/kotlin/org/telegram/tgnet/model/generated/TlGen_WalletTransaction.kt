@@ -16,6 +16,7 @@ public sealed class TlGen_WalletTransaction : TlGen_Object {
     public val failed: Boolean,
     public val key_change: Boolean,
     public val comment_encrypted: Boolean,
+    public val suspected_spam: Boolean,
     public val id: String,
     public val amount: Long,
     public val fee: Long,
@@ -36,6 +37,7 @@ public sealed class TlGen_WalletTransaction : TlGen_Object {
         if (key_change) result = result or 32U
         if (comment_encrypted) result = result or 64U
         if (nft != null) result = result or 128U
+        if (suspected_spam) result = result or 256U
         return result
       }
 

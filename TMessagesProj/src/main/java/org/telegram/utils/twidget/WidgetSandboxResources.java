@@ -14,16 +14,14 @@ import java.util.concurrent.Executors;
 /** Makes the repository's exact JS/bytecode files available to SandboxResources::fromDirectory. */
 public final class WidgetSandboxResources {
     static final ExecutorService IO =
+            // Four: a session's start waits here for its engine process to make it, and a chat opens on up to four
+            // widgets, each in a process of its own. Not a background thread: the widget's first frame waits for it.
             Executors.newFixedThreadPool(
-                    2,
+                    4,
                     runnable -> {
                         Thread thread =
                                 new Thread(
-                                        () -> {
-                                            android.os.Process.setThreadPriority(
-                                                    android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                                            runnable.run();
-                                        },
+                                        runnable,
                                         "widget-sandbox-io");
                         thread.setDaemon(true);
                         return thread;

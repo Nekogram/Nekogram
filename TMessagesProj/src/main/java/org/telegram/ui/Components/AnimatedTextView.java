@@ -165,6 +165,8 @@ public class AnimatedTextView extends View {
         private TimeInterpolator animateInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
         private float animateWave = -1;
         private float moveAmplitude = .3f;
+        /** [DICTATION] changed parts fade out fully before the new ones fade in (no overlapping, ghosted text). */
+        public boolean sequentialFade;
 
         private float scaleAmplitude = 0;
 
@@ -330,7 +332,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f - scaleAmplitude, 1f, localT));
                         canvas.scale(s, s, current.width / 2f, current.layout.getHeight() / 2f);
                     }
-                    current.draw(canvas, j >= 0 ? 1f : localT);
+                    current.draw(canvas, j >= 0 ? 1f : sequentialFade ? Math.max(0f, localT * 2f - 1f) : localT); // [DICTATION]
                     canvas.restore();
                 }
                 for (int i = 0; i < oldParts.length; ++i) {
@@ -362,7 +364,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f, 1f - scaleAmplitude, localT));
                         canvas.scale(s, s, old.width / 2f, old.layout.getHeight() / 2f);
                     }
-                    old.draw(canvas, 1f - localT);
+                    old.draw(canvas, sequentialFade ? Math.max(0f, 1f - localT * 2f) : 1f - localT); // [DICTATION]
                     canvas.restore();
                 }
             } else {

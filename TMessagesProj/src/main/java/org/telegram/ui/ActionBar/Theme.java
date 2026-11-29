@@ -861,6 +861,7 @@ public class Theme {
                 currentColors.put(key_chat_compact_outSecondaryText, colorInTable(currentColors, key_chat_outFileInfoText));
                 currentColors.put(key_chat_compact_outAccentLight, colorInTable(currentColors, key_chat_outFileBackground));
                 currentColors.put(key_chat_compact_outAccentBorder, colorInTable(currentColors, key_chat_outTableBorder));
+                currentColors.put(key_chat_compact_outTranscribeButton, colorInTable(currentColors, key_chat_outReactionButtonBackground));
             }
 
             int gradientAverageColor = outBubble;
@@ -2889,6 +2890,9 @@ public class Theme {
     public static final int key_chat_compact_inWaveform = colorsCount++;
     public static final int key_chat_compact_inWaveformBackground = colorsCount++;
     public static final int key_chat_compact_inTranscribeButton = colorsCount++;
+    public static final int key_chat_compact_outTranscribeButton = colorsCount++;
+    public static final int key_chat_compact_spokenWord = colorsCount++;
+    public static final int key_chat_outSpokenWord = colorsCount++; // [DICTATION] the word being played in an outgoing voice transcription
     public static final int key_chat_compact_outAccent = colorsCount++;
     public static final int key_chat_compact_outAccentFill = colorsCount++;
     public static final int key_chat_compact_outAccentIcon = colorsCount++;
@@ -3601,6 +3605,7 @@ public class Theme {
         fallbackKeys.put(key_iv_navigationBackground, key_windowBackgroundGray);
         fallbackKeys.put(key_bot_loadingIcon, key_groupcreate_spanBackground);
         fallbackKeys.put(key_gift_ribbon_soldout, key_text_RedBold);
+        fallbackKeys.put(key_chat_outSpokenWord, key_chat_outVoiceSeekbarFill); // themes without it: their voice waveform's color
         fallbackKeys.put(key_iv_ab_progress, key_featuredStickers_addButton);
         fallbackKeys.put(key_featuredStickers_addButton2, key_featuredStickers_addButton);
         fallbackKeys.put(key_dialogGiftsBackground, key_windowBackgroundGray);
@@ -9321,6 +9326,7 @@ public class Theme {
             mapCompact(COMPACT_DIRECT, key_chat_compact_inWaveformBackground, key_chat_inVoiceSeekbar, key_chat_inVoiceSeekbarSelected);
             // the voice/round transcribe button is tinted with it; reaction chips read compact keys directly
             mapCompact(COMPACT_DIRECT, key_chat_compact_inTranscribeButton, key_chat_inReactionButtonBackground);
+            mapCompact(COMPACT_DIRECT, key_chat_compact_outTranscribeButton, key_chat_outReactionButtonBackground);
             // names, via bots and replies next to stickers sit on the light action pill, not on a wallpaper
             mapCompact(COMPACT_DIRECT, key_chat_compact_actionText, key_chat_stickerNameText, key_chat_stickerViaBotNameText, key_chat_stickerReplyNameText, key_chat_stickerReplyMessageText);
         }

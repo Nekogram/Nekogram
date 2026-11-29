@@ -123,6 +123,10 @@ public final class WidgetMedia {
         boolean stateLoaded;
         boolean activateOnLoad;
         int crashes, crashedSession;
+        // The CPU quota's deferrals as last logged (the engine's counters, per session), and when.
+        int throttledSession, throttledLogged;
+        double throttledJsMs, throttledValidatorMs, throttledQueryMs;
+        long throttledLoggedAt;
         boolean dead;
         /** The width a layout asked the height at, and whether its bubble is outgoing ({@link #measure}). */
         int measureWidthPx;
@@ -305,6 +309,7 @@ public final class WidgetMedia {
         Entry entry = entries.get(url);
         if (entry == null) {
             entry = new Entry(url, object.currentAccount, object.getDialogId(), object.messageOwner.id, botOf(object), media, false);
+            WidgetSandboxSession.expectSession();
             Entry raced = entries.putIfAbsent(url, entry);
             if (raced != null) {
                 entry = raced;
@@ -353,6 +358,7 @@ public final class WidgetMedia {
                 WidgetSandboxMessage message = new WidgetSandboxMessage(
                         context, entry.messageId, entry.url, "", entry.html, false, 1);
                 message.setSdk(locale(), null);
+                message.setProcessKey(WidgetSandboxSession.processKey(entry.account, entry.botId));
                 message.setContext(contextOf(entry));
                 message.setData(dataOf(entry.chatData, entry.publicData));
                 message.setEvents(events);
@@ -1141,9 +1147,45 @@ public final class WidgetMedia {
 
     // ── what the widgets ask, UI thread ──
 
+    /** A widget the CPU quota holds back looks frozen once a window, so the log says so; one line a period. */
+    private static final long THROTTLED_LOG_MS = 5000;
+
+    /**
+     * UI: the engine deferred tasks of this widget since the last line (docs/decisions.md, Runtime limits: the CPU
+     * quota a window, the rest of the window's timers and frames wait for the next one).
+     */
+    private static void logThrottled(Entry entry, WidgetSandboxMessage message, JSONObject diagnostics) {
+        if (!BuildVars.LOGS_ENABLED || entry == null) return;
+        int throttled = diagnostics.optInt("throttled");
+        double jsMs = diagnostics.optDouble("jsMs", 0), validatorMs = diagnostics.optDouble("validatorMs", 0), queryMs = diagnostics.optDouble("queryMs", 0);
+        long now = android.os.SystemClock.elapsedRealtime();
+        // The counters start again with every session of the widget.
+        if (entry.throttledSession != message.sessions() || throttled < entry.throttledLogged) {
+            entry.throttledSession = message.sessions();
+            entry.throttledLogged = 0;
+            entry.throttledJsMs = entry.throttledValidatorMs = entry.throttledQueryMs = 0;
+            entry.throttledLoggedAt = now;
+        }
+        if (throttled > entry.throttledLogged) {
+            if (now - entry.throttledLoggedAt < THROTTLED_LOG_MS) return;
+            // The JS quota counts JavaScript and the validator; the main-thread window layout queries and ops. The
+            // engine's own line names the window that was full at its last deferral.
+            FileLog.d("widget " + message.file + " held by the CPU quota: " + (throttled - entry.throttledLogged) + " tasks deferred in " + (now - entry.throttledLoggedAt)
+                    + " ms (JavaScript " + Math.round(jsMs - entry.throttledJsMs) + " ms, validator " + Math.round(validatorMs - entry.throttledValidatorMs)
+                    + " ms, layout queries " + Math.round(queryMs - entry.throttledQueryMs) + " ms; " + throttled + " deferred in all); last: " + diagnostics.optString("throttle"));
+            entry.throttledLogged = throttled;
+        }
+        // Held or not, the next line counts from here.
+        entry.throttledJsMs = jsMs;
+        entry.throttledValidatorMs = validatorMs;
+        entry.throttledQueryMs = queryMs;
+        entry.throttledLoggedAt = now;
+    }
+
     private static final WidgetSandboxMessage.Events events = new WidgetSandboxMessage.Events() {
         @Override
         public void onDiagnostics(WidgetSandboxMessage message, JSONObject diagnostics) {
+            logThrottled(entryOf(message), message, diagnostics);
             String dead = diagnostics.optString("dead");
             if (TextUtils.isEmpty(dead)) return;
             Entry entry = entryOf(message);

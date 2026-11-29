@@ -22,6 +22,10 @@ final class WidgetSandboxNative {
     static native void registerResources(
             byte[] key, byte[] sandbox, byte[] validator, byte[] renderer, byte[] sandboxBytecode, byte[] validatorBytecode);
 
+    // The widget-independent half of the next session's validator, made now (tens of ms on a phone): a process kept
+    // ready for a widget calls it while it waits, and `create` with the same bundles then takes it over.
+    static native void prepare(byte[] directory);
+
     static native void destroy(long session);
 
     static native void visible(long session, boolean visible);

@@ -68,6 +68,8 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.ArticleViewer;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SectionsScrollView;
@@ -499,6 +501,15 @@ public abstract class BaseFragment {
         return false;
     }
 
+    /**
+     * Whether an {@link org.telegram.ui.Components.ItemOptions} item lifted out of this screen's content passes under the
+     * views declaring themselves {@link org.telegram.ui.Components.ItemOptions.ScrimOccluder} (glass pills floating over
+     * the content) instead of being clipped to the content's rect. For screens whose content runs under its header.
+     */
+    public boolean clipsScrimUnderOccluders() {
+        return false;
+    }
+
     public SimpleActionBar createSimpleActionBar(Context context) {
         final SimpleActionBar simpleActionBar = new SimpleActionBar(context, getResourceProvider());
         if (inPreviewMode || inBubbleMode || parentLayout != null && parentLayout.isLayersLayout()) {
@@ -728,7 +739,22 @@ public abstract class BaseFragment {
 
     }
 
+    /**
+     * Closes a menu open in the screen's overlay. A back press must close it first: a focused text field in it
+     * (a search of the menu) keeps the keys, so the press reaches the screen (or its sheet) instead of the overlay.
+     */
+    public boolean closeOpenMenuOverlay(boolean invoked) {
+        if (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
+            if (invoked) simpleMenuOverlay.close(true);
+            return true;
+        }
+        return false;
+    }
+
     public boolean onBackPressed(boolean invoked) {
+        if (closeOpenMenuOverlay(invoked)) {
+            return false;
+        }
         if (hasShownSheet()) {
             if (invoked) closeSheet();
             return false;
@@ -1195,6 +1221,11 @@ public abstract class BaseFragment {
             @Override
             public void onBackPressed() {
                 if (actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1) {
+                    // the screen's open menu closes first, the sheet stays
+                    if (actionBarLayout[0] != null && !actionBarLayout[0].getFragmentStack().isEmpty()
+                        && actionBarLayout[0].getFragmentStack().get(0).closeOpenMenuOverlay(true)) {
+                        return;
+                    }
                     super.onBackPressed();
                 } else {
                     actionBarLayout[0].onBackPressed();
@@ -1506,6 +1537,21 @@ public abstract class BaseFragment {
             simpleGlass = new BaseFragmentSimpleGlass(glassEngine, () -> getThemedColor(Theme.key_windowBackgroundGray));
         }
         return simpleGlass;
+    }
+
+    /**
+     * A bulletin of this screen with the simple glass goes on its glass, like the header; its usual background stays on
+     * other screens, or when the bulletin has a background of its own.
+     */
+    public void setupBulletinGlass(@NonNull Bulletin bulletin) {
+        final Bulletin.Layout layout = bulletin.getLayout();
+        if (simpleGlass == null || fragmentView == null || layout == null || !layout.canHaveGlassBackground()) {
+            return;
+        }
+        final BlurredBackgroundDrawable glass = simpleGlass.factory.create(layout)
+            .setColorProvider(BlurredBackgroundProviderImpl.bulletin(getResourceProvider()))
+            .setRadius(dp(bulletin.isPillStyle() ? 24 : 16));
+        layout.setGlassBackground(glass, () -> glassEngine.unregisterDrawable(glass));
     }
 
     /**

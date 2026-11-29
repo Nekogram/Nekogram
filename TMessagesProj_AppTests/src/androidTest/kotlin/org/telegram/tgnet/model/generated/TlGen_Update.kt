@@ -815,29 +815,6 @@ public sealed class TlGen_Update : TlGen_Object {
     }
   }
 
-  public data class TL_updateChannelTooLong(
-    public val channel_id: Long,
-    public val pts: Int?,
-  ) : TlGen_Update() {
-    internal val flags: UInt
-      get() {
-        var result = 0U
-        if (pts != null) result = result or 1U
-        return result
-      }
-
-    public override fun serializeToStream(stream: OutputSerializedData) {
-      stream.writeInt32(MAGIC.toInt())
-      stream.writeInt32(flags.toInt())
-      stream.writeInt64(channel_id)
-      pts?.let { stream.writeInt32(it) }
-    }
-
-    public companion object {
-      public const val MAGIC: UInt = 0x108D941FU
-    }
-  }
-
   public data class TL_updateChannel(
     public val channel_id: Long,
   ) : TlGen_Update() {
@@ -2813,6 +2790,38 @@ public sealed class TlGen_Update : TlGen_Object {
 
     public companion object {
       public const val MAGIC: UInt = 0x734C2E7BU
+    }
+  }
+
+  public data class TL_updateChannelTooLong(
+    public val channel_id: Long,
+    public val pts: Int?,
+    public val multiflags_1: Multiflags_1?,
+  ) : TlGen_Update() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (pts != null) result = result or 1U
+        if (multiflags_1 != null) result = result or 2U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(channel_id)
+      pts?.let { stream.writeInt32(it) }
+      multiflags_1?.let { stream.writeInt32(it.last_msg_id) }
+      multiflags_1?.let { stream.writeInt32(it.last_msg_date) }
+    }
+
+    public data class Multiflags_1(
+      public val last_msg_id: Int,
+      public val last_msg_date: Int,
+    )
+
+    public companion object {
+      public const val MAGIC: UInt = 0x0F4E4E5AU
     }
   }
 }

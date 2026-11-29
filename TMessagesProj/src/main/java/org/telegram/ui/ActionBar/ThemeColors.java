@@ -337,6 +337,9 @@ public class ThemeColors {
         defaultColors[key_chat_compact_inWaveform] = 0xFF1A1D21;
         defaultColors[key_chat_compact_inWaveformBackground] = 0x4D1A1D21;
         defaultColors[key_chat_compact_inTranscribeButton] = 0xFF1A1D21;
+        defaultColors[key_chat_compact_outTranscribeButton] = 0xFF1A1D21;
+        defaultColors[key_chat_compact_spokenWord] = 0xFF1A1D21;
+        defaultColors[key_chat_outSpokenWord] = 0xff78c272;
         defaultColors[key_chat_compact_outAccent] = 0xFF1A1D21;
         defaultColors[key_chat_compact_outAccentFill] = 0xFF1A1D21;
         defaultColors[key_chat_compact_outAccentIcon] = 0xFFFFFFFF;
@@ -1252,6 +1255,9 @@ public class ThemeColors {
         colorKeysMap.put(key_chat_compact_inWaveform, "chat_compact_inWaveform");
         colorKeysMap.put(key_chat_compact_inWaveformBackground, "chat_compact_inWaveformBackground");
         colorKeysMap.put(key_chat_compact_inTranscribeButton, "chat_compact_inTranscribeButton");
+        colorKeysMap.put(key_chat_compact_outTranscribeButton, "chat_compact_outTranscribeButton");
+        colorKeysMap.put(key_chat_compact_spokenWord, "chat_compact_spokenWord");
+        colorKeysMap.put(key_chat_outSpokenWord, "chat_outSpokenWord");
         colorKeysMap.put(key_chat_compact_outAccent, "chat_compact_outAccent");
         colorKeysMap.put(key_chat_compact_outAccentFill, "chat_compact_outAccentFill");
         colorKeysMap.put(key_chat_compact_outAccentIcon, "chat_compact_outAccentIcon");

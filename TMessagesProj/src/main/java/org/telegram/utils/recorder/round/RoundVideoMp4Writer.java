@@ -334,6 +334,7 @@ final class RoundVideoMp4Writer {
                     source.position(nalStart);
                     source.limit(nalEnd);
                     videoConversionBuffer.put(source);
+                    source.limit(oldLimit);
                 }
                 start = next;
             }

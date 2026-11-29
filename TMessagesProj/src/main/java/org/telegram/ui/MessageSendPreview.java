@@ -206,8 +206,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     AndroidUtilities.runOnUIThread(() -> {
                         AndroidUtilities.showKeyboard(newFocus);
                         if (anchorSendButton != null) {
-                            anchorSendButton.getLocationOnScreen(sendButtonInitialPosition);
-                            sendButtonInitialPosition[0] += anchorSendButton.getWidth() - anchorSendButton.width(anchorSendButton.getHeight()) - dp(6);
+                            anchorPosition(sendButtonInitialPosition);
                             this.sendButton.setScaleX(anchorSendButton.getScaleX());
                             this.sendButton.setScaleY(anchorSendButton.getScaleY());
                         }
@@ -235,6 +234,8 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     if (firstOpenFrame) {
                         if (editText != null) {
                             editText.setAlpha(0f);
+                        } else if (textSource != null) {
+                            textSource.setTextHidden(true);
                         }
                         firstOpenFrame = false;
                     }
@@ -259,6 +260,14 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         x = AndroidUtilities.lerp(editTextX, messageCellTextX, openProgress);
                         y = AndroidUtilities.lerp(editTextY, messageCellTextY, openProgress);
                         ts = AndroidUtilities.lerp(editTextSize, messageCellTextSize, openProgress);
+                    } else if (textSource != null) {
+                        textSource.getTextOrigin(srcTmp);
+                        final float srcSize = textSource.getTextSize();
+                        top = srcTmp[2];
+                        bottom = srcTmp[3];
+                        x = AndroidUtilities.lerp(srcTmp[0], messageCellTextX, openProgress);
+                        y = AndroidUtilities.lerp(srcTmp[1], messageCellTextY, openProgress);
+                        ts = AndroidUtilities.lerp(srcSize, messageCellTextSize, openProgress);
                     } else {
                         top = 0;
                         bottom = getHeight();
@@ -307,6 +316,13 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                             });
                         }
                         editText.setAlpha(wasAlpha);
+                        canvas.restore();
+                    } else if (textSource != null) {
+                        canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * (1f - alpha)), Canvas.ALL_SAVE_FLAG);
+                        canvas.translate(x, y);
+                        final float s = ts / textSource.getTextSize();
+                        canvas.scale(s, s);
+                        textSource.drawText(canvas);
                         canvas.restore();
                     }
 
@@ -378,9 +394,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                 }
                 if (openInProgress) {
                     if (firstOpenFrame2) {
-                        if (anchorSendButton != null) {
-                            anchorSendButton.setAlpha(0f);
-                        }
+                        setAnchorHidden(true, 1f);
                         firstOpenFrame2 = false;
                     }
                     canvas.save();
@@ -1227,9 +1241,58 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         this.drawEditTextBackground = drawEditTextBackground;
     }
 
+    /** [VOICE-FIELD-SEND-PREVIEW] a text drawn by something other than an EditText (the voice field), moving into the
+     *  message as the composer's text does */
+    public interface TextSource {
+        /** on screen: the text's origin x, y and its box's top, bottom */
+        void getTextOrigin(float[] out);
+        float getTextSize();
+        void setTextHidden(boolean hidden);
+        /** the text with its origin at (0, 0), at {@link #getTextSize()} */
+        void drawText(Canvas canvas);
+    }
+
+    /** [VOICE-FIELD-SEND-PREVIEW] a send button of its own (the voice field's) the preview's button opens from / closes into */
+    public interface SendAnchor {
+        /** the button circle's centre on screen */
+        void getCircleCenter(int[] out);
+        void setHidden(boolean hidden);
+    }
+
+    private TextSource textSource;
+    private SendAnchor sendAnchor;
+
+    public void setTextSource(TextSource source) {
+        textSource = source;
+    }
+
+    /** before {@link #setSendButton} */
+    public void setSendAnchor(SendAnchor anchor) {
+        sendAnchor = anchor;
+    }
+
+    private final int[] anchorTmp = new int[2];
+
+    /** where the anchor button's circle part starts (the composer's send button, or the {@link SendAnchor}), on screen */
+    private void anchorPosition(int[] pos) {
+        if (sendAnchor != null) {
+            // the clone's circle (38 dp, 3 dp in from its bottom-right) centred on the anchor's circle
+            sendAnchor.getCircleCenter(anchorTmp);
+            pos[0] = anchorTmp[0] - anchorSendButton.width() - dp(6) + dp(22);
+            pos[1] = anchorTmp[1] - anchorSendButton.getHeight() + dp(22);
+            return;
+        }
+        anchorSendButton.getLocationOnScreen(pos);
+        pos[0] += anchorSendButton.getWidth() - anchorSendButton.width() - dp(6);
+    }
+
+    private void setAnchorHidden(boolean hidden, float shownAlpha) {
+        if (sendAnchor != null) sendAnchor.setHidden(hidden);
+        else if (anchorSendButton != null) anchorSendButton.setAlpha(hidden ? 0f : shownAlpha);
+    }
+
     public ChatActivityEnterView.SendButton setSendButton(ChatActivityEnterView.SendButton sendButton, boolean fillWhenClose, View.OnClickListener onClick) {
         this.anchorSendButton = sendButton;
-        anchorSendButton.getLocationOnScreen(sendButtonInitialPosition);
         this.sendButton = new ChatActivityEnterView.SendButton(getContext(), sendButton.resId, resourcesProvider) {
             @Override
             public boolean isInScheduleMode() {
@@ -1259,7 +1322,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         this.sendButton.setOnClickListener(onClick);
         containerView.addView(this.sendButton, new ViewGroup.LayoutParams(sendButton.getWidth(), sendButton.getHeight()));
         sendButtonWidth = anchorSendButton.width(sendButton.getHeight());
-        sendButtonInitialPosition[0] += anchorSendButton.getWidth() - anchorSendButton.width(sendButton.getHeight()) - dp(6);
+        anchorPosition(sendButtonInitialPosition);
         return this.sendButton;
     }
     private boolean customSendButtonWidth;
@@ -1479,13 +1542,13 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     }
 
     private final int[] sendButtonInitialPosition = new int[2];
+    private final float[] srcTmp = new float[4];
     private void layout() {
         if (windowView.getWidth() <= 0)
             return;
 
         int[] pos = new int[2];
-        anchorSendButton.getLocationOnScreen(pos);
-        pos[0] += anchorSendButton.getWidth() - anchorSendButton.width() - dp(6);
+        anchorPosition(pos);
         this.sendButton.setScaleX(anchorSendButton.getScaleX());
         this.sendButton.setScaleY(anchorSendButton.getScaleY());
 
@@ -1768,11 +1831,14 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                 if (editText != null) {
                     editText.setAlpha(1f);
                 }
+                if (textSource != null && !open) {
+                    textSource.setTextHidden(false);
+                }
                 if (destCell != null) {
                     destCell.setVisibility(View.VISIBLE);
                 }
-                if (anchorSendButton != null && !sent) {
-                    anchorSendButton.setAlpha(1f);
+                if (!sent) {
+                    setAnchorHidden(false, 1f);
                 }
                 if (!open && sendButton != null) {
                     sendButton.setAlpha(0f);
@@ -1806,14 +1872,10 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             withoutView.setVisibility(View.INVISIBLE);
         }
         final float oldAlpha = anchorSendButton.getAlpha();
-        if (anchorSendButton != null) {
-            anchorSendButton.setAlpha(0.0f);
-        }
+        setAnchorHidden(true, oldAlpha);
 
         ScrimOptions.makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
-            if (anchorSendButton != null) {
-                anchorSendButton.setAlpha(oldAlpha);
-            }
+            setAnchorHidden(false, oldAlpha);
             if (withoutView != null) {
                 withoutView.setVisibility(View.VISIBLE);
             }

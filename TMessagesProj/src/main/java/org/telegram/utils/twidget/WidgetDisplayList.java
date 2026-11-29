@@ -80,6 +80,12 @@ final class WidgetDisplayList {
         return text;
     }
 
+    /** The UTF-8 length of string `index`, without decoding it: at least its length as a String. */
+    int stringBytes(int index) {
+        if (index < 0 || index >= strings.length) throw invalid();
+        return stringLengths[index];
+    }
+
     Cursor cursor() {
         return new Cursor();
     }

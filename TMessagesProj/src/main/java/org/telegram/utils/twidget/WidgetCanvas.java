@@ -38,7 +38,10 @@ final class WidgetCanvas {
 
         Bitmap image(int id);
 
-        /** The working bitmap of another canvas, worker-owned. */
+        /**
+         * Another canvas's pixels for drawImage: its immutable snapshot, never its working bitmap, which another binder
+         * call may recycle meanwhile (two canvases' monitors are never held at once).
+         */
         Bitmap canvasBitmap(int id);
     }
 
@@ -87,12 +90,46 @@ final class WidgetCanvas {
         clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
 
-    long allocationBytes() {
-        return bitmap == null ? 0 : (long) bitmap.getWidth() * bitmap.getHeight() * 8;
+    /**
+     * What the backend set aside of its memory budget for this canvas's bitmap and snapshot, before the bitmap is made
+     * (WidgetSandboxBackend#reserveCanvas, under its lock).
+     */
+    volatile long reservedBytes;
+
+    /**
+     * What one batch may draw into scratch bitmaps of its own, in pixels: an op with a shadow draws itself into a
+     * bitmap of the whole canvas and blurs that into a second, a canvas drawn onto itself is copied first. Nothing in
+     * a batch's size bounds it (an op is a few words), and the engine's limit is on commands, 4000 a batch
+     * (validator.ts MAX_CANVAS_CMDS): this is all 4000 of them with a shadow on a 512 x 512 canvas, or 450 on one over
+     * a whole bubble at 3x (2.3 M pixels). Past it an op is drawn without its shadow, a self-draw not at all.
+     */
+    static final long MAX_BATCH_SCRATCH_PIXELS = 1L << 30;
+    /**
+     * A shadow's blur radius in canvas px (a deviation of ~590, shadowBlur ~1180): the blurred mask is the canvas
+     * and three deviations around it, so the radius the batch names sized an allocation of this process's.
+     */
+    private static final float MAX_SHADOW_RADIUS = 1024;
+    private long scratchPixels;
+
+    /** `pixels` more of the batch's scratch budget; false: the batch has used it up. */
+    private boolean takeScratch(long pixels) {
+        if (pixels > MAX_BATCH_SCRATCH_PIXELS - scratchPixels) return false;
+        scratchPixels += pixels;
+        return true;
     }
 
-    Bitmap bitmap() {
-        return bitmap;
+    /** The shadow's blur radius for Skia (sigma = 0.57735 r + 0.5 in px), 0 for none. */
+    private float shadowRadius() {
+        float sigma = shadowBlur / 2f;
+        return sigma > .5f ? Math.min((sigma - .5f) / .57735f, MAX_SHADOW_RADIUS) : 0;
+    }
+
+    /** The pixels of a shadowed op's two bitmaps: the canvas, and its alpha with the blur's three deviations around. */
+    private long shadowPixels() {
+        long width = bitmap.getWidth(), height = bitmap.getHeight();
+        float radius = shadowRadius();
+        long reach = radius > 0 ? (long) Math.ceil(3 * (.57735f * radius + .5f)) : 0;
+        return width * height + (width + 2 * reach) * (height + 2 * reach);
     }
 
     /** Immutable pixels for a display list, copied once per change. */
@@ -107,7 +144,11 @@ final class WidgetCanvas {
         return snapshot;
     }
 
-    /** A w × h bitmap, (re)created when the size changes, runs the batch. */
+    /**
+     * A w × h bitmap, (re)created when the size changes, runs the batch. The batch comes from the engine, which may be
+     * compromised: every count in it is checked against what is left of it (#need), so a bad one fails the batch
+     * (IllegalArgumentException) rather than allocating without bound or moving the cursor back.
+     */
     synchronized void run(int width, int height, int[] ops, Resources resources) {
         if (bitmap == null || bitmap.getWidth() != width || bitmap.getHeight() != height) {
             // The old working bitmap was never published (display lists get copies): safe to drop.
@@ -117,13 +158,31 @@ final class WidgetCanvas {
         }
         words = ops;
         at = 0;
-        while (at < ops.length) op(resources);
-        words = null;
-        version++;
+        scratchPixels = 0;
+        int saves = canvas.getSaveCount();
+        try {
+            while (at < ops.length) op(resources);
+        } catch (ArrayIndexOutOfBoundsException error) {
+            throw new IllegalArgumentException("Canvas batch: truncated");
+        } finally {
+            // A failed op may have left its clip saved: the next batch starts from the canvas as it was.
+            canvas.restoreToCount(saves);
+            words = null;
+            version++;
+        }
     }
 
-    /** Straight RGBA of a region; transparent outside the bitmap. */
-    byte[] read(int x, int y, int width, int height) {
+    /** At least `count` words are left in the batch; `count` from the batch itself. */
+    private int need(int count) {
+        if (count < 0 || count > words.length - at) throw new IllegalArgumentException("Canvas batch: count");
+        return count;
+    }
+
+    /**
+     * Straight RGBA of a region; transparent outside the bitmap. Under the monitor: another binder call may resize or
+     * release the bitmap meanwhile (run, release), which recycles it.
+     */
+    synchronized byte[] read(int x, int y, int width, int height) {
         byte[] out = new byte[Math.max(width, 0) * Math.max(height, 0) * 4];
         if (bitmap == null) return out;
         int x0 = Math.max(0, x), y0 = Math.max(0, y);
@@ -160,9 +219,13 @@ final class WidgetCanvas {
     private void nextPath(Path into, boolean winding) {
         into.rewind();
         int ops = words[at++], count = words[at++];
+        need(ops);
+        if (count < 0 || count > words.length - at - ops) throw new IllegalArgumentException("Canvas batch: count");
         int[] w = words;
-        int op = at, point = at + ops;
+        int op = at, point = at + ops, last = at + ops + count;
         for (int end = point; op < end; op++) {
+            int take = w[op] == 0 || w[op] == 1 ? 2 : w[op] == 2 ? 4 : w[op] == 3 ? 6 : 0;
+            if (point + take > last) throw new IllegalArgumentException("Canvas batch: path");
             switch (w[op]) {
                 case 0:
                     into.moveTo(Float.intBitsToFloat(w[point]), Float.intBitsToFloat(w[point + 1]));
@@ -200,6 +263,7 @@ final class WidgetCanvas {
 
     private byte[] nextBytes() {
         int size = words[at++];
+        if (size < 0 || ((long) size + 3) >> 2 > words.length - at) throw new IllegalArgumentException("Canvas batch: bytes");
         byte[] out = new byte[size];
         for (int i = 0; i < size; i++) out[i] = (byte) (words[at + (i >> 2)] >>> ((i & 3) * 8));
         at += (size + 3) >> 2;
@@ -216,7 +280,7 @@ final class WidgetCanvas {
             putImage();
             return;
         }
-        int clips = words[at++];
+        int clips = need(words[at++]);
         if (clips > 0) {
             canvas.save();
             for (int i = 0; i < clips; i++) {
@@ -282,6 +346,7 @@ final class WidgetCanvas {
     private void readStops() {
         int count = words[at++];
         if (count == 0) return;
+        if (count < 0 || count > (words.length - at) / 2) throw new IllegalArgumentException("Canvas batch: stops");
         int[] colors = new int[Math.max(2, count)];
         float[] offsets = new float[count == 1 ? 2 : count];
         for (int i = 0; i < count; i++) {
@@ -303,7 +368,7 @@ final class WidgetCanvas {
         lineCap = words[at++];
         lineJoin = words[at++];
         miterLimit = nextFloat();
-        int count = words[at++];
+        int count = need(words[at++]);
         dashes = null;
         if (count > 0) {
             dashes = new float[count];
@@ -329,7 +394,7 @@ final class WidgetCanvas {
             canvas.drawPath(path, solid);
             return;
         }
-        if (shadowColor != 0) {
+        if (shadowColor != 0 && takeScratch(shadowPixels())) {
             shadow(resources);
         } else if (alpha < 1 || composite != 0) {
             // A layer applies alpha and the mode to the operation as a whole, as the canvas does.
@@ -351,10 +416,8 @@ final class WidgetCanvas {
                 Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
         content(new Canvas(scratch), resources);
         Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float sigma = shadowBlur / 2f;
-        if (sigma > .5f)
-            blur.setMaskFilter(
-                    new BlurMaskFilter((sigma - .5f) / .57735f, BlurMaskFilter.Blur.NORMAL));
+        float radius = shadowRadius();
+        if (radius > 0) blur.setMaskFilter(new BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL));
         int[] offset = new int[2];
         Bitmap mask = scratch.extractAlpha(blur, offset);
         layerPaint.reset();
@@ -417,7 +480,9 @@ final class WidgetCanvas {
                     self = canvasSource == id;
                 } else image = resources.image(imageSource);
                 if (image == null) break;
-                // Drawing a canvas onto itself reads what it held before the draw.
+                // Drawing a canvas onto itself reads what it held before the draw: a copy of all of it, out of the
+                // batch's scratch budget.
+                if (self && !takeScratch((long) image.getWidth() * image.getHeight())) break;
                 Bitmap copy = self ? image.copy(Bitmap.Config.ARGB_8888, false) : null;
                 if (copy != null) image = copy;
                 float[] r = imageRect;
@@ -494,8 +559,9 @@ final class WidgetCanvas {
         int dx = (int) nextFloat(), dy = (int) nextFloat();
         int width = words[at++], height = words[at++];
         int size = words[at++], first = at;
+        if (size < 0 || ((long) size + 3) >> 2 > words.length - at) throw new IllegalArgumentException("Canvas batch: pixels");
         at += (size + 3) >> 2;
-        if (width <= 0 || height <= 0 || size != width * height * 4) return;
+        if (width <= 0 || height <= 0 || size != (long) width * height * 4) return;
         int x0 = Math.max(0, dx), y0 = Math.max(0, dy);
         int x1 = Math.min(bitmap.getWidth(), dx + width);
         int y1 = Math.min(bitmap.getHeight(), dy + height);

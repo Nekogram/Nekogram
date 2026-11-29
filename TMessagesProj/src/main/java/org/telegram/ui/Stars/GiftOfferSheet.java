@@ -56,9 +56,11 @@ import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Gifts.OnchainOfferSheet;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -68,6 +70,7 @@ import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.HorizontalRoundTabsLayout;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OutlineTextContainerView;
 import org.telegram.ui.Components.RecyclerListView;
@@ -82,36 +85,24 @@ import org.telegram.ui.TON.TONIntroActivity;
 
 import java.util.ArrayList;
 
-public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
+/**
+ * "Offer to Buy" for an off-chain gift: Stars or Grams through Telegram. Laid out like the on-chain one
+ * ({@link OnchainOfferSheet}): a gray sheet with the Stars/Grams tabs, a card with the amount, an Offer Duration row
+ * with its glass menu, hints under them and the balance pill above the sheet.
+ */
+public class GiftOfferSheet extends BottomSheet {
 
-    private int themedNavigationBarColor;
-
-    @Override
-    public void onThemeColorsChanged() {
-        super.onThemeColorsChanged();
-        try {
-            if (navBarColor == themedNavigationBarColor) {
-                final int color = getThemedColor(Theme.key_dialogBackground);
-                if (color != navBarColor) {
-                    fixNavigationBar(color);
-                    themedNavigationBarColor = navBarColor;
-                }
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-    }
-    private final @Nullable BalanceCloud balanceCloud;
+    private final BalanceCloud balanceCloud;
     private final TL_stars.TL_starGiftUnique giftUnique;
     private final String giftName;
     private final long dialogId;
 
     private final @Nullable HorizontalRoundTabsLayout currencyTabsView;
-    private final OutlineTextContainerView starsCountEditOutline;
+    private final TextView amountTitle;
     private final EditTextBoldCursor starsCountEditField;
     private final TextView starsCountEditHint;
 
-    private final EditTextBoldCursor publishingTimeField;
+    private final TextView durationValue;
     private final TextView publishingTimeHint;
     private final ButtonWithCounterView buttonView;
     private final AnimatedTextView dollarsEqView;
@@ -131,14 +122,6 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
     private static final int[] ALLOWED_DURATIONS = { /*120,*/ 21600, 43200, 86400, 129600, 172800, 259200 };
 
     private int inputAmountError;
-    private boolean balanceCloudVisible;
-
-    @Override
-    protected boolean isTouchOutside(float x, float y) {
-        if (balanceCloudVisible && balanceCloud != null && x >= balanceCloud.getX() && x <= balanceCloud.getX() + balanceCloud.getWidth() && y >= balanceCloud.getY() && y <= balanceCloud.getY() + balanceCloud.getHeight())
-            return false;
-        return super.isTouchOutside(x, y);
-    }
 
     private final Runnable closeParentSheet;
 
@@ -150,12 +133,8 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
         Theme.ResourcesProvider resourcesProvider,
         Runnable closeParentSheet
     ) {
-        super(context, null, true, false,
-            false, false, ActionBarType.SLIDING, resourcesProvider);
-        ignoreTouchActionBar = false;
-        headerMoveTop = dp(12);
-        topPadding = 0.2f;
-
+        super(context, true, resourcesProvider);
+        this.currentAccount = currentAccount;
         this.dialogId = dialogId;
         this.giftUnique = giftUnique;
         this.giftName = giftUnique.title + " #" + LocaleController.formatNumber(giftUnique.num, ',');
@@ -163,6 +142,9 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
 
         waitingKeyboard = true;
         smoothKeyboardAnimationEnabled = true;
+        setBackgroundColorKey(Theme.key_windowBackgroundGray);
+        fixNavigationBarKey(Theme.key_windowBackgroundGray);
+        behindKeyboardColorKey = Theme.key_windowBackgroundGray; // the strip under the sheet (keyboard, navigation bar)
 
         boolean allowTON = StarsController.getTonInstance(currentAccount).canUseTon();
 
@@ -196,29 +178,16 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
         inputAmountLimits.set(minOfferStars, maxOfferStars);
         inputAmountLimits.set(minOfferTon, maxOfferTon);
 
-        balanceCloud = new BalanceCloud(context, currentAccount, resourcesProvider);
-        balanceCloud.setScaleX(0.6f);
-        balanceCloud.setScaleY(0.6f);
-        balanceCloud.setAlpha(0.0f);
-        balanceCloud.setEnabled(false);
-        balanceCloud.setClickable(false);
-        container.addView(balanceCloud, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 48, 0, 0));
-        ScaleStateListAnimator.apply(balanceCloud);
-        balanceCloud.setOnClickListener(v -> {
-            if (inputAmount.currency == AmountUtils.Currency.STARS) {
-                new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show();
-            }
-        });
-
-        fixNavigationBarKey(Theme.key_dialogBackground);
-        themedNavigationBarColor = navBarColor;
-
-        LinearLayout layout = new LinearLayout(context);
-        layout.setClickable(true);
+        final LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(0, dp(12), 0, dp(16));
 
-
+        final TextView titleView = new TextView(context);
+        titleView.setText(getString(R.string.GiftOfferToBuyTitle));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        titleView.setTypeface(AndroidUtilities.bold());
+        titleView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        layout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52, 22, 0, 22, 4));
 
         starsCountEditField = new EditTextBoldCursor(context);
 
@@ -237,116 +206,86 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
                 setAmount(AmountUtils.Amount.fromNano(0, currency), true, false, true);
                 starsCountEditField.setText("");
             });
-            layout.addView(currencyTabsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 0, 18, 18));
+            layout.addView(currencyTabsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 14));
         } else {
             currencyTabsView = null;
         }
 
-        /* Body */
+        /* Stars / Grams to offer */
 
-        LinearLayout bodyLayout = new LinearLayout(context);
-        bodyLayout.setOrientation(LinearLayout.VERTICAL);
-        layout.addView(bodyLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f));
+        final LinearLayout amountCard = OnchainOfferSheet.card(context, resourcesProvider);
+        layout.addView(amountCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 0));
 
+        amountTitle = new TextView(context);
+        amountTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        amountTitle.setTypeface(AndroidUtilities.bold());
+        ThemeBind.textColor(amountTitle, Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider);
+        amountCard.addView(amountTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 15, 18, 0));
 
+        final FrameLayout amountRow = new FrameLayout(context);
+        amountCard.addView(amountRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52, 0, 2, 0, 4));
 
-        {
-            starsCountEditOutline = new OutlineTextContainerView(context);
-            starsCountEditField.setCursorSize(dp(20));
-            starsCountEditField.setCursorWidth(1.5f);
-            starsCountEditField.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            starsCountEditField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            starsCountEditField.setMaxLines(1);
-            starsCountEditField.setBackground(null);
-            starsCountEditField.setPadding(dp(42), dp(16), dp(16), dp(16));
-            ThemeBind.textColor(starsCountEditField, Theme.key_windowBackgroundWhiteBlackText);
-            starsCountEditField.requestFocus();
+        iconStars = new ImageView(context);
+        iconStars.setImageResource(R.drawable.star_small_inner);
+        amountRow.addView(iconStars, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 18, 0, 0, 0));
 
-            starsCountEditOutline.setLeftPadding(dp(28));
-            starsCountEditOutline.attachEditText(starsCountEditField);
-            starsCountEditOutline.animateSelection(true, false, false);
-            starsCountEditOutline.setForceUseCenter2(true);
+        iconTon = new ImageView(context);
+        iconTon.setImageResource(R.drawable.mini_gram_72);
+        amountRow.addView(iconTon, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 18, 0, 0, 0));
 
-            starsCountEditField.setOnFocusChangeListener((v, hasFocus) ->
-                starsCountEditOutline.animateSelection(hasFocus, !TextUtils.isEmpty(starsCountEditField.getText())));
+        starsCountEditField.setCursorSize(dp(22));
+        starsCountEditField.setCursorWidth(1.5f);
+        starsCountEditField.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        starsCountEditField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        starsCountEditField.setMaxLines(1);
+        starsCountEditField.setSingleLine(true);
+        starsCountEditField.setBackground(null);
+        starsCountEditField.setPadding(0, 0, 0, 0);
+        starsCountEditField.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider));
+        starsCountEditField.setHintText("0");
+        starsCountEditField.setHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, resourcesProvider));
+        ThemeBind.textColor(starsCountEditField, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        amountRow.addView(starsCountEditField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 50, 0, 120, 0));
 
-            starsCountEditOutline.addView(starsCountEditField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
-            bodyLayout.addView(starsCountEditOutline, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 18, 0, 18, 0));
+        dollarsEqView = new AnimatedTextView(context);
+        ThemeBind.textColor(dollarsEqView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+        dollarsEqView.setTextSize(dp(17));
+        dollarsEqView.setGravity(Gravity.RIGHT);
+        amountRow.addView(dollarsEqView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 18, 0));
 
-            iconStars = new ImageView(context);
-            iconStars.setImageResource(R.drawable.star_small_inner);
-            starsCountEditOutline.addView(iconStars, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 14, 0, 0, 0));
+        starsCountEditHint = new TextView(context);
+        starsCountEditHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        layout.addView(starsCountEditHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 9, 24, 0));
 
-            iconTon = new ImageView(context);
-            iconTon.setImageResource(R.drawable.mini_gram_72);
-            starsCountEditOutline.addView(iconTon, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 14, 0, 0, 0));
+        /* Offer Duration */
 
-            dollarsEqView = new AnimatedTextView(context);
-            ThemeBind.textColor(dollarsEqView, Theme.key_windowBackgroundWhiteGrayText);
-            dollarsEqView.setTextSize(dp(13));
-            dollarsEqView.setGravity(Gravity.RIGHT);
-            starsCountEditOutline.addView(dollarsEqView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 16, 0));
+        final LinearLayout durationCard = OnchainOfferSheet.card(context, resourcesProvider);
+        durationCard.setOrientation(LinearLayout.HORIZONTAL);
+        durationCard.setGravity(Gravity.CENTER_VERTICAL);
+        layout.addView(durationCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 12, 20, 12, 0));
 
-            starsCountEditHint = new TextView(context);
-            starsCountEditHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            bodyLayout.addView(starsCountEditHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 33, 4, 33, 0));
-        }
-        {
-            publishingTimeField = new EditTextBoldCursor(context) {
-                @Override
-                public boolean dispatchTouchEvent(MotionEvent event) {
-                    return false;
-                }
-            };
-            publishingTimeField.setCursorSize(dp(20));
-            publishingTimeField.setCursorWidth(1.5f);
-            publishingTimeField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            publishingTimeField.setMaxLines(1);
-            publishingTimeField.setBackground(null);
-            publishingTimeField.setPadding(dp(16), dp(16), dp(16), dp(16));
-            ThemeBind.textColor(publishingTimeField, Theme.key_windowBackgroundWhiteBlackText);
-            publishingTimeField.setFocusable(false);
-            publishingTimeField.setClickable(false);
-            publishingTimeField.setEnabled(false);
+        final TextView durationTitle = new TextView(context);
+        durationTitle.setText(getString(R.string.GiftOfferDuration));
+        durationTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        ThemeBind.textColor(durationTitle, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        durationCard.addView(durationTitle, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 18, 0, 8, 0));
 
-            OutlineTextContainerView publishingTimeOutline = new OutlineTextContainerView(context);
-            publishingTimeOutline.setText(getString(R.string.GiftOfferDuration));
-            publishingTimeOutline.attachEditText(publishingTimeField);
-            publishingTimeOutline.addView(publishingTimeField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 48, 0));
-            ScaleStateListAnimator.apply(publishingTimeOutline, .02f, 1.2f);
-            publishingTimeOutline.setOnClickListener(v -> {
-                int index = 0;
-                String[] positions = new String[ALLOWED_DURATIONS.length];
-                for (int a = 0; a < ALLOWED_DURATIONS.length; a++) {
-                    positions[a] = formatPluralString("GiftOfferHours", ALLOWED_DURATIONS[a] / 3600);
-                    if (ALLOWED_DURATIONS[a] == selectedDuration) {
-                        index = a;
-                    }
-                }
+        durationValue = new TextView(context);
+        durationValue.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        durationValue.setGravity(Gravity.CENTER_VERTICAL);
+        durationValue.setCompoundDrawablePadding(dp(4));
+        ThemeBind.textColor(durationValue, Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider);
+        durationCard.addView(durationValue, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+        durationCard.setOnClickListener(v -> showDurations(durationValue));
 
-                AlertsCreator.createCustomPicker(context, getString(R.string.GiftOfferDuration), index, positions, s -> {
-                    setSelectedDuration(ALLOWED_DURATIONS[s], true);
-                });
-            });
-            bodyLayout.addView(publishingTimeOutline, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 18, 18, 18, 0));
+        publishingTimeHint = new TextView(context);
+        publishingTimeHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        ThemeBind.textColor(publishingTimeHint, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+        layout.addView(publishingTimeHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 9, 24, 0));
 
-            ImageView iconArrow = new ImageView(context);
-            iconArrow.setImageResource(R.drawable.arrow_more);
-            ThemeBind.colorFilter(iconArrow, Theme.key_dialogEmptyImage, resourcesProvider, PorterDuff.Mode.SRC_IN);
-            publishingTimeOutline.addView(iconArrow, LayoutHelper.createFrame(24, 24, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+        /* Button */
 
-            publishingTimeHint = new TextView(context);
-            ThemeBind.textColor(publishingTimeHint, Theme.key_windowBackgroundWhiteGrayText);
-            publishingTimeHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-
-            bodyLayout.addView(publishingTimeHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 33, 4, 33, 0));
-        }
-
-
-
-        /* Footer */
-
-        buttonView = new ButtonWithCounterView(context, resourcesProvider);
+        buttonView = new ButtonWithCounterView(context, resourcesProvider).setRound();
         buttonView.setOnClickListener(v -> {
             if (!buttonView.isEnabled()) {
                 return;
@@ -370,6 +309,21 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
                 openConfirmAlert();
             }
         });
+        layout.addView(buttonView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 12, 22, 12, 12));
+
+        setCustomView(layout);
+
+        /* Balance, above the sheet */
+
+        balanceCloud = new BalanceCloud(context, currentAccount, resourcesProvider);
+        ScaleStateListAnimator.apply(balanceCloud);
+        balanceCloud.setOnClickListener(v -> {
+            if (inputAmount.currency == AmountUtils.Currency.STARS) {
+                new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show();
+            }
+        });
+        container.addView(balanceCloud, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+            0, AndroidUtilities.statusBarHeight / AndroidUtilities.density + 8, 0, 0));
 
         setAmount(AmountUtils.Amount.fromNano(0, AmountUtils.Currency.STARS), false, true, false);
         setSelectedDuration(86400, false);
@@ -406,30 +360,29 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
                         AmountUtils.Amount.fromNano(0, inputAmount.currency);
 
                 setAmount(newAmount, false, false, true);
-                starsCountEditOutline.animateSelection(starsCountEditField.isFocused(), !TextUtils.isEmpty(starsCountEditField.getText()));
             }
         });
-
-
-
-        FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 16, 16, 16, 16);
-        lp.leftMargin += backgroundPaddingLeft;
-        lp.rightMargin += backgroundPaddingLeft;
-        containerView.addView(buttonView, lp);
-
-        recyclerListView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, dp(16 + 48));
-        recyclerListView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-
-        mainItem = UItem.asCustom(layout);
-        adapter.update(false);
     }
 
     private void setSelectedDuration(int selectedDuration, boolean animated) {
         if (this.selectedDuration != selectedDuration) {
             this.selectedDuration = selectedDuration;
-            this.publishingTimeField.setText(formatPluralString("GiftOfferHours", selectedDuration / 3600));
+            durationValue.setText(formatPluralString("GiftOfferHours", selectedDuration / 3600));
+            final android.graphics.drawable.Drawable arrows = getContext().getResources().getDrawable(R.drawable.arrows_select).mutate();
+            arrows.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider), PorterDuff.Mode.SRC_IN));
+            durationValue.setCompoundDrawablesWithIntrinsicBounds(null, null, arrows, null);
         }
         checkButtonEnabled(animated);
+    }
+
+    private void showDurations(View anchor) {
+        final ItemOptions options = ItemOptions.makeOptions(container, resourcesProvider, anchor);
+        for (int d : ALLOWED_DURATIONS) {
+            options.addChecked(d == selectedDuration, formatPluralString("GiftOfferHours", d / 3600), () -> setSelectedDuration(d, true));
+        }
+        options.setGravity(Gravity.RIGHT);
+        // the sheet's glass menu, growing out of "24 hours ⇕", as on the on-chain offer
+        showSimpleMenu(anchor, options, true); // down from the row, up over it only when the room below runs out
     }
 
     private final ColoredImageSpan[] spanRefStars = new ColoredImageSpan[1];
@@ -525,38 +478,6 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
         }
     }
 
-    private boolean isFullyVisible;
-
-    @Override
-    public void onOpenAnimationEnd() {
-        super.onOpenAnimationEnd();
-        isFullyVisible = true;
-        checkBalanceCloudVisibility();
-    }
-
-    @Override
-    protected void onContainerTranslationYChanged(float translationY) {
-        super.onContainerTranslationYChanged(translationY);
-        checkBalanceCloudVisibility();
-    }
-
-    private void checkBalanceCloudVisibility() {
-        final boolean balanceCloudVisible = isFullyVisible && !isDismissed() && balanceCloud != null && containerView.getY() > dp(32) || currencyTabsView == null;
-        if (this.balanceCloudVisible != balanceCloudVisible)  {
-            this.balanceCloudVisible = balanceCloudVisible;
-            if (balanceCloud != null) {
-                balanceCloud.setEnabled(balanceCloudVisible);
-                balanceCloud.setClickable(balanceCloudVisible);
-                balanceCloud.animate()
-                    .scaleX(balanceCloudVisible ? 1f : 0.6f)
-                    .scaleY(balanceCloudVisible ? 1f : 0.6f)
-                    .alpha(balanceCloudVisible ? 1f : 0f)
-                    .setDuration(180L)
-                    .start();
-            }
-        }
-    }
-
     private void checkButtonOfferText(boolean animated) {
         final boolean isTon = inputAmount.currency == AmountUtils.Currency.TON;
         buttonView.setText(StarsIntroActivity.whiteGram(isTon, StarsIntroActivity.replaceStars(isTon,
@@ -584,7 +505,7 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
                 R.string.GiftOfferStarsToOffer :
                 R.string.GiftOfferTONToOffer;
 
-        starsCountEditOutline.setText(getString(key));
+        amountTitle.setText(getString(key));
     }
 
     private void checkAmountInputTextHint(boolean ignoredAnimated) {
@@ -595,13 +516,13 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
                 R.string.GiftOfferStarsToOfferInfoIsHigh :
                 R.string.GiftOfferTONToOfferInfoIsHigh;
             starsCountEditHint.setText(replaceTags(formatString(key,
-                inputAmountLimits.getMax(currency).asFormatString(), giftName)));
+                inputAmountLimits.getMax(currency).round(2).asFormatString(), giftName)));
         } else if ((inputAmountError & ERROR_FLAG_AMOUNT_TOO_SMALL) != 0) {
             final int key = currency == AmountUtils.Currency.STARS ?
                 R.string.GiftOfferStarsToOfferInfoIsLow :
                 R.string.GiftOfferTONToOfferInfoIsLow;
             starsCountEditHint.setText(replaceTags(formatString(key,
-                inputAmountLimits.getMin(currency).asFormatString(), giftName)));
+                inputAmountLimits.getMin(currency).roundUp(2).asFormatString(), giftName)));
         } else {
             final int key = inputAmount.currency == AmountUtils.Currency.STARS ?
                 R.string.GiftOfferStarsToOfferInfo :
@@ -610,8 +531,10 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
             starsCountEditHint.setText(replaceTags(formatString(key, giftName)));
         }
 
-        ThemeBind.textColor(starsCountEditHint, (inputAmountError & (~ERROR_FLAG_AMOUNT_NOT_ENOUGH)) == 0 ?
-            Theme.key_windowBackgroundWhiteGrayText : Theme.key_text_RedBold, resourcesProvider);
+        // the amount turns red with its hint, as on the on-chain offer
+        final boolean error = (inputAmountError & (~ERROR_FLAG_AMOUNT_NOT_ENOUGH)) != 0;
+        ThemeBind.textColor(starsCountEditHint, error ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+        ThemeBind.textColor(starsCountEditField, error ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
     }
 
     private void checkRateText(boolean animated) {
@@ -629,33 +552,13 @@ public class GiftOfferSheet extends BottomSheetWithRecyclerListView {
     @Override
     public void show() {
         super.show();
-        AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(starsCountEditField), 50);
+        AndroidUtilities.runOnUIThread(() -> {
+            starsCountEditField.requestFocus();
+            AndroidUtilities.showKeyboard(starsCountEditField);
+        }, 50);
     }
 
     /* * */
-
-    @Override
-    protected CharSequence getTitle() {
-        return getString(R.string.GiftOfferToBuyTitle);
-    }
-
-    private UniversalAdapter adapter;
-    private final UItem mainItem;
-
-    @Override
-    protected RecyclerListView.SelectionAdapter createAdapter(RecyclerListView listView) {
-        adapter = new UniversalAdapter(recyclerListView, getContext(), currentAccount, 0, true, this::fillItems, resourcesProvider);
-        adapter.setApplyBackground(false);
-        return adapter;
-    }
-
-    private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (mainItem != null) {
-            items.add(mainItem);
-        }
-    }
-
-
 
     private void openConfirmAlert() {
         final String amountFmt = inputAmount.asFormatString();

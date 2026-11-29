@@ -2017,7 +2017,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             // through those updates and the transition's asynchronous readiness wait.
             sendingToUser = true;
             wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, null, error2 -> {
-                if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) {
+                if (GramWallet.isCancelled(error2)) {
                     sendingToUser = false;
                     sendButton.setLoading(false);
                     return;
@@ -2050,8 +2050,9 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 AndroidUtilities.hideKeyboard(amountEdit);
                 WalletActivity.openTransactionSheet(getContext(), getCurrentAccount(), transaction, (comment, comment_encrypted, done) -> {
                     wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, recipientDomain, error2 -> {
-                        if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) return;
+                        // a closed passcode or password request too: the sheet takes its button back (and shows nothing)
                         done.run(error2);
+                        if (GramWallet.isCancelled(error2)) return;
                         if (error2 == null) fragmentView.postDelayed(this::returnToWallet, 220);
                     }, queued -> queuedTransaction = queued);
                 }, (updatedComment, updatedCommentEncrypted) -> {
@@ -2076,8 +2077,8 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                     AndroidUtilities.hideKeyboard(amountEdit);
                     WalletActivity.openTransactionSheet(getContext(), getCurrentAccount(), transaction, (comment, comment_encrypted, done) -> {
                         wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, recipientDomain, error2 -> {
-                            if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) return;
                             done.run(error2);
+                            if (GramWallet.isCancelled(error2)) return;
                             if (error2 == null) fragmentView.postDelayed(this::returnToWallet, 220);
                         }, queued -> queuedTransaction = queued);
                     }, (updatedComment, updatedCommentEncrypted) -> {

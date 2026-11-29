@@ -2,6 +2,9 @@ package org.telegram.ui.ActionBar;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import org.telegram.messenger.AndroidUtilities;
+
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.view.View;
 
@@ -39,6 +42,15 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     public void setButton(View button) {
         if (!shown) {
             this.button = button;
+        }
+    }
+
+    private boolean menuDown;
+
+    /** Whether the next menu grows down out of the button wherever it is (rising over it only to stay on the screen); not while a menu of this host is shown. */
+    public void setMenuDown(boolean down) {
+        if (!shown) {
+            this.menuDown = down;
         }
     }
 
@@ -130,4 +142,22 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     public boolean hasButtonGlass() {
         return false;
     }
+
+    /**
+     * A button low in the visible part of the window (a row near the bottom of a sheet, or above the keyboard):
+     * the menu grows upward out of it, staying on the screen.
+     */
+    @Override
+    public boolean isMenuFromPillBelow() {
+        if (button == null || menuDown) {
+            return false;
+        }
+        button.getLocationOnScreen(location);
+        button.getWindowVisibleDisplayFrame(visibleFrame);
+        final int middle = visibleFrame.height() > 0 ? visibleFrame.centerY() : AndroidUtilities.displaySize.y / 2;
+        return location[1] + button.getHeight() / 2 > middle;
+    }
+
+    private final int[] location = new int[2];
+    private final Rect visibleFrame = new Rect();
 }
