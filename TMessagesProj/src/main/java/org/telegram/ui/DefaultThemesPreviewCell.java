@@ -1,8 +1,5 @@
 package org.telegram.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -12,11 +9,9 @@ import android.graphics.PorterDuffColorFilter;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
-import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
@@ -54,8 +49,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
     RLottieDrawable darkThemeDrawable;
     TextCell dayNightCell;
     TextCell browseThemesCell;
-    private ValueAnimator navBarAnimator;
-    private int navBarColor;
 
     private int selectedPosition = -1;
     BaseFragment parentFragment;
@@ -178,7 +171,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                     if (DialogsActivity.switchingTheme) {
                         return;
                     }
-                    int navBarOldColor = Theme.getColor(Theme.key_windowBackgroundGray);
                     DialogsActivity.switchingTheme = true;
                     SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
                     String dayThemeName = preferences.getString("lastDayTheme", "Blue");
@@ -221,35 +213,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                         int iconNewColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
                         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(iconNewColor, PorterDuff.Mode.SRC_IN));
 
-                        int navBarNewColor = Theme.getColor(Theme.key_windowBackgroundGray);
-                        final Activity activity = context instanceof Activity ? ((Activity) context) : null;
-                        final Window window = activity != null ? activity.getWindow() : null;
-                        if (window != null) {
-                            if (navBarAnimator != null && navBarAnimator.isRunning()) {
-                                navBarAnimator.cancel();
-                            }
-                            final int navBarFromColor = navBarAnimator != null && navBarAnimator.isRunning() ? navBarColor : navBarOldColor;
-                            navBarAnimator = ValueAnimator.ofFloat(0, 1);
-                            final float startDelay = toDark ? 50 : 200, duration = 150, fullDuration = 350;
-                            navBarAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                                @Override
-                                public void onAnimationUpdate(ValueAnimator valueAnimator) {
-                                    float t = Math.max(0, Math.min(1, ((float) valueAnimator.getAnimatedValue() * fullDuration - startDelay) / duration));
-                                    navBarColor = ColorUtils.blendARGB(navBarFromColor, navBarNewColor, t);
-                                    AndroidUtilities.setNavigationBarColor(activity, navBarColor, false);
-                                    AndroidUtilities.setLightNavigationBar(activity, AndroidUtilities.computePerceivedBrightness(navBarColor) >= 0.721f);
-                                }
-                            });
-                            navBarAnimator.addListener(new AnimatorListenerAdapter() {
-                                @Override
-                                public void onAnimationEnd(Animator animation) {
-                                    AndroidUtilities.setNavigationBarColor(activity, navBarNewColor, false);
-                                    AndroidUtilities.setLightNavigationBar(activity, AndroidUtilities.computePerceivedBrightness(navBarNewColor) >= 0.721f);
-                                }
-                            });
-                            navBarAnimator.setDuration((long) fullDuration);
-                            navBarAnimator.start();
-                        }
+                        // the system navigation bar stays transparent (edge-to-edge): LaunchActivity updates its color and icons after the reveal
 
                         if (Theme.isCurrentThemeDay()) {
                             dayNightCell.setTextAndIcon(LocaleController.getString(R.string.SettingsSwitchToNightMode), darkThemeDrawable, true);

@@ -56,6 +56,8 @@
 -keep class org.telegram.utils.twidget.WidgetSandboxBackend { *; }
 # The isolated engine process's backend (WidgetEngineService): the same JNI callbacks.
 -keep class org.telegram.utils.twidget.WidgetEngineBackend { *; }
+# The app zygote instantiates it by the name in the manifest (android:zygotePreloadName).
+-keep class org.telegram.utils.twidget.WidgetEnginePreload { *; }
 
 # Huawei Services
 -keep class com.huawei.hianalytics.**{ *; }

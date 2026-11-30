@@ -88,7 +88,9 @@ final class RoundVideoCameraController {
         /** Create the single-camera session on the still open active device. */
         RETRY_SESSION,
         /** Continue a camera switch sequentially after a dual-active fallback. */
-        CONTINUE_SWITCH
+        CONTINUE_SWITCH,
+        /** Submit the active repeating request (zoom) once the standby camera is gone. */
+        APPLY_REQUEST
     }
 
     private static final class CameraSelection {
@@ -552,7 +554,23 @@ final class RoundVideoCameraController {
         cameraHandler = new Handler(cameraThread.getLooper());
     }
 
-    private final Runnable applyZoomRunnable = this::applyRepeatingRequest;
+    private final Runnable applyZoomRunnable = this::applyZoomRequest;
+
+    /**
+     * Some HALs (Oppo) reject or crash on a zoom change while the other camera streams
+     * concurrently, so the first zoom ends dual-active and is applied once the standby closed.
+     */
+    private void applyZoomRequest() {
+        if (dualActiveMode && zoomProgress > 0f) {
+            if (!active || switchingCamera || captureSession == null
+                    || !activeDualSessionConfigured) {
+                return;
+            }
+            disableDualActive("zoom requested", null, AfterClose.APPLY_REQUEST);
+            return;
+        }
+        applyRepeatingRequest();
+    }
 
     private final TextureView.SurfaceTextureListener previewListener =
             new TextureView.SurfaceTextureListener() {
@@ -1001,6 +1019,9 @@ final class RoundVideoCameraController {
                 diagnostics.log("continuing pending switch after DUAL_ACTIVE fallback");
                 continueSequentialSwitch();
                 break;
+            case APPLY_REQUEST:
+                applyRepeatingRequest();
+                break;
             default:
                 break;
         }
@@ -1237,6 +1258,14 @@ final class RoundVideoCameraController {
     }
 
     private void disableDualActive(@NonNull String reason, @Nullable Exception error) {
+        disableDualActive(reason, error, AfterClose.NONE);
+    }
+
+    private void disableDualActive(
+            @NonNull String reason,
+            @Nullable Exception error,
+            @NonNull AfterClose afterStandbyClose
+    ) {
         dualDisabled = true;
         dualPairSupported = false;
         dualActiveMode = false;
@@ -1248,7 +1277,11 @@ final class RoundVideoCameraController {
         warmCameraSelection = null;
         // A standby open still in flight is superseded and closed on arrival.
         warmOpenRequest = null;
-        if (warm != null && warm != cameraDevice) closeDevice(warm, AfterClose.NONE);
+        if (warm != null && warm != cameraDevice) {
+            closeDevice(warm, afterStandbyClose);
+        } else if (afterStandbyClose == AfterClose.APPLY_REQUEST) {
+            applyRepeatingRequest();
+        }
     }
 
     private void createDualCaptureSessions() {
@@ -1852,7 +1885,8 @@ final class RoundVideoCameraController {
     }
 
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
-        float ratio = 1f + zoomProgress * (maximumZoomRatio - 1f);
+        // Zoom is applied only after dual-active ended, see applyZoomRequest().
+        float ratio = dualActiveMode ? 1f : 1f + zoomProgress * (maximumZoomRatio - 1f);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics == null
                     ? null

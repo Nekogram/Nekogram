@@ -174,6 +174,9 @@ public class TL_wallet {
                 case walletTransactionPeerTelegramGift.constructor:
                     result = new walletTransactionPeerTelegramGift();
                     break;
+                case walletTransactionPeerOnchainGift.constructor:
+                    result = new walletTransactionPeerOnchainGift();
+                    break;
             }
             return TLdeserialize(WalletTransactionPeer.class, result, stream, constructor, exception);
         }
@@ -200,6 +203,9 @@ public class TL_wallet {
             } else if (peer instanceof walletTransactionPeerTelegramGift) {
                 if (!(this instanceof walletTransactionPeerTelegramGift)) return false;
                 return ((walletTransactionPeerTelegramGift) this).own_profile == ((walletTransactionPeerTelegramGift) peer).own_profile;
+            } else if (peer instanceof walletTransactionPeerOnchainGift) {
+                if (!(this instanceof walletTransactionPeerOnchainGift)) return false;
+                return Objects.equals(((walletTransactionPeerOnchainGift) this).action, ((walletTransactionPeerOnchainGift) peer).action);
             } else if (peer instanceof walletTransactionPeerUnsupported) {
                 return this instanceof walletTransactionPeerUnsupported;
             }
@@ -329,6 +335,378 @@ public class TL_wallet {
             stream.writeInt32(flags);
         }
     }
+    public static class walletTransactionPeerOnchainGift extends WalletTransactionPeer {
+        public static final int constructor = 0x4af4aff8;
+
+        public WalletOnchainGiftAction action;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            action = WalletOnchainGiftAction.TLdeserialize(stream, stream.readInt32(exception), exception);
+            address = org.telegram.ui.Wallet.OnchainGiftTransaction.counterpartyOf(action); //custom: the other side of an offer, not serialized
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            action.serializeToStream(stream);
+        }
+    }
+
+    public static class WalletOnchainGiftAction extends TLObject {
+
+        public static WalletOnchainGiftAction TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            WalletOnchainGiftAction result = null;
+            switch (constructor) {
+                case walletOnchainGiftActionBuy.constructor:
+                    result = new walletOnchainGiftActionBuy();
+                    break;
+                case walletOnchainGiftActionChangePrice.constructor:
+                    result = new walletOnchainGiftActionChangePrice();
+                    break;
+                case walletOnchainGiftActionDelist.constructor:
+                    result = new walletOnchainGiftActionDelist();
+                    break;
+                case walletOnchainGiftActionOfferCreate.constructor:
+                    result = new walletOnchainGiftActionOfferCreate();
+                    break;
+                case walletOnchainGiftActionOfferAccept.constructor:
+                    result = new walletOnchainGiftActionOfferAccept();
+                    break;
+                case walletOnchainGiftActionOfferCancel.constructor:
+                    result = new walletOnchainGiftActionOfferCancel();
+                    break;
+                case walletOnchainGiftActionOfferDecline.constructor:
+                    result = new walletOnchainGiftActionOfferDecline();
+                    break;
+                case walletOnchainGiftActionOfferExpire.constructor:
+                    result = new walletOnchainGiftActionOfferExpire();
+                    break;
+            }
+            return TLdeserialize(WalletOnchainGiftAction.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            return obj != null && obj.getClass() == getClass();
+        }
+
+        @Override
+        public int hashCode() {
+            return getClass().hashCode();
+        }
+    }
+    public static class walletOnchainGiftActionBuy extends WalletOnchainGiftAction {
+        public static final int constructor = 0xf932b52d;
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+    /** A lot put on sale (no old_price) or repriced (old_price set). */
+    public static class walletOnchainGiftActionChangePrice extends WalletOnchainGiftAction {
+        public static final int constructor = 0x480a59bd;
+
+        public int flags;
+        public long old_price;
+        public long new_price;
+
+        public boolean hasOldPrice() {
+            return hasFlag(flags, FLAG_0);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                old_price = stream.readInt64(exception);
+            }
+            new_price = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt64(old_price);
+            }
+            stream.writeInt64(new_price);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionChangePrice) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionChangePrice o = (walletOnchainGiftActionChangePrice) obj;
+            return hasOldPrice() == o.hasOldPrice() && old_price == o.old_price && new_price == o.new_price;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), hasOldPrice(), old_price, new_price);
+        }
+    }
+    public static class walletOnchainGiftActionDelist extends WalletOnchainGiftAction {
+        public static final int constructor = 0x9a082f8e;
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+    public static class walletOnchainGiftActionOfferCreate extends WalletOnchainGiftAction {
+        public static final int constructor = 0xe50fd20e;
+
+        public int flags;
+        public String offer_address;
+        public String counterparty_address;
+        public long price;
+        public long amount;
+        public long service_fee;
+        public int expires_at;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            offer_address = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                counterparty_address = stream.readString(exception);
+            }
+            price = stream.readInt64(exception);
+            amount = stream.readInt64(exception);
+            service_fee = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_1)) {
+                expires_at = stream.readInt32(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, counterparty_address != null);
+            stream.writeInt32(flags);
+            stream.writeString(offer_address);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeString(counterparty_address);
+            }
+            stream.writeInt64(price);
+            stream.writeInt64(amount);
+            stream.writeInt64(service_fee);
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt32(expires_at);
+            }
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionOfferCreate) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionOfferCreate o = (walletOnchainGiftActionOfferCreate) obj;
+            return TextUtils.equals(offer_address, o.offer_address) && TextUtils.equals(counterparty_address, o.counterparty_address) && price == o.price && amount == o.amount && service_fee == o.service_fee && expires_at == o.expires_at;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), offer_address, counterparty_address, price, amount, service_fee, expires_at);
+        }
+    }
+    public static class walletOnchainGiftActionOfferAccept extends WalletOnchainGiftAction {
+        public static final int constructor = 0xf4d60e48;
+
+        public int flags;
+        public boolean buyer;
+        public String offer_address;
+        public String counterparty_address;
+        public long price;
+        public long service_fee;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            buyer = hasFlag(flags, FLAG_0);
+            offer_address = stream.readString(exception);
+            counterparty_address = stream.readString(exception);
+            price = stream.readInt64(exception);
+            service_fee = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, buyer);
+            stream.writeInt32(flags);
+            stream.writeString(offer_address);
+            stream.writeString(counterparty_address);
+            stream.writeInt64(price);
+            stream.writeInt64(service_fee);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionOfferAccept) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionOfferAccept o = (walletOnchainGiftActionOfferAccept) obj;
+            return buyer == o.buyer && TextUtils.equals(offer_address, o.offer_address) && TextUtils.equals(counterparty_address, o.counterparty_address) && price == o.price && service_fee == o.service_fee;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), buyer, offer_address, counterparty_address, price, service_fee);
+        }
+    }
+    public static class walletOnchainGiftActionOfferCancel extends WalletOnchainGiftAction {
+        public static final int constructor = 0x65c8b78d;
+
+        public int flags;
+        public String offer_address;
+        public String counterparty_address;
+        public long price;
+        public long refund_amount;
+        public long fine;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            offer_address = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                counterparty_address = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                price = stream.readInt64(exception);
+            }
+            refund_amount = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_2)) {
+                fine = stream.readInt64(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, counterparty_address != null);
+            stream.writeInt32(flags);
+            stream.writeString(offer_address);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeString(counterparty_address);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt64(price);
+            }
+            stream.writeInt64(refund_amount);
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeInt64(fine);
+            }
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionOfferCancel) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionOfferCancel o = (walletOnchainGiftActionOfferCancel) obj;
+            return flags == o.flags && TextUtils.equals(offer_address, o.offer_address) && TextUtils.equals(counterparty_address, o.counterparty_address) && price == o.price && refund_amount == o.refund_amount && fine == o.fine;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), offer_address, counterparty_address, price, refund_amount, fine);
+        }
+    }
+    public static class walletOnchainGiftActionOfferDecline extends WalletOnchainGiftAction {
+        public static final int constructor = 0xc5a854ec;
+
+        public int flags;
+        public String offer_address;
+        public String counterparty_address;
+        public long price;
+        public long refund_amount;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            offer_address = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                counterparty_address = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                price = stream.readInt64(exception);
+            }
+            refund_amount = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, counterparty_address != null);
+            stream.writeInt32(flags);
+            stream.writeString(offer_address);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeString(counterparty_address);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt64(price);
+            }
+            stream.writeInt64(refund_amount);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionOfferDecline) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionOfferDecline o = (walletOnchainGiftActionOfferDecline) obj;
+            return TextUtils.equals(offer_address, o.offer_address) && TextUtils.equals(counterparty_address, o.counterparty_address) && price == o.price && refund_amount == o.refund_amount;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), offer_address, counterparty_address, price, refund_amount);
+        }
+    }
+    public static class walletOnchainGiftActionOfferExpire extends WalletOnchainGiftAction {
+        public static final int constructor = 0xda858ed0;
+
+        public int flags;
+        public String offer_address;
+        public String counterparty_address;
+        public long price;
+        public long refund_amount;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            offer_address = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                counterparty_address = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                price = stream.readInt64(exception);
+            }
+            refund_amount = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, counterparty_address != null);
+            stream.writeInt32(flags);
+            stream.writeString(offer_address);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeString(counterparty_address);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt64(price);
+            }
+            stream.writeInt64(refund_amount);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof walletOnchainGiftActionOfferExpire) || obj.getClass() != getClass()) return false;
+            final walletOnchainGiftActionOfferExpire o = (walletOnchainGiftActionOfferExpire) obj;
+            return TextUtils.equals(offer_address, o.offer_address) && TextUtils.equals(counterparty_address, o.counterparty_address) && price == o.price && refund_amount == o.refund_amount;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(getClass(), offer_address, counterparty_address, price, refund_amount);
+        }
+    }
     public static class walletTransactionPeerUnsupported extends WalletTransactionPeer {
         public static final int constructor = 0x728bed5a;
 
@@ -354,6 +732,7 @@ public class TL_wallet {
         public boolean key_change;
         public boolean comment_encrypted;
         public boolean gasless;
+        public boolean suspected_spam;
         public String id;
         public long amount;
         public long fee;
@@ -387,6 +766,7 @@ public class TL_wallet {
             failed = hasFlag(flags, FLAG_2);
             key_change = hasFlag(flags, FLAG_5);
             comment_encrypted = hasFlag(flags, FLAG_6);
+            suspected_spam = hasFlag(flags, FLAG_8);
             id = stream.readString(exception);
             amount = stream.readInt64(exception);
             fee = stream.readInt64(exception);
@@ -415,6 +795,7 @@ public class TL_wallet {
             flags = setFlag(flags, FLAG_5, key_change);
             flags = setFlag(flags, FLAG_6, comment_encrypted);
             flags = setFlag(flags, FLAG_7, nft != null);
+            flags = setFlag(flags, FLAG_8, suspected_spam);
             stream.writeInt32(flags);
             stream.writeString(id);
             stream.writeInt64(amount);
@@ -479,6 +860,7 @@ public class TL_wallet {
                 this.date != t.date ||
                 !peerEquals(this.peer, t.peer) ||
                 this.comment_encrypted != t.comment_encrypted ||
+                this.suspected_spam != t.suspected_spam ||
                 this.comment_encrypted_preparing != t.comment_encrypted_preparing ||
                 !TextUtils.equals(this.comment, t.comment) ||
                 !TextUtils.equals(this.tx_hash, t.tx_hash) ||
@@ -502,6 +884,7 @@ public class TL_wallet {
                 this.date = t.date;
                 this.peer = t.peer;
                 this.comment_encrypted = t.comment_encrypted;
+                this.suspected_spam = t.suspected_spam;
                 this.comment_encrypted_preparing = t.comment_encrypted_preparing;
                 this.comment = t.comment;
                 this.tx_hash = t.tx_hash;

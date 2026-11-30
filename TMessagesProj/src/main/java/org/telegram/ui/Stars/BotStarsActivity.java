@@ -53,6 +53,7 @@ import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stats;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.TON.GramEarningsWithdraw;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -424,6 +425,10 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         tonBalanceButton.setVisibility(View.GONE);
         tonBalanceButton.setOnClickListener(v -> {
             if (!v.isEnabled() || tonBalanceButton.isLoading()) {
+                return;
+            }
+            if (self && GramEarningsWithdraw.isAvailable(currentAccount)) {
+                showWithdrawToWalletAlert();
                 return;
             }
             TwoStepVerificationActivity passwordFragment = new TwoStepVerificationActivity();
@@ -1037,6 +1042,11 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         return AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite)) > 0.721f;
     }
 
+
+    /** Gram Earnings of the own account go straight to the built-in wallet; Fragment stays the fallback. */
+    private void showWithdrawToWalletAlert() {
+        GramEarningsWithdraw.show(this, tonAvailableValue.crypto_amount, (password, passwordFragment) -> initWithdraw(false, 0, password, passwordFragment));
+    }
 
     private void initWithdraw(boolean stars, long stars_amount, TLRPC.InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment) {
         Activity parentActivity = getParentActivity();

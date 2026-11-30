@@ -173,6 +173,17 @@ public class Bulletin {
     private int duration;
 
     private boolean allowBlurAnimation;
+
+    private boolean pillStyle;
+
+    public Bulletin setPillStyle(boolean value) {
+        pillStyle = value;
+        layout.pillStyle = value;
+        layout.updateSize();
+        return this;
+    }
+
+    public boolean isPillStyle() { return pillStyle; }
     private boolean showing;
     private boolean canHide;
     private boolean loaded = true;
@@ -348,6 +359,10 @@ public class Bulletin {
                         if (currentDelegate != null) {
                             currentDelegate.onShow(Bulletin.this);
                         }
+                        if (fragment != null) {
+                            // over a simple glass screen: on its glass, unless the delegate gave a background
+                            fragment.setupBulletinGlass(Bulletin.this);
+                        }
                         if (isTransitionsEnabled() && !skipShowAnimation) {
                             ensureLayoutTransitionCreated();
                             layout.transitionRunningEnter = true;
@@ -448,7 +463,7 @@ public class Bulletin {
                     layout.transitionRunningExit = true;
                     layout.delegate = currentDelegate;
                     layout.invalidate();
-                    if (duration >= 0) {
+                    if (duration >= 0 && !pillStyle) {
                         Layout.DefaultTransition transition = new Layout.DefaultTransition();
                         transition.duration = duration;
                         layoutTransition = transition;
@@ -833,13 +848,47 @@ public class Bulletin {
         public void setBackground(int color, int rounding) {
             if (!hasCustomBackground) {
                 background = Theme.createRoundRectDrawable(dp(rounding), color);
+                backgroundColor = color;
             }
         }
 
+        private int backgroundColor;
         private boolean hasCustomBackground;
         public void setCustomBackground(Drawable drawable) {
             background = drawable;
             hasCustomBackground = true;
+        }
+
+        private Drawable glassBackground;
+        private Drawable backgroundBeforeGlass;
+        private Runnable onGlassBackgroundRemoved;
+
+        /** The usual background: no background of its own (a color, a custom drawable) that a glass would replace. */
+        public boolean canHaveGlassBackground() {
+            return !hasCustomBackground && glassBackground == null && backgroundColor == getThemedColor(Theme.key_undo_background);
+        }
+
+        /** A glass of the screen in place of the background while attached to this bulletin, then the background is back and onRemoved runs. */
+        public void setGlassBackground(@NonNull Drawable glass, @Nullable Runnable onRemoved) {
+            backgroundBeforeGlass = background;
+            background = glass;
+            glassBackground = glass;
+            onGlassBackgroundRemoved = onRemoved;
+            invalidate();
+        }
+
+        private void removeGlassBackground() {
+            if (glassBackground == null) {
+                return;
+            }
+            background = backgroundBeforeGlass;
+            backgroundBeforeGlass = null;
+            glassBackground = null;
+            final Runnable onRemoved = onGlassBackgroundRemoved;
+            onGlassBackgroundRemoved = null;
+            if (onRemoved != null) {
+                onRemoved.run();
+            }
         }
 
         public final static FloatPropertyCompat<Layout> IN_OUT_OFFSET_Y = new FloatPropertyCompat<Layout>("offsetY") {
@@ -880,7 +929,13 @@ public class Bulletin {
             }
         }
 
+        private boolean pillStyle;
+
         private void updateSize() {
+            if (pillStyle) {
+                setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL));
+                return;
+            }
             final boolean isWideScreen = isWideScreen();
             setLayoutParams(LayoutHelper.createFrame(isWideScreen ? wideScreenWidth : LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, isWideScreen ? (top ? Gravity.TOP : Gravity.BOTTOM) | wideScreenGravity : (top ? Gravity.TOP : Gravity.BOTTOM)));
         }
@@ -945,6 +1000,7 @@ public class Bulletin {
         @CallSuper
         protected void onDetach() {
             this.bulletin = null;
+            removeGlassBackground();
             for (int i = 0, size = callbacks.size(); i < size; i++) {
                 callbacks.get(i).onDetach(this);
             }

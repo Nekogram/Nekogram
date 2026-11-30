@@ -629,21 +629,6 @@ public sealed class TlGen_PageBlock : TlGen_Object {
     }
   }
 
-  public data class TL_pageBlockBlockquoteBlocks(
-    public val blocks: List<TlGen_PageBlock>,
-    public val caption: TlGen_RichText,
-  ) : TlGen_PageBlock() {
-    public override fun serializeToStream(stream: OutputSerializedData) {
-      stream.writeInt32(MAGIC.toInt())
-      TlGen_Vector.serialize(stream, blocks)
-      caption.serializeToStream(stream)
-    }
-
-    public companion object {
-      public const val MAGIC: UInt = 0x0E6E47C4U
-    }
-  }
-
   public data class TL_pageBlockBlockquote(
     public val collapsed: Boolean,
     public val text: TlGen_RichText,
@@ -706,6 +691,30 @@ public sealed class TlGen_PageBlock : TlGen_Object {
 
     public companion object {
       public const val MAGIC: UInt = 0x38FA3BA3U
+    }
+  }
+
+  public data class TL_pageBlockBlockquoteBlocks(
+    public val collapsed: Boolean,
+    public val blocks: List<TlGen_PageBlock>,
+    public val caption: TlGen_RichText,
+  ) : TlGen_PageBlock() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (collapsed) result = result or 1U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      TlGen_Vector.serialize(stream, blocks)
+      caption.serializeToStream(stream)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x2613F896U
     }
   }
 
@@ -946,6 +955,21 @@ public sealed class TlGen_PageBlock : TlGen_Object {
 
     public companion object {
       public const val MAGIC: UInt = 0x9A8AE1E1U
+    }
+  }
+
+  public data class TL_pageBlockBlockquoteBlocks_layer233(
+    public val blocks: List<TlGen_PageBlock>,
+    public val caption: TlGen_RichText,
+  ) : TlGen_Object {
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      TlGen_Vector.serialize(stream, blocks)
+      caption.serializeToStream(stream)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x0E6E47C4U
     }
   }
 }

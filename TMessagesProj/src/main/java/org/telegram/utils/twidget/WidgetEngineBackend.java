@@ -78,6 +78,20 @@ final class WidgetEngineBackend {
         }
     }
 
+    /** A process kept ready makes its first fonts ahead of its first widget (WidgetEngineService's warmup). */
+    static void warmFonts(float density) {
+        try {
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            for (int weight : new int[] {400, 700}) {
+                Paint device = WidgetSandboxBackend.paints("sans-serif", 14, weight, false, "", density)[1];
+                WidgetSandboxBackend.metrics(0, device, density, bounds);
+                device.measureText("Widget 0123");
+            }
+        } catch (RuntimeException error) {
+            localFonts = false;
+        }
+    }
+
     void deleteFont(int id) {
         deviceFonts.remove(id);
         fontKeys.remove(id);
@@ -134,9 +148,14 @@ final class WidgetEngineBackend {
         Bitmap image = WidgetSandboxBackend.decodeImage(WidgetSandboxBackend.text(encodedUrl), imageBytes);
         if (image == null) return null;
         imageBytes += image.getAllocationByteCount();
-        // Parcelled through shared memory: the client draws these pixels, it never decodes the widget's bytes.
-        call(() -> client.defineImage(id, image));
-        return new float[] {image.getWidth(), image.getHeight()};
+        // The client draws these pixels, it never decodes the widget's bytes; they go as bytes, in parts when large.
+        Bitmap pixels = image.getConfig() == Bitmap.Config.ARGB_8888 ? image : image.copy(Bitmap.Config.ARGB_8888, false);
+        if (pixels == null) return null;
+        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(pixels.getWidth() * pixels.getHeight() * 4);
+        pixels.copyPixelsToBuffer(buffer);
+        int width = pixels.getWidth(), height = pixels.getHeight();
+        send(buffer.array(), value -> client.defineImage(id, width, height, value));
+        return new float[] {width, height};
     }
 
     byte[] formatIntl(byte[] request) {
@@ -145,6 +164,11 @@ final class WidgetEngineBackend {
 
     void signal(int kind, byte[] message) throws Exception {
         send(message, value -> client.signal(kind, value));
+    }
+
+    // One way: the host thread goes on at once (IWidgetEngineCallback#state).
+    void state(int bits, float delay) {
+        call(() -> client.state(bits, delay));
     }
 
     void selectableText(byte[] encodedRuns) throws Exception {

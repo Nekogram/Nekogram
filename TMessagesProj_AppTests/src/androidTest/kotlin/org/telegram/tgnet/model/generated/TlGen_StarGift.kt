@@ -122,6 +122,11 @@ public sealed class TlGen_StarGift : TlGen_Object {
     public val theme_available: Boolean,
     public val burned: Boolean,
     public val crafted: Boolean,
+    public val onchain_sale: Boolean,
+    public val fixed_sale: Boolean,
+    public val my_sale: Boolean,
+    public val offer_min_amount: Long?,
+    public val fee_bps: Int?,
     public val id: Long,
     public val gift_id: Long,
     public val title: String,
@@ -163,12 +168,19 @@ public sealed class TlGen_StarGift : TlGen_Object {
         if (burned) result = result or 16384U
         if (crafted) result = result or 32768U
         if (craft_chance_permille != null) result = result or 65536U
+        if (onchain_sale) result = result or 131072U
+        if (offer_min_amount != null) result = result or 262144U
+        if (fixed_sale) result = result or 524288U
+        if (fee_bps != null) result = result or 1048576U
+        if (my_sale) result = result or 2097152U
         return result
       }
 
     public override fun serializeToStream(stream: OutputSerializedData) {
       stream.writeInt32(MAGIC.toInt())
       stream.writeInt32(flags.toInt())
+      offer_min_amount?.let { stream.writeInt64(it) }
+      fee_bps?.let { stream.writeInt32(it) }
       stream.writeInt64(id)
       stream.writeInt64(gift_id)
       stream.writeString(title)
@@ -200,7 +212,7 @@ public sealed class TlGen_StarGift : TlGen_Object {
     )
 
     public companion object {
-      public const val MAGIC: UInt = 0x85F0A9CDU
+      public const val MAGIC: UInt = 0x87214192U
     }
   }
 
@@ -1331,6 +1343,94 @@ public sealed class TlGen_StarGift : TlGen_Object {
 
     public companion object {
       public const val MAGIC: UInt = 0x569D64C9U
+    }
+  }
+
+  public data class TL_starGiftUnique_layer233(
+    public val require_premium: Boolean,
+    public val resale_ton_only: Boolean,
+    public val theme_available: Boolean,
+    public val burned: Boolean,
+    public val crafted: Boolean,
+    public val id: Long,
+    public val gift_id: Long,
+    public val title: String,
+    public val slug: String,
+    public val num: Int,
+    public val owner_id: TlGen_Peer?,
+    public val owner_name: String?,
+    public val owner_address: String?,
+    public val attributes: List<TlGen_StarGiftAttribute>,
+    public val availability_issued: Int,
+    public val availability_total: Int,
+    public val gift_address: String?,
+    public val resell_amount: List<TlGen_StarsAmount>?,
+    public val released_by: TlGen_Peer?,
+    public val theme_peer: TlGen_Peer?,
+    public val peer_color: TlGen_PeerColor?,
+    public val host_id: TlGen_Peer?,
+    public val offer_min_stars: Int?,
+    public val craft_chance_permille: Int?,
+    public val multiflags_8: Multiflags_8?,
+  ) : TlGen_Object {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (owner_id != null) result = result or 1U
+        if (owner_name != null) result = result or 2U
+        if (owner_address != null) result = result or 4U
+        if (gift_address != null) result = result or 8U
+        if (resell_amount != null) result = result or 16U
+        if (released_by != null) result = result or 32U
+        if (require_premium) result = result or 64U
+        if (resale_ton_only) result = result or 128U
+        if (multiflags_8 != null) result = result or 256U
+        if (theme_available) result = result or 512U
+        if (theme_peer != null) result = result or 1024U
+        if (peer_color != null) result = result or 2048U
+        if (host_id != null) result = result or 4096U
+        if (offer_min_stars != null) result = result or 8192U
+        if (burned) result = result or 16384U
+        if (crafted) result = result or 32768U
+        if (craft_chance_permille != null) result = result or 65536U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(id)
+      stream.writeInt64(gift_id)
+      stream.writeString(title)
+      stream.writeString(slug)
+      stream.writeInt32(num)
+      owner_id?.serializeToStream(stream)
+      owner_name?.let { stream.writeString(it) }
+      owner_address?.let { stream.writeString(it) }
+      TlGen_Vector.serialize(stream, attributes)
+      stream.writeInt32(availability_issued)
+      stream.writeInt32(availability_total)
+      gift_address?.let { stream.writeString(it) }
+      resell_amount?.let { TlGen_Vector.serialize(stream, it) }
+      released_by?.serializeToStream(stream)
+      multiflags_8?.let { stream.writeInt64(it.value_amount) }
+      multiflags_8?.let { stream.writeString(it.value_currency) }
+      multiflags_8?.let { stream.writeInt64(it.value_usd_amount) }
+      theme_peer?.serializeToStream(stream)
+      peer_color?.serializeToStream(stream)
+      host_id?.serializeToStream(stream)
+      offer_min_stars?.let { stream.writeInt32(it) }
+      craft_chance_permille?.let { stream.writeInt32(it) }
+    }
+
+    public data class Multiflags_8(
+      public val value_amount: Long,
+      public val value_currency: String,
+      public val value_usd_amount: Long,
+    )
+
+    public companion object {
+      public const val MAGIC: UInt = 0x85F0A9CDU
     }
   }
 }

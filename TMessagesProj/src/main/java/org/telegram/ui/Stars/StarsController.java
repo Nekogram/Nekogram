@@ -214,7 +214,8 @@ public class StarsController {
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
-                    if (transactions[ALL_TRANSACTIONS].isEmpty()) {
+                    // a page request in flight would add the same transactions again
+                    if (transactions[ALL_TRANSACTIONS].isEmpty() && !loading[ALL_TRANSACTIONS]) {
                         for (TL_stars.StarsTransaction t : r.history) {
                             transactions[ALL_TRANSACTIONS].add(t);
                             transactions[t.amount.amount > 0 ? INCOMING_TRANSACTIONS : OUTGOING_TRANSACTIONS].add(t);
@@ -573,7 +574,7 @@ public class StarsController {
     private void bulletinError(String err) {
         BaseFragment fragment = LaunchActivity.getLastFragment();
         BulletinFactory b = fragment != null && fragment.visibleDialog == null ? BulletinFactory.of(fragment) : BulletinFactory.global();
-        b.createSimpleBulletin(R.raw.error, formatString(R.string.UnknownErrorCode, err)).show();
+        b.createSimpleBulletin(R.raw.error, BulletinFactory.errorText(err)).show();
     }
 
 
@@ -2846,7 +2847,8 @@ public class StarsController {
                     }
                     return;
                 }
-                getResellingGiftForm(gift, dialogId, whenDone);
+                // with the same message and name choice: the short overload would drop them
+                getResellingGiftForm(gift, dialogId, message, hideMyName, whenDone);
             });
             return;
         }
@@ -2909,7 +2911,7 @@ public class StarsController {
                     }
                     return;
                 }
-                buyResellingGift(form, gift, dialogId, whenDone);
+                buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone);
             });
             return;
         }
@@ -2956,7 +2958,8 @@ public class StarsController {
                     final boolean[] purchased = new boolean[] { false };
                     StarsIntroActivity.StarsNeededSheet sheet = new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, stars, StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY, name, () -> {
                         purchased[0] = true;
-                        buyResellingGift(form, gift, dialogId, whenDone);
+                        // after the top-up, with the same message and name choice
+                        buyResellingGift(form, gift, dialogId, message, hideMyName, whenDone);
                     }, 0);
                     sheet.setOnDismissListener(d -> {
                         if (whenDone != null && !purchased[0]) {
@@ -3032,6 +3035,49 @@ public class StarsController {
         GiftsCollections collections = giftCollections.get(dialogId);
         if (collections != null) {
             collections.invalidate(false);
+        }
+    }
+
+    /**
+     * Reloads every loaded profile list that shows this unique gift: once it is bought, the seller's profile, from
+     * which it was opened, would keep showing it on sale until reopened.
+     */
+    public void invalidateProfileGiftsWith(String slug) {
+        if (TextUtils.isEmpty(slug)) return;
+        final ArrayList<Long> dialogIds = new ArrayList<>();
+        for (int i = 0; i < giftLists.size(); ++i) {
+            if (giftLists.valueAt(i).hasUniqueGift(slug)) dialogIds.add(giftLists.keyAt(i));
+        }
+        for (int i = 0; i < giftCollections.size(); ++i) {
+            final GiftsCollections collections = giftCollections.valueAt(i);
+            boolean has = collections.all != null && collections.all.hasUniqueGift(slug);
+            for (final GiftsList list : collections.gifts.values()) {
+                has = has || list.hasUniqueGift(slug);
+            }
+            if (has && !dialogIds.contains(giftCollections.keyAt(i))) dialogIds.add(giftCollections.keyAt(i));
+        }
+        for (int i = 0; i < dialogIds.size(); ++i) {
+            invalidateProfileGifts(dialogIds.get(i));
+        }
+    }
+
+    /**
+     * Puts a fresh copy of a unique gift into every loaded profile list without reloading them, e.g. once the server
+     * reports a Fragment listing made from the wallet.
+     */
+    public void replaceUniqueGiftLocally(TL_stars.TL_starGiftUnique gift) {
+        if (gift == null || TextUtils.isEmpty(gift.slug)) return;
+        for (int i = 0; i < giftLists.size(); ++i) {
+            giftLists.valueAt(i).replaceUniqueGiftLocally(gift);
+        }
+        for (int i = 0; i < giftCollections.size(); ++i) {
+            final GiftsCollections collections = giftCollections.valueAt(i);
+            if (collections.all != null) {
+                collections.all.replaceUniqueGiftLocally(gift);
+            }
+            for (final GiftsList list : collections.gifts.values()) {
+                list.replaceUniqueGiftLocally(gift);
+            }
         }
     }
 
@@ -3507,6 +3553,29 @@ public class StarsController {
                     }
                 }
             }
+        }
+
+        public void replaceUniqueGiftLocally(TL_stars.TL_starGiftUnique gift) {
+            boolean changed = false;
+            for (final TL_stars.SavedStarGift g : gifts) {
+                if (g.gift instanceof TL_stars.TL_starGiftUnique && g.gift != gift && TextUtils.equals(((TL_stars.TL_starGiftUnique) g.gift).slug, gift.slug)) {
+                    g.gift = gift;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                notifyUpdate();
+            }
+        }
+
+        public boolean hasUniqueGift(String slug) {
+            for (int i = 0; i < gifts.size(); ++i) {
+                final TL_stars.SavedStarGift saved = gifts.get(i);
+                if (saved != null && saved.gift instanceof TL_stars.TL_starGiftUnique && TextUtils.equals(saved.gift.slug, slug)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public boolean removeGiftLocally(TL_stars.SavedStarGift gift) {

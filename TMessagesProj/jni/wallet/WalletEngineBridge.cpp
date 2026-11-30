@@ -1084,7 +1084,9 @@ Java_org_telegram_ui_Wallet_WalletEngine2_nativePrepareTonConnectTransfer(
         if (!cls) return nullptr;
         auto ctor = env->GetMethodID(cls, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
         if (!ctor) return nullptr;
-        return env->NewObject(cls, ctor, env->NewStringUTF(prepared.external_boc.c_str()), nullptr, nullptr);
+        // Both delivery forms of the same request; Java keeps the internal_signed one only when it asked for gasless.
+        return env->NewObject(cls, ctor, env->NewStringUTF(prepared.external_boc.c_str()),
+                              prepared.internal_boc.empty() ? nullptr : env->NewStringUTF(prepared.internal_boc.c_str()), nullptr);
     } catch (const std::exception &error) {
         throw_java(env, "java/lang/IllegalStateException", error.what());
     } catch (...) {

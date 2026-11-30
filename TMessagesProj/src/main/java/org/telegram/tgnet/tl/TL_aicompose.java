@@ -131,6 +131,49 @@ public class TL_aicompose {
         }
     }
 
+    public static class inputAiComposeStyle extends TLObject {
+        public static final int constructor = 0xa82101f0;
+
+        public int flags;
+        public boolean emojify;
+        public boolean proofread;
+        public InputAiComposeTone tone;
+        public String to_lang;
+
+        public static inputAiComposeStyle TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            return TLdeserialize(inputAiComposeStyle.class, constructor == inputAiComposeStyle.constructor ? new inputAiComposeStyle() : null, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            emojify = hasFlag(flags, FLAG_2);
+            proofread = hasFlag(flags, FLAG_3);
+            if (hasFlag(flags, FLAG_0)) {
+                tone = InputAiComposeTone.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                to_lang = stream.readString(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, tone != null);
+            flags = setFlag(flags, FLAG_1, to_lang != null);
+            flags = setFlag(flags, FLAG_2, emojify);
+            flags = setFlag(flags, FLAG_3, proofread);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                tone.serializeToStream(stream);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeString(to_lang);
+            }
+        }
+    }
+
     public static class AiComposeTone extends TLObject {
         public String title;
         public long emoji_id;
@@ -378,6 +421,29 @@ public class TL_aicompose {
             stream.writeInt32(constructor);
             tone.serializeToStream(stream);
             stream.writeBool(unsave);
+        }
+    }
+    public static class setChatStyle extends TLMethod<TLRPC.Bool> {
+        public static final int constructor = 0x5d9939c0;
+
+        public int flags;
+        public TLRPC.InputPeer peer;
+        public inputAiComposeStyle style; // null = reset
+
+        @Override
+        public TLRPC.Bool deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, style != null);
+            stream.writeInt32(flags);
+            peer.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_0)) {
+                style.serializeToStream(stream);
+            }
         }
     }
     public static class deleteTone extends TLMethod<TLRPC.Bool> {

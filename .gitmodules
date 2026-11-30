@@ -61,3 +61,9 @@
 [submodule "TMessagesProj/jni/twidget/widget-sandbox"]
 	path = TMessagesProj/jni/twidget/widget-sandbox
 	url = https://github.com/TelegramMessenger/widget-sandbox.git
+[submodule "TMessagesProj/jni/tinyasr"]
+	path = TMessagesProj/jni/tinyasr
+	url = https://github.com/dkaraush/tinyasr.git
+[submodule "TMessagesProj/jni/tinylid"]
+	path = TMessagesProj/jni/tinylid
+	url = https://github.com/dkaraush/tinylid.git

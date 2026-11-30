@@ -867,6 +867,8 @@ public class EditTextBoldCursor extends EditTextEffects {
     }
 
     public int hintLayoutOffset;
+    /** [DICTATION] optional shader for the (animated) hint text, e.g. the dictation palette on "Listening…". */
+    public android.graphics.Shader hintShaderOverride;
 
     private void drawHint(Canvas canvas) {
         if (length() != 0 && !transformHintToHeader) {
@@ -913,7 +915,10 @@ public class EditTextBoldCursor extends EditTextEffects {
                 hintAnimatedDrawable.setRightPadding(0);
             }
             hintAnimatedDrawable.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+            final android.graphics.Shader prevShader = hintAnimatedDrawable.getPaint().getShader();
+            if (hintShaderOverride != null) hintAnimatedDrawable.getPaint().setShader(hintShaderOverride); // [DICTATION]
             hintAnimatedDrawable.draw(canvas);
+            if (hintShaderOverride != null) hintAnimatedDrawable.getPaint().setShader(prevShader);
         } else if (hintLayout != null && (hintVisible || hintAlpha != 0)) {
             int oldColor = getPaint().getColor();
 
@@ -945,6 +950,8 @@ public class EditTextBoldCursor extends EditTextEffects {
                 getPaint().setColor(hintColor);
                 getPaint().setAlpha((int) (255 * hintAlpha * (Color.alpha(hintColor) / 255.0f)));
             }
+            final android.graphics.Shader prevPaintShader = getPaint().getShader();
+            if (hintShaderOverride != null && !transformHintToHeader) getPaint().setShader(hintShaderOverride); // [DICTATION]
             if (hintAnimator != null && hintAnimator.animateTextChange) {
                 canvas.save();
                 canvas.clipRect(0, 0, getMeasuredWidth(), getMeasuredHeight());
@@ -957,6 +964,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     hintLayout.draw(canvas);
                 }
             }
+            if (hintShaderOverride != null) getPaint().setShader(prevPaintShader);
             getPaint().setColor(oldColor);
             canvas.restore();
         }
@@ -1045,6 +1053,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.top = rect.centerY() - cursorSize / 2;
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
+                    smoothCursor(canvas, rect);
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                 }
@@ -1083,6 +1092,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.top = rect.centerY() - cursorSize / 2;
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
+                    smoothCursor(canvas, rect);
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                     cursorDrawn = false;
@@ -1162,6 +1172,36 @@ public class EditTextBoldCursor extends EditTextEffects {
             errorLayout.draw(canvas);
             canvas.restore();
         }*/
+    }
+
+    /** [DICTATION] the cursor glides to its new position instead of jumping (dictated text grows in bursts). */
+    public boolean smoothCursorEnabled;
+    private float cursorAnimX = Float.NaN, cursorAnimY;
+    private long cursorAnimTime;
+
+    /** Moves the canvas from the cursor's target {@code r} to where it is on its way there. */
+    private void smoothCursor(Canvas canvas, Rect r) {
+        if (!smoothCursorEnabled) {
+            cursorAnimX = Float.NaN;
+            return;
+        }
+        final long now = SystemClock.uptimeMillis();
+        if (Float.isNaN(cursorAnimX)) {
+            cursorAnimX = r.left;
+            cursorAnimY = r.top;
+        } else {
+            final float k = 1f - (float) Math.exp(-Math.min(64, now - cursorAnimTime) / 60f);
+            cursorAnimX += (r.left - cursorAnimX) * k;
+            cursorAnimY += (r.top - cursorAnimY) * k;
+            if (Math.abs(r.left - cursorAnimX) < .5f && Math.abs(r.top - cursorAnimY) < .5f) {
+                cursorAnimX = r.left;
+                cursorAnimY = r.top;
+            } else {
+                postInvalidateOnAnimation();
+            }
+        }
+        cursorAnimTime = now;
+        canvas.translate(cursorAnimX - r.left, cursorAnimY - r.top);
     }
 
     protected void drawCursor(Canvas canvas, GradientDrawable drawable) {

@@ -7,12 +7,12 @@ and this file lists what earlier patches became there.
 
 | Submodule (`jni/twidget/…`) | Repository | Version |
 |---|---|---|
-| `widget-sandbox/` | github.com/TelegramMessenger/widget-sandbox | `c498cef` on `v0.6.3` (2026-11-10: the QuickJS pin moves to `ca3594d`, `await using` only in async functions, bundles unchanged; `v0.6.3` at `7a2ec35` before it: 2026-11-09: QuickJS parser label hardening, failed `new_label()` allocations fail the parse instead of reaching `fd->label_slots[-1]`; the six `corpus/attacks/render-*` widgets for native renderers; the bundles differ only in the version stamp. `v0.6.2` before it: the same for `push_scope()`; `v0.6.1`: the QuickJS security release), unchanged |
-| `widget-sandbox/packages/ios/Sources/CQuickJS/quickjs/` | its submodule, github.com/TelegramMessenger/quickjs | `ca3594d` (2026-11-10: `await using` in a for-in/of head is a SyntaxError outside async functions, its disposal ran `OP_await` in a normal frame whose exit skipped `close_var_refs()`, a use-after-return from widget script; the interpreter refuses suspending a normal frame; reported against 13.2.1. On top of `b02310a`, 2026-11-09: new_label() allocation failures fail the parse instead of reaching `fd->label_slots[-1]`, with a test, on top of `09bb809`: the same for push_scope() and `fd->scopes[-1]`, on top of `1a402cb`, branch `fixes-backport`, 2026-11-06: memory-safety fixes from quickjs-ng after 0.17.0 on `c24d6b0`, among them the RegExp bytecode use-after-free of the widget RCE report), pinned by widget-sandbox; only its `quickjs.c`, `dtoa.c`, `libregexp.c` and `libunicode.c` are compiled (its own `test262` submodule is `update = none`) |
-| `twidget/` | github.com/TelegramMessenger/twidget | `4769d72` (2026-11-09: list markers out of a style's range are decimal, roman past 3999 drew one 'M' per thousand. `8c6d311` before it: var() substitution is capped at 16,384 tokens per declaration, and a layout pass at 100,000 + 50 per element boxes, past which the renderer freezes with its badge: nested var() and nested flex/grid/table boxes ran out of memory or hung the host thread. `f385525` before it: repeating gradients of a zero or tiny period draw their average colour; `repeating-linear-gradient(red 50%, blue 50%)` grew its stops until the engine ran out of memory. On main after the reorganisation (`f083a1f`: `core/`, `litehtml/` at the top), which changed only paths since `db9afca`'s layout fixes) |
+| `widget-sandbox/` | github.com/TelegramMessenger/widget-sandbox | `6623c34`, branch `android/no-quickjs` (2026-11-17: the core can build without QuickJS, `TW_NO_QUICKJS`, which the client does not define; see "The engine" below), on `ae8e800`, branch `android/prepared-validator`: four local commits on `android-dev`'s `733594c`, none on GitHub until pushed (`9ecb718`, branch `android/nova-engine`: the Nova engine, below; `4e9a284`, branch `android/nova-memory-limit`: Nova's limit in allocated bytes; `ae8e800`, 2026-11-17: `TrustedValidator::prepare`, the validator's widget-independent half made ahead of the widget, see Processes, brought over from `2f33bb4` on `v0.6.4` with the engine it runs on as a parameter; `packages/desktop/sandbox`'s C++ only, the bundles are unchanged). `733594c`, branch `android-dev` under them (2026-11-15: the Android client's line, `bot-profile` merged with `tdesktop-fixes` (`a6cf612`: QuickJS `fbc91d8` and the host's fixes: host calls that cannot be copied or are too long fail, a host function that throws stops the widget, no promise jobs after a kill, Intl bounds), plus the QuickJS notes in `docs/changes.md`; not on GitHub until pushed). `fcb001d`, branch `bot-profile` on `v0.6.5` before it (2026-11-14: the bot's profile page, `context.surface`, the device's safe-area layer, `viewportHeight`, the UA layer padding the body on all four sides, conformance `auto/46`–`48`; `v0.6.5` under it: a 1024 nesting-depth cap, deep documents walked with loops. `7281b95`, `v0.6.4` before it (2026-11-11: the QuickJS security release, the pin moves to `b526a81`: five memory-safety fixes reachable from widget JS, use-after-free in `FinalizationRegistry.prototype.unregister()` and in `Map.prototype.clear()` with an iterator value, the `reset_weak_ref()` abort with a WeakRef as a WeakMap value for its own target, out-of-bounds reads in direct eval and in mapped arguments with too many closure variables; the bundles differ only in the version stamp. `c498cef` after `v0.6.3` before it: 2026-11-10: the QuickJS pin moves to `ca3594d`, `await using` only in async functions, bundles unchanged; `v0.6.3` at `7a2ec35` before it: 2026-11-09: QuickJS parser label hardening, failed `new_label()` allocations fail the parse instead of reaching `fd->label_slots[-1]`; the six `corpus/attacks/render-*` widgets for native renderers; the bundles differ only in the version stamp. `v0.6.2` before it: the same for `push_scope()`; `v0.6.1`: the QuickJS security release), unchanged |
+| `widget-sandbox/packages/ios/Sources/CQuickJS/quickjs/` | its submodule, github.com/TelegramMessenger/quickjs | `fbc91d8`, fork `tdesktop-fixes` (2026-11-15: Telegram Desktop's engine, a fast forward of `b526a81` by 49 commits, after an external report against 13.2.2: `OP_ret` took its return address from the stack unchecked, so a script could resume inside an operand's bytes and run `get_loc`/`put_loc` past its frame's locals; fixed by `08a83c9`, `db22ea7` (no `new super()`), `b163d1c`, `d86b4b8`, `e9a41e4` and the rest; bytecode format unchanged). `b526a81`, fork `master` before it (2026-11-11: reconciles `b02310a` and `ca3594d` with the five fixes from the fork's `tdesktop-fixes` branch, each with an engine regression test; `ca3594d` before it, 2026-11-10: `await using` in a for-in/of head is a SyntaxError outside async functions, its disposal ran `OP_await` in a normal frame whose exit skipped `close_var_refs()`, a use-after-return from widget script; the interpreter refuses suspending a normal frame; reported against 13.2.1. On top of `b02310a`, 2026-11-09: new_label() allocation failures fail the parse instead of reaching `fd->label_slots[-1]`, with a test, on top of `09bb809`: the same for push_scope() and `fd->scopes[-1]`, on top of `1a402cb`, branch `fixes-backport`, 2026-11-06: memory-safety fixes from quickjs-ng after 0.17.0 on `c24d6b0`, among them the RegExp bytecode use-after-free of the widget RCE report), pinned by widget-sandbox; only its `quickjs.c`, `dtoa.c`, `libregexp.c` and `libunicode.c` are compiled (its own `test262` submodule is `update = none`) |
+| `twidget/` | github.com/TelegramMessenger/twidget | `d6eabf2`, branch `bot-profile` on `7249ce7` (2026-11-14: the profile page's `surface` and `deviceSafeArea` messages, `--tg-safe-area-inset-*`, `--tg-viewport-height`, the page's height bounds; not on GitHub until pushed). `7249ce7` before it (2026-11-11: from an external report, root `font-weight: bolder`/`lighter` no longer read a null parent, a paint pass expands at most 10,000 `<use>`, path data must start with a moveto, the CPU filter pass caps infinite or NaN blur radii and shadow offsets. `3e25003` before it: SVG path data after a closepath that is no command ends the path; `M0 0z4` repeated `z` forever and ran the engine out of memory. `4769d72` before it: list markers out of a style's range are decimal, roman past 3999 drew one 'M' per thousand. `8c6d311` before it: var() substitution is capped at 16,384 tokens per declaration, and a layout pass at 100,000 + 50 per element boxes, past which the renderer freezes with its badge: nested var() and nested flex/grid/table boxes ran out of memory or hung the host thread. `f385525` before it: repeating gradients of a zero or tiny period draw their average colour; `repeating-linear-gradient(red 50%, blue 50%)` grew its stops until the engine ran out of memory. On main after the reorganisation (`f083a1f`: `core/`, `litehtml/` at the top), which changed only paths since `db9afca`'s layout fixes) |
 
 What the Android build compiles (`jni/twidget/twidget.cmake`, into `libtwidget.so` alone, not the client library, but for the client's share below): widget-sandbox's C++ core
-(`packages/desktop/sandbox`, without `icu_intl.cpp`, Windows' ICU: Android answers Intl from Java) and QuickJS, twidget's `core/src` and its litehtml fork
+(`packages/desktop/sandbox`, without `icu_intl.cpp`, Windows' ICU: Android answers Intl from Java) with its QuickJS (`packages/ios/Sources/CQuickJS`), twidget's `core/src` and its litehtml fork
 (`litehtml`); `twidget.cmake` generates `tw_ua_stylesheet.h` from widget-sandbox's `profile.json`, as twidget's CMake does. The JS bundles in `assets/WidgetSandbox/WidgetJS` are widget-sandbox's
 `packages/desktop/WidgetJS` of the same commit, byte for byte; `manifest.txt` is their SHA-256.
 
@@ -23,38 +23,131 @@ draws a widget into a View, which stays in `org.telegram.ui.Components`: `RichWi
 
 ## Processes (since 2026-11-07)
 
-A widget's code (its JavaScript in QuickJS, the validator, the TwidgetCore renderer) runs in an isolated process,
+A widget's code (its JavaScript in QuickJS; the validator; the TwidgetCore renderer) runs in an isolated process,
 `WidgetEngineService` (`android:isolatedProcess`, `:widgets`): no permissions, no network (no `inet` group), no access
-to the app's files, SELinux `isolated_app`; on every Android widgets run on (6+). One process holds every widget,
-each session on threads of its own with a QuickJS runtime of its own: it keeps the app's accounts, messages and keys
-from widget code, not one widget from another (a process per bot was tried and dropped on 2026-11-08 for the memory,
-about 25 MB PSS a process). It is bound with `BIND_IMPORTANT`, so it runs in the client's scheduling group (top-app
-with the chat on screen; in `foreground` a weak phone kept it on slow cores). The process loads only `libtwidget.so`
-and the bundles from the APK's assets (`WidgetSandboxNative#registerResources`); `ApplicationLoader` starts nothing of
-the client there. When it dies every shown widget restarts (`RichWidgetBlock#restartWidget`, twice a minute at most).
+to the app's files, SELinux `isolated_app`; on every Android widgets run on (6+). A process is bound with
+`BIND_IMPORTANT`, so it runs in the client's scheduling group (top-app with the chat on screen; in `foreground` a weak
+phone kept it on slow cores). It loads only `libtwidget.so` and the bundles from the APK's assets
+(`WidgetSandboxNative#registerResources`); `ApplicationLoader` starts nothing of the client there.
 
-- Start: the app binds the engine 3 s after `postInitApplication` and keeps it for its lifetime
-  (`WidgetRemoteEngine#prewarm`, `IWidgetEngine#warmup` loads the bundles), so a widget's first frame does not wait for
-  the process: on the Fold emulator a first session took 356 ms cold (206 ms to bind, 69 ms bundles) and ~40 ms warm.
-  An idle engine takes no CPU. Low-RAM devices and the kill switch keep the lazy start (first widget, 30 s idle unbind).
-- Death: the client gives the binding up (`WidgetRemoteEngine#drop`) and binds afresh for the next session, or on the
-  next return to the foreground (prewarm), instead of waiting for the system to bring the service back: on One UI and
-  MIUI 14 it never did for an isolated process, so after the engine was killed in the background no widget started
-  ("Widget engine did not start") until the app restarted (a Galaxy A24 on 7297, reproduced with `am crash`).
-- seccomp (`twidget-seccomp.cpp`, `WidgetEngineService#onCreate`, before any session): exec, process creation,
-  ptrace, perf events, eBPF, io_uring, keyrings, module and mount calls, non-`AF_UNIX` sockets, kernel-mode
-  `userfaultfd`. Audit for now (`SECCOMP_ENFORCE`): the calls trap, are logged as `TwidgetSeccomp` and redone through
-  an escape hatch the filter lets through, so nothing changes; exec and process creation get EPERM even then. Enforce
-  kills the process on them. Not filtered: `ioctl` (ART's GC makes userfaultfd ioctls with SIGSYS blocked, where any
-  trap kills the process) and user-mode `userfaultfd` (ART's GC on Android 14+). Calls the system's own app filter
-  refuses as well come back ENOSYS in audit (stacked filters report our trap data). Needs `SECCOMP_FILTER_FLAG_TSYNC`;
-  without it the engine runs unfiltered and logs so.
+- A process per widget (since 2026-11-13, Android 10+, `WidgetRemoteEngine`): each session gets a process of its own
+  (`Context#bindIsolatedService`, an instance name each) while there are fewer than `widgets_processes` of them (the
+  app config, 6 by default, 8 at most; 1 is one process for every widget, as before). Code that breaks out of one
+  widget's engine then finds no other widget's state, callbacks or wallet, and a widget that crashes or hangs its
+  process takes no other down. One process more is kept started and warm (the spare) while the app is in the
+  foreground, so a session does not wait for a process; the next spare starts 250 ms after one is taken. When widget
+  messages come in (`WidgetMedia`'s new entry, `WidgetRemoteEngine#expect`) up to three more spares start ahead of
+  their sessions, and go after 4 s unused. A process a bot's widget left is kept 5 s for that bot's next widget (a
+  chat scrolled through one bot's widgets reuses it) and never gets another bot's. Before Android 10, on low-RAM
+  devices and with `widgets_processes` 1 every widget runs in one process: it keeps the app's accounts, messages and
+  keys from widget code, not one widget from another (a widget that broke out of its engine can there act as any
+  other: its requests, its wallet window, its storage, its bubble).
+- No process runs two owners' widgets (since 2026-11-17; an owner is a bot on one account,
+  `WidgetSandboxSession#processKey`: one bot's process no longer spans the user's accounts). Before, at the cap a
+  widget joined "its bot's process, else the least loaded", so a bot that posted seven small widgets had the next
+  bot's widget in a process of its own. Now at the cap (`WidgetRemoteEngine#acquire`): a widget joins its own bot's
+  process; a bot that has none takes a process whose widgets are all off screen (kept running or being measured;
+  they are unloaded as ones scrolled far away are and start when shown), else one from a bot that holds several
+  (its widgets there start again at once in its other process); neither counts as a death
+  (`WidgetSandboxSession.Listener#onEngineEvicted`). When each process shows a different bot's widget the new one
+  waits for a process, 10 s at most, and then fails rather than share. `WidgetConformanceActivity --ez pool true`
+  (`WidgetPoolCheck`) walks through these cases with three processes and reads every session's process back.
+- The app zygote (`WidgetEngineService.Forked`, `android:useAppZygote`, `WidgetEnginePreload`): the processes are
+  forked from a zygote of the app's own that has `libtwidget.so` and the bundles loaded, so a process starts with
+  them (no 36 ms of reading bundles, 20 ms from fork to `onCreate` instead of 37) and the processes share those
+  pages. No widget code runs in the zygote. Where it does not come up the client binds the plain service.
+- What a process kept ready does ahead of its widget (`IWidgetEngine#warmup`): the bundles (from the app zygote: none
+  to read), the process's first fonts, and the widget-independent half of the validator, its thread and its context
+  with the bundle evaluated (`TrustedValidator::prepare`, widget-sandbox `ae8e800`, on the engine the client's sessions ask for): 32 ms there,
+  and 40–65 ms that `create` no longer waits for. The engine's own context is not made ahead: the sandbox bundle
+  reads the clock while it is evaluated (the origin of the widget's `performance.now()`), so one evaluated early
+  would start the widget's clock early (22–26 ms left there, for a change in the bundle).
+- Numbers, Redmi Note 11, 2026-11-13 (`WidgetConformanceActivity --ez boot true`, the stress kit's dom-static/100, ms
+  from the session's start to the engine's session, the first frame and the frame of the loaded widget; medians).
+  Before, one warm process: 68 / 82 / 128; after, a process per widget from the spare: 29 / 44 / 104 (dom-static/1000:
+  308 → 285 to the loaded frame). Four widgets at once: before 178–195 to the loaded frame; after 113–119 when they
+  were announced 300 ms ahead (`expect`), and unannounced 132 for the first and ~255 for the rest, which wait ~110 ms
+  for a process. No process at all: 305 before, 253 after. One process for every widget (`--ei processes 1`): 77 /
+  85 / 137. Memory with four sessions: one process 74 MB PSS; four processes 18–29 MB each, a spare 10.7 MB, the
+  zygote 5 MB: about 5–7 MB a process over the sessions' own.
+- Priority: a session's threads are made in the engine's `create` call and take its thread's priority, which
+  binder carries over from the caller. The client starts sessions from a background thread, so the widget's
+  JavaScript, layout and frames all ran at nice 10, and so did the client's recording of their frames (the
+  recorder's call carries its priority back). `create` in `twidget-bridge.cpp` now makes them at nice 0.
+
+- Start: the app binds a process 3 s after `postInitApplication` (`WidgetRemoteEngine#prewarm`; `IWidgetEngine#warmup`
+  loads the bundles and makes the process's first fonts, which on MIUI costs a refused call to Settings and a logged
+  stack trace once a process), so a widget's first frame does not wait for the process. It is kept while the app is
+  in the foreground: 30 s after the app left the screen the processes without sessions are let go, and the return
+  starts one again. An idle engine takes no CPU. Low-RAM devices and the kill switch keep the lazy start (first
+  widget, 30 s idle unbind).
+- Death: the client gives the binding up (`WidgetRemoteEngine#lost`) and binds afresh, never waiting for the system to
+  bring the service back: on One UI and MIUI 14 it never did for an isolated process, so after the engine was killed
+  in the background no widget started ("Widget engine did not start") until the app restarted (a Galaxy A24 on 7297,
+  reproduced with `am crash`). The log gets the system's reason for the exit (`ApplicationExitInfo`, Android 11).
+  Before Android 10 every binding is to the one service, and a bind made while the system still takes the process
+  of the last one down is left without a process and without a word, so a start waits a second after a live process
+  was let go (`settledAt`).
+- A process that stops answering is given up like a dead one: `create` not answered in 15 s, or a tick of a shown
+  widget not answered in 15 s (`WidgetSandboxSession`'s tick watch; not in the debug runs that lift the quotas).
+  Unbound, the system kills an isolated process at once. The engine ends itself when its native heap passes 400 MB
+  (`WidgetEngineService.Memory`, looked at twice a second while sessions run): bound as important, the system would
+  kill other apps first (a repeating gradient once took 3.9 GB and the launcher).
+- seccomp (`twidget-seccomp.cpp`, `WidgetEngineService#onCreate`, before any session). Three kinds of rule. Calls
+  nothing in an app makes and exploits do end the process: ptrace, perf events, eBPF, io_uring, keyrings, module and
+  mount calls, kernel-mode `userfaultfd`, `process_vm_readv`/`writev` on another process (libunwindstack reads its
+  own memory so for ANR and crash dumps), another architecture's or x32 numbers. Exec and process creation get EPERM
+  (`clone` with any `CLONE_NEW*` flag or without `CLONE_THREAD`; `clone3` ENOSYS, bionic falls back). Calls the
+  engine has no use for get EPERM too, so that a system library that tries one fails softly (since 2026-11-17):
+  `splice`/`tee`/`vmsplice`, System V IPC, POSIX message queues, kernel AIO, fanotify, pidfd calls, `kcmp`, NUMA
+  placement, the new mount API, the clock and host name, `mknod`, serving a socket (`bind`, `listen`, `accept`),
+  non-`AF_UNIX` sockets, and `MSG_OOB` in any send or receive.
+- `ioctl` goes by a list of commands (since 2026-11-17; it was open, with the reason that ART's GC makes userfaultfd
+  ioctls from a signal handler, where a trap kills the process: that only rules out trapping those). It is the widest
+  door into the kernel: every driver whose node the device's policy lets an app open takes its commands there, and
+  on the Redmi Note 11 (Android 13, patch level 2024-01) the engine's process does open Qualcomm's FastRPC node
+  (`/dev/adsprpc-smd`, mode 0664; see the self-test's lines below). Let through, by exact number: binder's
+  (`BINDER_WRITE_READ` in both protocol sizes, `VERSION`, `SET_MAX_THREADS`, `THREAD_EXIT`, the idle ones, one-way
+  spam detection, the extended error), ashmem's, `TCGETS`, `FIONREAD`, `TIOCOUTQ`, `FIONBIO`, `FIOCLEX`/`FIONCLEX`,
+  and incremental-fs's two "is the file all there" queries; userfaultfd's by their type (0xAA), since ART takes new
+  ones as kernels get them. Every other command is answered ENOTTY by the filter, what a file that does not know the
+  command says, and no driver sees it. Not narrowed: `openat` (its path is in memory: which nodes open is the
+  policy's), 32-bit x86's `socketcall` (bionic's only way to sockets there), and what ART itself needs with
+  arguments an exploit wants too (`mmap`/`mprotect` with PROT_EXEC for the JIT, `memfd_create`, `futex`, `prctl`).
+  The filter is still a list of what is refused, ending in "allow": a list of what is allowed needs audit runs on
+  far more devices than the ones here.
+- Enforcing since 2026-11-11 (`SECCOMP_ENFORCE`), with no SIGSYS handler or escape hatch that code in the process
+  could take over. Before Linux 4.14 there is no `SECCOMP_RET_KILL_PROCESS` (the kernel would kill the one thread and
+  leave the engine stuck): there the calls trap, and SIGSYS's default ends the process. Audit (the switch flipped
+  back, for a look at what a device's engine calls) traps every refused call, logs it as `TwidgetSeccomp` (an ioctl
+  with its command) and redoes it through an escape hatch the filter lets through: a logging layer, not a boundary.
+  Calls the system's own app filter refuses as well come back ENOSYS in audit (stacked filters report our trap data).
+  Private builds run a self-test at start (`self-test:` lines): an inet socket, exec, `splice`, a send with
+  `MSG_OOB`, an ioctl that is not on the list on a file that would answer it, and which of a few vendor nodes open.
+  Redmi Note 11, 2026-11-17: `/dev/adsprpc-smd` opens (`/dev/kgsl-3d0` does not) and a FastRPC command to it comes
+  back ENOTTY from the filter; `FIOQSIZE` on a procfs file ENOTTY (SELinux's own EACCES in audit); `splice` and a
+  send with `MSG_OOB` EPERM. Audit runs of conformance on both engines, the attack corpus and the hostile-client
+  check logged no refused call and no ioctl off the list but the self-test's own; enforcing: conformance 68/68 on
+  QuickJS and Nova, 133 attacks with none failed on both, the stress ladders canvas-cmds and svg-path at their earlier rates.
+- Needs `SECCOMP_FILTER_FLAG_TSYNC` (ART's threads exist before the service starts). A kernel without seccomp or
+  TSYNC (ENOSYS, EINVAL: some Android 6/7 devices, the ones with the oldest kernels and no system filter either) gets
+  no widgets (since 2026-11-17; before, the engine ran there unfiltered): the process stays up, refuses every session
+  (`WidgetEngineService#NO_FILTER`), and the client stops starting engines until the app restarts
+  (`WidgetRemoteEngine#unsupported`; `--ez noFilter true` plays that kernel on any device). Any other failure ends
+  the engine process (2026-11-15, after an external report: the "installed" flag was set before the filter was on,
+  so a second call reported success).
 
 - The client (`WidgetRemoteEngine`) creates sessions over `IWidgetEngine` (AIDL, oneway after `create`) and gets each
   session's calls back over `IWidgetEngineCallback`, synchronously, so frames keep their order and the engine waits for
-  the painter as it did in-process. The engine's backend (`WidgetEngineBackend`) answers layout itself (text widths,
-  decoded images, Intl) and sends the client what it paints with: fonts by their parameters, images as pixels (a
-  parcelled `Bitmap`), canvas batches, display lists (in 256 KB parts above that; only those large calls share a lock,
+  the painter as it did in-process. The frame clock's flags are the exception (`state`, one way, since 2026-11-13):
+  "the widget wants a frame", "the document changed", "the tick is handled" and "the next tick is due in N ms" were
+  four synchronous signals a frame from the engine's host thread, the thread that also answers the widget's layout
+  queries, each a round trip to the client. Now the bits of one piece of work (a tick, a batch of ops, a touch) go
+  together in one call the engine does not wait for, and "changed" goes once per paint, not once per batch or move
+  (`AndroidRenderer#note` in `twidget-bridge.cpp`). Redmi Note 11, stress layout-queries: 16 queries a frame 20.5 →
+  24.6 fps (1.81 → 1.43 ms a query), 64 a frame 8.5 → 9.7 fps. The engine's backend (`WidgetEngineBackend`) answers layout itself (text widths,
+  decoded images, Intl) and sends the client what it paints with: fonts by their parameters, images as premultiplied
+  ARGB_8888 bytes (never a parcelled `Bitmap`, whose ashmem size the sender declares), canvas batches, display lists (in 256 KB parts above that; only those large calls share a lock,
   so the host thread's signals never wait for the recorder's frame, which serialised every tick behind the client's
   draw). Font metrics come back from the
   client's `defineFont`, so layout and painting use one font. MIUI's `Typeface.create` reads a font setting from
@@ -65,16 +158,91 @@ the client there. When it dies every shown widget restarts (`RichWidgetBlock#res
   never stricter than it (links and `copyText` one per delivered press, requests with `can_query` one in flight, as a
   press's or under `background_query`, wallet calls by a press or the grant, haptics at 10 a second, the engine's sizes
   and link rules); `WidgetSandboxBackend` caps fonts, layers, display ops, canvas batches and frames per second.
+  A compromised engine can call from many threads at once and send anything (2026-11-11, from an external report):
+  every callback runs in `WidgetRemoteEngine.Client#guard`, which turns any Throwable, Errors too, into
+  IllegalStateException (an Error out of onTransact ends the process); a canvas batch's counts are checked against
+  what is left of it (`WidgetCanvas#need`); `canvasRead` holds the canvas's monitor and another canvas is drawn from
+  its snapshot, so no call recycles a bitmap another reads; the frame state (layers, contents, the selectable text)
+  is under `recordLock`; JSON from the engine (frames, text runs, signals) nests 32 deep at most before org.json sees
+  it, and has none of `'`, `/` or `#` outside a "…" string (2026-11-17: org.json reads '…' strings and comments too,
+  so `#"` and a line break hid any nesting from the count; a storage commit was then parsed on the UI thread, where
+  a StackOverflowError ends the app; it is parsed on the engine's call now). The painter does not trust the engine's paint limit (16 heavy boxes, 2 with backdrop-filter): a frame draws at
+  most 16 nested filters, 64 in all and 8 backdrops (`WidgetSandboxPainter`; filters nested 2,000 deep overflowed the
+  RenderThread's stack in hwui's prepareTree recursion, 10,000 backdrops after 10,000 fills recorded gigabytes of
+  native memory), and a frame's layer lists wait in at most 16 MB. Private builds check all of it on a live session:
+  `WidgetConformanceActivity --ez hostileClient true` (`WidgetHostileClientCheck`, 27 sections, which draws its crafted frames
+  through the RenderThread). Since 2026-11-17 a frame's cost is the client's to bound as well (`WidgetSandboxPainter`,
+  `WidgetSandboxBackend#layers`, `WidgetFrameNode`, `WidgetCanvas`): 1 MB of text drawn a frame (20 times the strict
+  document limit; one 8 MB string in 200,000 commands was shaped each time); filter and backdrop nodes cut to what
+  of them shows, within `max(64 MB, two frames)` of textures a frame; 32 nested opacity groups and 64 frame areas of
+  them; 256 layers, 1,024 keys a track and 2 x 4096² px of layer nodes in a composition; a software snapshot or a
+  frame's own layer of at most 4096² px; the CPU filter (before Android 12) on at most 4 MP, larger boxes at a lower
+  resolution, and no C++ exception leaves its JNI functions; a canvas batch's shadows within 2^30 scratch pixels
+  and a 1,024 px radius; the canvas and image budgets taken under one lock. The engine's calls that take work run a few at a time, 4 of one session and 12 of all
+  (`WidgetRemoteEngine.Client#guard`); more are refused at once, so an engine that calls from every thread it has
+  cannot hold the client's binder threads, which the system needs to reach the app (the check's `flood`). A session
+  sends at most 1,000 signals a second (2,000 at once) of 1 MB each; storage commits that wait for the UI thread
+  keep the last one of an area, and the frame clock's answers one post (2026-11-17: each of them was a post to UI).
 - A process that dies (a crash, the system) ends its sessions (`WidgetSandboxSession#onEngineDied`); a shown widget
   starts again through its block, twice a minute at most (`WidgetSandboxMessage#onEngineDied`). The client process
   lives on. A process is unbound 30 s after its last session.
-- The client never loads `libtwidget.so` (since 2026-11-09): QuickJS, the validator and the renderer are mapped only
+- The client never loads `libtwidget.so` (since 2026-11-09): the JavaScript engine, the validator and the renderer are mapped only
   into the engine process. What the client runs of the same code, widget-sandbox's gesture policy
   (`gesture_policy.cpp`) and twidget's CPU filter pass (`core/src/filters.cpp`), neither of which reads widget code, is
   compiled into the client library as an object library (`twidget_client_sources` in `twidget.cmake`, JNI in
   `jni/twidget/twidget-client.cpp`, Java `WidgetClientNative`). Private builds can run the engine in-process for
   comparisons (`WidgetConformanceActivity --ez inProcess true`), which loads `libtwidget.so` into the client at that
-  session's create; every other build always isolates.
+  session's create; every other build always isolates. The activity asks its caller for `android.permission.DUMP`
+  (since 2026-11-17): adb's shell has it, an installed app cannot, so no app on a tester's phone can switch the
+  isolation off with an intent.
+
+## The bot's profile page (since 2026-11-14)
+
+widget-sandbox `bot-profile` (docs/integration.md, "The bot's profile page"; sdk-v1.md §2.19, §5.15): a bot may show its
+widget full screen on its profile, `userFull.bot_profile_widget`.
+- `BotProfileWidgetActivity` (a fragment of its own, SimpleActionBar on glass) is the bot's profile while the server
+  sets a widget: `BotProfileWidgetPage` (the widget the width of the screen and at least its height in a `ScrollView`,
+  the Start / Open App / Open Chat button over it) under the glass header (back, a glass pill with the name and the
+  username, the menu). "View Info" opens ProfileActivity. Entry points: the chat header (`ChatAvatarContainer`),
+  ChatActivity's profile openings, bots in the dialogs search, `tg://resolve?…&profile`; everything else still opens
+  ProfileActivity (`BotProfileWidgetActivity.of` / `profileOf`).
+- Opened from the bot's chat header it grows out of it (`onCustomTransitionAnimation`): the chat's title pill
+  (`ActionBar#getCenterGlassRect`) narrows into the page's, the chat's avatar and status give way to the username, the
+  name moves and scales between the two sizes, and the page opens out of the pill to the whole screen (an outline
+  towards the display's corner radius); closing runs it back. It starts on the widget's first loaded frame (up to
+  350 ms), its costly first frame (a hardware layer, the glass's first capture) is drawn standing still, the glass sees
+  the page only where it is. The status bar icons follow the page's top (PixelCopy).
+- `WidgetMedia` runs it as an `Entry` with `profile` set (url `tg-widget:profile/<account>/<bot>/<payload>/<flags>`: a
+  change of the widget or its flags is a new host): `context.surface` profile, the server's flags as they are, no chat
+  type; storage in `widget_state` as (bot, 0); requests through `bots.getProfileWidgetQueryAnswer`, the shared state
+  polled with `bots.getProfileWidgetPublicData`; `updateBotProfileWidget` replaces the cached widget and re-posts
+  `userInfoDidLoad`, `updateBotProfileWidgetData` goes to the page through `setData`.
+- `WidgetSandboxMessage#setPageGeometry`: the device's edges (system bars and cutout), the chrome inside them (header
+  56, button 72 dp) and the viewport, in the sdk JSON at create (`safeArea`, `contentSafeArea`, `viewportHeight`) and
+  later through the bridge's `safeArea` call as `{content, device, viewportHeight}`.
+- TwidgetCore: the `surface` and `deviceSafeArea` messages, `--tg-safe-area-inset-*` and `--tg-viewport-height`, the
+  page's ranges (no cap on a side, no corners), a reported height of at least the viewport and at most 4000 px.
+- Debug: `WidgetConformanceActivity --es profile auto/46-profile-safe-area.html --es botUsername <bot>` (or `--el bot
+  <id>`) shows a pushed test as that bot's profile widget on the real screen over the running app and logs its verdict
+  (WidgetConformance); the manifest's taps are made on its targets. The headless run skips these tests.
+
+## The engine: QuickJS
+
+The widget's code and the validator's run on widget-sandbox's QuickJS (the fork above), compiled into
+`libtwidget.so` for every ABI. The bundles start from their bytecode (`sandbox-bundle.qbc`, `validator-bundle.qbc`
+in the assets and their manifest): the sandbox bundle is evaluated in 6 to 9 ms, against 28 to 55 ms from source.
+
+Nova, the nova-safe JavaScript engine (Rust with `unsafe` forbidden in every engine crate, so a script has no memory
+corruption in the engine to turn into code execution), was tried in its place from 2026-11-15 to 2026-11-19: next to
+QuickJS first, then alone in the 64-bit builds, then alone in all four. It ran every conformance and attack case, and
+went for its speed under the widget CPU limits: a widget that animates by script used up the 300 ms a second quota
+and stood still for the rest of each second, where QuickJS has room to spare; in a 32-bit process three conformance
+tests ran past the limits. `libtwidget.so` was also twice the size with it (arm64: 11.3 MB against 5.5). Its
+libraries, header and build script are out of the client, with the config key, the debug menu's switch and the
+runners' `--es engine`. What stays is in the other repositories: widget-sandbox's `QuickJSBackend::Nova`
+(`android/nova-engine`, not compiled here) and nova-safe's `android-dev` (the 32-bit port and the counted memory
+limit; `203f26fa` has its `main` of 2026-11-18 merged in, whose interpreter is several times faster by its own
+benchmark and was not measured on a device before the engine went).
 
 ## Updating
 
@@ -180,7 +348,10 @@ What the bridge implements for `9f68fbc`'s `Backend` (`twidget-bridge.cpp`, `Wid
   interface too: the chat draws the time on the right there as well. Taps on the time stay the bubble's as before.
   The conformance runner passes a test's `safeArea` (auto/36, visual/17).
 - Debug: `WidgetSandboxNative#conformance` makes every session report its `data-conformance` attribute
-  (signal 9) for `WidgetConformanceRunner`.
+  (signal 9) for `WidgetConformanceRunner`, and the engine process logs each of the widget's diagnostics and uncaught
+  errors once (`WidgetEngine: diag cpu-throttled: …`, `error: …`). A widget the host stops in an ordinary test ends the
+  test at once with the reason ("stopped · CPU limit exceeded … · running · pass 2"); before 2026-11-18 the runner
+  waited out its 40 s and reported the last verdict alone.
 - The resize anchor (sdk-v1 §2.12, §5.6, v0.1.3): the bridge adds `WidgetDiagnostics::resizeAnchor` to the
   diagnostics (signal 4); `WidgetSandboxSession` puts it on the next recorded frame (`Frame#anchorBottom`) and
   `WidgetSandboxMessage` keeps the shown frame's. `RichWidgetBlock#relayout` keeps the cell's top for `top`
@@ -231,7 +402,19 @@ through twidget's shared CPU pass (`core/src/filters.cpp`, `WidgetClientNative#f
 a bitmap of the content, as twidget's own Android painter does. `backdrop-filter` needs the pixels under
 it and stays API 31+ only.
 
-## widget-sandbox: no changes
+## widget-sandbox: changes waiting for the repository
+
+Four local commits on `android-dev` (`733594c`), each on a branch of its own, in the submodule's checkout and in the
+local clone; the pin moves to the repository's commits once they are there:
+
+- `6623c34` (`android/no-quickjs`, the pin): the core builds without QuickJS (`-DTW_QUICKJS=OFF`, or a client that
+  defines `TW_NO_QUICKJS` and leaves the QuickJS sources out); the default build is unchanged.
+- `9ecb718` (`android/nova-engine`): the Nova engine behind `QuickJSContext`; not compiled in the client (`TW_NOVA_ENGINE` is not defined).
+- `4e9a284` (`android/nova-memory-limit`): Nova's memory limit in allocated bytes, the session's plus 3 MB; unused with it.
+- `ae8e800` (`android/prepared-validator`): `TrustedValidator::prepare(resources, backend)` makes a validator's thread
+  and context with the bundle evaluated ahead of the widget, and the next `TrustedValidator` of the same resources
+  and engine takes it over; without a prepared one nothing changes. First written as `2f33bb4` on `v0.6.4` (branch
+  `feature/prepared-validator`).
 
 `v0.1.2` has the hidden timers' order in every glue copy, which Telegram carried as
 `widget-sandbox-telegram.patch` until `b66576f` (a hidden widget's timers wait at least a second plus a tenth

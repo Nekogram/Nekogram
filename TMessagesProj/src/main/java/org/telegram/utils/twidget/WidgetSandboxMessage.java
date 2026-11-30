@@ -114,7 +114,16 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
                 : new WidgetSandboxSession(context, html, theme != null ? theme : WidgetSandboxTheme.scheme(dark), cpuMultiplier, locale, storage);
         created.setSdk("{\"data\":" + data + ",\"context\":" + contextJson + "}");
         created.setSafeArea(safeArea);
+        created.setProcessKey(processKey);
         return created;
+    }
+
+    // The bot the widget is from, 0 when unknown (WidgetSandboxSession#setProcessKey).
+    private long processKey;
+
+    /** The bot the widget is from, for the sessions started from now on: its widgets may share an engine process. */
+    public void setProcessKey(long key) {
+        processKey = key;
     }
 
     /** Where the widget is, for every session: the server's flags, the chat type, the viewer, preview (fixed). */
@@ -458,6 +467,20 @@ public final class WidgetSandboxMessage implements WidgetSandboxSession.Listener
         if (events != null) events.onEngineDied(this, restart);
         else if (restart) activate();
         if (!restart) onFailure("Widget engine stopped");
+    }
+
+    /**
+     * The engine's process went to another bot's widget (WidgetRemoteEngine#acquire). Off screen, the widget is
+     * unloaded as one scrolled far away is (WidgetMedia#trim) and starts the next time it shows. On screen (its bot
+     * held several processes), it starts again at once, in the bot's other process. Neither counts as a death.
+     */
+    @Override
+    public void onEngineEvicted() {
+        boolean restart = active && visible && !paused;
+        unload();
+        if (!restart) return;
+        if (events != null) events.onEngineDied(this, true);
+        else activate();
     }
 
     @Override

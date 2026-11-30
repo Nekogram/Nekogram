@@ -63,10 +63,7 @@ public class BotAskCellDrawable extends Drawable {
         text.align(Layout.Alignment.ALIGN_CENTER);
 
         botLogo = context.getResources().getDrawable(R.drawable.filled_topic_new_24).mutate();
-        botLogo.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-
         groupsArrow = context.getResources().getDrawable(R.drawable.arrow_more).mutate();
-        groupsArrow.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
         groupsArrow.setAlpha((int) (255 * 0.6));
 
         dPaint.setColor(0xFF000000);
@@ -118,7 +115,18 @@ public class BotAskCellDrawable extends Drawable {
         return height;
     }
 
+    private int iconColor;
+
     public void draw(Canvas canvas) {
+        final boolean compact = Theme.isCompactMode(resourcesProvider);
+        final int textColor = compact ? Theme.getColor(Theme.key_chat_compact_actionText, resourcesProvider) : Color.WHITE;
+        final int newIconColor = compact ? Theme.getColor(Theme.key_chat_compact_actionIcon, resourcesProvider) : Color.WHITE;
+        if (iconColor != newIconColor || botLogo.getColorFilter() == null) {
+            iconColor = newIconColor;
+            botLogo.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            groupsArrow.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+        }
+
         Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
         canvas.drawRoundRect(tmpRect, dp(16), dp(16), backgroundPaint);
         if (hasGradientService()) {
@@ -138,12 +146,12 @@ public class BotAskCellDrawable extends Drawable {
 
         canvas.translate(0, dp(PADDING_TEXT_TOP));
 
-        title.draw(canvas, tmpRect.centerX() - title.getWidth() / 2.0f, title.getHeight() / 2f, Color.WHITE, 1.0f);
+        title.draw(canvas, tmpRect.centerX() - title.getWidth() / 2.0f, title.getHeight() / 2f, textColor, 1.0f);
         canvas.translate(0, title.getHeight());
         canvas.translate(0, dp(TITLE_TEXT_GAP));
 
 
-        text.draw(canvas, tmpRect.centerX() - text.getWidth() / 2.0f, 0, Color.WHITE, 1.0f);
+        text.draw(canvas, tmpRect.centerX() - text.getWidth() / 2.0f, 0, textColor, 1.0f);
         canvas.translate(0, text.getHeight());
 
         canvas.translate(0, dp(PADDING_TEXT_BOTTOM));

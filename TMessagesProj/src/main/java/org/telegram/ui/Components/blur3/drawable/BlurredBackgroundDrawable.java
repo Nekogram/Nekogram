@@ -260,6 +260,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     // the drawable's own shadow, back when a theme no longer overrides it
     private float defaultShadowRadius = -1, defaultShadowDx, defaultShadowDy;
 
+    public BlurredBackgroundColorProvider getColorProvider() {
+        return colorProvider;
+    }
+
     public BlurredBackgroundDrawable setColorProvider(BlurredBackgroundColorProvider colorProvider) {
         this.colorProvider = colorProvider;
         if (defaultShadowRadius < 0) {

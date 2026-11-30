@@ -92,7 +92,6 @@ import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
-import org.telegram.ui.Components.Premium.boosts.UserSelectorBottomSheet;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -1433,7 +1432,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                         .setBirthday(BirthdayController.getInstance(currentAccount).isToday(dialogId))
                         .show();
                 } else {
-                    UserSelectorBottomSheet.open(UserSelectorBottomSheet.TYPE_STAR_GIFT, 0, BirthdayController.getInstance(currentAccount).getState());
+                    GiftRecipientSheet.open(BirthdayController.getInstance(currentAccount).getState());
                 }
             } else {
                 addGifts();

@@ -1128,6 +1128,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
      * the rows dismissing it pour it back into the button. Without the button laid out, as a popup.
      */
     public void showSimpleMenu(View button, ItemOptions options) {
+        showSimpleMenu(button, options, false);
+    }
+
+    /**
+     * As {@link #showSimpleMenu(View, ItemOptions)}; with {@code down} the menu always grows down out of the button
+     * and rises over it only as far as it has to, staying on the screen.
+     */
+    public void showSimpleMenu(View button, ItemOptions options, boolean down) {
         if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !button.isLaidOut() || !container.isAttachedToWindow()) {
             options.show();
             return;
@@ -1140,6 +1148,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             simpleButtonMenuHost = new SimpleButtonMenuHost(overlay, simpleMenuGlass, resourcesProvider);
         }
         simpleButtonMenuHost.setButton(button);
+        simpleButtonMenuHost.setMenuDown(down);
         // without a popup window ItemOptions#dismiss only runs this
         options.setOnDismiss(() -> overlay.close(true));
         overlay.open(simpleButtonMenuHost, (ActionBarPopupWindow.ActionBarPopupWindowLayout) options.getLayout());

@@ -53,6 +53,8 @@
     <item name="acc_action_save_to_gallery" type="id"/>
     <item name="acc_action_copy_code" type="id"/>
     <item name="acc_action_summarize" type="id"/>
+    <item name="acc_action_speech_update" type="id"/>
+    <item name="acc_action_speech_variants" type="id"/>
     <item name="shake_animation" type="id"/>
 
     <item name="timeout_callback" type="id"/>

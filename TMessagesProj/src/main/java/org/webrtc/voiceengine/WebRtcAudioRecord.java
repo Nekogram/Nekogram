@@ -139,7 +139,7 @@ public class WebRtcAudioRecord {
     void onWebRtcAudioRecordSamplesReady(AudioSamples samples);
   }
 
-  private static @Nullable WebRtcAudioRecordSamplesReadyCallback audioSamplesReadyCallback;
+  private static volatile @Nullable WebRtcAudioRecordSamplesReadyCallback audioSamplesReadyCallback;
 
   public static void setOnAudioSamplesReady(WebRtcAudioRecordSamplesReadyCallback callback) {
     audioSamplesReadyCallback = callback;
@@ -204,11 +204,12 @@ public class WebRtcAudioRecord {
               keepAlive = false;
             }
           }
-          if (audioSamplesReadyCallback != null) {
+          final WebRtcAudioRecordSamplesReadyCallback samplesReadyCallback = audioSamplesReadyCallback;
+          if (samplesReadyCallback != null) {
             // Copy the entire byte buffer array.  Assume that the start of the byteBuffer is
             // at index 0.
             byte[] data = Arrays.copyOf(byteBuffer.array(), byteBuffer.capacity());
-            audioSamplesReadyCallback.onWebRtcAudioRecordSamplesReady(
+            samplesReadyCallback.onWebRtcAudioRecordSamplesReady(
                 new AudioSamples(audioRecord, data));
           }
         } else {

@@ -7,6 +7,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -26,8 +27,11 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.ItemOptions;
@@ -150,7 +154,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     private boolean pillBelow;
     /** See {@link MenuOverlayHost#isMenuCentered()}. */
     private boolean centered;
+    /** Where a centred menu was placed on opening: a button that changes (its text, its place) moves only the shape closing into it. */
+    private boolean menuPlaced;
+    private int menuLeft, menuTop;
     private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint anchorTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dimPaint = new Paint();
 
     private boolean opened;
@@ -211,6 +219,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         this.item = item;
         pillBelow = bar.isMenuFromPillBelow();
         centered = bar.isMenuCentered();
+        menuPlaced = false;
         if (this.content != content) {
             if (this.content != null) {
                 AndroidUtilities.removeFromParent(this.content);
@@ -275,6 +284,19 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         finish();
     }
 
+    /**
+     * Places the menu again at its button without a layout pass of the screen: a button that moves while the menu is shown
+     * (the keyboard opening or closing under the message field) takes the menu along, its height follows the room left.
+     */
+    public void updateMenuPosition() {
+        if (bar == null || content == null || content.getParent() != this || getWidth() == 0) {
+            return;
+        }
+        onMeasure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
+        onLayout(false, getLeft(), getTop(), getRight(), getBottom());
+        invalidate();
+    }
+
     /** Runs once the menu has closed (after its animation). */
     public void setOnClosed(Runnable onClosed) {
         this.onClosed = onClosed;
@@ -286,6 +308,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         setAnimating(false);
         opened = false;
+        menuPlaced = false;
         menuW = menuH = wobble = 0;
         clearFocus();
         setVisibility(GONE);
@@ -522,10 +545,13 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         // a closed menu keeps its content here; a parent measuring gone children too (a sheet's) measures it without a host
         if (bar != null && content != null && content.getParent() == this) {
             computeStartRect();
+            computeRoom(height);
+            // the whole room of the screen: a menu that does not fit on its side of the button moves over it
             final int maxHeight = pillBelow
-                ? (int) (startRect.bottom - AndroidUtilities.statusBarHeight - dp(16))
-                : height - getContentTop() - dp(16) - AndroidUtilities.navigationBarHeight;
-            content.measure(MeasureSpec.makeMeasureSpec(width - dp(16), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.max(dp(48), maxHeight), MeasureSpec.AT_MOST));
+                ? Math.max(roomBottom, getRawContentBottom()) - roomTop
+                : roomBottom - Math.min(getRawContentTop(), roomTop);
+            final int cap = bar.getMenuMaxHeight(); // [VOICE-LIVE] rows scroll past it
+            content.measure(MeasureSpec.makeMeasureSpec(width - dp(16), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.max(dp(48), cap > 0 ? Math.min(cap, maxHeight) : maxHeight), MeasureSpec.AT_MOST));
         }
     }
 
@@ -535,17 +561,23 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             computeStartRect();
             final int w = content.getMeasuredWidth(), h = content.getMeasuredHeight();
             if (pillBelow) {
-                // centred on the pill, its bottom on the pill's: the menu grows upward out of it
-                final int l = (int) Math.max(dp(8), Math.min(getWidth() - dp(8) - w, startRect.centerX() - w / 2f));
-                final int b = (int) startRect.bottom;
+                // centred on the pill (or from its start edge), its bottom on the pill's: the menu grows upward out of it
+                final float x = !bar.isMenuAlignedStart() ? startRect.centerX() - w / 2f
+                    : LocaleController.isRTL ? startRect.right + dp(6) - w : startRect.left - dp(6);
+                final int l = (int) Math.max(dp(8), Math.min(getWidth() - dp(8) - w, x));
+                final int b = getContentBottom(h);
                 content.layout(l, b - h, l + w, b);
             } else if (centered) {
-                // centred on the button, moved in at the edges of the screen
-                final int t = getContentTop();
-                final int l = (int) Math.max(dp(8), Math.min(getWidth() - dp(8) - w, startRect.centerX() - w / 2f));
-                content.layout(l, t, l + w, t + h);
+                // centred on the button, moved in at the edges of the screen (a pill may be partly off it in a scrolled
+                // row); placed once per opening: a button that changes (its text, its place) moves only the shape closing into it
+                if (!menuPlaced) {
+                    menuPlaced = true;
+                    menuTop = getContentTop(h);
+                    menuLeft = (int) Math.max(dp(8), Math.min(getWidth() - dp(8) - w, startRect.centerX() - w / 2f));
+                }
+                content.layout(menuLeft, menuTop, menuLeft + w, menuTop + h);
             } else {
-                final int r = (int) startRect.right, t = getContentTop();
+                final int r = (int) startRect.right, t = getContentTop(h);
                 final int l = Math.max(dp(8), r - w);
                 content.layout(l, t, l + w, t + h);
             }
@@ -553,9 +585,51 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     /** The top of a menu growing down out of the button: it rises by the host's value, staying on the screen. */
-    private int getContentTop() {
+    private int getRawContentTop() {
         final int top = (int) startRect.top;
         return Math.max(Math.min(top, 0), top - bar.getMenuRise());
+    }
+
+    /** The bottom of a menu growing upward out of the pill below it. */
+    private int getRawContentBottom() {
+        return (int) startRect.bottom + (bar.isMenuAlignedStart() ? dp(6) : 0) + bar.getMenuExtraBelow(); // [VOICE-LIVE-AI] may reach below the pill too
+    }
+
+    /** The bottom of a menu of {@code h} growing upward: one that would go under the status bar comes down, over its pill. */
+    private int getContentBottom(int h) {
+        final int bottom = getRawContentBottom();
+        if (bottom - h >= roomTop) {
+            return bottom;
+        }
+        return Math.min(Math.max(bottom, roomBottom), roomTop + h);
+    }
+
+    /** The top of a menu of {@code h} growing down: one that would go under the navigation bar or the keyboard rises above them. */
+    private int getContentTop(int h) {
+        final int top = getRawContentTop();
+        if (top + h <= roomBottom) {
+            return top;
+        }
+        return Math.max(Math.min(top, roomTop), roomBottom - h);
+    }
+
+    /** The room for a menu growing down in this view, between the status bar and the navigation bar or the keyboard, with margins. */
+    private int roomTop, roomBottom;
+    private final int[] windowLocation = new int[2];
+
+    private void computeRoom(int height) {
+        final View root = getRootView();
+        final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
+        if (root == null || insets == null) {
+            roomTop = dp(8);
+            roomBottom = height - dp(16) - AndroidUtilities.navigationBarHeight;
+            return;
+        }
+        getLocationInWindow(windowLocation);
+        final int topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+        final int bottomInset = insets.getInsets(WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.navigationBars()).bottom;
+        roomTop = Math.max(0, topInset - windowLocation[1]) + dp(8);
+        roomBottom = Math.min(height, root.getHeight() - bottomInset - windowLocation[1]) - dp(16);
     }
 
     /** The glass of the menu button in this view: the whole menu pill when the button is its only item. */
@@ -614,7 +688,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         bulgedRect.set(shapeRect.left, shapeRect.top - bulge, shapeRect.right, shapeRect.bottom);
 
         // a light dim of the screen
-        dimPaint.setAlpha((int) (0x1A * m));
+        dimPaint.setAlpha((int) ((bar != null && bar.getMenuDimAlpha() >= 0 ? bar.getMenuDimAlpha() : 0x1A) * m)); // [VOICE-LIVE-AI] a host may dim more
         canvas.drawRect(0, 0, getWidth(), getHeight(), dimPaint);
 
         // the one glass shape: the button's pill stretched into the menu
@@ -647,6 +721,16 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             clipPath.rewind();
             clipPath.addRoundRect(bulgedRect, shapeRadii, Path.Direction.CW);
             canvas.drawPath(clipPath, fallbackPaint);
+        }
+
+        // a tinted pill (no glass of its own): its fill rides the shape and gives way to the glass, so it isn't drawn twice
+        final int anchorTint = startFromPill ? bar.getMenuAnchorTint() : 0;
+        if (anchorTint != 0 && m < 1f) {
+            anchorTintPaint.setColor(anchorTint);
+            anchorTintPaint.setAlpha((int) (Color.alpha(anchorTint) * (1f - m)));
+            clipPath.rewind();
+            clipPath.addRoundRect(bulgedRect, shapeRadii, Path.Direction.CW);
+            canvas.drawPath(clipPath, anchorTintPaint);
         }
 
         canvas.save();
@@ -689,6 +773,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             final float cs = Math.max(0.3f, shapeRect.width() / Math.max(1f, endRect.width()));
             saveFaded(canvas, shapeRect.left, shapeRect.top, shapeRect.right, shapeRect.bottom, ca);
             if (centered) {
+                // the rows grow from the top centre of the shape, as the menu is centred on the button
                 canvas.translate(shapeRect.centerX() - endRect.centerX(), shapeRect.top - endRect.top);
                 canvas.scale(cs, cs, endRect.centerX(), endRect.top);
             } else {

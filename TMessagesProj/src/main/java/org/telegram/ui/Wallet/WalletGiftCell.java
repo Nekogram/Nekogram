@@ -17,6 +17,7 @@ import org.telegram.ui.Gifts.GiftSheet;
 
 /** Profile gift rendering with wallet sticker state, without changing profile interactions. */
 class WalletGiftCell extends GiftSheet.GiftCell {
+
     TL_wallet.nftItem nft;
     WalletGiftStickers board;
     // The press bounce is drawn by the cell itself rather than set as scaleX/Y: the board owns the view's scale while
@@ -30,6 +31,12 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         setStateListAnimator(null);
         // Without a background the hardware path calls dispatchDraw() directly and the drawn scale is never applied.
         setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        CollectibleFlickerCell.lastGiftCellHeight = getMeasuredHeight();
     }
 
     @Override

@@ -135,6 +135,19 @@ public class AmountUtils {
             return fromNano((nano / r) * r, currency);
         }
 
+        /** Rounded up to {@code decimals} digits after the point: a minimum shown so that the shown amount passes it. */
+        public Amount roundUp(int decimals) {
+            final Amount down = round(decimals);
+            if (down.nanos == nanos) {
+                return this;
+            }
+            long r = 1;
+            for (int a = 0, d = getTenPow(currency) - decimals; a < d; a++) {
+                r *= 10;
+            }
+            return fromNano(down.nanos + r, currency);
+        }
+
         public static Amount fromUsd(double usd, AmountUtils.Currency currency) {
             if (currency == AmountUtils.Currency.TON) {
                 return AmountUtils.Amount.fromDecimal(usd / MessagesController.getInstance(UserConfig.selectedAccount).config.tonUsdRate.get(), AmountUtils.Currency.TON).round(2);

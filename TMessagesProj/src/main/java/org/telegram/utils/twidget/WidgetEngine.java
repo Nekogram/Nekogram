@@ -63,6 +63,9 @@ abstract class WidgetEngine {
 
     abstract void hover(long session, int action, float x, float y, int modifiers);
 
+    /** The session's engine did not answer in time (WidgetSandboxSession's tick watch): given up, as if it had died. */
+    void hung(long session) {}
+
     /**
      * In this process: libtwidget loaded into the client, for private builds' comparisons only
      * (WidgetConformanceActivity --ez inProcess true).

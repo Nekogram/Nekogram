@@ -1175,7 +1175,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
                 if (destroyed || parentAlert.isDismissed()) {
                     return;
                 }
-                if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) {
+                if (GramWallet.isCancelled(error2)) {
                     sendButton.setLoading(false);
                     amountKeyboardSuppressed = false;
                     return;
