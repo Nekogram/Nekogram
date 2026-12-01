@@ -2537,6 +2537,9 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                 if (location == null) {
                     return;
                 }
+                if (NekoConfig.mapDriftingFix) {
+                    NekoLocationSource.transform(location);
+                }
                 positionMarker(location);
                 getLocationController().setMapLocation(location, isFirstLocation);
                 isFirstLocation = false;
