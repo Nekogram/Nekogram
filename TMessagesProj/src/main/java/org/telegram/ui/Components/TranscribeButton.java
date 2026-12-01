@@ -32,7 +32,6 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -49,7 +48,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.WhisperHelper;
 
 public class TranscribeButton {
@@ -116,7 +114,7 @@ public class TranscribeButton {
 
         this.isOpen = false;
         this.shouldBeOpen = false;
-        premium = parent.getMessageObject() != null && (UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium() || WhisperHelper.useWorkersAi(parent.getMessageObject().currentAccount));
+        premium = parent.getMessageObject() != null && UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium();
 
         loadingFloat = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         animatedDrawLock = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -687,51 +685,12 @@ public class TranscribeButton {
                 AndroidUtilities.runOnUIThread(() -> {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
                 });
-            } else if (WhisperHelper.useWorkersAi(account)) {
-                var path = MessageHelper.getPathToMessage(messageObject);
-                if (path == null) {
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.PleaseDownload));
-                    return;
-                }
-                long id = Utilities.random.nextLong();
-                if (transcribeOperationsByDialogPosition == null) {
-                    transcribeOperationsByDialogPosition = new HashMap<>();
-                }
-                transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
-                WhisperHelper.requestWorkersAi(path, messageObject.isRoundVideo(), (text, exception) -> {
-                    if (text != null) {
-                        if (transcribeOperationsById == null) {
-                            transcribeOperationsById = new HashMap<>();
-                        }
-                        transcribeOperationsById.put(id, messageObject);
-                        messageObject.messageOwner.voiceTranscriptionId = id;
-
-                        final long duration = SystemClock.elapsedRealtime() - start;
-                        TranscribeButton.openVideoTranscription(messageObject);
-                        messageObject.messageOwner.voiceTranscriptionOpen = true;
-                        messageObject.messageOwner.voiceTranscriptionFinal = true;
-
-                        MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, text, messageObject.messageOwner);
-                        AndroidUtilities.runOnUIThread(() -> finishTranscription(messageObject, id, text), Math.max(0, minDuration - duration));
-                    } else {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (transcribeOperationsByDialogPosition != null) {
-                                transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
-                            }
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                            WhisperHelper.showErrorDialog(exception);
-                        });
-                    }
-                });
             } else if (useLocal(messageObject)) {
                 // [DICTATION] the model isn't here and won't download by itself (auto-download off for this network):
                 // nothing would transcribe — the speech settings instead, where it's downloaded by hand
                 final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
                     org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId()));
-                if (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model)) {
+                if (!WhisperHelper.useWorkersAi(messageObject.currentAccount) && (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model))) {
                     localNeedsModel(messageObject);
                 } else {
                     transcribeLocally(messageObject, delegate);
@@ -892,6 +851,7 @@ public class TranscribeButton {
      *  settings). */
     public static boolean useLocal(MessageObject messageObject) {
         if (messageObject == null || !messageObject.isVoice() && !messageObject.isRoundVideo()) return false;
+        if (WhisperHelper.useWorkersAi(messageObject.currentAccount)) return true;
         // a secret chat's messages aren't on the server: on the device whatever the setting says, or not at all
         final boolean local = isSecret(messageObject)
             || org.telegram.ui.Dictation.DictationAsr.isLocalTranscription(messageObject.currentAccount);
@@ -1027,6 +987,31 @@ public class TranscribeButton {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " with " + route);
         }
         final Integer key = reqInfoHash(messageObject);
+        if (WhisperHelper.useWorkersAi(account)) {
+            WhisperHelper.requestWorkersAi(path, messageObject.isRoundVideo(), (text, exception) -> {
+                localTranscriptions.remove(key);
+                if (text == null) {
+                    localFailed(messageObject);
+                    return;
+                }
+                final TLRPC.Message owner = messageObject.messageOwner;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (transcribeOperationsByDialogPosition != null) {
+                        transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
+                    }
+                    owner.voiceTranscription = text;
+                    owner.voiceTranscriptionWords = null;
+                    owner.voiceTranscriptionLocal = true;
+                    owner.voiceTranscriptionFinal = true;
+                    owner.voiceTranscriptionOpen = true;
+                    owner.voiceTranscriptionId = 0;
+                    openVideoTranscription(messageObject);
+                    MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageObject.getId(), text, owner);
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, true, true);
+                }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
+            });
+            return;
+        }
         localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
             public void onModelMissing() {
@@ -1250,9 +1235,6 @@ public class TranscribeButton {
 
     public static boolean showTranscribeLock(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) {
-            return false;
-        }
-        if (WhisperHelper.useWorkersAi(messageObject.currentAccount)) {
             return false;
         }
         if (isFreeTranscribeInChat(messageObject) || useLocal(messageObject)) {
