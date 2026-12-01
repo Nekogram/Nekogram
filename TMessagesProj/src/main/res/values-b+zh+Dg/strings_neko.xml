@@ -326,6 +326,7 @@
     <string name="AskCamera">每次询问</string>
     <string name="FrontCamera">前置摄像头</string>
     <string name="RearCamera">后置摄像头</string>
+    <string name="LastUsedCamera">上次使用</string>
     <string name="GooeyAvatarAnimation">头像吸附动画</string>
     <string name="JsonCopyKey">复制键</string>
     <string name="JsonCopyValue">复制值</string>
@@ -345,6 +346,8 @@
     <string name="PassQRAbout">将您的通行密钥保存为加密的二维码。您可以扫描该二维码在另一台设备上登录。</string>
     <string name="PassQREncryption">使用 Nekogram 扫描登录。</string>
     <string name="InvalidPassQr">通行密钥二维码无效</string>
+    <string name="HideNewsFromNav">从底部导航隐藏</string>
+    <string name="HideNewsForYou">隐藏“为你推荐”</string>
     <!-- Accessibility -->
     <string name="AccessibilitySettings">无障碍设置</string>
 </resources>

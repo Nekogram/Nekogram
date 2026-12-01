@@ -274,10 +274,15 @@
     <string name="NavigationAnimationSpring">Обычная</string>
     <string name="CloudConfig">Облачные настройки</string>
     <string name="CloudConfigDesc">Сохранить ваши настройки Neko в облачном хранилище Telegram.</string>
+    <string name="CloudConfigLastSyncDate">Последняя синхронизация: %1$s</string>
     <string name="CloudConfigSyncDateNever">никогда</string>
+    <string name="CloudConfigSync">Синхронизировать с облаком</string>
     <string name="CloudConfigSyncShort">Синхронизировать</string>
+    <string name="CloudConfigRestore">Восстановить из облака</string>
     <string name="CloudConfigRestoreShort">Восстановить</string>
     <string name="CloudConfigSyncing">Синхронизация...</string>
+    <string name="CloudConfigAutoSync">Автоматическая синхронизация</string>
+    <string name="CloudConfigAutoSyncDesc">Синхронизировать после изменения настроек Neko.</string>
     <string name="CloudConfigSyncFailed">Не удалось синхронизировать настройки с облаком.</string>
     <string name="CloudConfigRestoreFailed">Не удалось восстановить настройки из облака.</string>
     <string name="ReducedColors">Уменьшить количество цветов</string>

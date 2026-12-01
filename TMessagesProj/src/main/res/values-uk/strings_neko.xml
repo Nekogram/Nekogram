@@ -273,10 +273,16 @@
     <string name="NavigationAnimationSpring">Природна</string>
     <string name="CloudConfig">Налаштування хмарного сховища</string>
     <string name="CloudConfigDesc">Зберігайте ваші налаштування Neko у хмарному сховищі Telegram.</string>
+    <string name="CloudConfigLastSyncDate">Остання синхронізація: %1$s</string>
+    <string name="CloudConfigCloudDate">Хмара: %1$s</string>
     <string name="CloudConfigSyncDateNever">ніколи</string>
+    <string name="CloudConfigSync">Синхронізувати до хмари</string>
     <string name="CloudConfigSyncShort">Зберегти</string>
+    <string name="CloudConfigRestore">Відновити з хмари</string>
     <string name="CloudConfigRestoreShort">Відновити</string>
     <string name="CloudConfigSyncing">Виконується синхронізація...</string>
+    <string name="CloudConfigAutoSync">Автоматична синхронізація</string>
+    <string name="CloudConfigAutoSyncDesc">Синхронізувати після зміни налаштувань Neko.</string>
     <string name="CloudConfigSyncFailed">Не вдалося зберегти налаштування до хмарного сховища.</string>
     <string name="CloudConfigRestoreFailed">Не вдалося відновити налаштування з хмарного сховища.</string>
     <string name="ReducedColors">Приглушити кольори</string>
@@ -338,6 +344,7 @@
     <string name="PassQRAbout">Зберігає ваш Passkey як зашифрований QR-код. Ви можете зісканувати його для входу на іншому пристрої.</string>
     <string name="PassQREncryption">Зіскануйте через Nekogram, щоб увійти.</string>
     <string name="InvalidPassQr">Недійсний QR-код Passkey</string>
+    <string name="HideNewsForYou">Приховати Для вас</string>
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Налаштування спеціальних можливостей</string>
 </resources>
