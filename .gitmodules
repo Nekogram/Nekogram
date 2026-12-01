@@ -11,7 +11,7 @@
 	path = TMessagesProj/jni/third_party/ffmpeg
 	url = https://github.com/FFmpeg/FFmpeg.git
 [submodule "TMessagesProj/lib/jlatexmath"]
-	path = TMessagesProj/lib/jlatexmath
+	path = TMessagesProj_Modules/jlatexmath
 	url = https://github.com/dkaraush/jlatexmath-android.git
 [submodule "TMessagesProj/jni/third_party/xiph/ogg"]
 	path = TMessagesProj/jni/third_party/xiph/ogg
@@ -40,9 +40,6 @@
 [submodule "TMessagesProj/jni/third_party/absl"]
 	path = TMessagesProj/jni/third_party/absl
 	url = https://github.com/abseil/abseil-cpp.git
-[submodule "TMessagesProj/jni/third_party/wamr"]
-	path = TMessagesProj/jni/third_party/wamr
-	url = https://github.com/wasm-micro-runtime/wasm-micro-runtime.git
 [submodule "TMessagesProj/jni/tgcalls"]
 	path = TMessagesProj/jni/tgcalls
 	url = https://github.com/TelegramMessenger/tgcalls.git
@@ -55,15 +52,32 @@
 [submodule "TMessagesProj/jni/third_party/libprisma"]
 	path = TMessagesProj/jni/third_party/libprisma
 	url = https://github.com/TelegramMessenger/libprisma.git
-[submodule "TMessagesProj/jni/twidget/twidget"]
-	path = TMessagesProj/jni/twidget/twidget
-	url = https://github.com/TelegramMessenger/twidget.git
-[submodule "TMessagesProj/jni/twidget/widget-sandbox"]
-	path = TMessagesProj/jni/twidget/widget-sandbox
-	url = https://github.com/TelegramMessenger/widget-sandbox.git
-[submodule "TMessagesProj/jni/tinyasr"]
-	path = TMessagesProj/jni/tinyasr
-	url = https://github.com/dkaraush/tinyasr.git
 [submodule "TMessagesProj/jni/tinylid"]
 	path = TMessagesProj/jni/tinylid
 	url = https://github.com/dkaraush/tinylid.git
+[submodule "TMessagesProj/jni/twidget/widget-sandbox"]
+	path = TMessagesProj/jni/twidget/widget-sandbox
+	url = https://github.com/TelegramMessenger/widget-sandbox.git
+[submodule "TMessagesProj/jni/twidget/twidget"]
+	path = TMessagesProj/jni/twidget/twidget
+	url = https://github.com/TelegramMessenger/twidget.git
+[submodule "TMessagesProj/jni/tinyasr"]
+	path = TMessagesProj/jni/tinyasr
+	url = https://github.com/dkaraush/tinyasr.git
+[submodule "TMessagesProj/jni/twidget/nova"]
+	path = TMessagesProj/jni/twidget/nova
+	url = https://github.com/TelegramMessenger/nova-safe.git
+	branch = tdesktop-perf
+[submodule "TMessagesProj/jni/voip/webrtc"]
+	path = TMessagesProj/jni/voip/webrtc
+	url = https://github.com/ali-fareed/webrtc.git
+	branch = telegram-m159
+[submodule "TMessagesProj/jni/third_party/libsrtp"]
+	path = TMessagesProj/jni/third_party/libsrtp
+	url = https://chromium.googlesource.com/chromium/deps/libsrtp
+[submodule "TMessagesProj/jni/third_party/sframe"]
+	path = TMessagesProj/jni/third_party/sframe
+	url = https://github.com/cisco/sframe
+[submodule "TMessagesProj/jni/third_party/sqlite"]
+	path = TMessagesProj/jni/third_party/sqlite
+	url = https://github.com/sqlite/sqlite.git
