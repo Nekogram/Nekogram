@@ -257,6 +257,28 @@ public class AnimatedTextView extends View {
                 return t;
             }
 
+            if (startEndDiff) {
+                // the wave runs over the changed middle only, from where it starts: measured from the line's start, a
+                // change near the end began late — after the kept parts (they move on the plain t) had made its room
+                float start = Float.MAX_VALUE, end = 0;
+                if (currentParts != null) {
+                    for (Part p : currentParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (oldParts != null) {
+                    for (Part p : oldParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (end <= start) return t;
+                return interpolate(AndroidUtilities.cascade(rawT, Math.max(0, part.offset - start), end - start, waveWidth));
+            }
+
             // Place both texts in the same horizontal space, matching draw()'s alignment.
             final boolean rtl = isRTL && !ignoreRTL;
             final float widthDifference = totalWidth - textWidth;

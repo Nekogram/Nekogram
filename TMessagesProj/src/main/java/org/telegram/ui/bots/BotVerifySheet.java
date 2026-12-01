@@ -222,7 +222,7 @@ public class BotVerifySheet {
         textView.setText(Emoji.replaceEmoji(AndroidUtilities.replaceTags(formatString(R.string.BotVerifyText, dialogTitle)), textView.getPaint().getFontMetricsInt(), false));
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 22));
 
-        final int maxLength = MessagesController.getInstance(currentAccount).botVerificationDescriptionLengthLimit;
+        final int maxLength = MessagesController.getInstance(currentAccount).config.botVerificationDescriptionLengthLimit.get();
         final EditTextBoldCursor editText = new EditTextBoldCursor(context);
         final OutlineTextContainerView editTextContainer = new OutlineTextContainerView(context);
         editTextContainer.setForceForceUseCenter(true);

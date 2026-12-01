@@ -29,6 +29,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.CustomTabsCopyReceiver;
+import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -278,6 +279,7 @@ public class Browser {
         if (context == null || uri == null) {
             return;
         }
+        FeedReports.pendingLink.opened(uri.toString()); // a chat's open_link, sent at the open
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);
         }
@@ -324,6 +326,7 @@ public class Browser {
                                 }
                             }
                         }
+                        FeedReports.instantViewAnswered(finalUri.toString(), ok); // News's open_iv of this link: a fallback is external
                         if (!ok) {
                             openUrl(context, finalUri, allowCustom, false);
                         }
@@ -359,7 +362,7 @@ public class Browser {
                 }
             }
             String host = AndroidUtilities.getHostAuthority(uri.toString().toLowerCase());
-            if (AccountInstance.getInstance(currentAccount).getMessagesController().autologinDomains.contains(host)) {
+            if (AccountInstance.getInstance(currentAccount).getMessagesController().config.autologinDomains.get().contains(host)) {
                 final String autologin_token = URLEncoder.encode(AccountInstance.getInstance(UserConfig.selectedAccount).getMessagesController().autologinToken, "UTF-8");
                 uri = uri.buildUpon()
                     .appendQueryParameter("autologin_token", autologin_token)
@@ -368,7 +371,7 @@ public class Browser {
             uri = WebpageHelper.toNormalUrl(host, uri);
             if (allowCustom && !(uri != null && MessagesController.getInstance(currentAccount).isWebBrowserOpenInApp(uri.toString())) && MessagesController.getInstance(currentAccount).isWebBrowserUseCustomTabs() && !internalUri && !scheme.equals("tel") && !isTonsite(uri.toString())) {
                 if (true || forceBrowser[0] || !openInExternalApp(context, uri.toString(), false) || !hasAppToOpen(context, uri.toString())) {
-                    if (MessagesController.getInstance(currentAccount).authDomains.contains(host)) {
+                    if (MessagesController.getInstance(currentAccount).config.authDomains.get().contains(host)) {
                         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         ApplicationLoader.applicationContext.startActivity(intent);
@@ -466,6 +469,7 @@ public class Browser {
     }
 
     public static boolean openInTelegramBrowser(Context context, String url, Browser.Progress progress) {
+        FeedReports.pendingLink.opened(url); // a chat's open_link, sent at the open
         if (LaunchActivity.instance != null) {
             BottomSheetTabs tabs = LaunchActivity.instance.getBottomSheetTabs();
             if (tabs != null && tabs.tryReopenTab(url) != null) {
@@ -490,6 +494,7 @@ public class Browser {
     }
     public static boolean openInExternalBrowser(Context context, String url, boolean allowIntent, String browser) {
         if (url == null) return false;
+        FeedReports.pendingLink.opened(url); // a chat's open_link, sent at the open
         try {
             Uri uri = Uri.parse(url);
             final boolean isIntentScheme = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase("intent");
@@ -676,7 +681,7 @@ public class Browser {
         String host = AndroidUtilities.getHostAuthority(uri);
         host = host != null ? host.toLowerCase() : "";
 
-        if (MessagesController.getInstance(UserConfig.selectedAccount).authDomains.contains(host)) {
+        if (MessagesController.getInstance(UserConfig.selectedAccount).config.authDomains.get().contains(host)) {
             if (forceBrowser != null) {
                 forceBrowser[0] = true;
             }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-PRIVACY-ICONS] Learn More: "Models by Telegram" (outline cube) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,3 L19.8,7.4 L19.8,16.6 L12,21 L4.2,16.6 L4.2,7.4 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M4.4,7.5 L12,11.8 L19.6,7.5 M12,11.8 L12,20.8" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+</vector>

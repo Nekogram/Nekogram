@@ -288,7 +288,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             }
         };
         int[] steps_arr = new int[] { 1, 50, 100, /*250,*/ 500, 1_000, 2_000, 5_000, 7_500, 10_000 };
-        final long max = MessagesController.getInstance(currentAccount).starsPaidReactionAmountMax;
+        final long max = MessagesController.getInstance(currentAccount).config.starsPaidReactionAmountMax.get();
         ArrayList<Integer> steps = new ArrayList<>();
         for (int i = 0; i < steps_arr.length; ++i) {
             if (steps_arr[i] > max) {

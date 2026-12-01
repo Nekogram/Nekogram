@@ -166,7 +166,7 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
                 } else {
                     if (ChatObject.isChannel(chat)) {
                         TLRPC.TL_channels_getParticipants usersReq = new TLRPC.TL_channels_getParticipants();
-                        usersReq.limit = MessagesController.getInstance(currentAccount).chatReadMarkSizeThreshold;
+                        usersReq.limit = MessagesController.getInstance(currentAccount).config.chatReadMarkSizeThreshold.get();
                         usersReq.offset = 0;
                         usersReq.filter = new TLRPC.TL_channelParticipantsRecent();
                         usersReq.channel = MessagesController.getInstance(currentAccount).getInputChannel(chat.id);

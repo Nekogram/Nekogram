@@ -52,7 +52,7 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         items.add(UItem.asHeader(LocaleController.getString(R.string.Experiment)));
-        if (!MessagesController.getInstance(currentAccount).getfileExperimentalParams) {
+        if (!MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) {
             items.add(TextSettingsCellFactory.of(downloadSpeedBoostRow, LocaleController.getString(R.string.DownloadSpeedBoost), switch (NekoConfig.downloadSpeedBoost) {
                 case NekoConfig.BOOST_NONE ->
                         LocaleController.getString(R.string.DownloadSpeedBoostNone);

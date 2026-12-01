@@ -114,6 +114,13 @@ public class FormattedDateSpan extends URLSpan {
 
             final int start = ssb.getSpanStart(span);
             final int end = ssb.getSpanEnd(span);
+            if (start < 0 || end < start) {
+                // A single formatted-date entity may be split into several adjacent spans when it
+                // overlaps other entities. Replacing one span's text can delete the range another
+                // span covered, detaching it: getSpanStart() then returns -1. Replacing at a
+                // negative index throws IndexOutOfBoundsException, so skip a detached span.
+                continue;
+            }
             final String toReplace = apply ? LocaleController.formatEntityFormattedDate(span.entity) : span.originalText;
 
             ssb.removeSpan(span);

@@ -303,7 +303,7 @@ public class GiftOfferSheet extends BottomSheet {
                 if (inputAmount.currency == AmountUtils.Currency.STARS) {
                     new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount.asDecimal(), StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY_RESALE, null, null, dialogId).show();
                 } else if (inputAmount.currency == AmountUtils.Currency.TON){
-                    new TONIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount, true, null).show();
+                    new TONIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount, null).show();
                 }
             } else {
                 openConfirmAlert();
@@ -542,7 +542,7 @@ public class GiftOfferSheet extends BottomSheet {
 
         final double rate = inputAmount.currency == AmountUtils.Currency.TON ?
                 (MessagesController.getInstance(currentAccount).config.tonUsdRate.get()):
-                (MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000 * 0.00001);
+                (MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get() * 0.00001);
 
         sb.append(BillingController.getInstance().formatCurrency((long) (inputAmount.asDouble() * rate * 100), "USD", 2));
 

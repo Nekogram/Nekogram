@@ -31,6 +31,11 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     private static final String TAG = VoiceLive.TAG;
 
+    /** [TRIM-BUBBLE-FIELD] the field shown over the composer, or null */
+    public VoiceFieldOverlay getFieldOverlay() {
+        return fieldOverlay;
+    }
+
     public interface Host {
         /** The chat's content view: the overlay becomes its child. */
         ViewGroup getRoot();
@@ -43,6 +48,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         boolean isRecordingVoice();
         boolean isRecordLocked();
         int getAccentColor();
+        /** [CARET-SEND] the send circle's own fill (lighter than the accent in Day) */
+        default int getCaretColor() { return getAccentColor(); }
         int getCurrentAccount();
         long getDialogId();
         Theme.ResourcesProvider getResourcesProvider();
@@ -86,10 +93,13 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         default org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createGlass(View owner) { return null; }
         /** [VOICE-FIELD-COVER] a menu / dialog / sheet is over the chat */
         default boolean isChatCovered() { return false; }
+        default float getScrimDim() { return 0f; }
         /** the preview's trim window: {left 0..1, right 0..1, trimming 0/1}; false = no preview timeline */
         default boolean getTrim(float[] out) { return false; }
         /** the AI style "Enhance" (the dictation's first style) */
         default Object enhanceStyle() { return null; }
+        /** [VOICE-FIELD] the field's Enhance pill is offered (secret chats: not) */
+        default boolean enhanceAllowed() { return true; }
         /** [VOICE-LIVE-LANG] the language menu growing out of the overlay's language pill: {@code names}, a ✓ on
          *  {@code checked}; {@code onPick} gets the index */
         void showLanguageMenu(VoiceLiveOverlay overlay, java.util.List<CharSequence> names, int checked, java.util.List<LangVariants> variants, org.telegram.messenger.Utilities.Callback<Integer> onPick);
@@ -100,6 +110,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         /** [VOICE-FIELD] the mic / once pills rise so the mic's centre is at {@code centerYInRoot} (k = how far, 0..1);
          *  NaN = back in place */
         default void setFieldMicLine(float centerYInRoot, float k) {}
+        default void setFieldMicFade(float a) {}
         /** [VOICE-FIELD] the island glyphs' colour (the resume mic's), 0 = the label colour; {@link #fieldIconPlus} = added */
         default int fieldIconColor() { return 0; }
         default boolean fieldIconPlus() { return false; }
@@ -216,7 +227,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             else if (!host.hasVoiceDraft()) dispose("draft gone");
             return;
         }
-        if (!VoiceLive.isAvailable()) {
+        if (!VoiceLive.isAvailable(host.getDialogId())) {
             if (state != IDLE) dispose("unavailable");
             return;
         }
@@ -269,6 +280,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             + " rate=" + tapRate + " source=" + sourceName(tapSource) + " (" + (liveAt - preparedAt) + " ms since start)");
         startRecognizer();
         if (field) showField(); else showOverlay();
+        if (overlay != null) overlay.setDetected(detected); // the overlays are made after the recogniser started
+        if (fieldOverlay != null) fieldOverlay.setDetected(detected);
         // languages picked by hand: the recogniser named its language already, inside startRecognizer() — before the
         // field was shown, which starts the pill afresh ("Detecting…"); it doesn't say the same language twice
         if (fieldOverlay != null && field && fieldLanguage != null) fieldOverlay.setLanguage(fieldLanguage);
@@ -287,10 +300,21 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         @Override public void onText(String full) { onSessionText(r, full, -1); }
         @Override public void onText(String full, int stable) { onSessionText(r, full, stable); } // [VOICE-LIVE-STABLE]
         @Override public void onLanguage(String lang) { if (r == recognizer) VoiceLiveController.this.onLanguage(lang); } // [VOICE-LIVE-LANG]
+        @Override public void onDetected(String[] langs, float[] probs, int speechMs) { // debugging: tinylid's verdict
+            if (r != recognizer) return;
+            detected = org.telegram.ui.Dictation.DictationController.detectedLines(langs, probs, speechMs);
+            if (overlay != null) overlay.setDetected(detected);
+            if (fieldOverlay != null) fieldOverlay.setDetected(detected);
+        }
         @Override public void onStopped(String full, String error) { onSessionStopped(r, full, error); }
     }
 
+    private String[] detected; // debugging (the speech settings' "Show Detected Languages"): tinylid's last verdict
+
     private void startRecognizer() {
+        detected = org.telegram.ui.Dictation.DictationAsr.isShowDetected() ? org.telegram.ui.Dictation.DictationController.NO_VERDICT : null;
+        if (overlay != null) overlay.setDetected(detected);
+        if (fieldOverlay != null) fieldOverlay.setDetected(detected);
         final SessionListener l = new SessionListener();
         final DictationRecognizer r = new DictationRecognizer(context, host.getCurrentAccount(), host.getDialogId(), false, l);
         l.r = r;
@@ -507,8 +531,23 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                     return et.getLayout() != null ? et.getLayout().getHeight() : 0;
                 }
                 @Override public void onTextArea(float l, float t, float r, float b) { placeEdit(l, t, r, b); }
+                @Override public float getScrimDim() { return host.getScrimDim(); }
+                @Override public void onTextDim(float d) { // [VOICE-FIELD-SCRIM] the text darkens with its field
+                    if (editView == null || Math.abs(d - editDim) < .002f) return;
+                    editDim = d;
+                    if (d <= .002f) {
+                        editView.setLayerType(android.view.View.LAYER_TYPE_NONE, null);
+                        return;
+                    }
+                    final int k = Math.round(255 * (1f - d));
+                    final android.graphics.Paint lp = new android.graphics.Paint();
+                    lp.setColorFilter(new android.graphics.LightingColorFilter(android.graphics.Color.rgb(k, k, k), 0));
+                    editView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, lp);
+                }
+                @Override public void onMicFade(float a) { host.setFieldMicFade(a); }
                 @Override public void onMicLine(float cy, float k) {
-                    if (Float.isNaN(cy) || fieldOverlay == null || state == IDLE) {
+                    final boolean leaving = fieldOverlay != null && !fieldOverlay.isShown2(); // [VF-MIC-LEAVE] the exit keeps the line
+                    if (Float.isNaN(cy) || fieldOverlay == null || state == IDLE && !leaving) {
                         host.setFieldMicLine(Float.NaN, 0);
                         return;
                     }
@@ -519,6 +558,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 @Override public void onRevert() { fieldRevert(); }
                 @Override public int getIconColor() { return host.fieldIconColor(); }
                 @Override public boolean hasLanguagePill() { return fieldHasLanguages(); }
+                @Override public boolean hasEnhance() { return host.enhanceAllowed(); }
                 @Override public void onLanguageClick() { fieldLanguageClick(); }
                 @Override public void onSpeechSettingsClick() { fieldSpeechSettings(); }
                 @Override public boolean isIconPlus() { return host.fieldIconPlus(); }
@@ -705,6 +745,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private org.telegram.ui.Components.EditTextBoldCursor editView;
     private int editWordsBase; // words already in the edit text; later ones form the live tail
     private int tailStart;
+    private float editDim;
     private String lastTail = "";
     private int lastAllSize;
 
@@ -718,19 +759,37 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             return;
         }
         final Theme.ResourcesProvider rp = host.getResourcesProvider();
-        final org.telegram.ui.Components.EditTextBoldCursor et = new org.telegram.ui.Components.EditTextBoldCursor(context);
+        // [VF-EDIT-NO-BOUNCE] user 11-25: a manual line break jolted the text up a line and back — the edit text scrolled to
+        // the caret while the field was still its old height, then the scroll was clamped back as the field grew. While
+        // the whole text fits the field (≤ MAX_LINES) the edit never scrolls: the lines ride the field's growing edge.
+        final org.telegram.ui.Components.EditTextBoldCursor et = new org.telegram.ui.Components.EditTextBoldCursor(context) {
+            @Override
+            public void scrollTo(int x, int y) {
+                final android.text.Layout l = getLayout();
+                final VoiceFieldOverlay f = fieldOverlay;
+                if (y != 0 && l != null && f != null) {
+                    final float m = f.getMaxTextHeight();
+                    if (m > 0 && l.getHeight() <= m + 1) y = 0;
+                }
+                super.scrollTo(x, y);
+            }
+        };
         et.setBackground(null);
         et.setPadding(0, 0, 0, 0);
         et.setIncludeFontPadding(false);
         et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, host.getFieldTextSize());
         et.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText, rp));
-        et.setCursorColor(host.getAccentColor());
+        et.setCursorColor(host.getCaretColor()); // user 11-25: the caret = the send button's colour
         // [VOICE-FIELD-EDIT-SELECTION] the selection and its handles in the accent, as the composer's (they were grey)
         org.telegram.ui.ActionBar.ThemeBind.highlightColor(et, Theme.key_chat_inTextSelectionHighlight, rp);
         org.telegram.ui.ActionBar.ThemeBind.editHandlesColor(et, Theme.key_chat_TextSelectionCursor, rp);
         et.setCursorSize(AndroidUtilities.dp(20));
         et.setCursorWidth(2f);
         et.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT);
+        // user 11-25: the edited (paused) text was cut by a hard line at the field's edges — the same 18 dp fade as the
+        // drawn text's
+        et.setVerticalFadingEdgeEnabled(true);
+        et.setFadingEdgeLength(AndroidUtilities.dp(18));
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         et.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         et.setText(text);
@@ -831,6 +890,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     }
 
     private void fieldEnhance() {
+        if (!host.enhanceAllowed()) return;
         fieldRestyle(host.enhanceStyle());
     }
 
@@ -1119,7 +1179,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         frozen = null;
         styleSrc = null;
         styling = false;
-        host.setFieldMicLine(Float.NaN, 0);
+        // [VF-MIC-LEAVE] the field's exit drives the line (and resets it when it's gone); without an exit: at once
+        if (!(hideOverlay && fieldOverlay != null && fieldOverlay.isShown2())) host.setFieldMicLine(Float.NaN, 0);
         if (hideOverlay && fieldOverlay != null) fieldOverlay.hide();
         AndroidUtilities.cancelRunOnUIThread(reviewWatch);
         org.telegram.ui.Dictation.DictationAsr.removeListener(downloadsChanged);

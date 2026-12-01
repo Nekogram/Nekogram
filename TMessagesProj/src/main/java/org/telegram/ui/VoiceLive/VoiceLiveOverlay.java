@@ -158,6 +158,13 @@ public class VoiceLiveOverlay extends View {
     private Drawable globeIcon, gearIcon;
     private boolean langHidden;
 
+    private String[] detected; // debugging: tinylid's last verdict, a pill above the language pill
+
+    public void setDetected(String[] lines) {
+        detected = lines;
+        invalidate();
+    }
+
     /** the language's name, or null: "Detecting…" */
     public void setLanguage(CharSequence name) {
         languageName = name == null ? null : name.toString();
@@ -1184,6 +1191,7 @@ public class VoiceLiveOverlay extends View {
         final float alpha = vText;
         if (alpha <= 0.001f) return;
         final int fg = dark ? 0xFFFFFFFF : textColor;
+        org.telegram.ui.Dictation.DictationOverlay.drawDetectedPill(canvas, detected, left, top - dp(8), fg, dark, alpha);
         final float press = Math.max(pressT[4], pressT[5]);
         canvas.save();
         canvas.translate(0, -dp(6) * (1f - vText));

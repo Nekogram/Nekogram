@@ -42,22 +42,22 @@ import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.Forum.ForumUtilities;
-import org.telegram.ui.Components.HorizontalRoundTabsLayout;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.OutlineTextContainerView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
-import org.telegram.ui.TON.TONIntroActivity;
 
-import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Price and publishing time of a suggested post in a channel's direct messages. Offers are made in Stars only;
+ * a post that already has a price in Grams opens here with an empty Stars price.
+ */
 public class MessageSuggestionOfferSheet extends BottomSheet {
     private final @Nullable BalanceCloud balanceCloud;
     private final boolean isMonoForumAdmin;
     private final int mode;
 
-    private final @Nullable HorizontalRoundTabsLayout currencyTabsView;
     private final OutlineTextContainerView starsCountEditOutline;
     private final EditTextBoldCursor starsCountEditField;
     private final TextView starsCountEditHint;
@@ -65,14 +65,9 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
     private final EditTextBoldCursor publishingTimeField;
     private final ButtonWithCounterView buttonView;
     private final AnimatedTextView dollarsEqView;
-    private final ImageView iconStars;
-    private final ImageView iconTon;
 
-    private final AmountUtils.Amount inputAmountMinStars;
-    private final AmountUtils.Amount inputAmountMaxStars;
-
-    private final AmountUtils.Amount inputAmountMinTON;
-    private final AmountUtils.Amount inputAmountMaxTON;
+    private final AmountUtils.Amount inputAmountMin;
+    private final AmountUtils.Amount inputAmountMax;
     private AmountUtils.Amount inputAmount;
 
     private long selectedTime = -1;
@@ -80,7 +75,6 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
     private static final int ERROR_FLAG_INCORRECT_INPUT = 1;
     private static final int ERROR_FLAG_AMOUNT_TOO_SMALL = 1 << 1;
     private static final int ERROR_FLAG_AMOUNT_TOO_BIG = 1 << 2;
-    private static final int ERROR_FLAG_AMOUNT_NOT_ENOUGH = 1 << 3;
 
     private int inputAmountError;
     private boolean balanceCloudVisible;
@@ -111,20 +105,12 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
         waitingKeyboard = true;
         smoothKeyboardAnimationEnabled = true;
         isMonoForumAdmin = ChatObject.canManageMonoForum(currentAccount, dialogId);
-        boolean allowTON = isMonoForumAdmin || StarsController.getTonInstance(currentAccount).canUseTon();
 
-       final AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;
-        inputAmountMinTON = AmountUtils.Amount.fromNano(
-            config.tonSuggestedPostAmountMin.get(),
-            AmountUtils.Currency.TON);
-        inputAmountMaxTON = AmountUtils.Amount.fromNano(
-            config.tonSuggestedPostAmountMax.get(),
-            AmountUtils.Currency.TON);
-
-        inputAmountMinStars = AmountUtils.Amount.fromDecimal(
+        final AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;
+        inputAmountMin = AmountUtils.Amount.fromDecimal(
             config.starsSuggestedPostAmountMin.get(),
             AmountUtils.Currency.STARS);
-        inputAmountMaxStars = AmountUtils.Amount.fromDecimal(
+        inputAmountMax = AmountUtils.Amount.fromDecimal(
             config.starsSuggestedPostAmountMax.get(),
             AmountUtils.Currency.STARS);
 
@@ -137,11 +123,7 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
             balanceCloud.setClickable(false);
             container.addView(balanceCloud, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 48, 0, 0));
             ScaleStateListAnimator.apply(balanceCloud);
-            balanceCloud.setOnClickListener(v -> {
-                if (inputAmount.currency == AmountUtils.Currency.STARS) {
-                    new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show();
-                }
-            });
+            balanceCloud.setOnClickListener(v -> new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show());
         } else {
             balanceCloud = null;
         }
@@ -180,26 +162,6 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
 
         starsCountEditField = new EditTextBoldCursor(context);
 
-        /* Tabs */
-
-        if (allowTON) {
-            currencyTabsView = new HorizontalRoundTabsLayout(context, resourcesProvider);
-            ArrayList<CharSequence> tabs = new ArrayList<>();
-            tabs.add(getString(R.string.SuggestedOfferStars));
-            tabs.add(getString(R.string.SuggestedOfferTON));
-            currencyTabsView.setTabs(tabs, x -> {
-                final AmountUtils.Currency currency = x == 0 ?
-                        AmountUtils.Currency.STARS :
-                        AmountUtils.Currency.TON;
-
-                setAmount(AmountUtils.Amount.fromNano(0, currency), true, false, true);
-                starsCountEditField.setText("");
-            });
-            layout.addView(currencyTabsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 0, 18, 12));
-        } else {
-            currencyTabsView = null;
-        }
-
         /* Body */
 
         LinearLayout bodyLayout = new LinearLayout(context);
@@ -231,13 +193,9 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
             starsCountEditOutline.addView(starsCountEditField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
             bodyLayout.addView(starsCountEditOutline, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 18, 0, 18, 0));
 
-            iconStars = new ImageView(context);
+            final ImageView iconStars = new ImageView(context);
             iconStars.setImageResource(R.drawable.star_small_inner);
             starsCountEditOutline.addView(iconStars, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 14, 0, 0, 0));
-
-            iconTon = new ImageView(context);
-            iconTon.setImageResource(R.drawable.mini_gram_72);
-            starsCountEditOutline.addView(iconTon, LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL, 14, 0, 0, 0));
 
             dollarsEqView = new AnimatedTextView(context);
             ThemeBind.textColor(dollarsEqView, Theme.key_windowBackgroundWhiteGrayText);
@@ -306,7 +264,7 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
         footerLayout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(footerLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
-        buttonView = new ButtonWithCounterView(context, resourcesProvider);
+        buttonView = new ButtonWithCounterView(context, resourcesProvider).setRound();
         buttonView.setOnClickListener(v -> {
             if (chatActivity == null || !buttonView.isEnabled()) {
                 return;
@@ -316,16 +274,12 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
                 return;
             }
 
-            final StarsController starsController = StarsController.getInstance(currentAccount, inputAmount.currency);
+            final StarsController starsController = StarsController.getInstance(currentAccount);
             final AmountUtils.Amount balance = starsController.balanceAvailable() ?
                 AmountUtils.Amount.of(starsController.getBalance()) : null;
 
             if (!isMonoForumAdmin && (balance == null || balance.asNano() < inputAmount.asNano())) {
-                if (inputAmount.currency == AmountUtils.Currency.STARS) {
-                    new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount.asDecimal(), StarsIntroActivity.StarsNeededSheet.TYPE_PRIVATE_MESSAGE, ForumUtilities.getMonoForumTitle(currentAccount, dialogId, true), null, dialogId).show();
-                } else if (inputAmount.currency == AmountUtils.Currency.TON){
-                    new TONIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount, true, null).show();
-                }
+                new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, inputAmount.asDecimal(), StarsIntroActivity.StarsNeededSheet.TYPE_PRIVATE_MESSAGE, ForumUtilities.getMonoForumTitle(currentAccount, dialogId, true), null, dialogId).show();
             } else {
                 callback.run(MessageSuggestionParams.of(inputAmount, selectedTime));
                 dismiss();
@@ -336,8 +290,15 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
         }
         footerLayout.addView(buttonView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 18, 0, 18, 8));
 
-        if (startParams.amount != null) {
-            setAmount(AmountUtils.Amount.fromNano(startParams.amount.asNano(), startParams.amount.currency), !startParams.amount.isZero(), true, false);
+        starsCountEditHint.setText(getString(R.string.PostSuggestionsOfferSubtitleStars));
+        starsCountEditField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        starsCountEditField.setFilters(new InputFilter[]{
+            new InputFilter.LengthFilter(Long.toString(inputAmountMax.asDecimal()).length())
+        });
+
+        final boolean startInStars = startParams.amount != null && startParams.amount.currency == AmountUtils.Currency.STARS;
+        if (startInStars) {
+            setAmount(AmountUtils.Amount.fromNano(startParams.amount.asNano(), AmountUtils.Currency.STARS), !startParams.amount.isZero(), true, false);
         } else {
             setAmount(AmountUtils.Amount.fromNano(0, AmountUtils.Currency.STARS), false, true, false);
         }
@@ -357,23 +318,10 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
 
             @Override
             public void afterTextChanged(Editable s) {
-                final boolean isEmpty = s == null || s.toString().isEmpty() || ".".equals(s.toString());
-
-                if (!isEmpty) {
-                    String str = s.toString();
-
-                    int dotIndex = str.indexOf('.');
-                    if (dotIndex >= 0) {
-                        int decimals = str.length() - dotIndex - 1;
-                        if (decimals > 2) {
-                            s.delete(dotIndex + 2 + 1, str.length());
-                        }
-                    }
-                }
-
+                final boolean isEmpty = s == null || s.toString().isEmpty();
                 final AmountUtils.Amount newAmount = !isEmpty ?
-                        AmountUtils.Amount.fromDecimal(s.toString(), inputAmount.currency):
-                        AmountUtils.Amount.fromNano(0, inputAmount.currency);
+                        AmountUtils.Amount.fromDecimal(s.toString(), AmountUtils.Currency.STARS):
+                        AmountUtils.Amount.fromNano(0, AmountUtils.Currency.STARS);
 
                 setAmount(newAmount, false, false, true);
                 starsCountEditOutline.animateSelection(starsCountEditField.isFocused(), !TextUtils.isEmpty(starsCountEditField.getText()));
@@ -390,56 +338,38 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
     }
 
     private final ColoredImageSpan[] spanRefStars = new ColoredImageSpan[1];
-    private final ColoredImageSpan[] spanRefTon = new ColoredImageSpan[1];
 
     private void setAmount(@Nullable AmountUtils.Amount amount, boolean updateEditField, boolean force, boolean animated) {
-        AmountUtils.Amount oldAmount = inputAmount;
-        int oldAmountError = inputAmountError;
+        final AmountUtils.Amount oldAmount = inputAmount;
+        final int oldAmountError = inputAmountError;
 
         inputAmountError = 0;
         if (amount != null) {
             inputAmount = amount;
         } else {
-            inputAmount = AmountUtils.Amount.fromNano(0, inputAmount.currency);
+            inputAmount = AmountUtils.Amount.fromNano(0, AmountUtils.Currency.STARS);
             inputAmountError |= ERROR_FLAG_INCORRECT_INPUT;
         }
 
-        if (getInputAmountMax().asNano() < inputAmount.asNano()) {
+        if (inputAmountMax.asNano() < inputAmount.asNano()) {
             inputAmountError |= ERROR_FLAG_AMOUNT_TOO_BIG;
         }
-        if (!inputAmount.isZero() && getInputAmountMin().asNano() > inputAmount.asNano()) {
+        if (!inputAmount.isZero() && inputAmountMin.asNano() > inputAmount.asNano()) {
             inputAmountError |= ERROR_FLAG_AMOUNT_TOO_SMALL;
         }
 
-        /*if (!isMonoForumAdmin && !TONIntroActivity.allowTopUp() && inputAmount.currency == AmountUtils.Currency.TON) {
-            if (StarsController.getTonInstance(currentAccount).balanceAvailable()) {
-                if (inputAmount.asNano() > StarsController.getTonInstance(currentAccount).getBalanceAmount().asNano()) {
-                    inputAmountError |= ERROR_FLAG_AMOUNT_NOT_ENOUGH;
-                }
-            }
-        }*/
-
-
-
-
-        final boolean currencyChanged = force || oldAmount.currency != inputAmount.currency;
         final boolean amountChanged = force || oldAmount.asNano() != inputAmount.asNano();
         final boolean amountErrorChanged = force || oldAmountError != inputAmountError;
 
         if (amountErrorChanged) {
-            starsCountEditOutline.animateError((inputAmountError & (~ERROR_FLAG_AMOUNT_NOT_ENOUGH)) == 0 ? 0 : 1);
+            starsCountEditOutline.animateError(inputAmountError == 0 ? 0 : 1);
+            checkAmountInputText();
         }
-        if (currencyChanged) {
-            onCurrencyChanged(animated);
-        }
-        if (currencyChanged || amountErrorChanged) {
-            checkAmountInputText(animated);
-        }
-        if (currencyChanged || amountChanged || amountErrorChanged) {
+        if (amountChanged || amountErrorChanged) {
             checkButtonOfferText(animated);
             checkButtonEnabled(animated);
         }
-        if (currencyChanged || amountChanged) {
+        if (amountChanged) {
             checkRateText(animated);
         }
 
@@ -447,47 +377,6 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
             String textToSet = inputAmount.asDecimalString();
             starsCountEditField.setText(textToSet);
             starsCountEditField.setSelection(textToSet.length());
-        }
-    }
-
-    private void onCurrencyChanged(boolean animated) {
-        if (currencyTabsView != null) {
-            currencyTabsView.setSelectedIndex(inputAmount.currency == AmountUtils.Currency.STARS ? 0 : 1, animated);
-        }
-        if (inputAmount.currency == AmountUtils.Currency.STARS) {
-            starsCountEditHint.setText(getString(R.string.PostSuggestionsOfferSubtitleStars));
-            starsCountEditField.setInputType(InputType.TYPE_CLASS_NUMBER);
-            starsCountEditField.setFilters(new InputFilter[]{
-                new InputFilter.LengthFilter(Long.toString(getInputAmountMax().asDecimal()).length())
-            });
-        } else if (inputAmount.currency == AmountUtils.Currency.TON) {
-            starsCountEditHint.setText(getString(R.string.PostSuggestionsOfferSubtitleTON));
-            starsCountEditField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            starsCountEditField.setFilters(new InputFilter[]{
-                new InputFilter.LengthFilter(Long.toString(getInputAmountMax().asDecimal()).length() + 3)
-            });
-        }
-
-        if (animated) {
-            iconStars.animate()
-                    .alpha(inputAmount.currency == AmountUtils.Currency.STARS ? 1f : 0f)
-                    .scaleX(inputAmount.currency == AmountUtils.Currency.STARS ? 1f : 0f)
-                    .scaleY(inputAmount.currency == AmountUtils.Currency.STARS ? 1f : 0f)
-                    .setDuration(180L)
-                    .start();
-            iconTon.animate()
-                    .alpha(inputAmount.currency == AmountUtils.Currency.TON ? 1f : 0f)
-                    .scaleX(inputAmount.currency == AmountUtils.Currency.TON ? 1f : 0f)
-                    .scaleY(inputAmount.currency == AmountUtils.Currency.TON ? 1f : 0f)
-                    .setDuration(180L)
-                    .start();
-        } else {
-            iconStars.setAlpha(inputAmount.currency == AmountUtils.Currency.STARS ? 1f : 0f);
-            iconTon.setAlpha(inputAmount.currency == AmountUtils.Currency.TON ? 1f : 0f);
-        }
-
-        if (balanceCloud != null) {
-            balanceCloud.setCurrency(inputAmount.currency, animated);
         }
     }
 
@@ -507,7 +396,7 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
     }
 
     private void checkBalanceCloudVisibility() {
-        final boolean balanceCloudVisible = isFullyVisible && !isDismissed() && balanceCloud != null && containerView.getY() > dp(32) || currencyTabsView == null;
+        final boolean balanceCloudVisible = isFullyVisible && !isDismissed() && balanceCloud != null && containerView.getY() > dp(32);
         if (this.balanceCloudVisible != balanceCloudVisible)  {
             this.balanceCloudVisible = balanceCloudVisible;
             if (balanceCloud != null) {
@@ -526,12 +415,10 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
     private void checkButtonOfferText(boolean animated) {
         if (mode == MODE_INPUT) {
             if (!inputAmount.isZero()) {
-                final boolean isTon = inputAmount.currency == AmountUtils.Currency.TON;
-                buttonView.setText(StarsIntroActivity.whiteGram(isTon, StarsIntroActivity.replaceStars(isTon,
-                    LocaleController.formatString(R.string.PostSuggestionsOfferStars, isTon ? inputAmount.asDecimalString() :
-                        LocaleController.formatNumber(inputAmount.asDecimal(), ',')),
-                    isTon ? spanRefTon: spanRefStars
-                )), animated);
+                buttonView.setText(StarsIntroActivity.replaceStars(
+                    LocaleController.formatString(R.string.PostSuggestionsOfferStars, LocaleController.formatNumber(inputAmount.asDecimal(), ',')),
+                    spanRefStars
+                ), animated);
             } else {
                 buttonView.setText(LocaleController.getString(R.string.PostSuggestionsOfferForFree), animated);
             }
@@ -553,38 +440,21 @@ public class MessageSuggestionOfferSheet extends BottomSheet {
         }
     }
 
-    private void checkAmountInputText(boolean animated) {
+    private void checkAmountInputText() {
         if ((inputAmountError & ERROR_FLAG_AMOUNT_TOO_BIG) != 0) {
-            starsCountEditOutline.setText(LocaleController.formatString(R.string.SuggestAPostTooMuch, getInputAmountMax().formatAsDecimalSpaced()));
+            starsCountEditOutline.setText(LocaleController.formatString(R.string.SuggestAPostTooMuch, inputAmountMax.formatAsDecimalSpaced()));
         } else if ((inputAmountError & ERROR_FLAG_AMOUNT_TOO_SMALL) != 0) {
-            starsCountEditOutline.setText(LocaleController.formatString(R.string.SuggestAPostTooSmall, getInputAmountMin().formatAsDecimalSpaced()));
+            starsCountEditOutline.setText(LocaleController.formatString(R.string.SuggestAPostTooSmall, inputAmountMin.formatAsDecimalSpaced()));
         } else {
-            final int key = inputAmount.currency == AmountUtils.Currency.STARS ?
-                R.string.PostSuggestionsOfferTitlePriceStars:
-                R.string.PostSuggestionsOfferTitlePriceTON;
-
-            starsCountEditOutline.setText(getString(key));
+            starsCountEditOutline.setText(getString(R.string.PostSuggestionsOfferTitlePriceStars));
         }
     }
 
     private void checkRateText(boolean animated) {
+        final double rate = MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get() * 0.00001;
         final StringBuilder sb = new StringBuilder(10).append('~');
-
-        final double rate = inputAmount.currency == AmountUtils.Currency.TON ?
-                (MessagesController.getInstance(currentAccount).config.tonUsdRate.get()):
-                (MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000 * 0.00001);
-
         sb.append(BillingController.getInstance().formatCurrency((long) (inputAmount.asDouble() * rate * 100), "USD", 2));
-
         dollarsEqView.setText(sb, animated);
-    }
-
-    private AmountUtils.Amount getInputAmountMin() {
-        return inputAmount.currency == AmountUtils.Currency.TON ? inputAmountMinTON : inputAmountMinStars;
-    }
-
-    private AmountUtils.Amount getInputAmountMax() {
-        return inputAmount.currency == AmountUtils.Currency.TON ? inputAmountMaxTON : inputAmountMaxStars;
     }
 
     @Override

@@ -245,7 +245,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
         if (isAlwaysShare || isNeverShare || addToGroup) {
             maxCount = 0;
         } else if (isCall) {
-            maxCount = getMessagesController().conferenceCallSizeLimit - 1;
+            maxCount = getMessagesController().config.conferenceCallSizeLimit.get() - 1;
         } else {
             maxCount = chatType == ChatObject.CHAT_TYPE_CHAT ? getMessagesController().maxMegagroupCount : getMessagesController().maxBroadcastCount;
         }

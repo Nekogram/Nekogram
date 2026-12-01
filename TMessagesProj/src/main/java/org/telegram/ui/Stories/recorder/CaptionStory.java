@@ -528,12 +528,12 @@ public class CaptionStory extends CaptionContainerView {
 
     @Override
     protected int getCaptionPremiumLimit() {
-        return MessagesController.getInstance(currentAccount).storyCaptionLengthLimitPremium;
+        return MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitPremium.get();
     }
 
     @Override
     protected int getCaptionDefaultLimit() {
-        return MessagesController.getInstance(currentAccount).storyCaptionLengthLimitDefault;
+        return MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitDefault.get();
     }
 
     private RoundVideoRecorder currentRecorder;

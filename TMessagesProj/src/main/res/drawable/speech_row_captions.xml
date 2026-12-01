@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-SETTINGS-COMPACT] Captions row: outline captions box, the Learn More sheet's 1.5 strokes -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6.5,5.25 L17.5,5.25 C19.03,5.25 20.25,6.47 20.25,8 L20.25,16 C20.25,17.53 19.03,18.75 17.5,18.75 L6.5,18.75 C4.97,18.75 3.75,17.53 3.75,16 L3.75,8 C3.75,6.47 4.97,5.25 6.5,5.25 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M7.25,10.75 L8.75,10.75 M11.25,10.75 L16.75,10.75 M7.25,14 L12.75,14 M15.25,14 L16.75,14" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

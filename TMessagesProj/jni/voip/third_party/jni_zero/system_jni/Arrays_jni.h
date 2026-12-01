@@ -7,15 +7,30 @@
 #define java_util_Arrays_JNI
 
 #include <jni.h>
+#include <utility>
 
-#include "third_party/jni_zero/jni_export.h"
-#include "../../../../../../../third_party/jni_zero/jni_zero_internal.h"
+#include "third_party/jni_zero/jni_zero_internal.h"
+#include "Arrays_shared_jni.h"
+
+// Field, class, and method accessors use inline functions with static
+// variables for caching.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunique-object-duplication"
 
 // Class Accessors
+#ifndef java_lang_Comparable_clazz_defined
+#define java_lang_Comparable_clazz_defined
+inline jclass java_lang_Comparable_clazz(JNIEnv* env) {
+  static const char kClassName[] = "java.lang.Comparable";
+  static std::atomic<jclass> cached_class;
+  return jni_zero::internal::LazyGetClass(env, kClassName, &cached_class);
+}
+#endif
+
 #ifndef java_util_Arrays_clazz_defined
 #define java_util_Arrays_clazz_defined
 inline jclass java_util_Arrays_clazz(JNIEnv* env) {
-  static const char kClassName[] = "java/util/Arrays";
+  static const char kClassName[] = "java.util.Arrays";
   static std::atomic<jclass> cached_class;
   return jni_zero::internal::LazyGetClass(env, kClassName, &cached_class);
 }
@@ -25,47 +40,48 @@ inline jclass java_util_Arrays_clazz(JNIEnv* env) {
 namespace JNI_Arrays {
 
 // Native to Java functions
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_Constructor(JNIEnv* env) {
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_Constructor(
+    JNIEnv* env) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_INSTANCE>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_INSTANCE>(
       env,
       clazz,
       "<init>",
       "()V",
       &cached_method_id);
   auto _ret = env->NewObject(clazz, call_context.method_id());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_asList(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_asList(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "asList",
       "([Ljava/lang/Object;)Ljava/util/List;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__byteArray__byte(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__byteArray__byte(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    jbyte p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    int8_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -75,17 +91,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__byteArray__int__int__byte(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__byteArray__int__int__byte(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jbyte p3) {
+    int8_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -101,15 +117,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__charArray__char(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__charArray__char(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
-    jchar p1) {
+    const ::jni_zero::JavaRef<jcharArray>& p0,
+    uint16_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -119,17 +135,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__charArray__int__int__char(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__charArray__int__int__char(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jchar p3) {
+    uint16_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -145,15 +161,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__doubleArray__double(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__doubleArray__double(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    jdouble p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    double p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -163,17 +179,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__doubleArray__int__int__double(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__doubleArray__int__int__double(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jdouble p3) {
+    double p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -189,15 +205,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__floatArray__float(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__floatArray__float(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
-    jfloat p1) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
+    float p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -207,17 +223,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__floatArray__int__int__float(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__floatArray__int__int__float(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jfloat p3) {
+    float p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -233,15 +249,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__intArray__int(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__intArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -251,17 +267,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__intArray__int__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__intArray__int__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
     JniIntWrapper p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -277,17 +293,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__longArray__int__int__long(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__longArray__int__int__long(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jlong p3) {
+    int64_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -303,15 +319,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__longArray__long(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__longArray__long(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    jlong p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    int64_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -321,17 +337,17 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__shortArray__int__int__short(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__shortArray__int__int__short(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jshort p3) {
+    int16_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -347,15 +363,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__shortArray__short(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__shortArray__short(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    jshort p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    int16_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -365,44 +381,18 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__ObjectArray__int__int__Object(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3,
+    const ::jni_zero::JavaRef<jobject>& p4) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "binarySearch",
-      "([Ljava/lang/Object;IILjava/lang/Object;)I",
-      &cached_method_id);
-  auto _ret = env->CallStaticIntMethod(
-      clazz,
-      call_context.method_id(),
-      p0.obj(),
-      as_jint(p1),
-      as_jint(p2),
-      p3.obj());
-  return _ret;
-}
-
-[[maybe_unused]] static jint Java_Arrays_binarySearch(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    JniIntWrapper p1,
-    JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3,
-    const jni_zero::JavaRef<jobject>& p4) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -419,34 +409,16 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_binarySearch__ObjectArray__Object(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1,
+    const ::jni_zero::JavaRef<jobject>& p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "binarySearch",
-      "([Ljava/lang/Object;Ljava/lang/Object;)I",
-      &cached_method_id);
-  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
-  return _ret;
-}
-
-[[maybe_unused]] static jint Java_Arrays_binarySearch(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1,
-    const jni_zero::JavaRef<jobject>& p2) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "binarySearch",
@@ -461,19 +433,63 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__booleanArray__int__int__booleanArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__ObjectArray__int__int__Object(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbooleanArray>& p3,
+    const ::jni_zero::JavaRef<jobject>& p3) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, 0);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "binarySearch",
+      "([Ljava/lang/Object;IILjava/lang/Object;)I",
+      &cached_method_id);
+  auto _ret = env->CallStaticIntMethod(
+      clazz,
+      call_context.method_id(),
+      p0.obj(),
+      as_jint(p1),
+      as_jint(p2),
+      p3.obj());
+  return _ret;
+}
+
+[[maybe_unused]] static int32_t Java_Arrays_binarySearch__ObjectArray__Object(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, 0);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "binarySearch",
+      "([Ljava/lang/Object;Ljava/lang/Object;)I",
+      &cached_method_id);
+  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
+  return _ret;
+}
+
+[[maybe_unused]] static int32_t Java_Arrays_compare__booleanArray__int__int__booleanArray__int__int(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
+    JniIntWrapper p1,
+    JniIntWrapper p2,
+    const ::jni_zero::JavaRef<jbooleanArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -491,15 +507,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__booleanArray__booleanArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__booleanArray__booleanArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
-    const jni_zero::JavaRef<jbooleanArray>& p1) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -509,19 +525,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__byteArray__int__int__byteArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__byteArray__int__int__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbyteArray>& p3,
+    const ::jni_zero::JavaRef<jbyteArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -539,15 +555,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__byteArray__byteArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__byteArray__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    const jni_zero::JavaRef<jbyteArray>& p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -557,19 +573,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__charArray__int__int__charArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__charArray__int__int__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jcharArray>& p3,
+    const ::jni_zero::JavaRef<jcharArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -587,15 +603,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__charArray__charArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__charArray__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
-    const jni_zero::JavaRef<jcharArray>& p1) {
+    const ::jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -605,19 +621,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__doubleArray__int__int__doubleArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__doubleArray__int__int__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jdoubleArray>& p3,
+    const ::jni_zero::JavaRef<jdoubleArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -635,15 +651,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__doubleArray__doubleArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__doubleArray__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jdoubleArray>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -653,19 +669,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__floatArray__int__int__floatArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__floatArray__int__int__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jfloatArray>& p3,
+    const ::jni_zero::JavaRef<jfloatArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -683,15 +699,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__floatArray__floatArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__floatArray__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
-    const jni_zero::JavaRef<jfloatArray>& p1) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -701,19 +717,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__intArray__int__int__intArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__intArray__int__int__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jintArray>& p3,
+    const ::jni_zero::JavaRef<jintArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -731,15 +747,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__intArray__intArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__intArray__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jintArray>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -749,19 +765,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__longArray__int__int__longArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__longArray__int__int__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jlongArray>& p3,
+    const ::jni_zero::JavaRef<jlongArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -779,15 +795,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__longArray__longArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__longArray__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jlongArray>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -797,19 +813,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__shortArray__int__int__shortArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__shortArray__int__int__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jshortArray>& p3,
+    const ::jni_zero::JavaRef<jshortArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -827,15 +843,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__shortArray__shortArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare__shortArray__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    const jni_zero::JavaRef<jshortArray>& p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -845,19 +861,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__ComparableArray__int__int__ComparableArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compare__TArray__int__int__TArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -875,38 +891,20 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare__ComparableArray__ComparableArray(
+[[maybe_unused]] static int32_t Java_Arrays_compare(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "compare",
-      "([Ljava/lang/Comparable;[Ljava/lang/Comparable;)I",
-      &cached_method_id);
-  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
-  return _ret;
-}
-
-[[maybe_unused]] static jint Java_Arrays_compare(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5,
-    const jni_zero::JavaRef<jobject>& p6) {
+    const ::jni_zero::JavaRef<jobject>& p6) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -925,16 +923,34 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compare(
+[[maybe_unused]] static int32_t Java_Arrays_compare__TArray__TArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1,
-    const jni_zero::JavaRef<jobject>& p2) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "compare",
+      "([Ljava/lang/Comparable;[Ljava/lang/Comparable;)I",
+      &cached_method_id);
+  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
+  return _ret;
+}
+
+[[maybe_unused]] static int32_t Java_Arrays_compare(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1,
+    const ::jni_zero::JavaRef<jobject>& p2) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, 0);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compare",
@@ -949,19 +965,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__byteArray__int__int__byteArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__byteArray__int__int__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbyteArray>& p3,
+    const ::jni_zero::JavaRef<jbyteArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -979,15 +995,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__byteArray__byteArray(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__byteArray__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    const jni_zero::JavaRef<jbyteArray>& p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -997,19 +1013,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__intArray__int__int__intArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__intArray__int__int__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jintArray>& p3,
+    const ::jni_zero::JavaRef<jintArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1027,15 +1043,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__intArray__intArray(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__intArray__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jintArray>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1045,19 +1061,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__longArray__int__int__longArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__longArray__int__int__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jlongArray>& p3,
+    const ::jni_zero::JavaRef<jlongArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1075,15 +1091,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__longArray__longArray(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__longArray__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jlongArray>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1093,19 +1109,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__shortArray__int__int__shortArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__shortArray__int__int__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jshortArray>& p3,
+    const ::jni_zero::JavaRef<jshortArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1123,15 +1139,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_compareUnsigned__shortArray__shortArray(
+[[maybe_unused]] static int32_t Java_Arrays_compareUnsigned__shortArray__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    const jni_zero::JavaRef<jshortArray>& p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "compareUnsigned",
@@ -1141,15 +1157,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jbooleanArray> Java_Arrays_copyOf__booleanArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jbooleanArray> Java_Arrays_copyOf__booleanArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1157,18 +1173,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jbooleanArray _ret2 = static_cast<jbooleanArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jbooleanArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jbooleanArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jbyteArray> Java_Arrays_copyOf__byteArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jbyteArray> Java_Arrays_copyOf__byteArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1176,18 +1192,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jbyteArray _ret2 = static_cast<jbyteArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jbyteArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jbyteArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jcharArray> Java_Arrays_copyOf__charArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jcharArray> Java_Arrays_copyOf__charArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1195,18 +1211,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jcharArray _ret2 = static_cast<jcharArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jcharArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jcharArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jdoubleArray> Java_Arrays_copyOf__doubleArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jdoubleArray> Java_Arrays_copyOf__doubleArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1214,18 +1230,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jdoubleArray _ret2 = static_cast<jdoubleArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jdoubleArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jdoubleArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jfloatArray> Java_Arrays_copyOf__floatArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jfloatArray> Java_Arrays_copyOf__floatArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1233,18 +1249,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jfloatArray _ret2 = static_cast<jfloatArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jfloatArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jfloatArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jintArray> Java_Arrays_copyOf__intArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jintArray> Java_Arrays_copyOf__intArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1252,18 +1268,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jintArray _ret2 = static_cast<jintArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jintArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jintArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jlongArray> Java_Arrays_copyOf__longArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jlongArray> Java_Arrays_copyOf__longArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1271,18 +1287,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jlongArray _ret2 = static_cast<jlongArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jlongArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jlongArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jshortArray> Java_Arrays_copyOf__shortArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jshortArray> Java_Arrays_copyOf__shortArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1290,18 +1306,18 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jshortArray _ret2 = static_cast<jshortArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jshortArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jshortArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOf__ObjectArray__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOf__TArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1309,19 +1325,19 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1));
   jobjectArray _ret2 = static_cast<jobjectArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jobjectArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jobjectArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOf(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOf(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
-    const jni_zero::JavaRef<jclass>& p2) {
+    const ::jni_zero::JavaRef<jclass>& p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOf",
@@ -1334,19 +1350,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       p2.obj());
   jobjectArray _ret2 = static_cast<jobjectArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jobjectArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jobjectArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jbooleanArray> Java_Arrays_copyOfRange__booleanArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jbooleanArray> Java_Arrays_copyOfRange__booleanArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1359,19 +1375,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jbooleanArray _ret2 = static_cast<jbooleanArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jbooleanArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jbooleanArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jbyteArray> Java_Arrays_copyOfRange__byteArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jbyteArray> Java_Arrays_copyOfRange__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1384,19 +1400,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jbyteArray _ret2 = static_cast<jbyteArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jbyteArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jbyteArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jcharArray> Java_Arrays_copyOfRange__charArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jcharArray> Java_Arrays_copyOfRange__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1409,19 +1425,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jcharArray _ret2 = static_cast<jcharArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jcharArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jcharArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jdoubleArray> Java_Arrays_copyOfRange__doubleArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jdoubleArray> Java_Arrays_copyOfRange__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1434,19 +1450,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jdoubleArray _ret2 = static_cast<jdoubleArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jdoubleArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jdoubleArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jfloatArray> Java_Arrays_copyOfRange__floatArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jfloatArray> Java_Arrays_copyOfRange__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1459,19 +1475,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jfloatArray _ret2 = static_cast<jfloatArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jfloatArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jfloatArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jintArray> Java_Arrays_copyOfRange__intArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jintArray> Java_Arrays_copyOfRange__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1484,19 +1500,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jintArray _ret2 = static_cast<jintArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jintArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jintArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jlongArray> Java_Arrays_copyOfRange__longArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jlongArray> Java_Arrays_copyOfRange__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1509,19 +1525,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jlongArray _ret2 = static_cast<jlongArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jlongArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jlongArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jshortArray> Java_Arrays_copyOfRange__shortArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jshortArray> Java_Arrays_copyOfRange__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1534,19 +1550,19 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jshortArray _ret2 = static_cast<jshortArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jshortArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jshortArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOfRange__ObjectArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOfRange__TArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1559,20 +1575,20 @@ namespace JNI_Arrays {
       as_jint(p1),
       as_jint(p2));
   jobjectArray _ret2 = static_cast<jobjectArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jobjectArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jobjectArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOfRange(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobjectArray> Java_Arrays_copyOfRange(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jclass>& p3) {
+    const ::jni_zero::JavaRef<jclass>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "copyOfRange",
@@ -1586,18 +1602,18 @@ namespace JNI_Arrays {
       as_jint(p2),
       p3.obj());
   jobjectArray _ret2 = static_cast<jobjectArray>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jobjectArray>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jobjectArray>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_deepEquals(
+[[maybe_unused]] static bool Java_Arrays_deepEquals(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "deepEquals",
@@ -1607,14 +1623,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_deepHashCode(
+[[maybe_unused]] static int32_t Java_Arrays_deepHashCode(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "deepHashCode",
@@ -1624,14 +1640,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_deepToString(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_deepToString(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "deepToString",
@@ -1639,22 +1655,22 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__booleanArray__int__int__booleanArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__booleanArray__int__int__booleanArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbooleanArray>& p3,
+    const ::jni_zero::JavaRef<jbooleanArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1672,15 +1688,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__booleanArray__booleanArray(
+[[maybe_unused]] static bool Java_Arrays_equals__booleanArray__booleanArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
-    const jni_zero::JavaRef<jbooleanArray>& p1) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1690,19 +1706,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__byteArray__int__int__byteArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__byteArray__int__int__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbyteArray>& p3,
+    const ::jni_zero::JavaRef<jbyteArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1720,15 +1736,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__byteArray__byteArray(
+[[maybe_unused]] static bool Java_Arrays_equals__byteArray__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    const jni_zero::JavaRef<jbyteArray>& p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1738,19 +1754,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__charArray__int__int__charArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__charArray__int__int__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jcharArray>& p3,
+    const ::jni_zero::JavaRef<jcharArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1768,15 +1784,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__charArray__charArray(
+[[maybe_unused]] static bool Java_Arrays_equals__charArray__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
-    const jni_zero::JavaRef<jcharArray>& p1) {
+    const ::jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1786,19 +1802,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__doubleArray__int__int__doubleArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__doubleArray__int__int__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jdoubleArray>& p3,
+    const ::jni_zero::JavaRef<jdoubleArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1816,15 +1832,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__doubleArray__doubleArray(
+[[maybe_unused]] static bool Java_Arrays_equals__doubleArray__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jdoubleArray>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1834,19 +1850,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__floatArray__int__int__floatArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__floatArray__int__int__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jfloatArray>& p3,
+    const ::jni_zero::JavaRef<jfloatArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1864,15 +1880,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__floatArray__floatArray(
+[[maybe_unused]] static bool Java_Arrays_equals__floatArray__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
-    const jni_zero::JavaRef<jfloatArray>& p1) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1882,19 +1898,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__intArray__int__int__intArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__intArray__int__int__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jintArray>& p3,
+    const ::jni_zero::JavaRef<jintArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1912,15 +1928,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__intArray__intArray(
+[[maybe_unused]] static bool Java_Arrays_equals__intArray__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jintArray>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1930,19 +1946,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__longArray__int__int__longArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__longArray__int__int__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jlongArray>& p3,
+    const ::jni_zero::JavaRef<jlongArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1960,15 +1976,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__longArray__longArray(
+[[maybe_unused]] static bool Java_Arrays_equals__longArray__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jlongArray>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -1978,19 +1994,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__shortArray__int__int__shortArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals__shortArray__int__int__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jshortArray>& p3,
+    const ::jni_zero::JavaRef<jshortArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -2008,15 +2024,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__shortArray__shortArray(
+[[maybe_unused]] static bool Java_Arrays_equals__shortArray__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    const jni_zero::JavaRef<jshortArray>& p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -2026,50 +2042,20 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__ObjectArray__int__int__ObjectArray__int__int(
+[[maybe_unused]] static bool Java_Arrays_equals(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
-    JniIntWrapper p4,
-    JniIntWrapper p5) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "equals",
-      "([Ljava/lang/Object;II[Ljava/lang/Object;II)Z",
-      &cached_method_id);
-  auto _ret = env->CallStaticBooleanMethod(
-      clazz,
-      call_context.method_id(),
-      p0.obj(),
-      as_jint(p1),
-      as_jint(p2),
-      p3.obj(),
-      as_jint(p4),
-      as_jint(p5));
-  return _ret;
-}
-
-[[maybe_unused]] static jboolean Java_Arrays_equals(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    JniIntWrapper p1,
-    JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5,
-    const jni_zero::JavaRef<jobject>& p6) {
+    const ::jni_zero::JavaRef<jobject>& p6) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -2088,34 +2074,16 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jboolean Java_Arrays_equals__ObjectArray__ObjectArray(
+[[maybe_unused]] static bool Java_Arrays_equals(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1,
+    const ::jni_zero::JavaRef<jobject>& p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "equals",
-      "([Ljava/lang/Object;[Ljava/lang/Object;)Z",
-      &cached_method_id);
-  auto _ret = env->CallStaticBooleanMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
-  return _ret;
-}
-
-[[maybe_unused]] static jboolean Java_Arrays_equals(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1,
-    const jni_zero::JavaRef<jobject>& p2) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, false);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "equals",
@@ -2130,15 +2098,63 @@ namespace JNI_Arrays {
   return _ret;
 }
 
+[[maybe_unused]] static bool Java_Arrays_equals__ObjectArray__int__int__ObjectArray__int__int(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    JniIntWrapper p1,
+    JniIntWrapper p2,
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
+    JniIntWrapper p4,
+    JniIntWrapper p5) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, false);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "equals",
+      "([Ljava/lang/Object;II[Ljava/lang/Object;II)Z",
+      &cached_method_id);
+  auto _ret = env->CallStaticBooleanMethod(
+      clazz,
+      call_context.method_id(),
+      p0.obj(),
+      as_jint(p1),
+      as_jint(p2),
+      p3.obj(),
+      as_jint(p4),
+      as_jint(p5));
+  return _ret;
+}
+
+[[maybe_unused]] static bool Java_Arrays_equals__ObjectArray__ObjectArray(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, false);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "equals",
+      "([Ljava/lang/Object;[Ljava/lang/Object;)Z",
+      &cached_method_id);
+  auto _ret = env->CallStaticBooleanMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
+  return _ret;
+}
+
 [[maybe_unused]] static void Java_Arrays_fill__booleanArray__boolean(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
-    jboolean p1) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
+    bool p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2149,15 +2165,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__booleanArray__int__int__boolean(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jboolean p3) {
+    bool p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2174,13 +2190,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__byteArray__byte(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    jbyte p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    int8_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2191,15 +2207,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__byteArray__int__int__byte(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jbyte p3) {
+    int8_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2216,13 +2232,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__charArray__char(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
-    jchar p1) {
+    const ::jni_zero::JavaRef<jcharArray>& p0,
+    uint16_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2233,15 +2249,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__charArray__int__int__char(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jchar p3) {
+    uint16_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2258,13 +2274,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__doubleArray__double(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    jdouble p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    double p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2275,15 +2291,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__doubleArray__int__int__double(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jdouble p3) {
+    double p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2300,13 +2316,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__floatArray__float(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
-    jfloat p1) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
+    float p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2317,15 +2333,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__floatArray__int__int__float(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jfloat p3) {
+    float p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2342,13 +2358,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__intArray__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2359,15 +2375,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__intArray__int__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
     JniIntWrapper p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2384,15 +2400,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__longArray__int__int__long(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jlong p3) {
+    int64_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2409,13 +2425,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__longArray__long(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    jlong p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    int64_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2426,15 +2442,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__shortArray__int__int__short(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    jshort p3) {
+    int16_t p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2451,13 +2467,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__shortArray__short(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    jshort p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    int16_t p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2468,15 +2484,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__ObjectArray__int__int__Object(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2493,13 +2509,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_fill__ObjectArray__Object(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "fill",
@@ -2508,14 +2524,14 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__booleanArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__booleanArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2525,14 +2541,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__byteArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2542,14 +2558,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__charArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0) {
+    const ::jni_zero::JavaRef<jcharArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2559,14 +2575,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__doubleArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2576,14 +2592,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__floatArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2593,14 +2609,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__intArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2610,14 +2626,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__longArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2627,14 +2643,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__shortArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0) {
+    const ::jni_zero::JavaRef<jshortArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2644,14 +2660,14 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_hashCode__ObjectArray(
+[[maybe_unused]] static int32_t Java_Arrays_hashCode__ObjectArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "hashCode",
@@ -2661,19 +2677,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__booleanArray__int__int__booleanArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__booleanArray__int__int__booleanArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbooleanArray>& p3,
+    const ::jni_zero::JavaRef<jbooleanArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2691,15 +2707,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__booleanArray__booleanArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__booleanArray__booleanArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0,
-    const jni_zero::JavaRef<jbooleanArray>& p1) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0,
+    const ::jni_zero::JavaRef<jbooleanArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2709,19 +2725,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__byteArray__int__int__byteArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__byteArray__int__int__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jbyteArray>& p3,
+    const ::jni_zero::JavaRef<jbyteArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2739,15 +2755,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__byteArray__byteArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__byteArray__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
-    const jni_zero::JavaRef<jbyteArray>& p1) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2757,19 +2773,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__charArray__int__int__charArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__charArray__int__int__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jcharArray>& p3,
+    const ::jni_zero::JavaRef<jcharArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2787,15 +2803,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__charArray__charArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__charArray__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
-    const jni_zero::JavaRef<jcharArray>& p1) {
+    const ::jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2805,19 +2821,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__doubleArray__int__int__doubleArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__doubleArray__int__int__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jdoubleArray>& p3,
+    const ::jni_zero::JavaRef<jdoubleArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2835,15 +2851,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__doubleArray__doubleArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__doubleArray__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jdoubleArray>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2853,19 +2869,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__floatArray__int__int__floatArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__floatArray__int__int__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jfloatArray>& p3,
+    const ::jni_zero::JavaRef<jfloatArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2883,15 +2899,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__floatArray__floatArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__floatArray__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
-    const jni_zero::JavaRef<jfloatArray>& p1) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2901,19 +2917,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__intArray__int__int__intArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__intArray__int__int__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jintArray>& p3,
+    const ::jni_zero::JavaRef<jintArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2931,15 +2947,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__intArray__intArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__intArray__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jintArray>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2949,19 +2965,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__longArray__int__int__longArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__longArray__int__int__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jlongArray>& p3,
+    const ::jni_zero::JavaRef<jlongArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2979,15 +2995,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__longArray__longArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__longArray__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jlongArray>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -2997,19 +3013,19 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__shortArray__int__int__shortArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__shortArray__int__int__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jshortArray>& p3,
+    const ::jni_zero::JavaRef<jshortArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -3027,15 +3043,15 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__shortArray__shortArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__shortArray__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
-    const jni_zero::JavaRef<jshortArray>& p1) {
+    const ::jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -3045,50 +3061,20 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__ObjectArray__int__int__ObjectArray__int__int(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
-    JniIntWrapper p4,
-    JniIntWrapper p5) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "mismatch",
-      "([Ljava/lang/Object;II[Ljava/lang/Object;II)I",
-      &cached_method_id);
-  auto _ret = env->CallStaticIntMethod(
-      clazz,
-      call_context.method_id(),
-      p0.obj(),
-      as_jint(p1),
-      as_jint(p2),
-      p3.obj(),
-      as_jint(p4),
-      as_jint(p5));
-  return _ret;
-}
-
-[[maybe_unused]] static jint Java_Arrays_mismatch(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    JniIntWrapper p1,
-    JniIntWrapper p2,
-    const jni_zero::JavaRef<jobjectArray>& p3,
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
     JniIntWrapper p4,
     JniIntWrapper p5,
-    const jni_zero::JavaRef<jobject>& p6) {
+    const ::jni_zero::JavaRef<jobject>& p6) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -3107,34 +3093,16 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static jint Java_Arrays_mismatch__ObjectArray__ObjectArray(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1,
+    const ::jni_zero::JavaRef<jobject>& p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "mismatch",
-      "([Ljava/lang/Object;[Ljava/lang/Object;)I",
-      &cached_method_id);
-  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
-  return _ret;
-}
-
-[[maybe_unused]] static jint Java_Arrays_mismatch(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobjectArray>& p1,
-    const jni_zero::JavaRef<jobject>& p2) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz, 0);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "mismatch",
@@ -3149,17 +3117,65 @@ namespace JNI_Arrays {
   return _ret;
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelPrefix__doubleArray__int__int__java_util_function_DoubleBinaryOperator(
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__ObjectArray__int__int__ObjectArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobjectArray>& p3,
+    JniIntWrapper p4,
+    JniIntWrapper p5) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, 0);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "mismatch",
+      "([Ljava/lang/Object;II[Ljava/lang/Object;II)I",
+      &cached_method_id);
+  auto _ret = env->CallStaticIntMethod(
+      clazz,
+      call_context.method_id(),
+      p0.obj(),
+      as_jint(p1),
+      as_jint(p2),
+      p3.obj(),
+      as_jint(p4),
+      as_jint(p5));
+  return _ret;
+}
+
+[[maybe_unused]] static int32_t Java_Arrays_mismatch__ObjectArray__ObjectArray(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p1) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz, 0);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "mismatch",
+      "([Ljava/lang/Object;[Ljava/lang/Object;)I",
+      &cached_method_id);
+  auto _ret = env->CallStaticIntMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
+  return _ret;
+}
+
+[[maybe_unused]] static void Java_Arrays_parallelPrefix__doubleArray__int__int__java_util_function_DoubleBinaryOperator(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    JniIntWrapper p1,
+    JniIntWrapper p2,
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3176,13 +3192,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelPrefix__doubleArray__java_util_function_DoubleBinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3193,15 +3209,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelPrefix__intArray__int__int__java_util_function_IntBinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3218,13 +3234,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelPrefix__intArray__java_util_function_IntBinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3235,15 +3251,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelPrefix__longArray__int__int__java_util_function_LongBinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3260,13 +3276,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelPrefix__longArray__java_util_function_LongBinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3275,17 +3291,17 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelPrefix__ObjectArray__int__int__java_util_function_BinaryOperator(
+[[maybe_unused]] static void Java_Arrays_parallelPrefix__TArray__int__int__java_util_function_BinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3300,15 +3316,15 @@ namespace JNI_Arrays {
       p3.obj());
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelPrefix__ObjectArray__java_util_function_BinaryOperator(
+[[maybe_unused]] static void Java_Arrays_parallelPrefix__TArray__java_util_function_BinaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelPrefix",
@@ -3319,13 +3335,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSetAll__doubleArray__java_util_function_IntToDoubleFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSetAll",
@@ -3336,13 +3352,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSetAll__intArray__java_util_function_IntUnaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSetAll",
@@ -3353,13 +3369,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSetAll__longArray__java_util_function_IntToLongFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSetAll",
@@ -3368,15 +3384,15 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelSetAll__ObjectArray__java_util_function_IntFunction(
+[[maybe_unused]] static void Java_Arrays_parallelSetAll__TArray__java_util_function_IntFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSetAll",
@@ -3387,12 +3403,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3403,14 +3419,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3421,12 +3437,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0) {
+    const ::jni_zero::JavaRef<jcharArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3437,14 +3453,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3455,12 +3471,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3471,14 +3487,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3489,12 +3505,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3505,14 +3521,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3523,12 +3539,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3539,14 +3555,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3557,12 +3573,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3573,14 +3589,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3591,12 +3607,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0) {
+    const ::jni_zero::JavaRef<jshortArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3607,14 +3623,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3623,14 +3639,14 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1), as_jint(p2));
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelSort__ComparableArray(
+[[maybe_unused]] static void Java_Arrays_parallelSort__TArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3639,16 +3655,16 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj());
 }
 
-[[maybe_unused]] static void Java_Arrays_parallelSort__ComparableArray__int__int(
+[[maybe_unused]] static void Java_Arrays_parallelSort__TArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3659,15 +3675,15 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3684,13 +3700,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_parallelSort(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "parallelSort",
@@ -3701,13 +3717,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_setAll__doubleArray__java_util_function_IntToDoubleFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "setAll",
@@ -3718,13 +3734,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_setAll__intArray__java_util_function_IntUnaryOperator(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "setAll",
@@ -3735,13 +3751,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_setAll__longArray__java_util_function_IntToLongFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "setAll",
@@ -3750,15 +3766,15 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
 }
 
-[[maybe_unused]] static void Java_Arrays_setAll__ObjectArray__java_util_function_IntFunction(
+[[maybe_unused]] static void Java_Arrays_setAll__TArray__java_util_function_IntFunction(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "setAll",
@@ -3769,12 +3785,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3785,14 +3801,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__byteArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0,
+    const ::jni_zero::JavaRef<jbyteArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3803,12 +3819,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0) {
+    const ::jni_zero::JavaRef<jcharArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3819,14 +3835,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__charArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0,
+    const ::jni_zero::JavaRef<jcharArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3837,12 +3853,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3853,14 +3869,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3871,12 +3887,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3887,14 +3903,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__floatArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0,
+    const ::jni_zero::JavaRef<jfloatArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3905,12 +3921,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3921,14 +3937,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3939,12 +3955,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3955,14 +3971,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3973,12 +3989,12 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0) {
+    const ::jni_zero::JavaRef<jshortArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -3989,14 +4005,14 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort__shortArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0,
+    const ::jni_zero::JavaRef<jshortArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -4005,51 +4021,17 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1), as_jint(p2));
 }
 
-[[maybe_unused]] static void Java_Arrays_sort__ObjectArray(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "sort",
-      "([Ljava/lang/Object;)V",
-      &cached_method_id);
-  env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj());
-}
-
-[[maybe_unused]] static void Java_Arrays_sort__ObjectArray__int__int(
-    JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    JniIntWrapper p1,
-    JniIntWrapper p2) {
-  static std::atomic<jmethodID> cached_method_id(nullptr);
-  jclass clazz = java_util_Arrays_clazz(env);
-  CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
-      env,
-      clazz,
-      "sort",
-      "([Ljava/lang/Object;II)V",
-      &cached_method_id);
-  env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1), as_jint(p2));
-}
-
 [[maybe_unused]] static void Java_Arrays_sort(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2,
-    const jni_zero::JavaRef<jobject>& p3) {
+    const ::jni_zero::JavaRef<jobject>& p3) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -4066,13 +4048,13 @@ namespace JNI_Arrays {
 
 [[maybe_unused]] static void Java_Arrays_sort(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
-    const jni_zero::JavaRef<jobject>& p1) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobject>& p1) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "sort",
@@ -4081,33 +4063,67 @@ namespace JNI_Arrays {
   env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), p1.obj());
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__ObjectArray(
+[[maybe_unused]] static void Java_Arrays_sort__ObjectArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "sort",
+      "([Ljava/lang/Object;)V",
+      &cached_method_id);
+  env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj());
+}
+
+[[maybe_unused]] static void Java_Arrays_sort__ObjectArray__int__int(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
+    JniIntWrapper p1,
+    JniIntWrapper p2) {
+  static std::atomic<jmethodID> cached_method_id(nullptr);
+  jclass clazz = java_util_Arrays_clazz(env);
+  CHECK_CLAZZ(env, clazz, clazz);
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
+      env,
+      clazz,
+      "sort",
+      "([Ljava/lang/Object;II)V",
+      &cached_method_id);
+  env->CallStaticVoidMethod(clazz, call_context.method_id(), p0.obj(), as_jint(p1), as_jint(p2));
+}
+
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__TArray(
+    JNIEnv* env,
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
       "([Ljava/lang/Object;)Ljava/util/Spliterator;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__ObjectArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__TArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
@@ -4119,36 +4135,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__doubleArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
       "([D)Ljava/util/Spliterator$OfDouble;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__doubleArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
@@ -4160,36 +4176,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__intArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
       "([I)Ljava/util/Spliterator$OfInt;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__intArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
@@ -4201,36 +4217,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__longArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
       "([J)Ljava/util/Spliterator$OfLong;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__longArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_spliterator__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "spliterator",
@@ -4242,36 +4258,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__doubleArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
       "([D)Ljava/util/stream/DoubleStream;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__doubleArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__doubleArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0,
+    const ::jni_zero::JavaRef<jdoubleArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
@@ -4283,36 +4299,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__intArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
       "([I)Ljava/util/stream/IntStream;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__intArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__intArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0,
+    const ::jni_zero::JavaRef<jintArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
@@ -4324,36 +4340,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__longArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
       "([J)Ljava/util/stream/LongStream;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__longArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__longArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0,
+    const ::jni_zero::JavaRef<jlongArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
@@ -4365,36 +4381,36 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__ObjectArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__TArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
       "([Ljava/lang/Object;)Ljava/util/stream/Stream;",
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__ObjectArray__int__int(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jobject> Java_Arrays_stream__TArray__int__int(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0,
+    const ::jni_zero::JavaRef<jobjectArray>& p0,
     JniIntWrapper p1,
     JniIntWrapper p2) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "stream",
@@ -4406,17 +4422,17 @@ namespace JNI_Arrays {
       p0.obj(),
       as_jint(p1),
       as_jint(p2));
-  return jni_zero::ScopedJavaLocalRef<jobject>(env, _ret);
+  return ::jni_zero::ScopedJavaLocalRef<jobject>::Adopt(env, _ret);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__booleanArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__booleanArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbooleanArray>& p0) {
+    const ::jni_zero::JavaRef<jbooleanArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4424,17 +4440,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__byteArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__byteArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jbyteArray>& p0) {
+    const ::jni_zero::JavaRef<jbyteArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4442,17 +4458,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__charArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__charArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jcharArray>& p0) {
+    const ::jni_zero::JavaRef<jcharArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4460,17 +4476,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__doubleArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__doubleArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jdoubleArray>& p0) {
+    const ::jni_zero::JavaRef<jdoubleArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4478,17 +4494,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__floatArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__floatArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jfloatArray>& p0) {
+    const ::jni_zero::JavaRef<jfloatArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4496,17 +4512,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__intArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__intArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jintArray>& p0) {
+    const ::jni_zero::JavaRef<jintArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4514,17 +4530,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__longArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__longArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jlongArray>& p0) {
+    const ::jni_zero::JavaRef<jlongArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4532,17 +4548,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__shortArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__shortArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jshortArray>& p0) {
+    const ::jni_zero::JavaRef<jshortArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4550,17 +4566,17 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
-[[maybe_unused]] static jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__ObjectArray(
+[[maybe_unused]] static ::jni_zero::ScopedJavaLocalRef<jstring> Java_Arrays_toString__ObjectArray(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobjectArray>& p0) {
+    const ::jni_zero::JavaRef<jobjectArray>& p0) {
   static std::atomic<jmethodID> cached_method_id(nullptr);
   jclass clazz = java_util_Arrays_clazz(env);
   CHECK_CLAZZ(env, clazz, clazz, nullptr);
-  jni_zero::internal::JniJavaCallContext<true> call_context;
-  call_context.Init<jni_zero::MethodID::TYPE_STATIC>(
+  ::jni_zero::internal::JniJavaCallContext<true> call_context;
+  call_context.Init<::jni_zero::MethodID::TYPE_STATIC>(
       env,
       clazz,
       "toString",
@@ -4568,11 +4584,1930 @@ namespace JNI_Arrays {
       &cached_method_id);
   auto _ret = env->CallStaticObjectMethod(clazz, call_context.method_id(), p0.obj());
   jstring _ret2 = static_cast<jstring>(_ret);
-  return jni_zero::ScopedJavaLocalRef<jstring>(env, _ret2);
+  return ::jni_zero::ScopedJavaLocalRef<jstring>::Adopt(env, _ret2);
 }
 
 
 
 }  // namespace JNI_Arrays
 
+// jobject-subclass-aware definitions:
+namespace jni_zero_internal {
+
+using namespace ::JNI_Arrays;
+
+template<>
+class _CalledByNativesStatics<::java::util::JArrays> {
+  public:
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JArrays> New(JNIEnv* env) {
+    return Java_Arrays_Constructor(env)
+        .As<::java::util::JArrays>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JList<T>> asList(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0) {
+    return Java_Arrays_asList(env, p0)
+        .template As<::java::util::JList<T>>();
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      int8_t p1) {
+    return Java_Arrays_binarySearch__byteArray__byte(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int8_t p3) {
+    return Java_Arrays_binarySearch__byteArray__int__int__byte(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      uint16_t p1) {
+    return Java_Arrays_binarySearch__charArray__char(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      uint16_t p3) {
+    return Java_Arrays_binarySearch__charArray__int__int__char(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      double p1) {
+    return Java_Arrays_binarySearch__doubleArray__double(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      double p3) {
+    return Java_Arrays_binarySearch__doubleArray__int__int__double(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(JNIEnv* env, const ::jni_zero::JavaRef<JArray<float>>& p0, float p1) {
+    return Java_Arrays_binarySearch__floatArray__float(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      float p3) {
+    return Java_Arrays_binarySearch__floatArray__int__int__float(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_binarySearch__intArray__int(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      JniIntWrapper p3) {
+    return Java_Arrays_binarySearch__intArray__int__int__int(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int64_t p3) {
+    return Java_Arrays_binarySearch__longArray__int__int__long(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      int64_t p1) {
+    return Java_Arrays_binarySearch__longArray__long(env, p0, p1);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int16_t p3) {
+    return Java_Arrays_binarySearch__shortArray__int__int__short(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      int16_t p1) {
+    return Java_Arrays_binarySearch__shortArray__short(env, p0, p1);
+  }
+
+  template <typename T>
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<T>& p3,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p4) {
+    return Java_Arrays_binarySearch(env, p0, p1, p2, p3, p4);
+  }
+
+  template <typename T>
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<T>& p1,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p2) {
+    return Java_Arrays_binarySearch(env, p0, p1, p2);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<jobject>& p3) {
+    return Java_Arrays_binarySearch__ObjectArray__int__int__Object(env, p0, p1, p2, p3);
+  }
+
+  static int32_t binarySearch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      const ::jni_zero::JavaRef<jobject>& p1) {
+    return Java_Arrays_binarySearch__ObjectArray__Object(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<bool>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__booleanArray__int__int__booleanArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      const ::jni_zero::JavaRef<JArray<bool>>& p1) {
+    return Java_Arrays_compare__booleanArray__booleanArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__byteArray__int__int__byteArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p1) {
+    return Java_Arrays_compare__byteArray__byteArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__charArray__int__int__charArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p1) {
+    return Java_Arrays_compare__charArray__charArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<double>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__doubleArray__int__int__doubleArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<JArray<double>>& p1) {
+    return Java_Arrays_compare__doubleArray__doubleArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<float>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__floatArray__int__int__floatArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      const ::jni_zero::JavaRef<JArray<float>>& p1) {
+    return Java_Arrays_compare__floatArray__floatArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__intArray__int__int__intArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p1) {
+    return Java_Arrays_compare__intArray__intArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__longArray__int__int__longArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p1) {
+    return Java_Arrays_compare__longArray__longArray(env, p0, p1);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__shortArray__int__int__shortArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p1) {
+    return Java_Arrays_compare__shortArray__shortArray(env, p0, p1);
+  }
+
+  template <typename T>
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<T>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compare__TArray__int__int__TArray__int__int(env, p0, p1, p2, p3, p4, p5);
+  }
+
+  template <typename T>
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<T>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p6) {
+    return Java_Arrays_compare(env, p0, p1, p2, p3, p4, p5, p6);
+  }
+
+  template <typename T>
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<JArray<T>>& p1) {
+    return Java_Arrays_compare__TArray__TArray(env, p0, p1);
+  }
+
+  template <typename T>
+  static int32_t compare(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<JArray<T>>& p1,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p2) {
+    return Java_Arrays_compare(env, p0, p1, p2);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compareUnsigned__byteArray__int__int__byteArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p1) {
+    return Java_Arrays_compareUnsigned__byteArray__byteArray(env, p0, p1);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compareUnsigned__intArray__int__int__intArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p1) {
+    return Java_Arrays_compareUnsigned__intArray__intArray(env, p0, p1);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compareUnsigned__longArray__int__int__longArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p1) {
+    return Java_Arrays_compareUnsigned__longArray__longArray(env, p0, p1);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_compareUnsigned__shortArray__int__int__shortArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t compareUnsigned(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p1) {
+    return Java_Arrays_compareUnsigned__shortArray__shortArray(env, p0, p1);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<bool>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__booleanArray__int(env, p0, p1)
+        .As<JArray<bool>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int8_t>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__byteArray__int(env, p0, p1)
+        .As<JArray<int8_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<uint16_t>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__charArray__int(env, p0, p1)
+        .As<JArray<uint16_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<double>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__doubleArray__int(env, p0, p1)
+        .As<JArray<double>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<float>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__floatArray__int(env, p0, p1)
+        .As<JArray<float>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int32_t>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__intArray__int(env, p0, p1)
+        .As<JArray<int32_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int64_t>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__longArray__int(env, p0, p1)
+        .As<JArray<int64_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int16_t>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__shortArray__int(env, p0, p1)
+        .As<JArray<int16_t>>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<JArray<T>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1) {
+    return Java_Arrays_copyOf__TArray__int(env, p0, p1)
+        .template As<JArray<T>>();
+  }
+
+  template <typename T, typename U>
+  static ::jni_zero::ScopedJavaLocalRef<JArray<T>> copyOf(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<U>>& p0,
+      JniIntWrapper p1,
+      const ::jni_zero::JavaRef<jclass>& p2) {
+    return Java_Arrays_copyOf(env, p0, p1, p2)
+        .template As<JArray<T>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<bool>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__booleanArray__int__int(env, p0, p1, p2)
+        .As<JArray<bool>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int8_t>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__byteArray__int__int(env, p0, p1, p2)
+        .As<JArray<int8_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<uint16_t>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__charArray__int__int(env, p0, p1, p2)
+        .As<JArray<uint16_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<double>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__doubleArray__int__int(env, p0, p1, p2)
+        .As<JArray<double>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<float>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__floatArray__int__int(env, p0, p1, p2)
+        .As<JArray<float>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int32_t>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__intArray__int__int(env, p0, p1, p2)
+        .As<JArray<int32_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int64_t>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__longArray__int__int(env, p0, p1, p2)
+        .As<JArray<int64_t>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<JArray<int16_t>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__shortArray__int__int(env, p0, p1, p2)
+        .As<JArray<int16_t>>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<JArray<T>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_copyOfRange__TArray__int__int(env, p0, p1, p2)
+        .template As<JArray<T>>();
+  }
+
+  template <typename T, typename U>
+  static ::jni_zero::ScopedJavaLocalRef<JArray<T>> copyOfRange(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<U>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<jclass>& p3) {
+    return Java_Arrays_copyOfRange(env, p0, p1, p2, p3)
+        .template As<JArray<T>>();
+  }
+
+  static bool deepEquals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p1) {
+    return Java_Arrays_deepEquals(env, p0, p1);
+  }
+
+  static int32_t deepHashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<jobject>>& p0) {
+    return Java_Arrays_deepHashCode(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> deepToString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0) {
+    return Java_Arrays_deepToString(env, p0);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<bool>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__booleanArray__int__int__booleanArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      const ::jni_zero::JavaRef<JArray<bool>>& p1) {
+    return Java_Arrays_equals__booleanArray__booleanArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__byteArray__int__int__byteArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p1) {
+    return Java_Arrays_equals__byteArray__byteArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__charArray__int__int__charArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p1) {
+    return Java_Arrays_equals__charArray__charArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<double>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__doubleArray__int__int__doubleArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<JArray<double>>& p1) {
+    return Java_Arrays_equals__doubleArray__doubleArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<float>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__floatArray__int__int__floatArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      const ::jni_zero::JavaRef<JArray<float>>& p1) {
+    return Java_Arrays_equals__floatArray__floatArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__intArray__int__int__intArray__int__int(env, p0, p1, p2, p3, p4, p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p1) {
+    return Java_Arrays_equals__intArray__intArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__longArray__int__int__longArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p1) {
+    return Java_Arrays_equals__longArray__longArray(env, p0, p1);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__shortArray__int__int__shortArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p1) {
+    return Java_Arrays_equals__shortArray__shortArray(env, p0, p1);
+  }
+
+  template <typename T>
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<T>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p6) {
+    return Java_Arrays_equals(env, p0, p1, p2, p3, p4, p5, p6);
+  }
+
+  template <typename T>
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<JArray<T>>& p1,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p2) {
+    return Java_Arrays_equals(env, p0, p1, p2);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_equals__ObjectArray__int__int__ObjectArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static bool equals(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p1) {
+    return Java_Arrays_equals__ObjectArray__ObjectArray(env, p0, p1);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<bool>>& p0, bool p1) {
+    Java_Arrays_fill__booleanArray__boolean(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      bool p3) {
+    Java_Arrays_fill__booleanArray__int__int__boolean(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int8_t>>& p0, int8_t p1) {
+    Java_Arrays_fill__byteArray__byte(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int8_t p3) {
+    Java_Arrays_fill__byteArray__int__int__byte(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<uint16_t>>& p0, uint16_t p1) {
+    Java_Arrays_fill__charArray__char(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      uint16_t p3) {
+    Java_Arrays_fill__charArray__int__int__char(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<double>>& p0, double p1) {
+    Java_Arrays_fill__doubleArray__double(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      double p3) {
+    Java_Arrays_fill__doubleArray__int__int__double(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<float>>& p0, float p1) {
+    Java_Arrays_fill__floatArray__float(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      float p3) {
+    Java_Arrays_fill__floatArray__int__int__float(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int32_t>>& p0, JniIntWrapper p1) {
+    Java_Arrays_fill__intArray__int(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      JniIntWrapper p3) {
+    Java_Arrays_fill__intArray__int__int__int(env, p0, p1, p2, p3);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int64_t p3) {
+    Java_Arrays_fill__longArray__int__int__long(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int64_t>>& p0, int64_t p1) {
+    Java_Arrays_fill__longArray__long(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      int16_t p3) {
+    Java_Arrays_fill__shortArray__int__int__short(env, p0, p1, p2, p3);
+  }
+
+  static void fill(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int16_t>>& p0, int16_t p1) {
+    Java_Arrays_fill__shortArray__short(env, p0, p1);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<jobject>& p3) {
+    Java_Arrays_fill__ObjectArray__int__int__Object(env, p0, p1, p2, p3);
+  }
+
+  static void fill(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      const ::jni_zero::JavaRef<jobject>& p1) {
+    Java_Arrays_fill__ObjectArray__Object(env, p0, p1);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<bool>>& p0) {
+    return Java_Arrays_hashCode__booleanArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int8_t>>& p0) {
+    return Java_Arrays_hashCode__byteArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<uint16_t>>& p0) {
+    return Java_Arrays_hashCode__charArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    return Java_Arrays_hashCode__doubleArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<float>>& p0) {
+    return Java_Arrays_hashCode__floatArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    return Java_Arrays_hashCode__intArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    return Java_Arrays_hashCode__longArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int16_t>>& p0) {
+    return Java_Arrays_hashCode__shortArray(env, p0);
+  }
+
+  static int32_t hashCode(JNIEnv* env, const ::jni_zero::JavaRef<JArray<jobject>>& p0) {
+    return Java_Arrays_hashCode__ObjectArray(env, p0);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<bool>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__booleanArray__int__int__booleanArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0,
+      const ::jni_zero::JavaRef<JArray<bool>>& p1) {
+    return Java_Arrays_mismatch__booleanArray__booleanArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__byteArray__int__int__byteArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p1) {
+    return Java_Arrays_mismatch__byteArray__byteArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__charArray__int__int__charArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p1) {
+    return Java_Arrays_mismatch__charArray__charArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<double>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__doubleArray__int__int__doubleArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<JArray<double>>& p1) {
+    return Java_Arrays_mismatch__doubleArray__doubleArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<float>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__floatArray__int__int__floatArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      const ::jni_zero::JavaRef<JArray<float>>& p1) {
+    return Java_Arrays_mismatch__floatArray__floatArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__intArray__int__int__intArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p1) {
+    return Java_Arrays_mismatch__intArray__intArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__longArray__int__int__longArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p1) {
+    return Java_Arrays_mismatch__longArray__longArray(env, p0, p1);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__shortArray__int__int__shortArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p1) {
+    return Java_Arrays_mismatch__shortArray__shortArray(env, p0, p1);
+  }
+
+  template <typename T>
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<T>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p6) {
+    return Java_Arrays_mismatch(env, p0, p1, p2, p3, p4, p5, p6);
+  }
+
+  template <typename T>
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<JArray<T>>& p1,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p2) {
+    return Java_Arrays_mismatch(env, p0, p1, p2);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p3,
+      JniIntWrapper p4,
+      JniIntWrapper p5) {
+    return Java_Arrays_mismatch__ObjectArray__int__int__ObjectArray__int__int(
+        env,
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5);
+  }
+
+  static int32_t mismatch(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p1) {
+    return Java_Arrays_mismatch__ObjectArray__ObjectArray(env, p0, p1);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::function::JDoubleBinaryOperator>& p3) {
+    Java_Arrays_parallelPrefix__doubleArray__int__int__java_util_function_DoubleBinaryOperator(
+        env,
+        p0,
+        p1,
+        p2,
+        p3);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JDoubleBinaryOperator>& p1) {
+    Java_Arrays_parallelPrefix__doubleArray__java_util_function_DoubleBinaryOperator(env, p0, p1);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::function::JIntBinaryOperator>& p3) {
+    Java_Arrays_parallelPrefix__intArray__int__int__java_util_function_IntBinaryOperator(
+        env,
+        p0,
+        p1,
+        p2,
+        p3);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntBinaryOperator>& p1) {
+    Java_Arrays_parallelPrefix__intArray__java_util_function_IntBinaryOperator(env, p0, p1);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::function::JLongBinaryOperator>& p3) {
+    Java_Arrays_parallelPrefix__longArray__int__int__java_util_function_LongBinaryOperator(
+        env,
+        p0,
+        p1,
+        p2,
+        p3);
+  }
+
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JLongBinaryOperator>& p1) {
+    Java_Arrays_parallelPrefix__longArray__java_util_function_LongBinaryOperator(env, p0, p1);
+  }
+
+  template <typename T>
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::function::JBinaryOperator<T>>& p3) {
+    Java_Arrays_parallelPrefix__TArray__int__int__java_util_function_BinaryOperator(
+        env,
+        p0,
+        p1,
+        p2,
+        p3);
+  }
+
+  template <typename T>
+  static void parallelPrefix(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JBinaryOperator<T>>& p1) {
+    Java_Arrays_parallelPrefix__TArray__java_util_function_BinaryOperator(env, p0, p1);
+  }
+
+  static void parallelSetAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntToDoubleFunction>& p1) {
+    Java_Arrays_parallelSetAll__doubleArray__java_util_function_IntToDoubleFunction(env, p0, p1);
+  }
+
+  static void parallelSetAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntUnaryOperator>& p1) {
+    Java_Arrays_parallelSetAll__intArray__java_util_function_IntUnaryOperator(env, p0, p1);
+  }
+
+  static void parallelSetAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntToLongFunction>& p1) {
+    Java_Arrays_parallelSetAll__longArray__java_util_function_IntToLongFunction(env, p0, p1);
+  }
+
+  template <typename T>
+  static void parallelSetAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntFunction<T>>& p1) {
+    Java_Arrays_parallelSetAll__TArray__java_util_function_IntFunction(env, p0, p1);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int8_t>>& p0) {
+    Java_Arrays_parallelSort__byteArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__byteArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<uint16_t>>& p0) {
+    Java_Arrays_parallelSort__charArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__charArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    Java_Arrays_parallelSort__doubleArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__doubleArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<float>>& p0) {
+    Java_Arrays_parallelSort__floatArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__floatArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    Java_Arrays_parallelSort__intArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__intArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    Java_Arrays_parallelSort__longArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__longArray__int__int(env, p0, p1, p2);
+  }
+
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int16_t>>& p0) {
+    Java_Arrays_parallelSort__shortArray(env, p0);
+  }
+
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__shortArray__int__int(env, p0, p1, p2);
+  }
+
+  template <typename T>
+  static void parallelSort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<T>>& p0) {
+    Java_Arrays_parallelSort__TArray(env, p0);
+  }
+
+  template <typename T>
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_parallelSort__TArray__int__int(env, p0, p1, p2);
+  }
+
+  template <typename T>
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p3) {
+    Java_Arrays_parallelSort(env, p0, p1, p2, p3);
+  }
+
+  template <typename T>
+  static void parallelSort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p1) {
+    Java_Arrays_parallelSort(env, p0, p1);
+  }
+
+  static void setAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntToDoubleFunction>& p1) {
+    Java_Arrays_setAll__doubleArray__java_util_function_IntToDoubleFunction(env, p0, p1);
+  }
+
+  static void setAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntUnaryOperator>& p1) {
+    Java_Arrays_setAll__intArray__java_util_function_IntUnaryOperator(env, p0, p1);
+  }
+
+  static void setAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntToLongFunction>& p1) {
+    Java_Arrays_setAll__longArray__java_util_function_IntToLongFunction(env, p0, p1);
+  }
+
+  template <typename T>
+  static void setAll(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<::java::util::function::JIntFunction<T>>& p1) {
+    Java_Arrays_setAll__TArray__java_util_function_IntFunction(env, p0, p1);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int8_t>>& p0) {
+    Java_Arrays_sort__byteArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__byteArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<uint16_t>>& p0) {
+    Java_Arrays_sort__charArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__charArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    Java_Arrays_sort__doubleArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__doubleArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<float>>& p0) {
+    Java_Arrays_sort__floatArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__floatArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    Java_Arrays_sort__intArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__intArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    Java_Arrays_sort__longArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__longArray__int__int(env, p0, p1, p2);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<int16_t>>& p0) {
+    Java_Arrays_sort__shortArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__shortArray__int__int(env, p0, p1, p2);
+  }
+
+  template <typename T>
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p3) {
+    Java_Arrays_sort(env, p0, p1, p2, p3);
+  }
+
+  template <typename T>
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      const ::jni_zero::JavaRef<::java::util::JComparator<jobject>>& p1) {
+    Java_Arrays_sort(env, p0, p1);
+  }
+
+  static void sort(JNIEnv* env, const ::jni_zero::JavaRef<JArray<jobject>>& p0) {
+    Java_Arrays_sort__ObjectArray(env, p0);
+  }
+
+  static void sort(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    Java_Arrays_sort__ObjectArray__int__int(env, p0, p1, p2);
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator<T>> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0) {
+    return Java_Arrays_spliterator__TArray(env, p0)
+        .template As<::java::util::JSpliterator<T>>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator<T>> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_spliterator__TArray__int__int(env, p0, p1, p2)
+        .template As<::java::util::JSpliterator<T>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfDouble> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    return Java_Arrays_spliterator__doubleArray(env, p0)
+        .As<::java::util::JSpliterator_OfDouble>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfDouble> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_spliterator__doubleArray__int__int(env, p0, p1, p2)
+        .As<::java::util::JSpliterator_OfDouble>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfInt> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    return Java_Arrays_spliterator__intArray(env, p0)
+        .As<::java::util::JSpliterator_OfInt>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfInt> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_spliterator__intArray__int__int(env, p0, p1, p2)
+        .As<::java::util::JSpliterator_OfInt>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfLong> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    return Java_Arrays_spliterator__longArray(env, p0)
+        .As<::java::util::JSpliterator_OfLong>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::JSpliterator_OfLong> spliterator(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_spliterator__longArray__int__int(env, p0, p1, p2)
+        .As<::java::util::JSpliterator_OfLong>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JDoubleStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    return Java_Arrays_stream__doubleArray(env, p0)
+        .As<::java::util::stream::JDoubleStream>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JDoubleStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_stream__doubleArray__int__int(env, p0, p1, p2)
+        .As<::java::util::stream::JDoubleStream>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JIntStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    return Java_Arrays_stream__intArray(env, p0)
+        .As<::java::util::stream::JIntStream>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JIntStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_stream__intArray__int__int(env, p0, p1, p2)
+        .As<::java::util::stream::JIntStream>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JLongStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    return Java_Arrays_stream__longArray(env, p0)
+        .As<::java::util::stream::JLongStream>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JLongStream> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_stream__longArray__int__int(env, p0, p1, p2)
+        .As<::java::util::stream::JLongStream>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JStream<T>> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0) {
+    return Java_Arrays_stream__TArray(env, p0)
+        .template As<::java::util::stream::JStream<T>>();
+  }
+
+  template <typename T>
+  static ::jni_zero::ScopedJavaLocalRef<::java::util::stream::JStream<T>> stream(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<T>>& p0,
+      JniIntWrapper p1,
+      JniIntWrapper p2) {
+    return Java_Arrays_stream__TArray__int__int(env, p0, p1, p2)
+        .template As<::java::util::stream::JStream<T>>();
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<bool>>& p0) {
+    return Java_Arrays_toString__booleanArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int8_t>>& p0) {
+    return Java_Arrays_toString__byteArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<uint16_t>>& p0) {
+    return Java_Arrays_toString__charArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<double>>& p0) {
+    return Java_Arrays_toString__doubleArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<float>>& p0) {
+    return Java_Arrays_toString__floatArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int32_t>>& p0) {
+    return Java_Arrays_toString__intArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int64_t>>& p0) {
+    return Java_Arrays_toString__longArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<int16_t>>& p0) {
+    return Java_Arrays_toString__shortArray(env, p0);
+  }
+
+  static ::jni_zero::ScopedJavaLocalRef<jstring> toString(
+      JNIEnv* env,
+      const ::jni_zero::JavaRef<JArray<jobject>>& p0) {
+    return Java_Arrays_toString__ObjectArray(env, p0);
+  }
+
+};
+
+
+}  // namespace jni_zero_internal
+
+namespace java::util {
+using ArraysJni = ::jni_zero_internal::_CalledByNativesStatics<::java::util::JArrays>;
+}
+#ifndef _JNI_ZERO_ArraysJni_DEFINED
+#define _JNI_ZERO_ArraysJni_DEFINED
+using ::java::util::ArraysJni;
+#endif
+
+
+#pragma clang diagnostic pop
 #endif  // java_util_Arrays_JNI

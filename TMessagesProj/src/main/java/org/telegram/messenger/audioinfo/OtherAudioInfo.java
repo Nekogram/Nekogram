@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 
+
 import org.telegram.messenger.FileLog;
 
 import java.io.File;

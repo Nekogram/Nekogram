@@ -166,8 +166,8 @@ public class StealthModeAlert extends BottomSheet {
                     req.past = true;
                     stealthMode = new TL_stories.TL_storiesStealthMode();
                     stealthMode.flags |= 1 + 2;
-                    stealthMode.cooldown_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() +MessagesController.getInstance(currentAccount).stealthModeCooldown;
-                    stealthMode.active_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + MessagesController.getInstance(currentAccount).stealthModeFuture;
+                    stealthMode.cooldown_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + (int) MessagesController.getInstance(currentAccount).config.stealthModeCooldown.getSeconds();
+                    stealthMode.active_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + (int) MessagesController.getInstance(currentAccount).config.stealthModeFuture.getSeconds();
                     storiesController.setStealthMode(stealthMode);
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
 

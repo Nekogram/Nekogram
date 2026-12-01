@@ -263,7 +263,7 @@ public class RichQuote {
             return null;
         }
         final RichMessageLayout layout = messageObject.richLayout;
-        final int maxLength = MessagesController.getInstance(messageObject.currentAccount).quoteLengthMax;
+        final int maxLength = MessagesController.getInstance(messageObject.currentAccount).config.quoteLengthMax.get();
 
         final ArrayList<TL_iv.RichText> nodes = collectNodes(layout.richMessage);
         final IdentityHashMap<TL_iv.RichText, Integer> indices = new IdentityHashMap<>();

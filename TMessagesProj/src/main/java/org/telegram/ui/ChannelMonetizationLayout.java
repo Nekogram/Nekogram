@@ -230,7 +230,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
         titleInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(formatString(R.string.MonetizationInfo, 50), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
             fragment.showDialog(makeLearnSheet(context, false, resourcesProvider));
         }, resourcesProvider), true);
-        balanceInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(MessagesController.getInstance(currentAccount).channelRevenueWithdrawalEnabled ? R.string.MonetizationBalanceInfo : R.string.MonetizationBalanceInfoNotAvailable), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
+        balanceInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(MessagesController.getInstance(currentAccount).config.channelRevenueWithdrawalEnabled.get() ? R.string.MonetizationBalanceInfo : R.string.MonetizationBalanceInfoNotAvailable), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
             Browser.openUrl(getContext(), getString(R.string.MonetizationBalanceInfoLink));
         }), true);
         final int proceedsInfoText = starsRevenueAvailable && tonRevenueAvailable ? R.string.MonetizationProceedsStarsTONInfo : starsRevenueAvailable ? R.string.MonetizationProceedsStarsInfo : R.string.MonetizationProceedsTONInfo;
@@ -293,7 +293,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
         balanceLayout.addView(balanceSubtitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 17, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 22, 4, 22, 0));
 
         balanceButton = new ButtonWithCounterView(context, resourcesProvider).setRound();
-        balanceButton.setEnabled(MessagesController.getInstance(currentAccount).channelRevenueWithdrawalEnabled);
+        balanceButton.setEnabled(MessagesController.getInstance(currentAccount).config.channelRevenueWithdrawalEnabled.get());
         balanceButton.setText(getString(R.string.MonetizationWithdraw), false);
         balanceButton.setVisibility(View.GONE);
         balanceButton.setOnClickListener(v -> {
@@ -435,16 +435,16 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
                 return;
             }
 
-            if (starsBalanceEditTextValue < MessagesController.getInstance(currentAccount).starsRevenueWithdrawalMin) {
+            if (starsBalanceEditTextValue < MessagesController.getInstance(currentAccount).config.starsRevenueWithdrawalMin.get()) {
                 Drawable starDrawable = getContext().getResources().getDrawable(R.drawable.star_small_inner).mutate();
-                BulletinFactory.of(fragment).createSimpleBulletin(starDrawable, AndroidUtilities.replaceSingleTag(LocaleController.formatPluralString("BotStarsWithdrawMinLimit", (int) MessagesController.getInstance(currentAccount).starsRevenueWithdrawalMin), () -> {
+                BulletinFactory.of(fragment).createSimpleBulletin(starDrawable, AndroidUtilities.replaceSingleTag(LocaleController.formatPluralString("BotStarsWithdrawMinLimit", (int) MessagesController.getInstance(currentAccount).config.starsRevenueWithdrawalMin.get()), () -> {
                     Bulletin.hideVisible();
-                    if (starsBalance.amount < MessagesController.getInstance(currentAccount).starsRevenueWithdrawalMin) {
+                    if (starsBalance.amount < MessagesController.getInstance(currentAccount).config.starsRevenueWithdrawalMin.get()) {
                         starsBalanceEditTextAll = true;
                         starsBalanceEditTextValue = starsBalance.amount;
                     } else {
                         starsBalanceEditTextAll = false;
-                        starsBalanceEditTextValue = MessagesController.getInstance(currentAccount).starsRevenueWithdrawalMin;
+                        starsBalanceEditTextValue = MessagesController.getInstance(currentAccount).config.starsRevenueWithdrawalMin.get();
                     }
                     starsBalanceEditTextIgnore = true;
                     starsBalanceEditText.setText(Long.toString(starsBalanceEditTextValue));
@@ -1008,7 +1008,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
                 items.add(UItem.asCustom(balanceLayout));
                 items.add(UItem.asShadow(-5, balanceInfo));
 
-                final int switchOffLevel = MessagesController.getInstance(currentAccount).channelRestrictSponsoredLevelMin;
+                final int switchOffLevel = MessagesController.getInstance(currentAccount).config.channelRestrictSponsoredLevelMin.get();
                 items.add(UItem.asCheck(CHECK_SWITCHOFF, PeerColorActivity.withLevelLock(getString(R.string.MonetizationSwitchOff), currentBoostLevel < switchOffLevel ? switchOffLevel : 0)).setChecked(currentBoostLevel >= switchOffLevel && switchOffValue));
                 items.add(UItem.asShadow(-8, getString(R.string.MonetizationSwitchOffInfo)));
             }
@@ -1019,7 +1019,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
                 items.add(UItem.asShadow(-6, starsBalanceInfo));
             }
         }
-        if (ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(currentAccount).getChat(-dialogId)) && MessagesController.getInstance(currentAccount).starrefConnectAllowed) {
+        if (ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(currentAccount).getChat(-dialogId)) && MessagesController.getInstance(currentAccount).config.starrefConnectAllowed.get()) {
             items.add(AffiliateProgramFragment.ColorfulTextCell.Factory.as(BUTTON_AFFILIATE, Theme.getColor(Theme.key_color_green, resourcesProvider), R.drawable.filled_earn_stars, applyNewSpan(getString(R.string.ChannelAffiliateProgramRowTitle)), getString(R.string.ChannelAffiliateProgramRowText)));
             items.add(UItem.asShadow(-7, null));
         }
@@ -1033,7 +1033,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
 
     private void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == CHECK_SWITCHOFF) {
-            if (currentBoostLevel < MessagesController.getInstance(currentAccount).channelRestrictSponsoredLevelMin) {
+            if (currentBoostLevel < MessagesController.getInstance(currentAccount).config.channelRestrictSponsoredLevelMin.get()) {
                 if (boostsStatus == null) return;
                 LimitReachedBottomSheet sheet = new LimitReachedBottomSheet(fragment, getContext(), LimitReachedBottomSheet.TYPE_BOOSTS_FOR_ADS, currentAccount, resourcesProvider);
                 sheet.setDialogId(dialogId);

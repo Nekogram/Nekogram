@@ -96,6 +96,11 @@ public class PlayPauseDrawable extends Drawable {
         canvas.restore();
     }
 
+    /** [PLAY-ONE-SHAPE] 0 = the play state at rest, 1 = pause */
+    public float getProgress() {
+        return progress;
+    }
+
     public void setPause(boolean pause) {
         setPause(pause, true);
     }

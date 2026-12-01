@@ -404,6 +404,9 @@ public class DictationGlow {
 
     // [VOICE-FIELD-GLOW-TUNE] Night-only multipliers (1 = the dictation's own look; the voice field sets its calmer ones)
     private float nStroke = 1f, nGlow = 1f, nSat = 1f;
+    /** [VOICE-FIELD-RIM-STILL] Day: the bright rim's strength (1 = as tuned). The voice field takes it to 0 while an
+     *  Enhance / style runs, so the band doesn't flash along the outline (it read as a glint). */
+    public float dayRimK = 1f;
 
     public void setNightTune(float stroke, float glow, float saturation) {
         nStroke = stroke;
@@ -458,7 +461,7 @@ public class DictationGlow {
             s.setFloatUniform("uHaloS", DictationGlowConfig.get(DictationGlowConfig.HALO_STRENGTH));
             s.setFloatUniform("uLift", DictationGlowConfig.get(DictationGlowConfig.LIFT));
             s.setFloatUniform("uRimW", DictationGlowConfig.get(DictationGlowConfig.RIM_WIDTH));
-            s.setFloatUniform("uRimB", DictationGlowConfig.get(DictationGlowConfig.RIM_BRIGHTNESS));
+            s.setFloatUniform("uRimB", DictationGlowConfig.get(DictationGlowConfig.RIM_BRIGHTNESS) * (dark ? 1f : dayRimK));
             s.setFloatUniform("uRim", Color.red(dayPal[4]) / 255f, Color.green(dayPal[4]) / 255f, Color.blue(dayPal[4]) / 255f);
             shaderPaint.setBlendMode(dark ? BlendMode.PLUS : BlendMode.SRC_OVER);
             canvas.drawRect(bubble.left - halo, bubble.top - halo, bubble.right + halo, bubble.bottom + halo, shaderPaint);
@@ -482,7 +485,7 @@ public class DictationGlow {
         canvas.drawRoundRect(bubble, radius, radius, fallbackHalo);
         fallbackRim.setShader(g);
         fallbackRim.setStrokeWidth(dp(1.3f));
-        fallbackRim.setAlpha((int) (255 * Math.min(1f, intensity * .9f * (dark ? nStroke : 1f)))); // [VOICE-FIELD-GLOW-TUNE]
+        fallbackRim.setAlpha((int) (255 * Math.min(1f, intensity * .9f * (dark ? nStroke : dayRimK)))); // [VOICE-FIELD-GLOW-TUNE] [VOICE-FIELD-RIM-STILL]
         tmp.set(bubble);
         tmp.inset(dp(.6f), dp(.6f));
         canvas.drawRoundRect(tmp, radius, radius, fallbackRim);

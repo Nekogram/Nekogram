@@ -249,7 +249,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
     public PollCreateActivity(ChatActivity chatActivity, boolean todo, Boolean quiz) {
         super();
         this.todo = todo;
-        this.maxAnswersCount = todo ? getMessagesController().todoItemsMax : getMessagesController().config.pollAnswersMax.get();
+        this.maxAnswersCount = todo ? getMessagesController().config.todoItemsMax.get() : getMessagesController().config.pollAnswersMax.get();
         answers = new CharSequence[maxAnswersCount];
         answersChecks = new boolean[maxAnswersCount];
         parentFragment = chatActivity;
@@ -910,8 +910,8 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                 }
             }
         }
-        final int maxQuestionLength = todo ? getMessagesController().todoTitleLengthMax : ChatAttachAlertPollLayout.MAX_QUESTION_LENGTH;
-        final int maxAnswerLength = todo ? getMessagesController().todoItemLengthMax : ChatAttachAlertPollLayout.MAX_ANSWER_LENGTH;
+        final int maxQuestionLength = todo ? getMessagesController().config.todoTitleLengthMax.get() : ChatAttachAlertPollLayout.MAX_QUESTION_LENGTH;
+        final int maxAnswerLength = todo ? getMessagesController().config.todoItemLengthMax.get() : ChatAttachAlertPollLayout.MAX_ANSWER_LENGTH;
         if (!TextUtils.isEmpty(ChatAttachAlertPollLayout.getFixedString(solutionString)) && solutionString.length() > ChatAttachAlertPollLayout.MAX_SOLUTION_LENGTH) {
             enabled = false;
         } else if (TextUtils.isEmpty(ChatAttachAlertPollLayout.getFixedString(questionString)) || questionString.length() > maxQuestionLength) {
@@ -1058,14 +1058,14 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
         int max;
         int left;
         if (index == questionRow) {
-            max = todo ? getMessagesController().todoTitleLengthMax : ChatAttachAlertPollLayout.MAX_QUESTION_LENGTH;
+            max = todo ? getMessagesController().config.todoTitleLengthMax.get() : ChatAttachAlertPollLayout.MAX_QUESTION_LENGTH;
             left = max - (questionString != null ? questionString.length() : 0);
         } else if (index == solutionRow) {
             max = ChatAttachAlertPollLayout.MAX_SOLUTION_LENGTH;
             left = ChatAttachAlertPollLayout.MAX_SOLUTION_LENGTH - (solutionString != null ? solutionString.length() : 0);
         } else if (index >= answerStartRow && index < answerStartRow + answersCount) {
             index -= answerStartRow;
-            max = todo ? getMessagesController().todoItemLengthMax : ChatAttachAlertPollLayout.MAX_ANSWER_LENGTH;
+            max = todo ? getMessagesController().config.todoItemLengthMax.get() : ChatAttachAlertPollLayout.MAX_ANSWER_LENGTH;
             left = max - (answers[index] != null ? answers[index].length() : 0);
         } else {
             return;

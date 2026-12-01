@@ -177,6 +177,8 @@ final class WidgetSandboxBackend implements WidgetSandboxPainter.Resources, Widg
         // once each saw room for theirs.
         synchronized (images) {
             if (imageBytes + pixels.length > MAX_IMAGE_BYTES) return;
+            // As many as the renderer keeps (renderer.cpp MAX_IMAGES): small ones would stay within the bytes forever.
+            if (images.size() >= MAX_IMAGES && !images.containsKey(id)) return;
             imageBytes += pixels.length;
         }
         Bitmap image;
@@ -212,6 +214,7 @@ final class WidgetSandboxBackend implements WidgetSandboxPainter.Resources, Widg
     }
 
     static final long MAX_IMAGE_PIXELS = 4 * 1024 * 1024, MAX_IMAGE_BYTES = 32L * 1024 * 1024;
+    private static final int MAX_IMAGES = 1024;
 
     /** A data: URL's image within the limits, `imageBytes` already taken; null when it is none. */
     static Bitmap decodeImage(String url, long imageBytes) {

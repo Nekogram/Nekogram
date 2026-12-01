@@ -73,6 +73,7 @@ public class EntityView extends FrameLayout {
     private float previousLocationCX,  previousLocationCY;
     public boolean hasPanned = false;
     public boolean hasReleased = false;
+    protected boolean touching; // a finger is on the entity or on its selection handles
     private boolean hasTransformed = false;
     private boolean announcedDrag = false;
     private boolean announcedMultitouchDrag = false;
@@ -260,6 +261,7 @@ public class EntityView extends FrameLayout {
         hasPanned = false;
         hasTransformed = false;
         hasReleased = true;
+        touching = false;
         announcedSelection = false;
 
         stickyAngleRunnableValue = currentStickyAngle;
@@ -372,6 +374,7 @@ public class EntityView extends FrameLayout {
                 previousLocationCY = y;
                 handled = true;
                 hasReleased = false;
+                touching = true;
 
                 if (getParent() instanceof EntitiesContainerView && (stickyX != STICKY_NONE || stickyY != STICKY_NONE)) {
                     ((EntitiesContainerView) getParent()).invalidate();
@@ -897,6 +900,7 @@ public class EntityView extends FrameLayout {
                         previousLocationCX = x;
                         previousLocationCY = y;
                         hasReleased = false;
+                        touching = true;
                         handled = true;
 
                         if (getParent() instanceof EntitiesContainerView) {

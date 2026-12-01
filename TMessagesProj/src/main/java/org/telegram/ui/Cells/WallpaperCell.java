@@ -182,6 +182,9 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
                         }
                         patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
                     } else {
+                        if (wallPaper.path == null) {
+                            imageView.setBackground(new MotionBackgroundDrawable(wallPaper.color, wallPaper.gradientColor1, 0, 0, true));
+                        }
                         patternColor = AndroidUtilities.getPatternColor(wallPaper.color);
                     }
                     if (Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug)) {

@@ -31,6 +31,8 @@ public class TL_stars {
         public int locked_until_date;
         public boolean can_upgrade;
         public boolean auction;
+        /** starGift.new: a new gift of the store, marked with the "new" ribbon. */
+        public boolean is_new;
         public long id;
         public long gift_id;
         public TLRPC.Document sticker;
@@ -1367,6 +1369,7 @@ public class TL_stars {
             flags = setFlag(flags, FLAG_10, peer_color_available);
             flags = setFlag(flags, FLAG_11, auction);
             flags = setFlag(flags, FLAG_13, background != null);
+            flags = setFlag(flags, FLAG_14, is_new);
             stream.writeInt32(flags);
             stream.writeInt64(id);
             sticker.serializeToStream(stream);
@@ -1426,6 +1429,7 @@ public class TL_stars {
             limited_per_user = hasFlag(flags, FLAG_8);
             peer_color_available = hasFlag(flags, FLAG_10);
             auction = hasFlag(flags, FLAG_11);
+            is_new = hasFlag(flags, FLAG_14);
             id = stream.readInt64(exception);
             sticker = TLRPC.Document.TLdeserialize(stream, stream.readInt32(exception), exception);
             stars = stream.readInt64(exception);
@@ -6119,6 +6123,58 @@ public class TL_stars {
             stream.writeInt64(gift_id);
             if (hasFlag(flags, 8)) {
                 Vector.serialize(stream, attributes);
+            }
+            stream.writeString(offset);
+            stream.writeInt32(limit);
+        }
+    }
+
+    /**
+     * The market across several collections at once (up to appConfig stargifts_merged_resale_collections_limit) and a
+     * text search by the collections' and attributes' names. With several collections the model filter is ignored and
+     * the attributes come with rarity 0.
+     */
+    public static class getResaleStarGiftsMerged extends TLObject {
+        public static final int constructor = 0x6d2df2ad;
+
+        public int flags;
+        public boolean sort_by_price;
+        public boolean sort_by_num;
+        public boolean sort_desc;
+        public boolean stars_only;
+        public boolean ton_only;
+        public long attributes_hash;
+        public ArrayList<Long> gift_ids = new ArrayList<>();
+        public ArrayList<TL_stars.StarGiftAttributeId> attributes = new ArrayList<>();
+        public String query;
+        public String offset;
+        public int limit;
+
+        @Override
+        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+            return resaleStarGifts.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_1, sort_by_price);
+            flags = setFlag(flags, FLAG_2, sort_by_num);
+            flags = setFlag(flags, FLAG_3, attributes != null && !attributes.isEmpty());
+            flags = setFlag(flags, FLAG_4, sort_desc);
+            flags = setFlag(flags, FLAG_5, stars_only);
+            flags = setFlag(flags, FLAG_6, ton_only);
+            flags = setFlag(flags, FLAG_7, query != null && !query.isEmpty());
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt64(attributes_hash);
+            }
+            Vector.serializeLong(stream, gift_ids);
+            if (hasFlag(flags, FLAG_3)) {
+                Vector.serialize(stream, attributes);
+            }
+            if (hasFlag(flags, FLAG_7)) {
+                stream.writeString(query);
             }
             stream.writeString(offset);
             stream.writeInt32(limit);

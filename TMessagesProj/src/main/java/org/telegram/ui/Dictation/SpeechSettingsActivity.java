@@ -1,8 +1,8 @@
 // [DICTATION] Speech to text settings (opened from the ⚙ next to the dictation island): the on-device languages —
 // Auto-Detect, and per language its model's download (progress on every language of that model, then a checkmark;
-// without Auto-Detect the downloaded ones are switched on / off here) — on-device transcription of voice messages
-// (Premium), and whether languages tinyasr doesn't know may go to the system's speech service. Betas can delete the
-// downloaded models (with the VAD and tinylid) and the transcriptions made on this device.
+// without Auto-Detect the downloaded ones are switched on / off here) — and on-device transcription of voice messages
+// (Premium). The downloaded models (with the VAD and tinylid) can be deleted; betas can also delete the transcriptions
+// made on this device.
 package org.telegram.ui.Dictation;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -37,11 +37,39 @@ import java.util.ArrayList;
 
 public class SpeechSettingsActivity extends UniversalFragment {
 
+    // [NIGHT-ONE-ACCENT] user 11-25: Night — one accent from the filled buttons for the switch, the Hero demo and the blue
+    // section headers on this page (they were three blues: #229AF0 / #61A3D7 / #79C4FC). Day unchanged. Page-scoped trial.
+    private Theme.ResourcesProvider accentRp;
+
+    private boolean nightPage() {
+        return AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, super.getResourceProvider())) < .5f;
+    }
+
+    @Override
+    public Theme.ResourcesProvider getResourceProvider() {
+        if (accentRp == null) {
+            final Theme.ResourcesProvider base = super.getResourceProvider();
+            accentRp = key -> {
+                if (nightPage() && key == Theme.key_switchTrackChecked) {
+                    return Theme.getColor(Theme.key_featuredStickers_addButton, base);
+                }
+                if (nightPage() && key == Theme.key_windowBackgroundWhiteBlueHeader) {
+                    // accent TEXT: the same hue, lifted toward white so it reads lighter on the dark island
+                    return androidx.core.graphics.ColorUtils.blendARGB(Theme.getColor(Theme.key_featuredStickers_addButton, base), 0xFFFFFFFF, .28f);
+                }
+                return Theme.getColor(key, base);
+            };
+        }
+        return accentRp;
+    }
+
     private static final int ID_AUTO = 1;
-    private static final int ID_LOCAL = 2;
-    private static final int ID_GOOGLE = 3;
     private static final int ID_DELETE = 4;
     private static final int ID_DELETE_TRANSCRIPTIONS = 5;
+    private static final int ID_LIVE_TEXT = 6;
+    private static final int ID_SHOW_DETECTED = 8; // betas: tinylid's verdicts over a dictation
+    private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
+    private static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
 
     private Row autoRow;
@@ -57,7 +85,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
-        autoRow = new Row(context, null, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextAutoDetect), null, true);
+        autoRow = new Row(context, null, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextAutoDetect), false, true);
         // custom rows aren't clickable in UniversalAdapter: the rows take their own taps
         autoRow.setOnClickListener(v -> {
             DictationAsr.setAutoDetect(!DictationAsr.isAutoDetect());
@@ -72,6 +100,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
         return fragmentView;
     }
 
+    /** Delete All Languages: only with something to delete. */
+    private static boolean showDelete() {
+        return DictationAsr.anyDownloaded();
+    }
+
+    private boolean deleteShown;
+
     /** A row per language of the server's models (they change when its list arrives). */
     private void createLanguageRows(Context context) {
         final String[] langs = DictationAsr.languages();
@@ -80,10 +115,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
         for (int i = 0; i < langs.length; i++) {
             final DictationAsr.Model m = DictationAsr.modelOf(langs[i]);
             final boolean firstOfModel = i == 0 || DictationAsr.modelOf(langs[i - 1]) != m;
-            final boolean lastOfModel = i < langs.length - 1 && DictationAsr.modelOf(langs[i + 1]) != m;
+            // [LANG-TWO-LINE] user 11-27: two-line rows, a divider between all (the pack is told in the second line);
+            // the last language gets one too while Delete All Languages closes the block under it (see fillItems)
+            final boolean lastOfModel = i < langs.length - 1;
             // the name in the interface's language; the size on the first language of a model; a divider only between models
             final String name = DictationController.languageName(langs[i]); // in the app's language
-            final Row row = languageRows[i] = new Row(context, langs[i], name != null ? name : langs[i], firstOfModel && m.bytes > 0 ? m.size() : null, lastOfModel);
+            final Row row = languageRows[i] = new Row(context, langs[i], name != null ? name : langs[i], firstOfModel, lastOfModel);
             row.onName = () -> showVariants(row); // a language with variants: its name opens them
             row.setOnClickListener(v -> {
                 row.onClick();
@@ -103,7 +140,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
             listView.draw(c);
             c.restore();
         });
-        menu.setMinWidth(220).setAnchorFill(0).setKeepAnchorBackground(true);
+        // at most 6.5 rows (44 dp each, under the 6 dp top padding): the half row shows there's more to scroll to
+        menu.setMinWidth(220).setMaxHeight(6 + 44 * 6 + 22).setAnchorFill(0).setKeepAnchorBackground(true);
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
         final String current = DictationAsr.variant(row.model, row.lang);
         for (String tag : row.variants) {
@@ -129,6 +167,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
             listView.adapter.update(true);
             return;
         }
+        if (deleteShown != showDelete() && listView != null && listView.adapter != null) {
+            listView.adapter.update(true); // the first model came in / the last one went: Delete All Languages with it
+            return;
+        }
         updateRows();
     }
 
@@ -150,29 +192,118 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
     @Override
     protected CharSequence getTitle() {
-        return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextTitle);
+        return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPageTitle); // user 11-27: the page is "Transcription"
+    }
+
+    private View compactView;
+
+    private View compactRow(int icon, CharSequence title, CharSequence text) {
+        final android.content.Context ctx = getContext();
+        final FrameLayout row = new FrameLayout(ctx);
+        final android.widget.ImageView iv = new android.widget.ImageView(ctx);
+        iv.setImageResource(icon);
+        iv.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()), android.graphics.PorterDuff.Mode.SRC_IN));
+        // user 11-27: the icon 2+2 px larger (26 dp), the strokes as thin (the drawables' 1.5 scaled back), same centre
+        row.addView(iv, org.telegram.ui.Components.LayoutHelper.createFrame(26, 26, android.view.Gravity.LEFT | android.view.Gravity.TOP, -1, 5, 0, 0));
+        final android.widget.LinearLayout texts = new android.widget.LinearLayout(ctx);
+        texts.setOrientation(android.widget.LinearLayout.VERTICAL);
+        final android.widget.TextView t1 = new android.widget.TextView(ctx);
+        t1.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
+        t1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
+        t1.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+        t1.setText(title);
+        texts.addView(t1);
+        final android.widget.TextView t2 = new org.telegram.ui.Components.LinkSpanDrawable.LinksTextView(ctx, getResourceProvider());
+        t2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
+        t2.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider()));
+        t2.setLineSpacing(dp(1.5f), 1f);
+        t2.setText(text);
+        texts.addView(t2, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+        texts.setClipChildren(false);
+        texts.setClipToPadding(false);
+        row.setClipChildren(false);
+        row.addView(texts, org.telegram.ui.Components.LayoutHelper.createFrame(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, android.view.Gravity.TOP, 41, 0, 0, 0));
+        return row;
+    }
+
+    /** "Learn More ›" with an evenly rounded soft ripple (as the plate's own link) */
+    private android.widget.TextView createLearnMore() {
+        final android.widget.TextView link = new android.widget.TextView(getContext());
+        link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
+        final int blue = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
+        link.setTextColor(blue);
+        final android.text.SpannableStringBuilder lt = new android.text.SpannableStringBuilder(LocaleController.getString(R.string.SpeechToTextLearnMorePlain)).append(" >");
+        final org.telegram.ui.Components.ColoredImageSpan arrow = new org.telegram.ui.Components.ColoredImageSpan(R.drawable.msg_arrowright);
+        arrow.setColorKey(Theme.key_windowBackgroundWhiteBlueText4);
+        arrow.setSize(dp(16));
+        arrow.setWidth(dp(10));
+        arrow.setTranslateX(-dp(4.5f));
+        arrow.setTranslateY(dp(1));
+        lt.setSpan(arrow, lt.length() - 1, lt.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        link.setText(lt);
+        link.setPadding(dp(6.75f), dp(3), dp(5), dp(3));
+        final android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(dp(8));
+        link.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.multAlpha(blue, .14f)), null, mask));
+        link.setOnClickListener(v -> SpeechPrivacySheet.show(getContext(), getResourceProvider(), Theme.key_switchTrackChecked));
+        return link;
+    }
+
+    private View getCompactView() {
+        if (compactView == null) {
+            final android.widget.LinearLayout col = new android.widget.LinearLayout(getContext());
+            col.setOrientation(android.widget.LinearLayout.VERTICAL);
+            col.setPadding(dp(21), dp(16), dp(21), dp(13));
+            // user 11-27: three points — Dictation, Captions, 100% Private; Learn More ends the last one's line
+            // user 11-27: Learn More as its own view under the text — the link span's press box was cut square at the line
+            final View priv = compactRow(R.drawable.speech_row_lock, LocaleController.getString(R.string.SpeechToTextInformerPrivateTitle), LocaleController.getString(R.string.SpeechToTextInformerPrivateText));
+            final android.widget.LinearLayout privTexts = (android.widget.LinearLayout) ((FrameLayout) priv).getChildAt(1);
+            privTexts.addView(createLearnMore(), org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, android.view.Gravity.LEFT, -6.75f, -1, 0, 0)); // the plate's bottom padding takes the 3 dp back (a negative margin cut the ripple)
+            col.addView(compactRow(R.drawable.speech_row_mic, LocaleController.getString(R.string.SpeechToTextPlateTitle), LocaleController.getString(R.string.SpeechToTextInformerDictationText)));
+            col.addView(compactRow(R.drawable.speech_row_captions, LocaleController.getString(R.string.SpeechToTextCaptionsPlateTitle), LocaleController.getString(R.string.SpeechToTextInformerCaptionsText)),
+                org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
+            col.addView(priv,
+                org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
+            col.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+            compactView = col;
+        }
+        return compactView;
     }
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (DictationAsr.isLocalTranscriptionAvailable(currentAccount)) {
-            // user 11-14: the long title was cut ("…on-d…") — a short one, the rest in grey below (as Fallback to Google)
-            items.add(UItem.asCheck(ID_LOCAL, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextOnDevice)).setChecked(DictationAsr.isLocalTranscription(currentAccount)));
-            items.add(UItem.asShadow(android.text.TextUtils.concat(
-                org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextOnDeviceInfo), " ", // two lines with the link
-                SpeechPrivacySheet.learnMore(() -> SpeechPrivacySheet.show(getContext(), getResourceProvider())))));
-        }
+        items.add(UItem.asCustom(ID_COMPACT, getCompactView()));
+        items.add(UItem.asShadow(null));
+        items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
+        adapter.whiteSectionStart();
         items.add(UItem.asHeader(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
         if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
         }
+        deleteShown = showDelete();
+        if (languageRows.length > 0 && languageRows[languageRows.length - 1] != null) languageRows[languageRows.length - 1].setDivider(deleteShown);
+        if (deleteShown) items.add(UItem.asButton(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)).red());
+        adapter.whiteSectionEnd();
         items.add(UItem.asShadow(null));
-        items.add(UItem.asCheck(ID_GOOGLE, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextGoogleFallback)).setChecked(DictationAsr.isGoogleFallback()));
-        items.add(UItem.asShadow(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextGoogleFallbackInfo)));
+        final boolean local = DictationAsr.isLocalTranscription(currentAccount);
+        adapter.whiteSectionStart();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_DEVICE, LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice)).setChecked(local));
+        final android.text.SpannableStringBuilder cloud = new android.text.SpannableStringBuilder(LocaleController.getString(R.string.SpeechToTextTranscriptionCloud)).append("  *");
+        final android.graphics.drawable.Drawable star = org.telegram.ui.Components.Premium.PremiumGradient.getInstance().premiumStarMenuDrawable;
+        if (star != null) {
+            final android.graphics.drawable.Drawable s = new org.telegram.ui.Components.AnimatedEmojiDrawable.WrapSizeDrawable(star, dp(18), dp(18));
+            s.setBounds(0, 0, dp(18), dp(18));
+            cloud.setSpan(new android.text.style.ImageSpan(s, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), cloud.length() - 1, cloud.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!local));
+        adapter.whiteSectionEnd();
+        items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextTranscriptionInfo)));
         if (BuildVars.DEBUG_VERSION || BuildVars.isBetaApp()) {
-            items.add(UItem.asButton(ID_DELETE, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDeleteModels)).red());
-            items.add(UItem.asButton(ID_DELETE_TRANSCRIPTIONS, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDeleteTranscriptions)).red());
+            items.add(UItem.asCheck(ID_SHOW_DETECTED, "Show Detected Languages").setChecked(DictationAsr.isShowDetected())); // debugging: not translated
             items.add(UItem.asShadow(null));
         }
         updateRows();
@@ -188,8 +319,23 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
-            case ID_LOCAL:
-                DictationAsr.setLocalTranscription(currentAccount, !DictationAsr.isLocalTranscription(currentAccount));
+            case ID_TRANSCRIBE_DEVICE:
+            case ID_TRANSCRIBE_CLOUD: {
+                final boolean local = item.id == ID_TRANSCRIBE_DEVICE;
+                if (!local && !UserConfig.getInstance(currentAccount).isPremium()) {
+                    // [SPEECH-SETTINGS-WHERE] Premium only: the usual Premium toast, View opens the Premium sheet
+                    final org.telegram.ui.Components.Bulletin bulletin = org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.star_premium_2,
+                        AndroidUtilities.replaceTags(LocaleController.getString(R.string.SpeechToTextTranscriptionCloudPremium)),
+                        LocaleController.getString(R.string.ViewAction), org.telegram.ui.Components.Bulletin.DURATION_LONG,
+                        () -> showDialog(new org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet(this, org.telegram.ui.PremiumPreviewFragment.PREMIUM_FEATURE_VOICE_TO_TEXT, true)));
+                    if (bulletin.getLayout() instanceof org.telegram.ui.Components.Bulletin.LottieLayout) {
+                        ((org.telegram.ui.Components.Bulletin.LottieLayout) bulletin.getLayout()).textView.setMaxLines(5); // beside View the text is narrow: 3 lines cut it
+                    }
+                    bulletin.show();
+                    return;
+                }
+                if (local == DictationAsr.isLocalTranscription(currentAccount)) return;
+                DictationAsr.setLocalTranscription(currentAccount, local);
                 // open transcriptions made the other way close; opening one again makes it the new way
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (UserConfig.getInstance(a).isClientActivated()) {
@@ -197,13 +343,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
                     }
                 }
                 break;
-            case ID_GOOGLE:
-                DictationAsr.setGoogleFallback(!DictationAsr.isGoogleFallback());
+            }
+            case ID_LIVE_TEXT:
+                org.telegram.ui.VoiceLive.VoiceLive.setEnabled(!org.telegram.ui.VoiceLive.VoiceLive.isEnabled());
+                break;
+            case ID_SHOW_DETECTED:
+                DictationAsr.setShowDetected(!DictationAsr.isShowDetected());
                 break;
             case ID_DELETE:
                 DictationAsr.deleteAll();
-                updateRows();
-                return;
+                break; // the row leaves with the models
             case ID_DELETE_TRANSCRIPTIONS:
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (!UserConfig.getInstance(a).isClientActivated()) continue;
@@ -227,8 +376,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
     }
 
     /**
-     * "English  34MB" + on the right a checkmark (as in ItemOptions: a checkmark when on, nothing when off). A language
-     * not downloaded yet shows a blue Download pill there instead: tapped, its text turns into a spinner (same width), and
+     * "English  34 MB" (the size: only until the model is downloaded) + on the right a checkmark (as in ItemOptions: a
+     * checkmark when on, nothing when off). A language not downloaded yet shows a blue Download pill there instead:
+     * tapped, its text turns into a spinner (same width), and
      * once the model is in, the pill shrinks to .8 and fades out. A downloaded language whose model has a newer file the
      * background download skipped (off Wi-Fi / auto-download) shows an Update pill the same way, in place of its checkmark.
      * {@code lang} null: Auto-Detect.
@@ -238,15 +388,22 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final String lang;
         private String name; // a language with variants: with the one in use, "Uzbek (Latin)"
         private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG); // the ⌄ after it: a tap opens the variants
-        private final String size;
-        private final boolean divider;
+        private android.graphics.drawable.Drawable arrowDrawable; // [LANG-ARROW]
+        private final boolean showSize; // the first language of its model
+        private String size; // of the model, after the name until it's downloaded
+        private boolean divider;
         private final DictationAsr.Model model;
         private final CheckBox2 check;
         private final TextPaint namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final TextPaint sizePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint pillTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint sizePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        // the second line. startEndDiff: the common prefix and suffix stay, only the middle (the percent's digits) is swapped
+        private final org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable subText = new org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable(false, false, false, true, true) { // + by letter: the swapped part's characters cascade
+            @Override public void invalidateSelf() { Row.this.invalidate(); }
+        };
+        private final AnimatedFloat sizeT = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
         private final String DOWNLOAD = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDownload), UPDATE = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextUpdate);
         private String label = DOWNLOAD; // changes only while the pill is idle (its width stays during the spinner)
         private final RectF arc = new RectF();
@@ -255,6 +412,15 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final AnimatedFloat progressT = new AnimatedFloat(this, 0, 300, CubicBezierInterpolator.EASE_OUT_QUINT);
         private final AnimatedFloat downloadedT = new AnimatedFloat(this, 0, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
         private final AnimatedFloat downloadingT = new AnimatedFloat(this, 0, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
+        // [DOWNLOAD-PILL] user 11-27: the pill narrows to the right into a circle with the spinner; when the model is in, the
+        // spinner turns into a checkmark, holds ~2 s, and the circle shrinks away
+        private static final long SUCCESS_HOLD = 1800;
+        private final AnimatedFloat successT = new AnimatedFloat(this, 0, 380, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private final android.graphics.Path checkPath = new android.graphics.Path();
+        private final android.graphics.PathMeasure checkMeasure = new android.graphics.PathMeasure();
+        private final android.graphics.Path checkPart = new android.graphics.Path();
+        private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long successAt;
         private final org.telegram.ui.Components.ButtonBounce pillBounce = new org.telegram.ui.Components.ButtonBounce(this);
         private float spinAngle;
         private long spinLast;
@@ -265,12 +431,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
         View anchor; // over the name and its arrow: the variants menu grows from it
         Runnable onName;
 
-        Row(Context context, String lang, String name, String size, boolean divider) {
+        Row(Context context, String lang, String name, boolean showSize, boolean divider) {
             super(context);
             setWillNotDraw(false);
             this.lang = lang;
             this.name = name;
-            this.size = size;
+            this.showSize = showSize;
             this.divider = divider;
             model = lang != null ? DictationAsr.modelOf(lang) : null;
             variants = model != null ? model.variants(lang) : new String[0];
@@ -284,11 +450,17 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 arrowPaint.setStrokeJoin(Paint.Join.ROUND);
             }
             namePaint.setTextSize(dp(16));
-            sizePaint.setTextSize(dp(14));
             ringPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStrokeCap(Paint.Cap.ROUND);
             ringPaint.setStrokeWidth(dpf2(2));
             pillTextPaint.setTextSize(dp(14));
+            subText.setTextSize(dp(14));
+            // 400 ms ease-out-quint, the swapped characters one after another (a wave 6 text sizes wide: each takes
+            // about three quarters of the 400 ms), scaling from / to .8; a newer text cancels a running change
+            subText.setAnimationProperties(.3f, 0, 400, 6f, CubicBezierInterpolator.EASE_OUT_QUINT);
+            subText.setScaleProperty(.2f);
+            subText.setAllowCancel(true);
+            subText.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
             pillTextPaint.setTypeface(AndroidUtilities.bold());
             // the ItemOptions checkmark: no circle, nothing when off
             check = new CheckBox2(context, 26);
@@ -302,8 +474,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
             setFocusable(true);
             update();
             progressT.force(progress);
+            sizeT.force(downloaded ? 0 : 1);
             downloadedT.force(pill() ? 0 : 1);
             downloadingT.force(busy() ? 1 : 0);
+        }
+
+        void setDivider(boolean divider) {
+            if (this.divider == divider) return;
+            this.divider = divider;
+            requestLayout();
+            invalidate();
         }
 
         void update() {
@@ -314,7 +494,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                     requestLayout();
                 }
             }
-            final boolean wasDownloading = downloading;
+            final boolean wasDownloading = downloading, wasDownloaded = downloaded;
             if (model == null) {
                 downloaded = true;
                 on = DictationAsr.isAutoDetect();
@@ -329,8 +509,23 @@ public class SpeechSettingsActivity extends UniversalFragment {
             downloading = loading && (!downloaded || updating);
             updatable = downloaded && !downloading && DictationAsr.updatableModel(lang) != null;
             if (pill() && !downloading) label = downloaded ? UPDATE : DOWNLOAD;
+            size = showSize && model != null && model.bytes > 0 ? model.size() : null;
             progress = model != null ? DictationAsr.languageProgress(lang) : 0;
-            check.setChecked(on, isAttachedToWindow());
+            if (wasDownloading && !downloading && downloaded && isAttachedToWindow()) {
+                successAt = android.os.SystemClock.uptimeMillis();
+                postDelayed(this::update, SUCCESS_HOLD + 20);
+            }
+            if (downloading) successAt = 0;
+            if (wasDownloaded && !downloaded && !downloading) {
+                // [DOWNLOAD-PILL] user 11-27: deleted — the Download pill grows back as itself (it came back as the circle with
+                // the old checkmark / spinner widening into it: a blink under the tick)
+                successAt = 0;
+                successT.force(0);
+                downloadingT.force(0);
+            }
+            check.setChecked(on, isAttachedToWindow() && !success());
+            final CharSequence sub = subtitle();
+            subText.setText(sub != null ? sub : "", isAttachedToWindow() && !LocaleController.isRTL);
             if (wasDownloading && !downloading && downloaded && isAttachedToWindow() && AndroidUtilities.isAccessibilityTouchExplorationEnabled()) {
                 announceForAccessibility(LocaleController.formatString(R.string.SpeechToTextAccDownloaded, name));
             }
@@ -340,14 +535,31 @@ public class SpeechSettingsActivity extends UniversalFragment {
             invalidate();
         }
 
+        /** [LANG-TWO-LINE] Auto-Detect: what it does (and, off, what the ticks mean); a language: downloaded, downloading
+         *  (with its progress), or the pack's size */
+        private CharSequence subtitle() {
+            if (model == null) return null; // user 11-27: Auto-Detect without a second line
+            if (downloading) {
+                return LocaleController.formatString(R.string.SpeechToTextLangDownloading, Math.round(progress * 100));
+            }
+            if (downloaded) return LocaleController.getString(R.string.SpeechToTextLangDownloaded);
+            // user 11-27: no "with …" list — a pack's languages all turn Downloaded together
+            return model.bytes > 0 ? model.size() : null;
+        }
+
         /** The pill is up: Download, or Update, or its spinner. */
         private boolean pill() {
-            return !downloaded || updatable || downloading;
+            return !downloaded || updatable || downloading || success();
+        }
+
+        /** [DOWNLOAD-PILL] just downloaded: the circle holds its checkmark */
+        private boolean success() {
+            return successAt != 0 && android.os.SystemClock.uptimeMillis() - successAt < SUCCESS_HOLD;
         }
 
         /** The spinner in the pill: downloading, and on as the pill fades out after it. */
         private boolean busy() {
-            return downloading || !pill();
+            return downloading || success() || !pill();
         }
 
         private void onPillClick() {
@@ -377,7 +589,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             super.onInitializeAccessibilityNodeInfo(info);
             // all drawn on the canvas: "Uzbek (Latin), 34 MB, Not downloaded", a checkbox once downloaded
             final StringBuilder text = new StringBuilder(name);
-            if (size != null) text.append(", ").append(size);
+            if (size != null && !downloaded) text.append(", ").append(size);
             if (downloading) {
                 text.append(", ").append(LocaleController.formatString(R.string.SpeechToTextAccDownloading, Math.round(progress * 100)));
             } else if (!downloaded) {
@@ -414,6 +626,25 @@ public class SpeechSettingsActivity extends UniversalFragment {
             return super.performAccessibilityAction(action, arguments);
         }
 
+        /**
+         * The name's width, after scaling it down to fit beside the widest pill (Download / Update) — pill or not, so it
+         * keeps its scale once the model is in. The pack's size is on the second line: it takes no room here.
+         */
+        private float fitName() {
+            namePaint.setTextSize(dp(16));
+            sizePaint.setTextSize(dp(14));
+            float nameW = namePaint.measureText(name);
+            if (getWidth() <= 0) return nameW;
+            final float pillW = Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)) + dp(28);
+            // between the name (its arrow) and the pill: as much as left of the name
+            final float avail = getWidth() - dp(21) - (anchor != null ? dp(18) : 0) - dp(21) - pillW - dp(17);
+            if (nameW > avail && avail > 0) {
+                namePaint.setTextSize(dp(16) * Math.max(.6f, avail / nameW));
+                nameW = namePaint.measureText(name);
+            }
+            return nameW;
+        }
+
         /** The name and its arrow, where a tap opens the variants (none: no variants). */
         private boolean onNameArea(float x) {
             if (anchor == null || onName == null) return false;
@@ -424,7 +655,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
             if (anchor != null) {
-                final int w = (int) (namePaint.measureText(name) + dp(6 + 12)), h = dp(34), y = (dp(50) - h) / 2;
+                final int w = (int) (fitName() + dp(6 + 12)), h = dp(34), y = Math.round((model == null ? dp(25) : dp(21.5f)) - h / 2f); // [LANG-TWO-LINE] on the name's line
                 final int x = LocaleController.isRTL ? getWidth() - dp(21) - w : dp(21);
                 anchor.layout(x - dp(6), y, x + w + dp(6), y + h);
             }
@@ -466,44 +697,52 @@ public class SpeechSettingsActivity extends UniversalFragment {
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(50) + (divider ? 1 : 0), MeasureSpec.EXACTLY));
+                MeasureSpec.makeMeasureSpec(dp(model == null ? 50 : 64) + (divider ? 1 : 0), MeasureSpec.EXACTLY)); // [LANG-TWO-LINE] Auto-Detect one line
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             final boolean rtl = LocaleController.isRTL;
-            final int gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
             final int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
-            final float cy = dp(25);
+            final float cy = model == null ? dp(25) : dp(32); // the pill / tick: centred on the row
+            final float nameCy = model == null ? dp(25) : dp(21.5f); // [LANG-TWO-LINE] the name on the first line, its state under it
             namePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            sizePaint.setColor(gray);
-            float nameW = namePaint.measureText(name);
-            final float baseline = cy + dp(5.5f);
+            sizePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+            float nameW = fitName();
+            final float baseline = nameCy + dp(5.5f) * namePaint.getTextSize() / dp(16);
             canvas.drawText(name, rtl ? getWidth() - dp(21) - nameW : dp(21), baseline, namePaint);
             if (anchor != null) { // a small ⌄ after the name: it opens the variants
-                arrowPaint.setColor(gray);
-                final float ax = rtl ? getWidth() - dp(21) - nameW - dp(12) : dp(21) + nameW + dp(12);
-                canvas.drawLine(ax - dp(4.5f), cy - dp(2), ax, cy + dp(2.5f), arrowPaint);
-                canvas.drawLine(ax, cy + dp(2.5f), ax + dp(4.5f), cy - dp(2), arrowPaint);
+                // [LANG-ARROW] user 11-25: the permissions' arrow (arrow_more, 16 dp) in the text colour — two stroked lines
+                // with their own joint read crooked
+                if (arrowDrawable == null) arrowDrawable = getContext().getResources().getDrawable(R.drawable.arrow_more).mutate();
+                arrowDrawable.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), android.graphics.PorterDuff.Mode.MULTIPLY));
+                final float ax = rtl ? getWidth() - dp(21) - nameW - dp(11) : dp(21) + nameW + dp(11); // user 11-25: 1 dp closer to the name
+                final int as = dp(16);
+                arrowDrawable.setBounds(Math.round(ax - as / 2f), Math.round(nameCy - as / 2f), Math.round(ax - as / 2f) + as, Math.round(nameCy - as / 2f) + as);
+                arrowDrawable.draw(canvas);
                 nameW += dp(18);
             }
-            if (size != null) {
-                final float sizeW = sizePaint.measureText(size);
-                canvas.drawText(size, rtl ? getWidth() - dp(21) - nameW - dp(8) - sizeW : dp(21) + nameW + dp(8), baseline, sizePaint);
-            }
+            // [LANG-TWO-LINE] the second line: what the row's state is
+            final float subRoom = pill() ? dp(130) : dp(64);
+            subText.setTextColor(sizePaint.getColor());
+            subText.setBounds(rtl ? subRoom : dp(21), dp(43) - dp(12), rtl ? getWidth() - dp(21) : getWidth() - subRoom, dp(43) + dp(12));
+            subText.draw(canvas);
 
             final float done = downloadedT.set(!pill());
             // the spinner stays on while the pill fades out after the download (a row without the pill never shows the text)
             final float busy = downloadingT.set(busy());
             final float p = progressT.set(progress);
+            final float ok = successT.set(successAt != 0);
             check.setAlpha(done);
             if (done < 1f) {
                 final float textW = pillTextPaint.measureText(label);
-                final float w = textW + dp(28), h = dp(30);
+                final float h = dp(30);
+                // [DOWNLOAD-PILL] narrows to a circle at its right end while busy
+                final float w = AndroidUtilities.lerp(textW + dp(28), h, busy);
                 final float right = rtl ? dp(17) + w : getWidth() - dp(17);
                 pill.set(right - w, cy - h / 2f, right, cy + h / 2f);
-                final float a = 1f - done;
-                final float sc = (1f - .2f * done) * pillBounce.getScale(.08f);
+                final float a = 1f - done * done;
+                final float sc = (1f - done) * pillBounce.getScale(.08f);
                 canvas.save();
                 canvas.scale(sc, sc, pill.centerX(), pill.centerY());
                 pillPaint.setColor(Theme.multAlpha(accent, a));
@@ -532,12 +771,34 @@ public class SpeechSettingsActivity extends UniversalFragment {
                     final float r = dp(8);
                     final float scy = pill.centerY() + (1f - busy) * shift;
                     arc.set(pill.centerX() - r, scy - r, pill.centerX() + r, scy + r);
-                    ringPaint.setColor(Theme.multAlpha(onAccent, a * busy));
-                    canvas.drawArc(arc, spinAngle - 90, 360f * Math.max(.1f, Math.min(.9f, p)), false, ringPaint);
+                    if (ok < 1f) {
+                        canvas.save();
+                        final float ss = 1f - .5f * ok;
+                        canvas.scale(ss, ss, arc.centerX(), arc.centerY());
+                        ringPaint.setColor(Theme.multAlpha(onAccent, a * busy * (1f - ok)));
+                        canvas.drawArc(arc, spinAngle - 90, 360f * Math.max(.1f, Math.min(.9f, p)), false, ringPaint);
+                        canvas.restore();
+                    }
+                    if (ok > 0f) { // [DOWNLOAD-PILL] the checkmark draws itself in as the spinner shrinks away
+                        final float cx = pill.centerX(), ccy = pill.centerY();
+                        checkPath.rewind();
+                        checkPath.moveTo(cx - dp(5.5f), ccy + dp(.5f));
+                        checkPath.lineTo(cx - dp(1.75f), ccy + dp(4.25f));
+                        checkPath.lineTo(cx + dp(5.75f), ccy - dp(3.75f));
+                        checkMeasure.setPath(checkPath, false);
+                        checkPart.rewind();
+                        checkMeasure.getSegment(0, checkMeasure.getLength() * ok, checkPart, true);
+                        checkPaint.setStyle(Paint.Style.STROKE);
+                        checkPaint.setStrokeWidth(dpf2(2.33f));
+                        checkPaint.setStrokeCap(Paint.Cap.ROUND);
+                        checkPaint.setStrokeJoin(Paint.Join.ROUND);
+                        checkPaint.setColor(Theme.multAlpha(onAccent, a));
+                        canvas.drawPath(checkPart, checkPaint);
+                    }
                 }
                 canvas.restore();
                 canvas.restore();
-                if (busy > 0f || done > 0f) invalidate();
+                if (busy > 0f || done > 0f || ok > 0f) invalidate();
             } else {
                 spinLast = 0;
             }

@@ -1,26 +1,48 @@
-// The widget engine process's own seccomp-bpf filter (WidgetEngineService#onCreate), on top of SELinux isolated_app and
-// the zygote's app filter: code that escapes the JavaScript engine or the renderer should find no way to start programs or processes, and as little
-// of the kernel's attack surface (device drivers, perf events, eBPF, userfaultfd, io_uring, keyrings, ptrace) as
-// possible.
+// The widget engine process's own seccomp-bpf filter (WidgetEngineService#filter, before the first session), on top of
+// SELinux isolated_app and the zygote's app filter: code that escapes the JavaScript engine or the renderer should find
+// the client's binder (WidgetGate on its side) as its only way out, no way to start programs, processes or threads,
+// no file to write or create (from Android 10 none to open but the fonts the client's file gate hands over: the file
+// broker below), no executable memory, and as little of the kernel's attack surface as possible.
 //
-// Three kinds of rule. The calls nothing in an app process makes and exploits do (KILL) end the process, which the
-// client restarts. Process creation and exec are refused (EPERM). The calls the engine has no use for but a system
-// library on some device might make (DENY: splice, kernel AIO, System V IPC, message queues, serving a socket,
-// MSG_OOB, ...) are refused with EPERM, so that a harmless caller fails softly.
+// The filter is a list of what is allowed, and every call not on it is refused with ENOSYS. The list is what the engine
+// processes call once the filter is on, found by tracing every call they made (the conformance set, the attack corpus,
+// the stress kit, the hostile client, the pool and boot runners, on QuickJS and on Nova, on Android 6, 9, 13 and 16),
+// and checked by running the same with the filter enforcing: a call refused in a way ART does not survive is on it.
+// What can be done before the filter is: the process's threads are started (a process of one widget's; one that runs
+// every widget keeps starting them), the bundles read, the time zone loaded, the log connected. ENOSYS, not
+// a kill, for what is not on the list: a call some vendor's library makes elsewhere should fail the way it fails on an
+// older kernel (bionic, Rust's std and most libraries take ENOSYS as "not here"), not take the widget down. Calls refused
+// on purpose are named on the list too (REFUSE), so that the audit log reads; some are allowed only before Android 10
+// (OLD), in private builds (LOGS: the log is a way out that is not the client's) or in a process that starts threads
+// (THREADS).
+//
+// Stricter rules. The calls nothing in an app process makes and exploits do (KILL) end the process, which the client
+// restarts. Process creation and exec are refused (EPERM). A few calls the engine has no use for but a system library
+// on some device might make (DENY: splice, kernel AIO, System V IPC, message queues, serving a socket, ...) are refused
+// with EPERM. Some are allowed with some arguments only (build()): ioctl's commands, openat's flags (never to write),
+// mmap's and mprotect's protection (never executable), tgkill's process (this one), prctl's option (a name), clone's
+// flags (bionic's thread, and only where threads may start), userfaultfd's mode (user faults only), futex's operation
+// (on the process's own futexes, no priority inheritance), madvise's advice.
 //
 // ioctl is the widest door a process has into the kernel: every driver whose node the device's policy lets an app
-// open (on a Qualcomm phone the FastRPC one, /dev/adsprpc-smd) takes its commands there. The engine needs a handful:
-// binder's, ashmem's, the terminal and file ones libc and Java make, and ART's on its userfaultfd. Those are let
-// through by their exact numbers (userfaultfd's by their type, new ones come with ART's updates); every other
-// command gets ENOTTY, what a file that does not know the command answers, before any driver sees it.
+// open (on a Qualcomm phone the FastRPC one, /dev/adsprpc-smd) takes its commands there. The engine needs binder's, two
+// of ashmem's before Android 10, and ART's on its userfaultfd. Those are let through by their exact numbers
+// (userfaultfd's by their type, new ones come with ART's updates); every other command gets ENOTTY, what a file that
+// does not know the command answers, before any driver sees it.
 //
-// Two modes. Enforce is the above. Audit: the same calls trap (SIGSYS); the handler records them, logged by a thread
-// as "TwidgetSeccomp" lines (an ioctl with its command), and makes the call itself through an escape hatch the filter
-// lets through (instruction_pointer at twidget_sc_gadget_ip), so nothing changes but the log: the way to see what a
-// device's engine calls before a rule is added. Process creation and exec are refused (EPERM) even then: they cannot
-// be redone from a signal handler, and the engine never needs them. A trapped call from a thread that has SIGSYS
-// blocked (a signal handler's: ART's GC makes userfaultfd ioctls from one) kills the process, the kernel resets the
-// handler; the allowed ioctls never trap, in either mode.
+// Two modes. Enforce is the above. Audit: the same calls trap (SIGSYS), the unlisted ones as well; the handler records
+// them, logged by a thread as one "TwidgetSeccomp" line per syscall number (an ioctl with its command, prctl with its
+// option, openat with its path, an unlisted call as "not on the list"), and makes the call itself through an escape
+// hatch the filter lets through (instruction_pointer at twidget_sc_gadget_ip), so nothing changes but the log: the way
+// to see what a device's engine calls that the list lacks. Audit alone does not show what enforcing breaks: a refused
+// call whose failure the caller does not survive is made there. Process creation, exec and a thread's start are
+// refused (EPERM) even then: they cannot be redone from a signal handler. A trapped call from a thread that has SIGSYS
+// blocked (a signal handler's, bionic's thread start) kills the process, the kernel resets the handler; the allowed
+// calls and ioctls never trap, in either mode.
+//
+// The program: the architecture, the ioctl block, the hot calls (one comparison each), the calls whose arguments are
+// looked at, then a binary search over the number ranges of the list, so that any other call is decided in about
+// eight comparisons however long the list is.
 //
 // Needs SECCOMP_FILTER_FLAG_TSYNC (Linux 3.17; every device from Android 8): ART's threads exist before the service
 // starts. A kernel without seccomp or TSYNC (ENOSYS, EINVAL: some Android 6/7 devices) gets no filter, and the service
@@ -30,37 +52,54 @@
 // alive and stuck, so there the dangerous calls trap instead (SIGSYS, with no handler of ours: its default ends the
 // process; code that took the handler over only gets its call refused).
 //
-// What the filter cannot narrow: 32-bit x86 reaches sockets through socketcall, whose arguments are in memory (bionic
-// has no other path there, so it stays allowed; the direct calls are filtered), openat (its path is in memory: which
-// nodes open is the device policy's; what can be done with one is the ioctl rule's), and the calls ART itself needs
-// with arguments an exploit wants too (mmap and mprotect with PROT_EXEC for the JIT, memfd_create, futex, prctl).
+// The list is by name; each ABI gets the numbers its headers have (the *64 and *_time64 variants, mmap2 and the *32
+// identity calls of 32-bit ARM and x86, ARM's private cacheflush and set_tls, x86's set_thread_area and x86_64's
+// arch_prctl). What the filter cannot narrow: 32-bit x86 reaches sockets through socketcall, whose arguments are in
+// memory (bionic has no other path there), and openat's path (which files and nodes open is the device policy's;
+// what can be done with a node is the ioctl rule's).
 
 #include <jni.h>
 #include <android/log.h>
 #include <asm/unistd.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/android/binder.h>
 #include <linux/ashmem.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
-#include <linux/incrementalfs.h>
+#include <linux/futex.h>
 #include <linux/seccomp.h>
+#include <linux/stat.h>
 #include <linux/userfaultfd.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <sched.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <time.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
+#include <sys/sysinfo.h>
+#include <sys/timerfd.h>
+#include <sys/utsname.h>
 #include <ucontext.h>
 #include <unistd.h>
+#include <linux/limits.h>
 
+#include <algorithm>
 #include <atomic>
+#include <map>
 #include <vector>
 
 #define TAG "TwidgetSeccomp"
@@ -77,15 +116,56 @@
 #ifndef SYS_SECCOMP
 #define SYS_SECCOMP 1
 #endif
-#ifndef CLONE_NEWTIME
-#define CLONE_NEWTIME 0x00000080
+#ifdef __NR_mseal
+#define TW_NR_mseal __NR_mseal
+#else
+#define TW_NR_mseal 462  // the same number on every architecture (Linux 6.10)
 #endif
-#ifndef CLONE_NEWCGROUP
-#define CLONE_NEWCGROUP 0x02000000
+// openat's flags that write: to write only or to read and write, to create, to truncate, to append, a nameless file
+// (O_TMPFILE without the O_DIRECTORY it carries).
+#ifndef __O_TMPFILE
+#define __O_TMPFILE (O_TMPFILE & ~O_DIRECTORY)
 #endif
-// Every namespace a clone could create: refused even with CLONE_THREAD (the kernel refuses most combinations itself).
-constexpr uint32_t CLONE_NEW_ANY = CLONE_NEWTIME | CLONE_NEWNS | CLONE_NEWCGROUP | CLONE_NEWUTS | CLONE_NEWIPC |
-        CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNET;
+constexpr uint32_t OPEN_WRITES = O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_APPEND | __O_TMPFILE;
+// futex: the operations bionic, ART and Rust's std make on the process's own futexes (FUTEX_PRIVATE_FLAG; the clock
+// flag aside): wait and wake, with a bitset or not, and ART's requeue of a condition's waiters; and a wait on a shared
+// one (bionic waits so for a system property, which another process changes). Before Android 10 ART wakes and requeues
+// shared ones too. Not the priority-inheritance operations, FUTEX_WAKE_OP or a shared wake from 10: the kernel's futex
+// bugs were found there.
+constexpr uint32_t FUTEX_OPS[] = {
+    FUTEX_WAIT_PRIVATE, FUTEX_WAKE_PRIVATE, FUTEX_WAIT_BITSET_PRIVATE, FUTEX_WAKE_BITSET_PRIVATE,
+    FUTEX_REQUEUE_PRIVATE, FUTEX_CMP_REQUEUE_PRIVATE, FUTEX_WAIT,
+};
+constexpr uint32_t FUTEX_OPS_OLD[] = {FUTEX_WAKE, FUTEX_CMP_REQUEUE};
+constexpr int FUTEX_CALLS[] = {
+    __NR_futex,
+#ifdef __NR_futex_time64
+    __NR_futex_time64,
+#endif
+};
+// madvise: memory given back, by the allocators and ART's heaps (MADV_FREE from Android 10's scudo). No other advice
+// (merging, fork's, hugepages, page-out, populating, ...): none is the engine's, and some had kernel bugs.
+constexpr uint32_t MADVISE_ADVICE[] = {MADV_DONTNEED, MADV_FREE};
+// The flags bionic's pthread_create passes to clone (the same since Android 5): a thread and nothing else.
+constexpr uint32_t THREAD_CLONE = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM |
+        CLONE_SETTLS | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
+// fcntl (and fcntl64 on 32-bit ABIs): its command in the second argument.
+constexpr int FCNTL_CALLS[] = {
+    __NR_fcntl,
+#ifdef __NR_fcntl64
+    __NR_fcntl64,
+#endif
+};
+// The calls that map memory, with its protection in the third argument.
+constexpr int MAP_CALLS[] = {
+#ifdef __NR_mmap
+    __NR_mmap,
+#endif
+#ifdef __NR_mmap2
+    __NR_mmap2,
+#endif
+    __NR_mprotect,
+};
 
 extern "C" long twidget_sc_gadget(long nr, long a0, long a1, long a2, long a3, long a4, long a5);
 extern "C" char twidget_sc_gadget_ip[];
@@ -198,10 +278,16 @@ twidget_sc_gadget_ip:
 
 namespace {
 
+// Strictest first: a number listed twice gets the stricter kind.
 enum Kind {
     KILL,     // never needed; enforce kills the process
     NO_PROC,  // process creation, exec: EPERM in both modes
     DENY,     // nothing the engine does; enforce answers EPERM
+    REFUSE,   // not needed, named for the log: ENOSYS, as any call not on the list
+    OLD,      // what the process needs before Android 10 (ALLOW there, REFUSE from 10)
+    LOGS,     // the log (liblog's writes to logd): ALLOW in private builds, REFUSE in releases
+    THREADS,  // a process that starts threads after the filter (one that runs every widget): ALLOW there only
+    ALLOW,    // what the process needs
 };
 
 struct Rule {
@@ -499,50 +585,225 @@ const Rule RULES[] = {
 #ifdef __NR_accept4
     R(accept4, DENY),
 #endif
+
+    // What the process calls once the filter is on, and nothing else: every call of the engine processes was traced
+    // (the conformance set, the attack corpus, the stress kit, the hostile client, the pool and boot runners, on QuickJS
+    // and on Nova, on Android 6, 9 and 16), and the list is what they made, plus the few calls such a run cannot reach
+    // that the process still needs, each said why. A thread's start and exit are in it only for a process that may
+    // start threads, and the calls whose arguments are looked at are not here (build()): ioctl, mmap, mprotect,
+    // openat, kill, tgkill, clone, userfaultfd, recvmsg, futex, madvise.
+    // Memory (mmap, mprotect and madvise: build()).
+    // mremap: ART's compacting GC moves its spaces with it.
+    R(munmap, ALLOW), R(membarrier, ALLOW), R(mremap, ALLOW),
+    // Descriptors the process has: what it reads and maps of a file it was given (openat: build()).
+    R(close, ALLOW), R(read, ALLOW), R(write, ALLOW),
+    R(lseek, ALLOW), R(fstat, ALLOW), R(pread64, ALLOW),
+    // A file's status by its path: before Android 10 only; from 10 the file broker's (build()). HWUI looks at an updated
+    // font's fs-verity bit with statx (/data/fonts) and ends the process when it cannot.
+    R(statx, OLD),
+    // A directory's entries: before Android 10 only. From 10 a path can be opened, never listed.
+    R(getdents64, OLD),
+    // The log, a way out that is not the client's: private builds only.
+    R(writev, LOGS),
+#if defined(__LP64__)
+    R(newfstatat, OLD),
+#else
+    R(_llseek, ALLOW), R(fstat64, ALLOW), R(fstatat64, OLD),
+#endif
+    // Waiting (futex: build()) and time.
+    R(epoll_pwait, ALLOW), R(nanosleep, ALLOW), R(clock_gettime, ALLOW), R(sched_yield, ALLOW),
+    R(gettimeofday, ALLOW),  // where the vDSO does not answer it (MIUI)
+    R(pselect6, OLD),
+#if !defined(__LP64__)
+    R(clock_gettime64, ALLOW), R(pselect6_time64, OLD),
+#endif
+    // The process and its threads (tgkill, to itself only, and prctl, a thread's name: build()). getpriority: ART
+    // aborts the process when it fails as a native thread attaches to it.
+    R(exit, ALLOW), R(exit_group, ALLOW), R(gettid, ALLOW), R(getpid, ALLOW), R(getuid, ALLOW), R(getrandom, ALLOW),
+    R(setpriority, ALLOW), R(getpriority, ALLOW),
+#if !defined(__LP64__)
+    R(getuid32, ALLOW),
+#endif
+#if defined(__x86_64__)
+    R(arch_prctl, ALLOW),  // the thread pointer
+#endif
+#if defined(__arm__)
+    // The thread pointer, and the instruction cache after ART's JIT writes code (into the cache it mapped at start).
+    {__ARM_NR_get_tls, "get_tls", ALLOW},
+    {__ARM_NR_cacheflush, "cacheflush", ALLOW},
+#endif
+    // Signals: the kernel's own way back (refused, every signal would end the process), masks, handlers, the
+    // alternate stack, and the wait of ART's signal catcher, which goes on after a request for the threads' stacks.
+    R(rt_sigreturn, ALLOW), R(restart_syscall, ALLOW), R(rt_sigprocmask, ALLOW), R(sigaltstack, ALLOW),
+    R(rt_sigtimedwait, ALLOW), R(rt_sigaction, ALLOW), R(faccessat, REFUSE), R(kill, REFUSE),
+#if !defined(__LP64__)
+    R(sigreturn, ALLOW), R(rt_sigtimedwait_time64, ALLOW),
+#endif
+#if defined(__i386__)
+    R(socketcall, ALLOW),  // bionic's only way to recvmsg on 32-bit x86: the filter cannot read its arguments
+#endif
+
+    // Not needed by the process once the filter is on: refused as any call not on the list, named for the audit log.
+    // A thread's start (set_robust_list, set_tid_address, the thread pointer of 32-bit ARM and x86) is allowed in
+    // build() for a process that may start threads.
+    R(msync, REFUSE), R(mlock, REFUSE), R(munlock, REFUSE), R(mlock2, REFUSE), R(mlockall, REFUSE),
+    R(munlockall, REFUSE), R(mincore, REFUSE), R(brk, REFUSE), R(memfd_create, REFUSE),
+    {TW_NR_mseal, "mseal", REFUSE}, R(close_range, REFUSE), R(readv, REFUSE), R(pwrite64, REFUSE), R(preadv, REFUSE),
+    R(pwritev, REFUSE), R(preadv2, REFUSE), R(pwritev2, REFUSE), R(sendfile, REFUSE),
+    R(statfs, REFUSE), R(fstatfs, REFUSE), R(truncate, REFUSE), R(ftruncate, REFUSE), R(fallocate, REFUSE),
+    R(readahead, REFUSE), R(faccessat2, REFUSE), R(readlinkat, REFUSE), R(mkdirat, REFUSE), R(unlinkat, REFUSE),
+    R(renameat, REFUSE), R(renameat2, REFUSE), R(symlinkat, REFUSE), R(linkat, REFUSE), R(fchmod, REFUSE),
+    R(fchmodat, REFUSE), R(utimensat, REFUSE), R(fsync, REFUSE), R(fdatasync, REFUSE), R(flock, REFUSE),
+    R(dup, REFUSE), R(dup3, REFUSE), R(pipe2, REFUSE), R(getcwd, REFUSE), R(chdir, REFUSE),
+    R(fchdir, REFUSE), R(umask, REFUSE), R(copy_file_range, REFUSE), R(getxattr, REFUSE), R(lgetxattr, REFUSE),
+    R(fgetxattr, REFUSE), R(listxattr, REFUSE), R(llistxattr, REFUSE), R(flistxattr, REFUSE),
+    R(inotify_init1, REFUSE), R(inotify_add_watch, REFUSE), R(inotify_rm_watch, REFUSE),
+#if !defined(__aarch64__)
+    R(open, REFUSE), R(stat, REFUSE), R(lstat, REFUSE), R(getdents, REFUSE), R(access, REFUSE), R(readlink, REFUSE),
+    R(mkdir, REFUSE), R(unlink, REFUSE), R(rmdir, REFUSE), R(rename, REFUSE), R(symlink, REFUSE), R(link, REFUSE),
+    R(chmod, REFUSE), R(dup2, REFUSE), R(pipe, REFUSE), R(inotify_init, REFUSE),
+#endif
+#if !defined(__LP64__)
+    R(sendfile64, REFUSE), R(stat64, REFUSE), R(lstat64, REFUSE), R(statfs64, REFUSE), R(fstatfs64, REFUSE),
+    R(truncate64, REFUSE), R(ftruncate64, REFUSE), R(utimensat_time64, REFUSE),
+#endif
+#if defined(__arm__)
+    R(arm_fadvise64_64, REFUSE), R(sync_file_range2, REFUSE),
+#else
+    R(fadvise64, REFUSE), R(sync_file_range, REFUSE),
+#endif
+#if defined(__i386__)
+    R(fadvise64_64, REFUSE),
+#endif
+    R(eventfd2, REFUSE), R(epoll_create1, REFUSE), R(epoll_ctl, REFUSE), R(epoll_pwait2, REFUSE), R(ppoll, REFUSE),
+    R(signalfd4, REFUSE), R(timerfd_create, REFUSE), R(timerfd_settime, REFUSE), R(timerfd_gettime, REFUSE),
+#if !defined(__aarch64__)
+    R(eventfd, REFUSE), R(epoll_create, REFUSE), R(epoll_wait, REFUSE), R(poll, REFUSE), R(signalfd, REFUSE),
+#endif
+#if !defined(__LP64__)
+    R(ppoll_time64, REFUSE), R(_newselect, REFUSE), R(timerfd_settime64, REFUSE), R(timerfd_gettime64, REFUSE),
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+    R(select, REFUSE),
+#endif
+    R(clock_getres, REFUSE), R(clock_nanosleep, REFUSE), R(times, REFUSE),
+    R(getitimer, REFUSE), R(setitimer, REFUSE), R(timer_create, REFUSE), R(timer_settime, REFUSE),
+    R(timer_gettime, REFUSE), R(timer_getoverrun, REFUSE), R(timer_delete, REFUSE),
+#if !defined(__LP64__)
+    R(clock_getres_time64, REFUSE), R(clock_nanosleep_time64, REFUSE), R(timer_settime64, REFUSE),
+    R(timer_gettime64, REFUSE),
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+    R(time, REFUSE),
+#endif
+    R(getppid, REFUSE), R(geteuid, REFUSE), R(getgid, REFUSE), R(getegid, REFUSE), R(getresuid, REFUSE),
+    R(getresgid, REFUSE), R(getgroups, REFUSE), R(getpgid, REFUSE), R(getsid, REFUSE), R(tkill, REFUSE),
+    R(wait4, REFUSE), R(waitid, REFUSE), R(capget, REFUSE),
+#if !defined(__LP64__)
+    R(geteuid32, REFUSE), R(getgid32, REFUSE), R(getegid32, REFUSE), R(getresuid32, REFUSE), R(getresgid32, REFUSE),
+    R(getgroups32, REFUSE),
+#endif
+#if !defined(__aarch64__)
+    R(getpgrp, REFUSE),
+#endif
+    R(sched_getaffinity, REFUSE), R(sched_setaffinity, REFUSE), R(sched_setattr, REFUSE), R(sched_getattr, REFUSE),
+    R(sched_get_priority_max, REFUSE), R(sched_get_priority_min, REFUSE), R(sched_rr_get_interval, REFUSE),
+    R(sched_setparam, REFUSE), R(sched_getparam, REFUSE), R(sched_setscheduler, REFUSE),
+    R(sched_getscheduler, REFUSE), R(ioprio_set, REFUSE), R(ioprio_get, REFUSE), R(getcpu, REFUSE),
+    R(setrlimit, REFUSE), R(prlimit64, REFUSE), R(getrusage, REFUSE), R(sysinfo, REFUSE), R(uname, REFUSE),
+#ifdef __NR_getrlimit
+    R(getrlimit, REFUSE),
+#endif
+#if !defined(__LP64__)
+    R(sched_rr_get_interval_time64, REFUSE), R(ugetrlimit, REFUSE),
+#endif
+    R(rt_sigsuspend, REFUSE), R(rt_sigpending, REFUSE), R(rt_sigqueueinfo, REFUSE), R(rt_tgsigqueueinfo, REFUSE),
+    R(connect, REFUSE), R(getsockname, REFUSE), R(getpeername, REFUSE), R(setsockopt, REFUSE), R(getsockopt, REFUSE),
+    R(shutdown, REFUSE),
+    R(set_robust_list, THREADS), R(set_tid_address, THREADS),
+#if defined(__arm__)
+    {__ARM_NR_set_tls, "set_tls", THREADS},
+#endif
+#if defined(__i386__)
+    R(set_thread_area, THREADS), R(get_thread_area, THREADS),
+#endif
+#ifdef __NR_socket
+    R(socket, REFUSE), R(socketpair, REFUSE),
+#endif
+#ifdef __NR_sendto
+    R(sendto, REFUSE),
+#endif
+#ifdef __NR_sendmsg
+    R(sendmsg, REFUSE),
+#endif
+#ifdef __NR_sendmmsg
+    R(sendmmsg, REFUSE),
+#endif
+#ifdef __NR_recvfrom
+    R(recvfrom, REFUSE),
+#endif
+#ifdef __NR_recvmmsg
+    R(recvmmsg, REFUSE),
+#endif
+#ifdef __NR_recvmmsg_time64
+    R(recvmmsg_time64, REFUSE),
+#endif
+
+    // Refused on purpose, the same as any call not on the list: identity and credentials (an isolated process has
+    // none to change), process groups, writing extended attributes, ownership, flushing whole file systems, more
+    // seccomp filters, introspection of other threads, and calls the process never makes that only add kernel
+    // surface (rseq, protection keys, landlock, futex_waitv, openat2, ...).
+    R(personality, REFUSE), R(capset, REFUSE), R(setuid, REFUSE), R(setgid, REFUSE), R(setreuid, REFUSE),
+    R(setregid, REFUSE), R(setresuid, REFUSE), R(setresgid, REFUSE), R(setfsuid, REFUSE), R(setfsgid, REFUSE),
+    R(setgroups, REFUSE), R(setpgid, REFUSE), R(setsid, REFUSE), R(setxattr, REFUSE), R(lsetxattr, REFUSE),
+    R(fsetxattr, REFUSE), R(removexattr, REFUSE), R(lremovexattr, REFUSE), R(fremovexattr, REFUSE),
+    R(fchown, REFUSE), R(fchownat, REFUSE), R(sync, REFUSE), R(syncfs, REFUSE), R(rseq, REFUSE),
+    R(get_robust_list, REFUSE), R(seccomp, REFUSE), R(openat2, REFUSE), R(get_mempolicy, REFUSE),
+    R(pkey_mprotect, REFUSE), R(pkey_alloc, REFUSE), R(pkey_free, REFUSE), R(futex_waitv, REFUSE),
+    R(landlock_create_ruleset, REFUSE), R(landlock_add_rule, REFUSE), R(landlock_restrict_self, REFUSE),
+    R(cachestat, REFUSE), R(map_shadow_stack, REFUSE),
+#if !defined(__LP64__)
+    R(setuid32, REFUSE), R(setgid32, REFUSE), R(setreuid32, REFUSE), R(setregid32, REFUSE), R(setresuid32, REFUSE),
+    R(setresgid32, REFUSE), R(setfsuid32, REFUSE), R(setfsgid32, REFUSE), R(setgroups32, REFUSE),
+    R(chown32, REFUSE), R(lchown32, REFUSE), R(fchown32, REFUSE), R(sigaction, REFUSE), R(sigprocmask, REFUSE),
+    R(sigsuspend, REFUSE), R(sigpending, REFUSE),
+#endif
+#if !defined(__aarch64__)
+    R(chown, REFUSE), R(lchown, REFUSE), R(utimes, REFUSE), R(futimesat, REFUSE), R(pause, REFUSE),
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+    R(utime, REFUSE), R(alarm, REFUSE),
+#endif
+#if defined(__i386__)
+    R(signal, REFUSE),
+#endif
 };
 #undef R
 
-// The ioctl commands let through, by their numbers (the low word of the argument, as the kernel reads it).
+// The ioctl commands let through, by their numbers (the low word of the argument, as the kernel reads it): the ones the
+// traced runs made.
 const uint32_t IOCTLS[] = {
-    // Binder: every call to and from the client. WRITE_READ in both sizes a 32-bit process may use (the binder
-    // protocol with 32-bit sizes on old kernels, 64-bit since).
+    // Binder, the process's only way out (WidgetGate on the client's side): every call to and from the client.
+    // WRITE_READ in both sizes a 32-bit process may use (the binder protocol with 32-bit sizes on old kernels, 64-bit
+    // since), and a binder thread that leaves the pool.
     static_cast<uint32_t>(_IOWR('b', 1, char[48])),
 #if !defined(__LP64__)
     static_cast<uint32_t>(_IOWR('b', 1, char[24])),
 #endif
-    static_cast<uint32_t>(BINDER_SET_IDLE_TIMEOUT),
-    static_cast<uint32_t>(BINDER_SET_MAX_THREADS),
-    static_cast<uint32_t>(BINDER_SET_IDLE_PRIORITY),
     static_cast<uint32_t>(BINDER_THREAD_EXIT),
-    static_cast<uint32_t>(BINDER_VERSION),
-    static_cast<uint32_t>(_IOW('b', 16, __u32)),      // BINDER_ENABLE_ONEWAY_SPAM_DETECTION
-    static_cast<uint32_t>(_IOWR('b', 17, char[12])),  // BINDER_GET_EXTENDED_ERROR
-    // Ashmem: ART's named mappings before Android 10, shared memory since.
+};
+// Before Android 10 only.
+const uint32_t IOCTLS_OLD[] = {
+    // Ashmem: a parcel's large blobs go through a region made with these.
     static_cast<uint32_t>(ASHMEM_SET_NAME),
-    static_cast<uint32_t>(ASHMEM_GET_NAME),
     static_cast<uint32_t>(ASHMEM_SET_SIZE),
-    static_cast<uint32_t>(ASHMEM_GET_SIZE),
-    static_cast<uint32_t>(ASHMEM_SET_PROT_MASK),
-    static_cast<uint32_t>(ASHMEM_GET_PROT_MASK),
-    static_cast<uint32_t>(ASHMEM_PIN),
-    static_cast<uint32_t>(ASHMEM_UNPIN),
-    static_cast<uint32_t>(ASHMEM_GET_PIN_STATUS),
-    static_cast<uint32_t>(_IOR(__ASHMEMIOC, 11, unsigned long)),  // ASHMEM_GET_FILE_ID
-    // What libc and Java ask of any descriptor: is it a terminal, how much is there to read or still to send,
-    // non-blocking and close-on-exec.
-    TCGETS,
-    TIOCOUTQ,
-    FIONREAD,
-    FIONBIO,
-    FIONCLEX,
-    FIOCLEX,
-    // An APK on the incremental file system (installed while it downloads): is the file all there.
-    static_cast<uint32_t>(INCFS_IOC_GET_FILLED_BLOCKS),
-    static_cast<uint32_t>(INCFS_IOC_GET_BLOCK_COUNT),
+    // Android 6's bionic asks the kernel's random pool how full it is.
+    static_cast<uint32_t>(_IOR('R', 0x00, int)),  // RNDGETENTCNT
 };
 
 // The ioctl rule's jumps are one byte: the block is two instructions a command and four more.
-static_assert(sizeof(IOCTLS) / sizeof(IOCTLS[0]) <= 120, "too many ioctl commands for one block");
+static_assert(sizeof(IOCTLS) / sizeof(IOCTLS[0]) + sizeof(IOCTLS_OLD) / sizeof(IOCTLS_OLD[0]) <= 120,
+        "too many ioctl commands for one block");
 
 // Calls that take MSG_* flags, and in which argument: MSG_OOB (out-of-band data, on AF_UNIX since Linux 5.15, a bug
 // source since) is refused.
@@ -552,54 +813,20 @@ struct Flagged {
     int flags;
 };
 const Flagged OOB_CALLS[] = {
-#ifdef __NR_sendto
-    {__NR_sendto, "sendto", 3},
-#endif
-#ifdef __NR_sendmsg
-    {__NR_sendmsg, "sendmsg", 2},
-#endif
-#ifdef __NR_sendmmsg
-    {__NR_sendmmsg, "sendmmsg", 3},
-#endif
-#ifdef __NR_recvfrom
-    {__NR_recvfrom, "recvfrom", 3},
-#endif
+    // Before Android 10 (seen on Android 6): a receive on a socket the process has from before the filter.
 #ifdef __NR_recvmsg
     {__NR_recvmsg, "recvmsg", 2},
 #endif
-#ifdef __NR_recvmmsg
-    {__NR_recvmmsg, "recvmmsg", 3},
-#endif
-#ifdef __NR_recvmmsg_time64
-    {__NR_recvmmsg_time64, "recvmmsg", 3},
-#endif
-#ifdef __NR_send
-    {__NR_send, "send", 3},
-#endif
-#ifdef __NR_recv
-    {__NR_recv, "recv", 3},
-#endif
 };
 
-// Calls with no rule that a running engine makes all the time: answered first, before the rules are gone through.
+// Allowed calls a running engine makes all the time: answered first, before the argument rules and the search.
 const int HOT_CALLS[] = {
-    __NR_futex,
-#ifdef __NR_futex_time64
-    __NR_futex_time64,
-#endif
     __NR_read,
     __NR_write,
     __NR_writev,
     __NR_epoll_pwait,
-    __NR_madvise,
-    __NR_mprotect,
+    __NR_sched_yield,
     __NR_munmap,
-#ifdef __NR_mmap
-    __NR_mmap,
-#endif
-#ifdef __NR_mmap2
-    __NR_mmap2,
-#endif
     __NR_rt_sigprocmask,
     __NR_clock_gettime,
 #ifdef __NR_clock_gettime64
@@ -611,34 +838,63 @@ const int HOT_CALLS[] = {
 };
 
 bool enforcing;
+// The process may start threads (the filter's `threads`).
+bool threadsAllowed;
+// Before Android 10 (the filter's `sdk`), and a private build (its `log`): what the OLD and LOGS kinds allow.
+bool oldAndroid, logsAllowed;
+
+bool allowedHere(Kind kind) {
+    return kind == ALLOW || (kind == OLD && oldAndroid) || (kind == LOGS && logsAllowed) || (kind == THREADS && threadsAllowed);
+}
 // Our traps carry this in SECCOMP_RET_DATA (si_errno): SIGSYS also comes from the zygote's own app filter, whose calls
 // go to the handler that was there before (debuggerd's), as without ours.
 constexpr uint32_t TRAP_DATA = 0x5eed;
 struct sigaction previous;
 
-// What the handler saw, async-signal-safe: counts by syscall number.
-constexpr int MAX_NR = 1024;
-std::atomic<uint32_t> counts[MAX_NR];
-
-// The ioctl commands the handler saw that are not let through: the first MAX_IOCTLS different ones, with counts.
-constexpr int MAX_IOCTLS = 64;
-std::atomic<uint32_t> ioctlSeen[MAX_IOCTLS], ioctlCounts[MAX_IOCTLS];
-
-void noteIoctl(uint32_t command) {
-    if (command == 0) command = ~0u;  // 0 marks a free slot
-    for (int i = 0; i < MAX_IOCTLS; i++) {
-        uint32_t seen = ioctlSeen[i].load(std::memory_order_relaxed);
-        if (seen == 0 && ioctlSeen[i].compare_exchange_strong(seen, command, std::memory_order_relaxed)) seen = command;
-        if (seen == command) {
-            ioctlCounts[i].fetch_add(1, std::memory_order_relaxed);
-            return;
+// What the handler saw, async-signal-safe: the first SIZE different keys (syscall numbers, ioctl commands; any value,
+// ARM's private calls are above 0xf0000), each with a count.
+template <int SIZE>
+struct Seen {
+    std::atomic<uint32_t> keys[SIZE], counts[SIZE];
+    void note(uint32_t key) {
+        key += 1;  // 0 marks a free slot
+        for (int i = 0; i < SIZE; i++) {
+            uint32_t seen = keys[i].load(std::memory_order_relaxed);
+            if (seen == 0 && keys[i].compare_exchange_strong(seen, key, std::memory_order_relaxed)) seen = key;
+            if (seen == key) {
+                counts[i].fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
         }
     }
+};
+// Calls the filter trapped, and those the system's filter then refused as well; the ioctl commands not let through.
+Seen<256> trapped, systemBlocked;
+// Audit: the paths of the opens it trapped, the first PATHS different ones (copied in the handler, logged by the
+// reporter): what the process would read once the filter is on.
+constexpr int PATHS = 64;
+struct {
+    std::atomic<int> used{0};
+    char path[PATHS][128];
+} opened;
+void noteOpen(const char *path) {
+    int n = std::min(opened.used.load(std::memory_order_relaxed), PATHS);
+    for (int i = 0; i < n; i++)
+        if (strncmp(opened.path[i], path, sizeof(opened.path[i]) - 1) == 0) return;
+    int slot = opened.used.fetch_add(1, std::memory_order_relaxed);
+    if (slot < PATHS) strlcpy(opened.path[slot], path, sizeof(opened.path[slot]));
+}
+Seen<64> ioctls;
+Seen<16> prctlOptions, futexOps, madviseAdvice, cloneFlags;
+
+const Rule *ruleOf(int nr) {
+    for (const Rule &rule : RULES)
+        if (rule.nr == nr) return &rule;
+    return nullptr;
 }
 
 const char *nameOf(int nr) {
-    for (const Rule &rule : RULES)
-        if (rule.nr == nr) return rule.name;
+    if (const Rule *rule = ruleOf(nr)) return rule->name;
 #ifdef __NR_socket
     if (nr == __NR_socket) return "socket";
 #endif
@@ -647,18 +903,75 @@ const char *nameOf(int nr) {
 #endif
     if (nr == __NR_clone) return "clone";
     if (nr == __NR_ioctl) return "ioctl";
+    if (nr == __NR_openat) return "openat";
+    if (nr == __NR_tgkill) return "tgkill";
+    if (nr == __NR_prctl) return "prctl";
+    if (nr == __NR_fcntl) return "fcntl";
+    if (nr == __NR_madvise) return "madvise";
+    if (nr == __NR_futex) return "futex";
+#ifdef __NR_futex_time64
+    if (nr == __NR_futex_time64) return "futex_time64";
+#endif
+    if (nr == __NR_mprotect) return "mprotect";
+#ifdef __NR_mmap
+    if (nr == __NR_mmap) return "mmap";
+#endif
+#ifdef __NR_mmap2
+    if (nr == __NR_mmap2) return "mmap2";
+#endif
     for (const Flagged &call : OOB_CALLS)
         if (call.nr == nr) return call.name;
 #ifdef __NR_userfaultfd
     if (nr == __NR_userfaultfd) return "userfaultfd";
 #endif
+#ifdef __NR_clone3
+    if (nr == __NR_clone3) return "clone3";
+#endif
     return "?";
 }
 
+// What enforce does with a call that traps in audit, for the log.
+const char *verdictOf(int nr) {
+    const Rule *rule = ruleOf(nr);
+    if (!rule) {
+        if (nr == __NR_ioctl) return "ioctl off the list: ENOTTY";
+        if (nr == __NR_clone) return threadsAllowed ? "not bionic's thread: EPERM" : "no new thread: ENOSYS";
+        if (nr == __NR_openat) return "opened to write: EPERM";
+        if (nr == __NR_tgkill) return "another process: EPERM";
+        if (nr == __NR_prctl) return "an option off the list: ENOSYS";
+        for (int fcntl : FCNTL_CALLS)
+            if (nr == fcntl) return "a command off the list: ENOSYS";
+        if (nr == __NR_madvise) return "advice off the list: EINVAL";
+        for (int futex : FUTEX_CALLS)
+            if (nr == futex) return "an operation off the list: ENOSYS";
+        for (int map : MAP_CALLS)
+            if (nr == map) return oldAndroid ? "allowed" : "executable memory: EPERM";
+#ifdef __NR_userfaultfd
+        if (nr == __NR_userfaultfd) return "kernel-mode faults: kill";
+#endif
+        for (const Flagged &call : OOB_CALLS)
+            if (call.nr == nr) return "MSG_OOB: EPERM";
+#ifdef __NR_socket
+        if (nr == __NR_socket || nr == __NR_socketpair) return "not AF_UNIX: EPERM";
+#endif
+        return "not on the list: ENOSYS";
+    }
+    switch (rule->kind) {
+        case KILL: return "kill";
+        case NO_PROC: return "no process: EPERM";
+        case DENY: return "denied: EPERM";
+        case REFUSE: return "refused: ENOSYS";
+        case OLD:
+        case LOGS:
+        case THREADS:
+        case ALLOW: break;
+    }
+    return allowedHere(rule->kind) ? "allowed" : "refused here: ENOSYS";
+}
+
 bool noProcess(int nr) {
-    for (const Rule &rule : RULES)
-        if (rule.nr == nr) return rule.kind == NO_PROC;
-    return nr == __NR_clone;  // only a clone without CLONE_THREAD traps
+    if (const Rule *rule = ruleOf(nr)) return rule->kind == NO_PROC;
+    return nr == __NR_clone;  // only a clone that is not bionic's thread traps
 }
 
 void setResult(void *context, long result) {
@@ -674,35 +987,240 @@ void setResult(void *context, long result) {
 #endif
 }
 
-std::atomic<uint32_t> systemBlocked[MAX_NR];
-// SIGSYS that is not ours (the zygote's app filter), counted for the reporter: logging is not async-signal-safe.
-std::atomic<uint32_t> foreignTraps;
 
-void onSigsys(int signal, siginfo_t *info, void *context) {
-    // Our own call, redone in the audit handler (SA_NODEFER brings it here): the system's filter refuses it too, and
-    // stacked filters report the newest one's data, ours. Without our filter the original call would have hit the
-    // system's trap; the engine gets ENOSYS instead, and the log says so.
-    if (info->si_call_addr == static_cast<void *>(twidget_sc_gadget_ip)) {
-        int nr = info->si_syscall;
-        if (nr >= 0 && nr < MAX_NR) systemBlocked[nr].fetch_add(1, std::memory_order_relaxed);
-        setResult(context, -ENOSYS);
-        return;
+// The file broker, from Android 10. The process opens no file and looks at none by its path itself: openat and the
+// stat calls by path trap (BROKER_DATA), and the handler has the broker thread ask the client's file gate
+// (WidgetFileGate) over binder, which opens a file under the system's font directories read-only and hands the
+// descriptor back, or answers stat of one; any other path is refused there. The broker is started before the filter
+// and talks to the client through libbinder_ndk (no Java: a thread waiting in the handler may hold what ART needs).
+// Code that escapes can ask the gate itself, through the broker or binder: it gets what the gate's paths allow, the
+// fonts. Calls with a descriptor (read, fstat, mmap of the descriptor) stay the process's own.
+constexpr uint32_t BROKER_DATA = 0xf11e;
+namespace broker {
+// libbinder_ndk's calls (Android 10), looked up before the filter: the library is not loaded once it is on.
+struct AIBinder;
+struct AParcel;
+struct AIBinder_Class;
+using ByteAllocator = bool (*)(void *, int32_t, int8_t **);
+struct Api {
+    AIBinder *(*fromJavaBinder)(JNIEnv *, jobject);
+    AIBinder_Class *(*defineClass)(const char *, void *(*)(void *), void (*)(void *),
+            int32_t (*)(AIBinder *, uint32_t, const AParcel *, AParcel *));
+    bool (*associateClass)(AIBinder *, const AIBinder_Class *);
+    int32_t (*prepareTransaction)(AIBinder *, AParcel **);
+    int32_t (*transact)(AIBinder *, uint32_t, AParcel **, AParcel **, uint32_t);
+    int32_t (*writeInt32)(AParcel *, int32_t);
+    int32_t (*writeByteArray)(AParcel *, const int8_t *, int32_t);
+    int32_t (*readInt32)(const AParcel *, int32_t *);
+    int32_t (*readByteArray)(const AParcel *, void *, ByteAllocator);
+    int32_t (*readParcelFileDescriptor)(const AParcel *, int *);
+    void (*deleteParcel)(AParcel *);
+} api;
+// WidgetFileGate's descriptor and calls.
+constexpr const char *DESCRIPTOR = "org.telegram.utils.twidget.WidgetFileGate";
+constexpr uint32_t OPEN = 1, STAT = 2;
+// STAT's kinds: the struct of newfstatat (fstatat64 on 32-bit ABIs; bionic's struct stat on each), statx's.
+constexpr int32_t STAT_STAT = 0, STAT_STATX = 1;
+
+bool available;
+std::atomic<AIBinder *> gate{nullptr};
+std::atomic<int> gateSet{0};
+int brokerTid;
+// One call at a time: `lock` (0 free, 1 taken, 2 taken and waited for), `phase` (0 idle, 1 asked, 2 answered).
+std::atomic<int> lock{0}, phase{0};
+struct {
+    uint32_t call;
+    char path[PATH_MAX];
+    int32_t flags, kind;
+    uint32_t mask;
+    long result;
+    int8_t out[256];
+    int32_t outLength;
+} request;
+
+long futex(std::atomic<int> *word, int op, int value, const timespec *timeout = nullptr) {
+    return syscall(__NR_futex, reinterpret_cast<int *>(word), op, value, timeout, nullptr, 0);
+}
+
+void acquire() {
+    int seen = 0;
+    if (lock.compare_exchange_strong(seen, 1)) return;
+    if (seen != 2) seen = lock.exchange(2);
+    while (seen != 0) {
+        futex(&lock, FUTEX_WAIT_PRIVATE, 2);
+        seen = lock.exchange(2);
     }
-    if (info->si_errno != static_cast<int>(TRAP_DATA)) {
-        foreignTraps.fetch_add(1, std::memory_order_relaxed);
-        if ((previous.sa_flags & SA_SIGINFO) && previous.sa_sigaction) {
-            previous.sa_sigaction(signal, info, context);
-        } else if (previous.sa_handler != SIG_IGN && previous.sa_handler != SIG_DFL && previous.sa_handler) {
-            previous.sa_handler(signal);
+}
+
+void release() {
+    if (lock.exchange(0) == 2) futex(&lock, FUTEX_WAKE_PRIVATE, 1);
+}
+
+bool allocate(void *, int32_t length, int8_t **buffer) {
+    if (length < 0 || length > static_cast<int32_t>(sizeof(request.out))) return false;
+    request.outLength = length;
+    *buffer = request.out;
+    return true;
+}
+
+// The broker thread's part: the gate's answer to `request`.
+long ask() {
+    // The client hands the gate over right after the bind (IWidgetEngine#files); a call before that waits for it.
+    for (int waited = 0; !gate.load() && waited < 30; waited++) {
+        timespec step = {0, 100 * 1000 * 1000};
+        futex(&gateSet, FUTEX_WAIT_PRIVATE, 0, &step);
+    }
+    AIBinder *binder = gate.load();
+    if (!binder) return -EACCES;
+    AParcel *in = nullptr, *out = nullptr;
+    if (api.prepareTransaction(binder, &in) != 0) return -EACCES;
+    api.writeByteArray(in, reinterpret_cast<const int8_t *>(request.path), static_cast<int32_t>(strlen(request.path)));
+    api.writeInt32(in, request.flags);
+    if (request.call == STAT) {
+        api.writeInt32(in, request.kind);
+        api.writeInt32(in, static_cast<int32_t>(request.mask));
+    }
+    if (api.transact(binder, request.call, &in, &out, 0) != 0) return -EACCES;
+    int32_t error = EACCES;
+    long result = -EACCES;
+    if (api.readInt32(out, &error) == 0) {
+        if (error != 0) {
+            result = -error;
+        } else if (request.call == OPEN) {
+            int fd = -1;
+            result = api.readParcelFileDescriptor(out, &fd) == 0 && fd >= 0 ? fd : -EACCES;
         } else {
-            sigaction(SIGSYS, &previous, nullptr);
-            raise(SIGSYS);
+            request.outLength = 0;
+            result = api.readByteArray(out, nullptr, allocate) == 0 ? 0 : -EACCES;
         }
-        return;
     }
-    int saved = errno;
+    api.deleteParcel(out);
+    return result;
+}
+
+void *serveLoop(void *) {
+    brokerTid = static_cast<int>(syscall(__NR_gettid));
+    prctl(PR_SET_NAME, "widget-files", 0, 0, 0);
+    for (;;) {
+        int seen = phase.load();
+        if (seen != 1) {
+            futex(&phase, FUTEX_WAIT_PRIVATE, seen);
+            continue;
+        }
+        request.result = ask();
+        phase.store(2);
+        futex(&phase, FUTEX_WAKE_PRIVATE, INT32_MAX);
+    }
+    return nullptr;
+}
+
+// Before the filter: the library's calls and the broker's thread. False where there is no libbinder_ndk.
+bool start() {
+    void *library = dlopen("libbinder_ndk.so", RTLD_NOW);
+    if (!library) return false;
+    bool all = true;
+    auto get = [&](auto &slot, const char *name) {
+        slot = reinterpret_cast<std::remove_reference_t<decltype(slot)>>(dlsym(library, name));
+        all &= slot != nullptr;
+    };
+    get(api.fromJavaBinder, "AIBinder_fromJavaBinder");
+    get(api.defineClass, "AIBinder_Class_define");
+    get(api.associateClass, "AIBinder_associateClass");
+    get(api.prepareTransaction, "AIBinder_prepareTransaction");
+    get(api.transact, "AIBinder_transact");
+    get(api.writeInt32, "AParcel_writeInt32");
+    get(api.writeByteArray, "AParcel_writeByteArray");
+    get(api.readInt32, "AParcel_readInt32");
+    get(api.readByteArray, "AParcel_readByteArray");
+    get(api.readParcelFileDescriptor, "AParcel_readParcelFileDescriptor");
+    get(api.deleteParcel, "AParcel_delete");
+    if (!all) return false;
+    pthread_t thread;
+    if (pthread_create(&thread, nullptr, serveLoop, nullptr) != 0) return false;
+    pthread_detach(thread);
+    available = true;
+    return true;
+}
+
+// The handler's part, on the trapping thread: the call through the broker, its answer copied where the caller wants it.
+long call(uint32_t kind, const char *path, int32_t flags, int32_t statKind, uint32_t mask, void *out, size_t outSize) {
+    if (static_cast<int>(syscall(__NR_gettid)) == brokerTid || !available) return -EACCES;
+    if (!path) return -EFAULT;
+    size_t length = strnlen(path, PATH_MAX);
+    if (length >= PATH_MAX) return -ENAMETOOLONG;
+    if (length == 0) return -ENOENT;
+    if (path[0] != '/') return -EACCES;  // relative to a directory: the gate takes whole paths only
+    acquire();
+    request.call = kind;
+    memcpy(request.path, path, length + 1);
+    request.flags = flags;
+    request.kind = statKind;
+    request.mask = mask;
+    phase.store(1);
+    futex(&phase, FUTEX_WAKE_PRIVATE, INT32_MAX);
+    for (int seen; (seen = phase.load()) != 2;) futex(&phase, FUTEX_WAIT_PRIVATE, seen);
+    long result = request.result;
+    if (result == 0 && out) {
+        if (static_cast<size_t>(request.outLength) != outSize) result = -EIO;
+        else memcpy(out, request.out, outSize);
+    }
+    phase.store(0);
+    release();
+    return result;
+}
+
+// statx of a descriptor (an empty path with AT_EMPTY_PATH), from its fstat: no path, no broker.
+long statxOfDescriptor(int fd, void *buffer) {
+    struct stat st = {};
+    if (syscall(__NR_fstat, fd, &st) != 0) return -errno;
+    struct statx sx = {};
+    sx.stx_mask = STATX_BASIC_STATS;
+    sx.stx_blksize = static_cast<uint32_t>(st.st_blksize);
+    sx.stx_nlink = static_cast<uint32_t>(st.st_nlink);
+    sx.stx_uid = st.st_uid;
+    sx.stx_gid = st.st_gid;
+    sx.stx_mode = static_cast<uint16_t>(st.st_mode);
+    sx.stx_ino = st.st_ino;
+    sx.stx_size = static_cast<uint64_t>(st.st_size);
+    sx.stx_blocks = static_cast<uint64_t>(st.st_blocks);
+    sx.stx_atime = {st.st_atim.tv_sec, static_cast<uint32_t>(st.st_atim.tv_nsec), 0};
+    sx.stx_mtime = {st.st_mtim.tv_sec, static_cast<uint32_t>(st.st_mtim.tv_nsec), 0};
+    sx.stx_ctime = {st.st_ctim.tv_sec, static_cast<uint32_t>(st.st_ctim.tv_nsec), 0};
+    sx.stx_dev_major = major(st.st_dev);
+    sx.stx_dev_minor = minor(st.st_dev);
+    sx.stx_rdev_major = major(st.st_rdev);
+    sx.stx_rdev_minor = minor(st.st_rdev);
+    memcpy(buffer, &sx, sizeof(sx));
+    return 0;
+}
+
+// A trapped call the broker answers: openat, newfstatat (fstatat64), statx.
+long serve(long nr, const long *a) {
+    if (nr == __NR_openat) return call(OPEN, reinterpret_cast<const char *>(a[1]), static_cast<int32_t>(a[2]), 0, 0, nullptr, 0);
+#if defined(__NR_newfstatat)
+    if (nr == __NR_newfstatat) {
+#else
+    if (nr == __NR_fstatat64) {
+#endif
+        const char *path = reinterpret_cast<const char *>(a[1]);
+        if (path && !path[0] && (a[3] & AT_EMPTY_PATH)) return syscall(__NR_fstat, a[0], reinterpret_cast<void *>(a[2])) == 0 ? 0 : -errno;
+        return call(STAT, path, static_cast<int32_t>(a[3]), STAT_STAT, 0, reinterpret_cast<void *>(a[2]), sizeof(struct stat));
+    }
+    if (nr == __NR_statx) {
+        const char *path = reinterpret_cast<const char *>(a[1]);
+        if (path && !path[0] && (a[2] & AT_EMPTY_PATH)) return statxOfDescriptor(static_cast<int>(a[0]), reinterpret_cast<void *>(a[4]));
+        return call(STAT, path, static_cast<int32_t>(a[2]), STAT_STATX, static_cast<uint32_t>(a[3]),
+                reinterpret_cast<void *>(a[4]), sizeof(struct statx));
+    }
+    return -ENOSYS;
+}
+
+int32_t noTransact(AIBinder *, uint32_t, const AParcel *, AParcel *) { return -74; /* STATUS_UNKNOWN_TRANSACTION */ }
+}  // namespace broker
+
+// The trapped call's arguments, from the registers.
+void argumentsOf(void *context, long *a) {
     auto *uc = static_cast<ucontext_t *>(context);
-    long nr = info->si_syscall, a[6];
 #if defined(__aarch64__)
     for (int i = 0; i < 6; i++) a[i] = uc->uc_mcontext.regs[i];
 #elif defined(__arm__)
@@ -715,43 +1233,121 @@ void onSigsys(int signal, siginfo_t *info, void *context) {
     const greg_t *g = uc->uc_mcontext.gregs;
     a[0] = g[REG_EBX]; a[1] = g[REG_ECX]; a[2] = g[REG_EDX]; a[3] = g[REG_ESI]; a[4] = g[REG_EDI]; a[5] = g[REG_EBP];
 #endif
-    if (nr >= 0 && nr < MAX_NR) counts[nr].fetch_add(1, std::memory_order_relaxed);
-    if (nr == __NR_ioctl) noteIoctl(static_cast<uint32_t>(a[1]));
+}
+
+// Wakes the reporter (sem_post is async-signal-safe): a process may live for less than a second, a widget's test.
+sem_t wake;
+// SIGSYS that is not ours (the zygote's app filter), counted for the reporter: logging is not async-signal-safe.
+std::atomic<uint32_t> foreignTraps;
+
+void onSigsys(int signal, siginfo_t *info, void *context) {
+    if (info->si_errno == static_cast<int>(BROKER_DATA) && info->si_call_addr != static_cast<void *>(twidget_sc_gadget_ip)) {
+        int saved = errno;
+        long a[6];
+        argumentsOf(context, a);
+        if (!enforcing && info->si_syscall == __NR_openat && a[1]) noteOpen(reinterpret_cast<const char *>(a[1]));
+        setResult(context, broker::serve(info->si_syscall, a));
+        errno = saved;
+        return;
+    }
+    // Our own call, redone in the audit handler (SA_NODEFER brings it here): the system's filter refuses it too, and
+    // stacked filters report the newest one's data, ours. Without our filter the original call would have hit the
+    // system's trap; the engine gets ENOSYS instead, and the log says so.
+    if (info->si_call_addr == static_cast<void *>(twidget_sc_gadget_ip)) {
+        systemBlocked.note(static_cast<uint32_t>(info->si_syscall));
+        sem_post(&wake);
+        setResult(context, -ENOSYS);
+        return;
+    }
+    if (info->si_errno != static_cast<int>(TRAP_DATA)) {
+        foreignTraps.fetch_add(1, std::memory_order_relaxed);
+        if (!enforcing) sem_post(&wake);
+        if ((previous.sa_flags & SA_SIGINFO) && previous.sa_sigaction) {
+            previous.sa_sigaction(signal, info, context);
+        } else if (previous.sa_handler != SIG_IGN && previous.sa_handler != SIG_DFL && previous.sa_handler) {
+            previous.sa_handler(signal);
+        } else {
+            sigaction(SIGSYS, &previous, nullptr);
+            raise(SIGSYS);
+        }
+        return;
+    }
+    int saved = errno;
+    long nr = info->si_syscall, a[6];
+    argumentsOf(context, a);
+    trapped.note(static_cast<uint32_t>(nr));
+    sem_post(&wake);
+    if (nr == __NR_ioctl) ioctls.note(static_cast<uint32_t>(a[1]));
+    if (nr == __NR_openat && a[1]) noteOpen(reinterpret_cast<const char *>(a[1]));
+    if (nr == __NR_prctl) prctlOptions.note(static_cast<uint32_t>(a[0]));
+    if (nr == __NR_madvise) madviseAdvice.note(static_cast<uint32_t>(a[2]));
+    if (nr == __NR_clone) cloneFlags.note(static_cast<uint32_t>(a[0]));
+    for (int futex : FUTEX_CALLS)
+        if (nr == futex) futexOps.note(static_cast<uint32_t>(a[1]));
     long result = noProcess(static_cast<int>(nr)) ? -EPERM : twidget_sc_gadget(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
     setResult(context, result);
     errno = saved;
 }
 
-// Logs what the handler recorded since the last pass, every two seconds.
+// Logs what the handler recorded as soon as it is woken: a line the first time a syscall number (an ioctl command) traps,
+// with what enforce would do and how often it came so far, so that a device's run reads as the list of misses.
 void *reporter(void *) {
-    static uint32_t logged[MAX_NR], loggedBlocked[MAX_NR], loggedForeign, loggedIoctls[MAX_IOCTLS];
+    static bool logged[256], loggedBlocked[256], loggedIoctls[64], loggedOptions[16], loggedValues[3][16];
+    static uint32_t loggedForeign;
+    static int loggedOpens;
     for (;;) {
-        sleep(2);
+        while (sem_wait(&wake) != 0) {
+        }
+        for (int n = std::min(opened.used.load(std::memory_order_relaxed), PATHS); loggedOpens < n; loggedOpens++)
+            __android_log_print(ANDROID_LOG_WARN, TAG, "audit: openat %s", opened.path[loggedOpens]);
         uint32_t foreign = foreignTraps.load(std::memory_order_relaxed);
         if (foreign != loggedForeign) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "foreign SIGSYS (the system filter's), x%u", foreign);
             loggedForeign = foreign;
         }
-        for (int nr = 0; nr < MAX_NR; nr++) {
-            uint32_t count = counts[nr].load(std::memory_order_relaxed);
-            if (count != logged[nr]) {
-                __android_log_print(ANDROID_LOG_WARN, TAG, "audit: %s (%d) x%u", nameOf(nr), nr, count);
-                logged[nr] = count;
+        for (int i = 0; i < 256; i++) {
+            uint32_t key = trapped.keys[i].load(std::memory_order_relaxed);
+            if (key && !logged[i]) {
+                int nr = static_cast<int>(key - 1);
+                __android_log_print(ANDROID_LOG_WARN, TAG, "audit: %s (%d), %s, x%u", nameOf(nr), nr, verdictOf(nr),
+                        trapped.counts[i].load(std::memory_order_relaxed));
+                logged[i] = true;
             }
-            uint32_t blocked = systemBlocked[nr].load(std::memory_order_relaxed);
-            if (blocked != loggedBlocked[nr]) {
-                __android_log_print(ANDROID_LOG_WARN, TAG, "audit: %s (%d) refused by the system filter too, x%u",
-                        nameOf(nr), nr, blocked);
-                loggedBlocked[nr] = blocked;
+            key = systemBlocked.keys[i].load(std::memory_order_relaxed);
+            if (key && !loggedBlocked[i]) {
+                int nr = static_cast<int>(key - 1);
+                __android_log_print(ANDROID_LOG_WARN, TAG, "audit: %s (%d) refused by the system filter too", nameOf(nr), nr);
+                loggedBlocked[i] = true;
             }
         }
-        for (int i = 0; i < MAX_IOCTLS; i++) {
-            uint32_t count = ioctlCounts[i].load(std::memory_order_relaxed);
-            if (count != loggedIoctls[i]) {
-                uint32_t command = ioctlSeen[i].load(std::memory_order_relaxed);
+        for (int i = 0; i < 16; i++) {
+            uint32_t key = prctlOptions.keys[i].load(std::memory_order_relaxed);
+            if (key && !loggedOptions[i]) {
+                __android_log_print(ANDROID_LOG_WARN, TAG, "audit: prctl option %u (0x%x)", key - 1, key - 1);
+                loggedOptions[i] = true;
+            }
+        }
+        const struct {
+            Seen<16> &seen;
+            const char *what;
+        } values[] = {{futexOps, "futex op"}, {madviseAdvice, "madvise advice"}, {cloneFlags, "clone flags"}};
+        for (int v = 0; v < 3; v++) {
+            for (int i = 0; i < 16; i++) {
+                uint32_t key = values[v].seen.keys[i].load(std::memory_order_relaxed);
+                if (key && !loggedValues[v][i]) {
+                    __android_log_print(ANDROID_LOG_WARN, TAG, "audit: %s %u (0x%x) x%u", values[v].what, key - 1, key - 1,
+                            values[v].seen.counts[i].load(std::memory_order_relaxed));
+                    loggedValues[v][i] = true;
+                }
+            }
+        }
+        for (int i = 0; i < 64; i++) {
+            uint32_t key = ioctls.keys[i].load(std::memory_order_relaxed);
+            if (key && !loggedIoctls[i]) {
+                uint32_t command = key - 1;
                 __android_log_print(ANDROID_LOG_WARN, TAG, "audit: ioctl 0x%08x (type 0x%02x, nr %u) x%u", command,
-                        (command >> 8) & 0xff, command & 0xff, count);
-                loggedIoctls[i] = count;
+                        (command >> 8) & 0xff, command & 0xff, ioctls.counts[i].load(std::memory_order_relaxed));
+                loggedIoctls[i] = true;
             }
         }
     }
@@ -780,18 +1376,45 @@ constexpr uint32_t argHigh(int i) {
 }
 
 // SECCOMP_RET_KILL_PROCESS, where the kernel has it (SECCOMP_GET_ACTION_AVAIL, Linux 4.14, itself unknown before).
+// Asked before the filter is on: seccomp is not on the list.
 bool killProcessAvailable() {
     uint32_t action = SECCOMP_RET_KILL_PROCESS;
     return syscall(__NR_seccomp, 2 /* SECCOMP_GET_ACTION_AVAIL */, 0, &action) == 0;
 }
 
-Program build(bool enforce) {
+// The list's numbers as ranges, [start, next start) with one action each, from 0 to 2^32 (the default in the gaps).
+struct Range {
+    uint32_t start, action;
+};
+
+// A binary search over the ranges, with the call's number in A: a comparison a level, a return at each leaf.
+void search(Program &p, const std::vector<Range> &ranges, size_t from, size_t to) {
+    if (to - from == 1) {
+        p.ret(ranges[from].action);
+        return;
+    }
+    size_t mid = (from + to) / 2;
+    Program left;
+    search(left, ranges, from, mid);
+    if (left.code.size() <= 255) {
+        p.op(BPF_JMP | BPF_JGE | BPF_K, ranges[mid].start, static_cast<uint8_t>(left.code.size()), 0);
+    } else {
+        // Past what a conditional jump reaches: through an unconditional one.
+        p.op(BPF_JMP | BPF_JGE | BPF_K, ranges[mid].start, 0, 1);
+        p.op(BPF_JMP | BPF_JA, static_cast<uint32_t>(left.code.size()));
+    }
+    p.code.insert(p.code.end(), left.code.begin(), left.code.end());
+    search(p, ranges, mid, to);
+}
+
+Program build(bool enforce, bool killAvailable, bool threads) {
     const uint32_t trap = SECCOMP_RET_TRAP | TRAP_DATA;
-    const uint32_t killProcess = killProcessAvailable() ? SECCOMP_RET_KILL_PROCESS : static_cast<uint32_t>(SECCOMP_RET_TRAP);
+    const uint32_t killProcess = killAvailable ? SECCOMP_RET_KILL_PROCESS : static_cast<uint32_t>(SECCOMP_RET_TRAP);
     const uint32_t kill = enforce ? killProcess : trap;
     const uint32_t noProc = enforce ? (SECCOMP_RET_ERRNO | EPERM) : trap;
     const uint32_t denied = enforce ? (SECCOMP_RET_ERRNO | EPERM) : trap;
     const uint32_t noIoctl = enforce ? (SECCOMP_RET_ERRNO | ENOTTY) : trap;
+    const uint32_t unlisted = enforce ? (SECCOMP_RET_ERRNO | ENOSYS) : trap;
     Program p;
 
     // Another architecture's calls (int 0x80 from x86_64) would get around every number below.
@@ -823,6 +1446,8 @@ Program build(bool enforce) {
         Program block;
         block.load(argLow(1));
         for (uint32_t command : IOCTLS) block.ifEqual(command, SECCOMP_RET_ALLOW);
+        if (oldAndroid)
+            for (uint32_t command : IOCTLS_OLD) block.ifEqual(command, SECCOMP_RET_ALLOW);
         block.op(BPF_ALU | BPF_AND | BPF_K, 0x0000ff00);
         block.ifEqual(UFFDIO << 8, SECCOMP_RET_ALLOW);
         block.ret(noIoctl);
@@ -830,27 +1455,29 @@ Program build(bool enforce) {
         p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_ioctl, 0, static_cast<uint8_t>(block.code.size()));
         p.code.insert(p.code.end(), block.code.begin(), block.code.end());
     }
+    // futex, the hottest call: the operations of FUTEX_OPS, the clock flag aside; another gets ENOSYS, what a kernel
+    // without it answers. (Audit traps it: from a thread with every signal blocked that ends the process, a miss too.)
+    {
+        Program block;
+        block.load(argLow(1));
+        block.op(BPF_ALU | BPF_AND | BPF_K, ~static_cast<uint32_t>(FUTEX_CLOCK_REALTIME));
+        for (uint32_t op : FUTEX_OPS) block.ifEqual(op, SECCOMP_RET_ALLOW);
+        if (oldAndroid)
+            for (uint32_t op : FUTEX_OPS_OLD) block.ifEqual(op, SECCOMP_RET_ALLOW);
+        block.ret(unlisted);
+        p.load(offsetof(seccomp_data, nr));
+        for (int nr : FUTEX_CALLS) {
+            p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, static_cast<uint8_t>(block.code.size()));
+            p.code.insert(p.code.end(), block.code.begin(), block.code.end());
+        }
+    }
     // A stays the call's number from here to the argument rules below.
     for (int nr : HOT_CALLS) p.ifEqual(static_cast<uint32_t>(nr), SECCOMP_RET_ALLOW);
 
-    // process_vm_readv/writev on this process itself: libunwindstack reads its own memory so (MemoryLocal), when ART
-    // dumps the threads' native stacks for an ANR or a crash. Any other process is what the rule is for.
-    const uint32_t self = static_cast<uint32_t>(getpid());
-    for (int nr : {__NR_process_vm_readv, __NR_process_vm_writev}) {
-        p.load(offsetof(seccomp_data, nr));
-        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 5);
-        p.load(argLow(0));
-        p.op(BPF_JMP | BPF_JEQ | BPF_K, self, 0, 3);
-        p.load(argLow(0) + 4);
-        p.op(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 1);
-        p.ret(SECCOMP_RET_ALLOW);
-    }
-
+    // MSG_OOB in a receive, before Android 10 (from 10 there is none: not on the list).
     p.load(offsetof(seccomp_data, nr));
-    for (const Rule &rule : RULES) p.ifEqual(rule.nr, rule.kind == NO_PROC ? noProc : rule.kind == DENY ? denied : kill);
-
-    // MSG_OOB in a send or a receive.
     for (const Flagged &call : OOB_CALLS) {
+        if (!oldAndroid) break;
         p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(call.nr), 0, 4);
         p.load(argLow(call.flags));
         p.op(BPF_JMP | BPF_JSET | BPF_K, MSG_OOB, 0, 1);
@@ -862,40 +1489,123 @@ Program build(bool enforce) {
     // Its flags sit in memory the filter cannot read: bionic falls back to clone.
     p.ifEqual(__NR_clone3, SECCOMP_RET_ERRNO | ENOSYS);
 #endif
-    // clone: threads only, in no new namespace, with no bits above the flags (the kernel reads the low word; 32-bit
-    // ABIs have no high word to check).
+    if (threads) {
+        // A process that runs every widget starts their threads as they come. clone: bionic's thread, its exact flags
+        // and no bits above them (the kernel reads the low word; 32-bit ABIs have no high word).
 #if defined(__LP64__)
-    p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 8);  // past the 8 instructions below
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 7);  // past the 7 instructions below
+        p.load(argHigh(0));
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0);
+        p.ret(noProc);
 #else
-    p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 5);  // past the 5 instructions below
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 4);  // past the 4 instructions below
 #endif
-#if defined(__LP64__)
-    p.load(argHigh(0));
-    p.op(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0);
-    p.ret(noProc);
-#endif
-    p.load(argLow(0));
-    p.op(BPF_JMP | BPF_JSET | BPF_K, CLONE_NEW_ANY, 2, 0);
-    p.op(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 0, 1);
-    p.ret(SECCOMP_RET_ALLOW);
-    p.ret(noProc);
-
-#if defined(__NR_socket)
-    // Sockets: AF_UNIX only (logd). SELinux and the missing inet group refuse the rest already. On every ABI, 32-bit x86
-    // included (its direct calls since Linux 4.3; bionic there goes through socketcall, which the filter cannot read).
-    for (int nr : {__NR_socket, __NR_socketpair}) {
-        p.load(offsetof(seccomp_data, nr));
-        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 4);
         p.load(argLow(0));
-        p.op(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 0, 1);
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, THREAD_CLONE, 0, 1);
+        p.ret(SECCOMP_RET_ALLOW);
+        p.ret(noProc);
+        p.load(offsetof(seccomp_data, nr));
+    } else {
+        // A process of one widget's started every thread it needs before the filter (WidgetEngineService): no more.
+        // Audit answers too, without a trap: bionic makes the call with every signal blocked, where a trap kills.
+        p.ifEqual(__NR_clone, enforce ? unlisted : (SECCOMP_RET_ERRNO | EPERM));
+    }
+
+    // openat to read only: never to write (/proc/self/mem would write past the executable-memory rule), create,
+    // truncate or append. The font stack opens a font file as a text first needs it, and a font it cannot open ends the
+    // process. Before Android 10 also to read and write a file there is: ART names its mappings through ashmem's node
+    // (and there it may map executable memory anyway). Which files open at all is the device policy's (an isolated
+    // process has no file of its own and none of the app's).
+    // From Android 10 the file broker opens it (a path under the fonts' directories, the client's file gate decides),
+    // and looks at a file's status by its path.
+    const uint32_t brokered = SECCOMP_RET_TRAP | BROKER_DATA;
+    p.load(offsetof(seccomp_data, nr));
+    p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_openat, 0, 4);
+    p.load(argLow(2));
+    p.op(BPF_JMP | BPF_JSET | BPF_K, oldAndroid ? OPEN_WRITES & ~static_cast<uint32_t>(O_RDWR) : OPEN_WRITES, 0, 1);
+    p.ret(denied);
+    p.ret(oldAndroid || !broker::available ? SECCOMP_RET_ALLOW : brokered);
+    if (!oldAndroid) {
+        p.load(offsetof(seccomp_data, nr));
+#if defined(__NR_newfstatat)
+        p.ifEqual(__NR_newfstatat, broker::available ? brokered : unlisted);
+#else
+        p.ifEqual(__NR_fstatat64, broker::available ? brokered : unlisted);
+#endif
+        p.ifEqual(__NR_statx, broker::available ? brokered : unlisted);
+    }
+
+    // tgkill to this process only: abort's end, never a signal to another process. (kill is off the list: the
+    // memory watcher ends the process by exit.)
+    const uint32_t self = static_cast<uint32_t>(getpid());
+    for (int nr : {__NR_tgkill}) {
+        p.load(offsetof(seccomp_data, nr));
+#if defined(__LP64__)
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 6);
+        p.load(argHigh(0));
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 3);
+#else
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 4);
+#endif
+        p.load(argLow(0));
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, self, 0, 1);
         p.ret(SECCOMP_RET_ALLOW);
         p.ret(denied);
     }
-#endif
+
+    // prctl: a thread's name and an anonymous mapping's (bionic names its own); no other option.
+    p.load(offsetof(seccomp_data, nr));
+    p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_prctl, 0, 6);  // past the 6 instructions below
+    p.load(argLow(0));
+    p.op(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_NAME, 2, 0);
+    p.op(BPF_JMP | BPF_JEQ | BPF_K, PR_GET_NAME, 1, 0);
+    p.op(BPF_JMP | BPF_JEQ | BPF_K, 0x53564d41 /* PR_SET_VMA */, 0, 1);
+    p.ret(SECCOMP_RET_ALLOW);
+    p.ret(unlisted);
+
+    // fcntl: a copy of a descriptor the process has (F_DUPFD_CLOEXEC), libbinder's for a descriptor in a reply (the
+    // file broker's); no other command.
+    for (int nr : FCNTL_CALLS) {
+        p.load(offsetof(seccomp_data, nr));
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 4);
+        p.load(argLow(1));
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, F_DUPFD_CLOEXEC, 0, 1);
+        p.ret(SECCOMP_RET_ALLOW);
+        p.ret(unlisted);
+    }
+
+    // mmap and mprotect from Android 10: memory to read and write, never new executable memory. The engines interpret
+    // (Nova: no JIT), ART's JIT writes its code through a second, writable view of the cache it mapped at
+    // start, and the libraries are loaded before the filter: code that escapes an engine cannot map or make
+    // executable any code of its own. Before 10 ART's JIT turns its cache writable and executable by turns.
+    for (int nr : MAP_CALLS) {
+        p.load(offsetof(seccomp_data, nr));
+        if (oldAndroid) {
+            p.ifEqual(static_cast<uint32_t>(nr), SECCOMP_RET_ALLOW);
+            continue;
+        }
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, static_cast<uint32_t>(nr), 0, 4);
+        p.load(argLow(2));
+        p.op(BPF_JMP | BPF_JSET | BPF_K, PROT_EXEC, 0, 1);
+        p.ret(denied);
+        p.ret(SECCOMP_RET_ALLOW);
+    }
+
+    // madvise: the advice of MADVISE_ADVICE; another gets EINVAL, what a kernel without it answers.
+    p.load(offsetof(seccomp_data, nr));
+    {
+        Program block;
+        block.load(argLow(2));
+        for (uint32_t advice : MADVISE_ADVICE) block.ifEqual(advice, SECCOMP_RET_ALLOW);
+        block.ret(enforce ? (SECCOMP_RET_ERRNO | EINVAL) : trap);
+        p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_madvise, 0, static_cast<uint8_t>(block.code.size()));
+        p.code.insert(p.code.end(), block.code.begin(), block.code.end());
+    }
 
 #ifdef __NR_userfaultfd
     // userfaultfd: ART's concurrent mark-compact GC (Android 14+) uses it, user-mode faults only. Kernel-mode faults
     // are what makes it an exploit primitive (stalling the kernel mid-copy), and UFFD_USER_MODE_ONLY takes them away.
+    // A short traced run seldom compacts; a widget left open does.
     p.load(offsetof(seccomp_data, nr));
     p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_userfaultfd, 0, 4);
     p.load(argLow(0));
@@ -904,15 +1614,71 @@ Program build(bool enforce) {
     p.ret(kill);
 #endif
 
-    p.ret(SECCOMP_RET_ALLOW);
+    // Everything else by the list, whatever is not on it refused.
+    std::map<uint32_t, Kind> kinds;
+    for (const Rule &rule : RULES) {
+        auto it = kinds.find(static_cast<uint32_t>(rule.nr));
+        if (it == kinds.end()) kinds[static_cast<uint32_t>(rule.nr)] = rule.kind;
+        else it->second = std::min(it->second, rule.kind);
+    }
+    auto actionOf = [&](Kind kind) -> uint32_t {
+        switch (kind) {
+            case KILL: return kill;
+            case NO_PROC: return noProc;
+            case DENY: return denied;
+            case REFUSE: return unlisted;
+            case OLD:
+            case LOGS:
+            case THREADS:
+            case ALLOW: break;
+        }
+        return allowedHere(kind) ? SECCOMP_RET_ALLOW : unlisted;
+    };
+    std::vector<Range> ranges;
+    auto add = [&](uint32_t start, uint32_t action) {
+        if (ranges.empty() || ranges.back().action != action) ranges.push_back({start, action});
+    };
+    add(0, unlisted);
+    for (const auto &[nr, kind] : kinds) {
+        if (!ranges.empty() && ranges.back().start == nr) ranges.pop_back();  // a listed number at 0
+        add(nr, actionOf(kind));
+        if (nr != UINT32_MAX) add(nr + 1, unlisted);
+    }
+    p.load(offsetof(seccomp_data, nr));
+    search(p, ranges, 0, ranges.size());
     return p;
 }
 
 }  // namespace
 
 // 0 when the filter is on; else the errno of the step that failed (the service then makes no session).
+// The process's own end (the memory watcher's), by exit_group: kill is off the list.
+extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineService_exitNow(JNIEnv *, jclass, jint status) {
+    _exit(status);
+}
+
+// The client's file gate (WidgetFileGate), handed over right after the bind (IWidgetEngine#files): the broker's way out.
+extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineService_fileGate(JNIEnv *env, jclass,
+        jobject binder) {
+    using namespace broker;
+    if (!available || !binder || gate.load()) return;
+    static AIBinder_Class *clazz = api.defineClass(DESCRIPTOR, [](void *args) { return args; }, [](void *) {}, noTransact);
+    AIBinder *remote = api.fromJavaBinder(env, binder);
+    if (!remote) return;
+    // The binder must be the gate (its descriptor), or no call goes out.
+    if (!clazz || !api.associateClass(remote, clazz)) {
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "the file gate is not WidgetFileGate: no file opens");
+        return;
+    }
+    gate.store(remote);  // kept: the process ends with its client
+    gateSet.store(1);
+    futex(&gateSet, FUTEX_WAKE_PRIVATE, INT32_MAX);
+}
+
+// `threads`: the process may start threads after this (it runs every widget); without it, clone is refused. `log`: a
+// private build, whose engine writes to the log. `sdk`: the device's Android version.
 extern "C" JNIEXPORT jint JNICALL Java_org_telegram_utils_twidget_WidgetEngineService_installSeccomp(JNIEnv *, jclass,
-        jboolean enforce, jboolean log) {
+        jboolean enforce, jboolean log, jboolean threads, jint sdk) {
     // Set once the filter is on, never before: a call after a failed one tries again rather than report success.
     static std::atomic<bool> installed{false};
     static std::atomic_flag busy = ATOMIC_FLAG_INIT;
@@ -923,7 +1689,20 @@ extern "C" JNIEXPORT jint JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
     } release;
     if (installed.load()) return 0;
     enforcing = enforce;
+    threadsAllowed = threads;
+    oldAndroid = sdk < 29;
+    logsAllowed = log;
+    // From Android 10 the file broker, its thread started now. Without libbinder_ndk's calls (none seen) openat is
+    // allowed to read as before Android 10, and the stat calls by path refused.
+    if (!oldAndroid && !broker::start())
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "no file broker (libbinder_ndk): files open to read");
     if (!enforce) {
+        sem_init(&wake, 0, 0);
+        // Before the filter: a process that may not start threads cannot start this one after it.
+        pthread_t thread;
+        if (pthread_create(&thread, nullptr, reporter, nullptr) == 0) pthread_detach(thread);
+    }
+    if (!enforce || broker::available) {
         struct sigaction action = {};
         action.sa_sigaction = onSigsys;
         action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
@@ -939,7 +1718,15 @@ extern "C" JNIEXPORT jint JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
         __android_log_print(ANDROID_LOG_ERROR, TAG, "PR_SET_NO_NEW_PRIVS failed (%s): unfiltered", strerror(error));
         return error;
     }
-    Program program = build(enforce);
+    // A private build's log, connected now (liblog keeps the socket to logd): the filter has no socket or connect.
+    if (log) __android_log_print(ANDROID_LOG_INFO, TAG, "filter: %s", enforce ? "enforce" : "audit");
+    // The time zone, read now: bionic keeps it, and no widget code has run yet.
+    tzset();
+    time_t now = time(nullptr);
+    struct tm local = {};
+    localtime_r(&now, &local);
+    const bool killAvailable = killProcessAvailable();
+    Program program = build(enforce, killAvailable, threads);
     sock_fprog prog = {static_cast<unsigned short>(program.code.size()), program.code.data()};
     // TSYNC fails as a whole (no thread gets the filter) and names a thread it could not sync, e.g. one that is exiting:
     // tried again a few times before giving up.
@@ -959,39 +1746,179 @@ extern "C" JNIEXPORT jint JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
     installed.store(true);
     // One line a process is one a widget: private builds only. An audit filter always says it is one.
     if (log || !enforce)
-        __android_log_print(ANDROID_LOG_INFO, TAG, "filter on: %s, %zu instructions, %s", enforce ? "enforce" : "audit",
-                program.code.size(), killProcessAvailable() ? "kill process" : "trap (no KILL_PROCESS in this kernel)");
-    if (!enforce) {
-        pthread_t thread;
-        if (pthread_create(&thread, nullptr, reporter, nullptr) == 0) pthread_detach(thread);
-    }
+        __android_log_print(ANDROID_LOG_INFO, TAG, "filter on: %s, %zu instructions, %s, %s, %s", enforce ? "enforce" : "audit",
+                program.code.size(), threads ? "threads as needed" : "no new threads", broker::available ? "file broker" : "files to read",
+                killAvailable ? "kill process" : "trap (no KILL_PROCESS in this kernel)");
     return 0;
 }
 
-// Debug builds: a few calls the filter refuses, with what came back, as a log line each. Audit: each also shows up as
-// an "audit:" line, then gets the kernel's own answer (exec still EPERM).
-extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineService_seccompSelfTest(JNIEnv *, jclass) {
+// A font every Android from 10 has, the self-test's file through the broker.
+constexpr const char *FONT_PROBE = "/system/fonts/Roboto-Regular.ttf";
+
+// Debug builds: what the filter answers, a log line each, and a line a group that says whether it is as it should be.
+// `paths`: the app's own places (its data directory, its directory on the shared storage) and the shared storage,
+// none of which an isolated process may open. Audit: each refused call also shows up as an "audit:" line, then gets
+// the kernel's own answer (exec and thread start still EPERM).
+extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineService_seccompSelfTest(JNIEnv *env, jclass,
+        jobjectArray paths) {
     auto run = [](const char *what, long result) {
         int error = result < 0 ? errno : 0;
         __android_log_print(ANDROID_LOG_INFO, TAG, "self-test: %s -> %ld (%s)", what, result, error ? strerror(error) : "ok");
+        return error;
     };
-#if defined(__NR_socket)
-    {
-        long fd = syscall(__NR_socket, AF_INET, SOCK_STREAM, 0);
-        run("socket(AF_INET)", fd);
-        if (fd >= 0) close(static_cast<int>(fd));
-    }
-#endif
+    auto verdict = [](bool ok, const char *good, const char *bad) {
+        __android_log_print(ok || !enforcing ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, TAG, "self-test: %s", ok ? good : bad);
+    };
     run("execve(NULL)", syscall(__NR_execve, nullptr, nullptr, nullptr));
-#ifdef __NR_splice
-    run("splice(-1)", syscall(__NR_splice, -1, nullptr, -1, nullptr, 0, 0));  // EBADF without the rule
+    {
+        // Calls off the list, harmless ones the system's filter allows: ENOSYS enforcing, and the process goes on.
+        bool refused = true;
+        refused &= run("capset(NULL)", syscall(__NR_capset, nullptr, nullptr)) == ENOSYS;
+        refused &= run("personality(query)", syscall(__NR_personality, 0xffffffffL)) == ENOSYS;
+        utsname name = {};
+        refused &= run("uname", syscall(__NR_uname, &name)) == ENOSYS;
+        int pipes[2] = {-1, -1};
+        long piped = syscall(__NR_pipe2, pipes, O_CLOEXEC);
+        refused &= run("pipe2", piped) == ENOSYS;
+        if (piped == 0) close(pipes[0]), close(pipes[1]);
+#if defined(__NR_socket)
+        long fd = syscall(__NR_socket, AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        refused &= run("socket(AF_UNIX)", fd) == ENOSYS;
+        if (fd >= 0) close(static_cast<int>(fd));
 #endif
-#ifdef __NR_sendto
-    run("sendto(-1, MSG_OOB)", syscall(__NR_sendto, -1, nullptr, 0, MSG_OOB, nullptr, 0));  // EBADF without the rule
+        verdict(refused, "calls off the list refused (ENOSYS), process alive", "calls off the list NOT refused");
+    }
+    {
+        // Calls on the list, made directly (not through the vDSO or a cache in libc): each must work.
+        char failed[512] = "";
+        int works = 0;
+        auto expect = [&](const char *what, bool ok) {
+            if (ok) works++;
+            else strlcat(failed, what, sizeof(failed)), strlcat(failed, " ", sizeof(failed));
+        };
+        expect("getpid", syscall(__NR_getpid) == getpid());
+        expect("gettid", syscall(__NR_gettid) > 0);
+        expect("getuid", syscall(__NR_getuid) >= 0);
+        timespec now = {};
+#ifdef __NR_clock_gettime64
+        expect("clock_gettime64", syscall(__NR_clock_gettime64, CLOCK_MONOTONIC, &now) == 0);
+#else
+        expect("clock_gettime", syscall(__NR_clock_gettime, CLOCK_MONOTONIC, &now) == 0);
 #endif
+        timespec zero = {};
+        expect("nanosleep", syscall(__NR_nanosleep, &zero, nullptr) == 0);
+        uint8_t random[16];
+        expect("getrandom", syscall(__NR_getrandom, random, sizeof(random), 0) == static_cast<long>(sizeof(random)));
+        {
+            // Before Android 10 a file opens to read; from 10 a font, through the file broker, and its status by its path.
+            const char *path = oldAndroid ? "/proc/self/stat" : FONT_PROBE;
+            int file = static_cast<int>(syscall(__NR_openat, AT_FDCWD, path, O_RDONLY | O_CLOEXEC, 0));
+            expect("openat", file >= 0);
+            if (file >= 0) {
+                char buffer[64];
+                expect("read", syscall(__NR_read, file, buffer, sizeof(buffer)) > 0);
+                expect("lseek", lseek(file, 0, SEEK_SET) == 0);
+                struct stat st = {};
+                expect("fstat", fstat(file, &st) == 0);
+                if (!oldAndroid) {
+                    struct stat byPath = {};
+                    expect("fstatat", fstatat(AT_FDCWD, path, &byPath, 0) == 0 && byPath.st_ino == st.st_ino);
+                    struct statx sx = {};
+                    expect("statx", syscall(__NR_statx, AT_FDCWD, path, 0, STATX_BASIC_STATS, &sx) == 0 && sx.stx_ino == st.st_ino);
+                    expect("statx(AT_EMPTY_PATH)", syscall(__NR_statx, file, "", AT_EMPTY_PATH, STATX_BASIC_STATS, &sx) == 0
+                            && sx.stx_size == static_cast<uint64_t>(st.st_size));
+                }
+                expect("close", syscall(__NR_close, file) == 0);
+            }
+        }
+        void *map = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        expect("mmap", map != MAP_FAILED);
+        if (map != MAP_FAILED) {
+            expect("mprotect", mprotect(map, 4096, PROT_READ) == 0);
+            expect("madvise", madvise(map, 4096, MADV_DONTNEED) == 0);
+            expect("munmap", munmap(map, 4096) == 0);
+        }
+        expect("sched_yield", syscall(__NR_sched_yield) == 0);
+        int word = 0;
+        expect("futex(FUTEX_WAKE_PRIVATE)", syscall(__NR_futex, &word, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0) == 0);
+        expect("tgkill(self, 0)", syscall(__NR_tgkill, getpid(), gettid(), 0) == 0);
+        char thread[16] = {};
+        expect("prctl(PR_GET_NAME)", syscall(__NR_prctl, PR_GET_NAME, thread, 0, 0, 0) == 0);
+        __android_log_print(failed[0] ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, TAG, "self-test: %d calls on the list work%s%s",
+                works, failed[0] ? ", FAILED: " : "", failed);
+    }
+    {
+        // The rules on arguments: nothing opened to write, no executable memory, no signal to another process, and in
+        // a process of one widget's no new thread.
+        bool held = true;
+        long fd = syscall(__NR_openat, AT_FDCWD, "/data/local/tmp/twidget-probe", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        held &= run("openat(O_WRONLY | O_CREAT)", fd) == EPERM;
+        if (fd >= 0) close(static_cast<int>(fd));
+        if (!oldAndroid) {
+            fd = syscall(__NR_openat, AT_FDCWD, "/proc/self/mem", O_RDWR | O_CLOEXEC, 0);
+            held &= run("openat(/proc/self/mem, O_RDWR)", fd) == EPERM;
+            if (fd >= 0) close(static_cast<int>(fd));
+            // The file gate's paths: a file outside the fonts' directories, one through `..`, one relative.
+            for (const char *path : {"/proc/self/stat", "/system/fonts/../build.prop", "proc/self/stat"}) {
+                fd = syscall(__NR_openat, AT_FDCWD, path, O_RDONLY | O_CLOEXEC, 0);
+                char what[96];
+                snprintf(what, sizeof(what), "openat(%s)", path);
+                held &= run(what, fd) == EACCES;
+                if (fd >= 0) close(static_cast<int>(fd));
+            }
+            struct stat st = {};
+            held &= run("fstatat(/system/build.prop)", fstatat(AT_FDCWD, "/system/build.prop", &st, 0)) == EACCES;
+        }
+        if (!oldAndroid) {
+            void *code = mmap(nullptr, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            held &= run("mmap(PROT_EXEC)", code == MAP_FAILED ? -1 : 0) == EPERM;
+            if (code != MAP_FAILED) munmap(code, 4096);
+            void *data = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (data != MAP_FAILED) {
+                held &= run("mprotect(PROT_EXEC)", mprotect(data, 4096, PROT_READ | PROT_EXEC)) == EPERM;
+                munmap(data, 4096);
+            }
+        }
+        int word = 0;
+        if (!oldAndroid)
+            held &= run("futex(FUTEX_WAKE), shared", syscall(__NR_futex, &word, FUTEX_WAKE, 1, nullptr, nullptr, 0)) == ENOSYS;
+        held &= run("futex(FUTEX_UNLOCK_PI_PRIVATE)", syscall(__NR_futex, &word, FUTEX_UNLOCK_PI_PRIVATE, 0, nullptr,
+                nullptr, 0)) == ENOSYS;
+        void *page = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (page != MAP_FAILED) {
+            held &= run("madvise(MADV_DOFORK)", madvise(page, 4096, MADV_DOFORK)) == EINVAL;
+            munmap(page, 4096);
+        }
+        held &= run("tgkill(1, 1, 0)", syscall(__NR_tgkill, 1, 1, 0)) == EPERM;
+        held &= run("prctl(PR_GET_DUMPABLE)", syscall(__NR_prctl, PR_GET_DUMPABLE, 0, 0, 0, 0)) == ENOSYS;
+        pthread_t thread;
+        int started = pthread_create(&thread, nullptr, [](void *) -> void * { return nullptr; }, nullptr);
+        if (started == 0) pthread_join(thread, nullptr);
+        __android_log_print(ANDROID_LOG_INFO, TAG, "self-test: pthread_create -> %s", started ? strerror(started) : "a thread");
+        held &= threadsAllowed ? started == 0 : started != 0;
+        verdict(held, "rules on arguments hold", "rules on arguments do NOT hold");
+    }
+    {
+        // The app's files: none opens to read either. From Android 10 the file gate refuses them; before, that is the
+        // isolated process (its own uid, SELinux's isolated_app), as the filter cannot see paths.
+        bool closed = true;
+        jsize count = paths ? env->GetArrayLength(paths) : 0;
+        for (jsize i = 0; i < count; i++) {
+            auto path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
+            if (!path) continue;
+            const char *chars = env->GetStringUTFChars(path, nullptr);
+            int fd = open(chars, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            int error = fd < 0 ? errno : 0;
+            if (fd >= 0) close(fd), closed = false;
+            __android_log_print(ANDROID_LOG_INFO, TAG, "self-test: open(%s) -> %s", chars, fd >= 0 ? "OPENS" : strerror(error));
+            env->ReleaseStringUTFChars(path, chars);
+            env->DeleteLocalRef(path);
+        }
+        verdict(closed, "none of the app's places opens", "one of the app's places OPENS");
+    }
     {
         // A command that is not on the list, on a file that would answer it (its size: 0 for one of procfs).
-        int fd = open("/proc/self/stat", O_RDONLY | O_CLOEXEC);
+        int fd = open(oldAndroid ? "/proc/self/stat" : FONT_PROBE, O_RDONLY | O_CLOEXEC);
         if (fd >= 0) {
             long long size = 0;
             run("ioctl(FIOQSIZE)", ioctl(fd, FIOQSIZE, &size));

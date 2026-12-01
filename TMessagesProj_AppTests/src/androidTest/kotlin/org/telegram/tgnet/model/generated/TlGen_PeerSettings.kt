@@ -22,6 +22,7 @@ public sealed class TlGen_PeerSettings : TlGen_Object {
     public val request_chat_broadcast: Boolean,
     public val business_bot_paused: Boolean,
     public val business_bot_can_reply: Boolean,
+    public val spam: Boolean,
     public val geo_distance: Int?,
     public val charge_paid_message_stars: Long?,
     public val registration_month: String?,
@@ -57,6 +58,7 @@ public sealed class TlGen_PeerSettings : TlGen_Object {
         if (photo_change_date != null) result = result or 262144U
         if (bot_inviter_id != null) result = result or 524288U
         if (bot_owner_id != null) result = result or 1048576U
+        if (spam) result = result or 2097152U
         return result
       }
 

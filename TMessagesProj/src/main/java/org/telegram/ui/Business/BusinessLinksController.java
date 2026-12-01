@@ -65,7 +65,7 @@ public class BusinessLinksController {
     }
 
     public boolean canAddNew() {
-        return links.size() < MessagesController.getInstance(currentAccount).businessChatLinksLimit;
+        return links.size() < MessagesController.getInstance(currentAccount).config.businessChatLinksLimit.get();
     }
 
     public void load(boolean forceReload) {

@@ -881,6 +881,7 @@ public class TL_iv {
                 case pageBlockBlockquote.constructor: return new pageBlockBlockquote();
                 case pageBlockBlockquoteBlocks.constructor: return new pageBlockBlockquoteBlocks();
                 case pageBlockBlockquoteBlocks_layer233.constructor: return new pageBlockBlockquoteBlocks_layer233();
+                case pageBlockGroup.constructor: return new pageBlockGroup();
                 case pageBlockPullquote.constructor: return new pageBlockPullquote();
                 case pageBlockBlockquote_layer228.constructor: return new pageBlockBlockquote_layer228();
                 case pageBlockPhoto.constructor: return new pageBlockPhoto();
@@ -1236,6 +1237,36 @@ public class TL_iv {
             stream.writeInt32(constructor);
             Vector.serialize(stream, blocks);
             caption.serializeToStream(stream);
+        }
+    }
+    public static class pageBlockGroup extends PageBlock {
+        public static final int constructor = 0x3382fa83;
+
+        public int flags;
+        public boolean no_animate;
+        public String id;
+        public ArrayList<PageBlock> blocks = new ArrayList<>();
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            no_animate = hasFlag(flags, FLAG_1);
+            if (hasFlag(flags, FLAG_0)) {
+                id = stream.readString(exception);
+            }
+            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, id != null);
+            flags = setFlag(flags, FLAG_1, no_animate);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeString(id);
+            }
+            Vector.serialize(stream, blocks);
         }
     }
     public static class pageBlockPullquote extends PageBlock {

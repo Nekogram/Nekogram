@@ -12,6 +12,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLObject;
 import org.telegram.utils.twidget.WidgetAttackRunner;
 import org.telegram.utils.twidget.WidgetConformanceRunner;
 import org.telegram.utils.twidget.WidgetStressRunner;
@@ -53,7 +54,7 @@ public final class WidgetConformanceActivity extends Activity {
             finish();
             return;
         }
-        if (clearHeights(getIntent())) {
+        if (clearHeights(getIntent()) || openProfile(getIntent())) {
             finish();
             return;
         }
@@ -70,11 +71,50 @@ public final class WidgetConformanceActivity extends Activity {
         return true;
     }
 
+    /**
+     * {@code --es profile auto/46-profile-safe-area.html --el bot <id>} (or {@code --es botUsername <name>}): the pushed test as that bot's profile widget, on the
+     * real profile screen over the running app (WidgetProfileDebug); its verdict goes to logcat (WidgetConformance).
+     */
+    private boolean openProfile(android.content.Intent intent) {
+        String file = intent.getStringExtra("profile");
+        if (file == null) return false;
+        long bot = intent.getLongExtra("bot", 0);
+        String username = intent.getStringExtra("botUsername");
+        if (bot == 0 && username != null) {
+            // A bot the account knows already (its chat is in the list): by its username.
+            TLObject known = org.telegram.messenger.MessagesController.getInstance(UserConfig.selectedAccount).getUserOrChat(username);
+            if (known instanceof org.telegram.tgnet.TLRPC.User) bot = ((org.telegram.tgnet.TLRPC.User) known).id;
+        }
+        if (!org.telegram.utils.twidget.WidgetProfileDebug.set(this, file, bot)) return true;
+        final long botId = bot;
+        final boolean fromChat = intent.getBooleanExtra("fromChat", false);
+        AndroidUtilities.runOnUIThread(() -> {
+            org.telegram.ui.ActionBar.BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+            if (fragment == null) {
+                android.util.Log.e("WidgetConformance", "profile: open the app first");
+                return;
+            }
+            if (fromChat) {
+                // The bot's chat first, then a tap on its header: the page grows out of it.
+                Bundle args = new Bundle();
+                args.putLong("user_id", botId);
+                ChatActivity chat = new ChatActivity(args);
+                fragment.presentFragment(chat);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (chat.getAvatarContainer() != null) chat.getAvatarContainer().openProfile(false);
+                }, 900);
+            } else {
+                fragment.presentFragment(BotProfileWidgetActivity.profileOf(UserConfig.selectedAccount, botId));
+            }
+        }, 300);
+        return true;
+    }
+
     /** A second `am start` while the screen is open runs the set again with its extras, once the first run ends. */
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
-        if (clearHeights(intent) || log == null || worker != null && worker.isAlive()) return;
+        if (clearHeights(intent) || openProfile(intent) || log == null || worker != null && worker.isAlive()) return;
         start(intent);
     }
 

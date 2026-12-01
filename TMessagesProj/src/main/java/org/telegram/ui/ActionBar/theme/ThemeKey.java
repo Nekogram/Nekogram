@@ -94,9 +94,16 @@ public class ThemeKey {
         return null;
     }
 
+    /** [THEME-FE0F] user 11-24: the server keeps a chat's theme as "⛄️" (with U+FE0F) while the theme list has "⛄" — the
+     *  exact compare never matched, so the set theme was never applied when the chat opened. Keys compare without the
+     *  emoji presentation selector. */
+    private static String norm(String e) {
+        return e == null ? null : e.replace("\uFE0F", "");
+    }
+
     @Override
     public int hashCode() {
-        final int hash1 = emoticon != null ? emoticon.hashCode() : 0;
+        final int hash1 = emoticon != null ? norm(emoticon).hashCode() : 0;
         final int hash2 = giftSlug != null ? giftSlug.hashCode() : 0;
 
         return hash1 ^ hash2;
@@ -106,7 +113,7 @@ public class ThemeKey {
     public boolean equals(@Nullable Object obj) {
         if (obj instanceof ThemeKey) {
             ThemeKey key = (ThemeKey) obj;
-            return TextUtils.equals(this.emoticon, key.emoticon) && TextUtils.equals(this.giftSlug, key.giftSlug);
+            return TextUtils.equals(norm(this.emoticon), norm(key.emoticon)) && TextUtils.equals(this.giftSlug, key.giftSlug);
         }
 
         return false;

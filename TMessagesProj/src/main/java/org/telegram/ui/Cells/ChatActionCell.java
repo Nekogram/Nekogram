@@ -2458,7 +2458,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         }
                         sb.append(DialogObject.getShortName(sender));
                     }
-                    final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - messageObject.messageOwner.date);
+                    final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - messageObject.messageOwner.date);
                     final boolean canConvert = (messageObject.isOutOwner() && !self || !action.converted) && action.convert_stars > 0 && within > 0 && !action.refunded;
                     CharSequence title;
                     if (action.refunded) {

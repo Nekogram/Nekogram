@@ -121,7 +121,7 @@ public class VoiceTextPanel extends FrameLayout {
     }
 
     public void updateColors() {
-        final int accent = Theme.getColor(Theme.key_chat_messagePanelVoiceBackground, resourcesProvider);
+        final int accent = Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider); // [VOICE-ONE-ACCENT]
         editText.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText, resourcesProvider));
         editText.setHintTextColor(Theme.getColor(Theme.key_chat_messagePanelHint, resourcesProvider));
         editText.setCursorColor(accent);
@@ -228,7 +228,7 @@ public class VoiceTextPanel extends FrameLayout {
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        final int accent = Theme.getColor(Theme.key_chat_messagePanelVoiceBackground, resourcesProvider);
+        final int accent = Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider); // [VOICE-ONE-ACCENT]
         final float r = readyT.set(ready);
         final float top = anchorOffset();
         final float press = tagPressT.set(tagPressed);

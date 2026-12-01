@@ -162,8 +162,10 @@ class PageAllocator {
 // Wrapper to use with STL containers
 template <typename T>
 struct PageStdAllocator : public std::allocator<T> {
-  typedef typename std::allocator<T>::pointer pointer;
-  typedef typename std::allocator<T>::size_type size_type;
+  // std::allocator's pointer and size_type typedefs are gone in C++20 (as upstream breakpad does)
+  typedef T* pointer;
+  typedef size_t size_type;
+  typedef T value_type;
 
   explicit PageStdAllocator(PageAllocator& allocator): allocator_(allocator) {}
   template <class Other> PageStdAllocator(const PageStdAllocator<Other>& other)

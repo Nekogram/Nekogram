@@ -59,9 +59,14 @@ public class VoiceFieldOverlay extends View {
         default float getEditContentHeight() { return -1; }
         /** [VOICE-FIELD-EDIT] the text area of the field this frame (the edit view goes there) */
         default void onTextArea(float left, float top, float right, float bottom) {}
+        /** [VOICE-FIELD-SCRIM] the chat's scrim darkness (0..1 black) the field matches; the editable text gets it too */
+        default float getScrimDim() { return 0f; }
+        default void onTextDim(float dim) {}
         /** [VOICE-FIELD] paused: the line above the field (the Enhance pill's centre, this view's y) the mic rises to,
          *  {@code k} 0..1 how far (follows the pause); NaN = back in its place */
         default void onMicLine(float centerY, float k) {}
+        /** [VF-MIC-LEAVE] the pills on the mic line fade with the field's exit (1 = shown) */
+        default void onMicFade(float a) {}
         /** the ⌃ of the Enhance pill: the AI styles menu */
         default void onStylesMenu() {}
         /** [VOICE-FIELD-STYLE] ↶: back to the text before the style */
@@ -72,6 +77,8 @@ public class VoiceFieldOverlay extends View {
         default android.graphics.drawable.Drawable getEffectEmoji() { return null; }
         /** [VOICE-FIELD-LANG] "(⚙) (🌐 English ⌃) (💬 Send)" while listening (the engine's languages), else no pill */
         default boolean hasLanguagePill() { return false; }
+        /** the Enhance pill over the paused field (secret chats: none) */
+        default boolean hasEnhance() { return true; }
         default void onLanguageClick() {}
         default void onSpeechSettingsClick() {}
         /** the island glyphs' colour (↶ as the mic), 0 = the label colour; plus = added onto the glass */
@@ -124,6 +131,9 @@ public class VoiceFieldOverlay extends View {
     private final RectF frame = new RectF(), field = new RectF(), pill = new RectF(), send = new RectF(), tmp = new RectF();
     private boolean haveFrame;
     private float curL, curR, curB, curH, scroll;
+    private float maxTextH = -1;
+    /** [VF-EDIT-NO-BOUNCE] the most text the field shows without scrolling (MAX_LINES lines), -1 before the first frame */
+    public float getMaxTextHeight() { return maxTextH; }
     private float curPadR, wFromL, wFromR, wFromPad, wToL, wToR, wToPad;
     private long wStart;
     private float recTextW = -1;
@@ -156,8 +166,11 @@ public class VoiceFieldOverlay extends View {
     private float oldLayoutAlpha;
     private long crossStart;
     private int layoutWidth;
+    private float pendH = -1; // [VOICE-FIELD-H-SETTLE]
+    private long pendAt;
     private CharSequence content = "";
     private final java.util.ArrayList<Fade> fades = new java.util.ArrayList<>();
+    private boolean oldOnTop; // [TM-SETTLE] same text, only its colours changed: the old copy fades out ON TOP
     private int[] cutRanges = new int[0]; // pairs [start, end) of highlighted (to be cut) words in shownText
     // user 11-14: the to-be-cut words: a softly rounded background per line run, the words paler
     private final java.util.ArrayList<RectF> cutRects = new java.util.ArrayList<>();
@@ -196,13 +209,67 @@ public class VoiceFieldOverlay extends View {
         return who == aiIcon || super.verifyDrawable(who);
     }
 
+    private float langPillAlpha = 1f;
+    private float pillAlpha = 1f;
+
+    /** [MENU-FROM-ANCHOR] the Enhance pill's own alpha while its styles menu morphs out of it */
+    public void setPillAlpha(float a) {
+        if (pillAlpha == a) return;
+        pillAlpha = a;
+        invalidate();
+    }
+
+    /** [VOICE-FIELD-LANG-MORPH] the language pill's own alpha: the morph menu fades it as it grows out of it (and back) */
+    public void setLanguagePillAlpha(float alpha) {
+        if (langPillAlpha == alpha) return;
+        langPillAlpha = alpha;
+        invalidate();
+    }
+
+    private boolean langMenuUp;
+
+    /** [MENU-ONE-GLASS] the language menu is the pill now: the field stops drawing it (no glass / content under the menu) */
+    public void setLanguageMenuUp(boolean up) {
+        if (langMenuUp == up) return;
+        langMenuUp = up;
+        invalidate();
+    }
+
+    /** [MENU-ONE-GLASS] the pill's label + chevron, for the menu to draw on its glass while it folds in / out */
+    public void drawLanguagePillContent(Canvas canvas, float a) {
+        if (langRect.isEmpty() || a <= 0f) return;
+        drawLangContent(canvas, langRect, a);
+    }
+
+    private int wallpaperSig;
+    private int themeSendSig;
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateColors(); // [VOICE-FIELD-WALLPAPER] measured where the chat's wallpaper is reachable
+    }
+
+    /** [VOICE-FIELD-WALLPAPER] a chat theme / wallpaper changed while the field lives: colours again (cheap check per show) */
+    private void checkThemeColors() {
+        final int send = Theme.getColor(Theme.key_chat_messagePanelSend, rp);
+        if (send != themeSendSig) {
+            themeSendSig = send;
+            updateColors();
+        }
+    }
+
     public void updateColors() {
         final int white = Theme.getColor(Theme.key_windowBackgroundWhite, rp);
         dark = DictationGlow.isDark(white);
         glow.setDark(dark);
         final int sendColor = Theme.getColor(Theme.key_chat_messagePanelSend, rp) | 0xFF000000;
         DictationGlow.setNightAccent(sendColor);
-        glow.setDayPalette(0xFF9DB88A, sendColor);
+        // [VOICE-FIELD-WALLPAPER] user 11-24: the glow follows the chat's background (a pink theme kept a green glow): the
+        // wallpaper's average, measured like the dictation's; the stock green only until it can be measured
+        final int wpAvg = org.telegram.ui.Dictation.DictationController.measureWallpaperAverage(this);
+        glow.setDayPalette(wpAvg != 0 ? wpAvg : 0xFF9DB88A, sendColor);
+        wallpaperSig = wpAvg;
         textColor = Theme.getColor(Theme.key_chat_messagePanelText, rp) | 0xFF000000;
         // user 11-13: Night — the full-screen look's lighter blue (the send accent + 12 % white, with its soft glow), not the
         // contrast-pushed near-white tone; Day keeps the readable tone
@@ -230,6 +297,7 @@ public class VoiceFieldOverlay extends View {
         hintLayout = null;
         hintGrad = null;
         shimmer = null;
+        shimmerSweep = null;
         gem = null;
         detectHue = null;
         hintPaint.setShader(null);
@@ -256,6 +324,7 @@ public class VoiceFieldOverlay extends View {
             revertT = 0f;
             languageName = languageShort = languageShown = null;
             placeholder = null;
+            if (fitHint != null) fitHint.setText(null, false);
             hintLayout = null;
             langT = 0f;
             busy = false;
@@ -358,6 +427,7 @@ public class VoiceFieldOverlay extends View {
         }
         final long now = SystemClock.uptimeMillis();
         final String old = shownText;
+        final boolean unmarking = full.equals(old) && marked(cuts) < marked(cutRanges) && layout != null && !tmActive;
         cutRanges = cuts;
         if (rbPending && !old.isEmpty() && !full.equals(old) && layout != null) {
             // [VOICE-FIELD-STYLE] a style / ↶ landed: the first VTT's rebuild (old text → stardust → new text in one sweep)
@@ -373,6 +443,11 @@ public class VoiceFieldOverlay extends View {
             return;
         } else if (full.equals(old)) {
             // only the highlighted (to be cut) words changed: same text, no fades
+            if (unmarking) { // [TM-SETTLE] user 11-25: returned words flipped pale-blue → black in one frame: they settle
+                oldLayout = layout;
+                oldOnTop = true;
+                crossStart = now;
+            }
         } else if (full.startsWith(old) || old.isEmpty()) {
             // appended (or the recogniser revised its last words): new words fade in, the rest stays put
             final float revisedFrom = 1f;
@@ -411,14 +486,20 @@ public class VoiceFieldOverlay extends View {
             tmPlaceNew();
             invalidate();
             return;
-        } else if (commonWordPrefix(old, full) > 0) {
+        } else if (commonWordPrefix(old, full) > 0 || commonWordPrefix(old.toLowerCase(), full.toLowerCase()) > 0) { // [VTT-NO-FLICKER] a case change at the start isn't a rewrite
             // user 11-14: the recogniser rewrote words already on screen (mid-recording, or its final on pause): the
             // unchanged start stays put, only the rewritten words refresh (a soft dip + the accent) — no whole-text cross-fade
             // appended (or the recogniser revised its last words): new words fade in, the rest stays put
-            final float revisedFrom = .35f;
+            // [VTT-NO-FLICKER] user 11-24: revised words dipped to 35 % and faded back in — read as text vanishing for a
+            // moment; a rewritten word now only softens to 80 % (the accent still marks it)
+            final float revisedFrom = .8f;
             int prefix = 0;
             final int max = Math.min(old.length(), full.length());
-            while (prefix < max && old.charAt(prefix) == full.charAt(prefix)) prefix++;
+            while (prefix < max && Character.toLowerCase(old.charAt(prefix)) == Character.toLowerCase(full.charAt(prefix))) prefix++;
+            // a letter that only changed case keeps its place in the prefix, but its word refreshes like a revision
+            int exact = 0;
+            while (exact < prefix && old.charAt(exact) == full.charAt(exact)) exact++;
+            prefix = exact;
             for (int i = fades.size() - 1; i >= 0; i--) {
                 final Fade f = fades.get(i);
                 if (f.start >= prefix || now - f.startTime > TINT_MS + 50) fades.remove(i);
@@ -557,7 +638,8 @@ public class VoiceFieldOverlay extends View {
                 // user 11-14: calmer — two close blues of the theme's hue (no cyan / violet carnival in a short word)
                 final int blue = DictationGlow.nightTint(0xFF8FB4FF), light = DictationGlow.nightTint(0xFFA9C8FF);
                 // user 11-14: a bit less bright — a lighter touch of the blues over the hint grey
-                cs = new int[]{ColorUtils.blendARGB(base, blue, .40f), ColorUtils.blendARGB(base, light, .30f), ColorUtils.blendARGB(base, blue, .40f), ColorUtils.blendARGB(base, light, .30f)};
+                // user 11-25: a little more colour in Night (blue 40 → 58 %, light 30 → 45 %)
+                cs = new int[]{ColorUtils.blendARGB(base, blue, .58f), ColorUtils.blendARGB(base, light, .45f), ColorUtils.blendARGB(base, blue, .58f), ColorUtils.blendARGB(base, light, .45f)};
             } else {
                 final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, rp);
                 final int ha = android.graphics.Color.alpha(hint);
@@ -589,8 +671,28 @@ public class VoiceFieldOverlay extends View {
         return cur + (target - cur) * (1f - (float) Math.exp(-dt / tau));
     }
 
+    private boolean frameMovedB;
+    private float drawnDim;
+    private final Paint dimLayerPaint = new Paint();
+
+    @Override
+    public void draw(@NonNull Canvas canvas) { // [VOICE-FIELD-SCRIM] the whole field darkens like the chat under the scrim
+        final float dim = Math.max(0f, Math.min(1f, delegate != null ? delegate.getScrimDim() : 0f));
+        drawnDim = dim;
+        if (delegate != null) delegate.onTextDim(dim);
+        if (dim <= .002f) {
+            super.draw(canvas);
+            return;
+        }
+        final int save = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+        super.draw(canvas);
+        canvas.drawColor(android.graphics.Color.argb(Math.round(255 * dim), 0, 0, 0), android.graphics.PorterDuff.Mode.SRC_ATOP);
+        canvas.restoreToCount(save);
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        checkThemeColors(); // [VOICE-FIELD-WALLPAPER]
         final long now = SystemClock.uptimeMillis();
         final float dt = lastFrame == 0 ? .016f : Math.min(.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
@@ -598,7 +700,7 @@ public class VoiceFieldOverlay extends View {
         tintAccent = accent;
         tintText = textColor;
 
-        visT = shown ? Math.min(1f, visT + dt / .30f) : Math.max(0f, visT - dt / .17f); // user 11-14: a quicker collapse (cancel) — the fade lingered
+        visT = shown ? Math.min(1f, visT + dt / .30f) : Math.max(0f, visT - dt / .26f); // user 11-25: 170 → 260 ms (a delete read abrupt; the cancel's linger came from the late start, fixed at the tap)
         if (!shown && visT <= 0f) {
             delegate.onMicLine(Float.NaN, 0);
             lastFrame = 0;
@@ -650,7 +752,10 @@ public class VoiceFieldOverlay extends View {
                 curR = wToR;
                 curPadR = wToPad;
             }
-            curB = approach(curB, frame.bottom, dt, .07f);
+            // [FIELD-B-LOCK] user 11-25: the keyboard lifts the bar / send button at once, the field eased after them (~70 ms
+            // behind): its bottom IS the bar's top every frame; while the bar moves the field keeps redrawing
+            frameMovedB = Math.abs(frame.bottom - curB) > .5f;
+            curB = frame.bottom;
         } else if (!haveFrame) {
             postInvalidateOnAnimation();
             return;
@@ -684,7 +789,8 @@ public class VoiceFieldOverlay extends View {
             rebuild();
         }
         if (hintLayout == null) {
-            hintLayout = build(placeholder != null ? placeholder : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening), hintPaint);
+            // always "Listening…" (one line: the field's height comes from it); a placeholder of its own is fitHint
+            hintLayout = build(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening), hintPaint);
             // user 11-14: a trim that keeps only silence; less saturated than "Listening…" (the hint grey, a touch of hue)
             final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, rp);
             emptyPaint.setTextSize(hintPaint.getTextSize());
@@ -693,6 +799,7 @@ public class VoiceFieldOverlay extends View {
             emptyLayout = build(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextNoText), emptyPaint);
         }
         final float lineH = hintLayout.getHeight();
+        maxTextH = lineH * MAX_LINES;
         final float padV = Math.max(dp(6), (dp(44) - lineH) / 2f);
         final float editH = delegate.getEditContentHeight();
         final float textH = editH >= 0 ? Math.max(lineH, editH) : layout != null ? layout.getHeight() : lineH;
@@ -700,15 +807,37 @@ public class VoiceFieldOverlay extends View {
         final float targetH = Math.max(dp(44), visibleH + padV * 2);
         if (!haveFrame || hTo < 0) {
             curH = hFrom = hTo = targetH;
+            pendH = -1;
         } else if (Math.abs(targetH - hTo) > .5f) {
-            hFrom = curH;
-            hTo = targetH;
-            hStart = rbActive ? Math.max(now, rbStart) : now; // with the rebuild's sweep, not before
+            // [VOICE-FIELD-H-SETTLE] user 11-24: a trim taking 2 lines → 1 jerked the field an extra time — the target height
+            // flickered through an in-between value for a frame or two (cut words gone, the layout rebuilt) and every
+            // change restarted the ease from zero. A new height is taken once it has held for ~2 frames (the rebuild's
+            // own sweep still drives it at once)
+            if (Math.abs(targetH - pendH) > .5f) {
+                pendH = targetH;
+                pendAt = now;
+            }
+            if (rbActive || tmActive || now - pendAt >= 34) {
+                hFrom = curH;
+                hTo = targetH;
+                hStart = rbActive ? Math.max(now, rbStart) : tmActive ? tmStart : now; // with the rebuild's sweep, not before
+                hByTm = !rbActive && tmActive; // [VOICE-FIELD-H-SYNC] the trim's kept words and the edge share one curve
+                pendH = -1;
+            }
+        } else {
+            pendH = -1;
         }
         if (hTo >= 0) {
             final long gms = rbActive ? rbMs : GROW_MS;
             final float k = Math.max(0f, Math.min(1f, (now - hStart) / (float) gms));
-            final float e = rbActive ? REBUILD_CURVE.getInterpolation(k) : 1f - (float) Math.pow(1f - k, 3);
+            final float e;
+            if (hByTm) { // user 11-25: the text moved on the trim's curve, the edge on its own — they drifted apart
+                final float tt = (now - hStart) / 1000f;
+                e = TM_CURVE.getInterpolation(Math.max(0f, Math.min(1f, (tt - TM_MOVE_DELAY) / TM_MOVE)));
+                if (tt >= TM_MOVE_DELAY + TM_MOVE) hByTm = false;
+            } else {
+                e = rbActive ? REBUILD_CURVE.getInterpolation(k) : 1f - (float) Math.pow(1f - k, 3);
+            }
             curH = hFrom + (hTo - hFrom) * e;
         }
         haveFrame = true;
@@ -725,7 +854,8 @@ public class VoiceFieldOverlay extends View {
         // [VOICE-FIELD-COVER] user 11-16: the message menu opened while recording showed under the row's islands — the
         // field and its row fade out (fast) while a menu / dialog / sheet is over the chat, and back after
         coverT = approach(coverT, shown && delegate.isCovered() ? 1f : 0f, dt, .04f);
-        final float alpha = (shown ? ev : ev * ev) * (1f - coverT);
+        // user 11-25: no hiding under the message menu (it hid / popped back abruptly): the field stays, darkened like the chat
+        final float alpha = shown ? ev : ev * ev;
         canvas.save();
         final float sc = (.94f + .06f * ev) * (1f - .015f * pressField);
         if (shown) {
@@ -773,7 +903,11 @@ public class VoiceFieldOverlay extends View {
         // user 11-14: as the first VTT — thinking has no band (the glow alone), the rebuild's band runs the moment the
         // result lands (a slow 1.4 s busy band read as a slower wave)
         float sweep = -1f;
-        if (rbActive) {
+        // [VOICE-FIELD-RIM-STILL] Day: no band along the field while Enhance / a style runs (it read as the outline glinting)
+        final boolean dayStill = !dark && listenT < .5f;
+        if (dayStill) {
+            rbTail = false;
+        } else if (rbActive) {
             sweep = rbSweep(now); // the band IS the rebuild's front (as the first VTT)
             rbTail = true;
         } else if (rbTail) {
@@ -782,6 +916,9 @@ public class VoiceFieldOverlay extends View {
         if (glowK > .002f) {
             // Night: the field's calmer rim / glow / saturation than the dictation's (70 % stroke, 60 % glow, 85 % saturation)
             glow.setNightTune(NIGHT_STROKE, NIGHT_GLOW, NIGHT_SATURATION);
+            // [VOICE-FIELD-RIM-STILL] user 11-24: Day — during Enhance / a style the band ran bright along the outline (a glint);
+            // the rim stays as it is: its bright part fades out as the enhance glow rises (listening keeps it)
+            glow.dayRimK = 1f - Math.max(busyT, rbGlowT) * (1f - listenT);
             glow.draw(canvas, field, rad, glowK, sweep, levelSmooth);
         }
 
@@ -803,8 +940,11 @@ public class VoiceFieldOverlay extends View {
         rbLastScroll = scroll;
         rbLastVisH = visibleH;
         final float crossK = oldLayout != null ? Math.min(1f, (now - crossStart) / (float) CROSS_MS) : 1f;
-        if (oldLayout != null && crossK >= 1f) oldLayout = null;
-        if (oldLayout != null) {
+        if (oldLayout != null && crossK >= 1f) {
+            oldLayout = null;
+            oldOnTop = false;
+        }
+        if (oldLayout != null && !oldOnTop) {
             canvas.save();
             canvas.translate(tx, field.top + padV - Math.max(0, oldLayout.getHeight() - lineH * MAX_LINES));
             textPaint.setAlpha((int) (255 * alpha * (1f - crossK)));
@@ -812,7 +952,8 @@ public class VoiceFieldOverlay extends View {
             canvas.restore();
         }
         if (layout != null && tmActive) {
-            tmDraw(canvas, now, tx, ty, alpha);
+            // [VOICE-FIELD-H-SYNC] the words glide to where they END (the field's final top), as the edge does
+            tmDraw(canvas, now, tx, hTo >= 0 ? curB - hTo + padV - targetScroll : ty, alpha);
         } else if (layout != null && rbActive) {
             rbDraw(canvas, now, tx, ty, alpha, field.top + padV, visibleH);
         } else if (layout != null) {
@@ -825,19 +966,33 @@ public class VoiceFieldOverlay extends View {
                 cutPaint.setAlpha((int) (android.graphics.Color.alpha(highlight) * alpha * crossK * cutBgT));
                 for (RectF r : cutRects) canvas.drawRoundRect(r, CUT_R, CUT_R, cutPaint);
             }
-            textPaint.setAlpha((int) (255 * alpha * crossK));
+            textPaint.setAlpha((int) (255 * alpha)); // [VTT-NO-FLICKER] the new text is there at once; only the old fades out (both at half read as a blink)
             layout.draw(canvas);
+            if (oldLayout != null && oldOnTop && oldLayout.getText().length() == layout.getText().length()) {
+                final float settle = crossK * crossK * (3 - 2 * crossK);
+                textPaint.setAlpha((int) (255 * alpha * (1f - settle)));
+                oldLayout.draw(canvas); // same glyphs, the old colours over the new ones, fading
+                textPaint.setAlpha((int) (255 * alpha));
+            }
             shimmerOff();
             canvas.restore();
         } else {
             // listening: "Listening…"; paused with nothing left (a trim kept only silence): "No text recognized", as pale
             updateHintShader();
+            // "Downloading models… 20 / 30 MB" instead: its own text, scaled down to the line's width, the counter animated
+            final float fitK = fitHint != null ? fitHint.shown() : 0f;
             if (pausedT < 1f) {
-                hintPaint.setAlpha((int) (hintBaseA * alpha * (1f - pausedT)));
-                canvas.save();
-                canvas.translate(tx + dp(4), field.top + padV);
-                hintLayout.draw(canvas);
-                canvas.restore();
+                if (fitK < 1f) {
+                    hintPaint.setAlpha((int) (hintBaseA * alpha * (1f - pausedT) * (1f - fitK)));
+                    canvas.save();
+                    canvas.translate(tx + dp(4), field.top + padV);
+                    hintLayout.draw(canvas);
+                    canvas.restore();
+                }
+                if (fitK > 0f) {
+                    fitHint.draw(canvas, tx + dp(4), tx + layoutWidth, field.top + padV + lineH / 2f, hintPaint.getTextSize(),
+                        hintPaint.getColor() | 0xFF000000, hintPaint.getShader(), (int) (hintBaseA * alpha * (1f - pausedT)));
+                }
             }
             if (pausedT > 0f && emptyLayout != null) {
                 emptyPaint.setAlpha((int) (emptyBaseA * alpha * pausedT * (dark ? .8f : 1f)));
@@ -930,8 +1085,7 @@ public class VoiceFieldOverlay extends View {
             }
             rimMatrix.setTranslate(cx, cy);
             rimShader.setLocalMatrix(rimMatrix);
-            sendRim.setAlpha((int) (255 * pt * alpha));
-            canvas.drawCircle(cx, cy, r - sendRim.getStrokeWidth() / 2f, sendRim);
+            // [BUTTON-RIM-OFF] user 11-24: no light rim on send buttons (was a top / bottom white rim)
             final int is = dp(24);
             final float ix = cx - is / 2f, iy = cy - is / 2f; // measured: then the plane sits exactly as the preview's
             sendIcon.setBounds(Math.round(ix), Math.round(iy), Math.round(ix) + is, Math.round(iy) + is);
@@ -961,8 +1115,12 @@ public class VoiceFieldOverlay extends View {
         // 5. paused: "✦ Enhance" above the field (a liquid drop growing out of the field's corner, as the dictation's)
         if (pausedT > 0f) delegate.onMicLine(field.top - dp(8) - dp(18), pe);
         else delegate.onMicLine(Float.NaN, 0);
-        if (pausedT > 0f && hasText && !pillHidden) {
-            drawPill(canvas, alpha);
+        // [VF-MIC-LEAVE] user 11-25: on a delete / cancel from pause the "1" / mic pills dropped to their home line at once
+        // (over a multi-line field: a long fall) — they stay on the line and fade with the field's fold
+        delegate.onMicFade(shown ? 1f : ev * ev);
+        pillMorph = false; // [PILL-MORPH] set by drawPill for this frame
+        if (pausedT > 0f && hasText && !pillHidden && delegate.hasEnhance()) {
+            drawPill(canvas, alpha * pillAlpha); // [MENU-FROM-ANCHOR] fades into the styles menu growing out of it
             drawRevert(canvas, alpha);
         } else {
             pill.setEmpty();
@@ -974,6 +1132,7 @@ public class VoiceFieldOverlay extends View {
         pressSendText = approach(pressSendText, pressed == 8 ? 1f : 0f, dt, .05f);
         if (langT > .01f) {
             drawLangPill(canvas, alpha * langT, dt, hasText);
+            org.telegram.ui.Dictation.DictationOverlay.drawDetectedPill(canvas, detected, field.left + dp(2), field.top - dp(8) - dp(36) - dp(8), labelPaint.getColor(), dark, alpha * langT);
         } else {
             langRect.setEmpty();
             gearRect.setEmpty();
@@ -987,6 +1146,8 @@ public class VoiceFieldOverlay extends View {
             || Math.abs(langT - (shown && delegate.hasLanguagePill() ? 1f : 0f)) > .01f || pressLang > .01f || pressGear > .01f || pressSendText > .01f
             || langT > .01f && Math.abs(sendTextT - (!paused && hasText ? 1f : 0f)) > .01f
             || Math.abs(coverT - (shown && delegate.isCovered() ? 1f : 0f)) > .01f // [VOICE-FIELD-COVER]
+            || frameMovedB
+            || Math.abs(drawnDim - delegate.getScrimDim()) > .002f || drawnDim > 0f && delegate.isCovered() // [VOICE-FIELD-SCRIM]
             || Math.abs(curH - targetH) > .5f || Math.abs(scroll - targetScroll) > .5f || Math.abs(curL - frame.left) > .5f
             || Math.abs(curR - frame.right) > .5f || Math.abs(curB - frame.bottom) > .5f || pressSend > .01f || pressPill > .01f || pressField > .01f || pressed >= 0;
         if (animating) {
@@ -1026,6 +1187,9 @@ public class VoiceFieldOverlay extends View {
             if (Float.isNaN(enhLeft)) {
                 enhLeft = tLeft;
                 enhDy = tDy;
+            } else if (!paused) {
+                // [ENH-LEAVE-IN-PLACE] user 11-25: on resume the field narrows (the pause pills come back) and Enhance glided
+                // off to the left: leaving, it stays where it is
             } else {
                 enhLeft = approach(enhLeft, tLeft, .016f, .07f);
                 enhDy = approach(enhDy, tDy, .016f, .07f);
@@ -1036,13 +1200,50 @@ public class VoiceFieldOverlay extends View {
             bottom -= Float.isNaN(enhLeft) ? tDy : enhDy;
         }
         pill.set(left, bottom - h, left + w, bottom);
+        // [PILL-MORPH] user 11-25: Enhance and the language pill share the row's spot — one glass that changes its width,
+        // only the content cross-fades (two islands fading out / in read as blinks)
+        if (delegate.hasLanguagePill() && !langHidden && !langMenuUp && Math.abs(pill.left - (field.left + dp(2) + GEAR_W + dp(8))) < 1f
+            && Math.abs(bottom - (field.top - dp(8))) < 1f) {
+            pillMorph = true;
+            final float k = v * v * (3f - 2f * v);
+            morphRect.set(pill.left, pill.top, pill.left + langWidth() + (w - langWidth()) * k, pill.bottom);
+            final float s0 = 1f - .04f * pressPill;
+            canvas.save();
+            canvas.scale(s0, s0, pill.left + dp(18), pill.bottom);
+            drawIsland(canvas, pillGlass != null ? pillGlass : (pillGlass = delegate.createGlass(this)), morphRect, alpha);
+            final float ca = Math.max(0f, Math.min(1f, (v - .35f) / .55f));
+            if (ca > 0f) {
+                canvas.save();
+                morphClip.rewind();
+                morphClip.addRoundRect(morphRect, morphRect.height() / 2f, morphRect.height() / 2f, android.graphics.Path.Direction.CW);
+                canvas.clipPath(morphClip);
+                drawEnhanceContent(canvas, label, alpha * ca * ca * (3f - 2f * ca));
+                canvas.restore();
+            }
+            canvas.restore();
+            return;
+        }
         final float ew = 1f - (float) Math.pow(1f - v, 3);
         final float eh = Math.min(1f, v / .55f);
-        final float hh = h * (.62f + .38f * (1f - (1f - eh) * (1f - eh)) + .07f * (float) Math.sin(Math.PI * Math.min(1f, v / .8f)) * (1f - v));
-        final float ww = Math.max(hh, h * .62f + (pill.width() - h * .62f) * ew);
-        tmp.set(pill.left, pill.bottom - hh, pill.left + ww, pill.bottom);
-        final float glassA = Math.min(1f, v * 3f) * alpha;
-        final float contentA = Math.max(0f, Math.min(1f, (v - .62f) / .38f)) * alpha;
+        float hh = h * (.62f + .38f * (1f - (1f - eh) * (1f - eh)) + .07f * (float) Math.sin(Math.PI * Math.min(1f, v / .8f)) * (1f - v));
+        float ww = Math.max(hh, h * .62f + (pill.width() - h * .62f) * ew);
+        float glassA = Math.min(1f, v * 3f) * alpha;
+        float contentA = Math.max(0f, Math.min(1f, (v - .62f) / .38f)) * alpha;
+        if (!paused) { // [ENH-LEAVE-IN-PLACE] leaving: full size, fading with a light shrink about its centre (the language
+            // pill comes in at the same place) — it used to fold into its left end
+            hh = h;
+            ww = pill.width();
+            final float k = v * v * (3f - 2f * v);
+            glassA = k * alpha;
+            contentA = k * alpha;
+            final float sh = .9f + .1f * k;
+            final float cxp = pill.centerX(), cyp = pill.centerY();
+            ww *= sh;
+            hh *= sh;
+            tmp.set(cxp - ww / 2f, cyp - hh / 2f, cxp + ww / 2f, cyp + hh / 2f);
+        } else {
+            tmp.set(pill.left, pill.bottom - hh, pill.left + ww, pill.bottom);
+        }
         final float s = 1f - .04f * pressPill;
         canvas.save();
         canvas.scale(s, s, pill.left + dp(18), pill.bottom);
@@ -1061,21 +1262,27 @@ public class VoiceFieldOverlay extends View {
             rimPaint.setAlpha((int) ((dark ? 0x26 : 0x14) * glassA));
             canvas.drawRoundRect(tmp, rad, rad, rimPaint);
         }
-        if (contentA > 0f) {
-            final float cy = pill.centerY();
-            float x = pill.left + dp(12);
-            aiIcon.setBounds((int) x, (int) (cy - dp(12)), (int) x + dp(24), (int) (cy + dp(12)));
-            aiIcon.setAlpha((int) (255 * contentA));
-            aiIcon.draw(canvas);
-            x += dp(24) + dp(6);
-            final int la = labelPaint.getAlpha();
-            labelPaint.setAlpha((int) (255 * contentA));
-            final Paint.FontMetrics fm = labelPaint.getFontMetrics();
-            canvas.drawText(label, x, cy - (fm.ascent + fm.descent) / 2f, labelPaint);
-            labelPaint.setAlpha(la);
-            drawChevronPart(canvas, pill, contentA);
-        }
+        if (contentA > 0f) drawEnhanceContent(canvas, label, contentA);
         canvas.restore();
+    }
+
+    private boolean pillMorph;
+    private final RectF morphRect = new RectF();
+    private final android.graphics.Path morphClip = new android.graphics.Path();
+
+    private void drawEnhanceContent(Canvas canvas, String label, float contentA) {
+        final float cy = pill.centerY();
+        float x = pill.left + dp(12);
+        aiIcon.setBounds((int) x, (int) (cy - dp(12)), (int) x + dp(24), (int) (cy + dp(12)));
+        aiIcon.setAlpha((int) (255 * contentA));
+        aiIcon.draw(canvas);
+        x += dp(24) + dp(6);
+        final int la = labelPaint.getAlpha();
+        labelPaint.setAlpha((int) (255 * contentA));
+        final Paint.FontMetrics fm = labelPaint.getFontMetrics();
+        canvas.drawText(label, x, cy - (fm.ascent + fm.descent) / 2f, labelPaint);
+        labelPaint.setAlpha(la);
+        drawChevronPart(canvas, pill, contentA);
     }
 
     private final android.graphics.Path chevronPath = new android.graphics.Path();
@@ -1112,6 +1319,7 @@ public class VoiceFieldOverlay extends View {
     // listening, Send (the text as a message), each its own glass island
     private final String DETECTING = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDetecting);
     private String languageName, placeholder;
+    private org.telegram.ui.Dictation.FitHintText fitHint;
     // [ASR-VARIANTS] the name without its variant ("Узбекский (кириллица)" → "Узбекский"), and the one drawn: the short one
     // when the full one and Send don't fit in the field's width
     private String languageShort, languageShown;
@@ -1127,6 +1335,13 @@ public class VoiceFieldOverlay extends View {
     private final TextPaint detectGlintPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private BlurredBackgroundDrawable langGlass, gearGlass, sendTextGlass;
 
+    private String[] detected; // debugging: tinylid's last verdict, a pill above the row of ⚙ and the language
+
+    public void setDetected(String[] lines) {
+        detected = lines;
+        invalidate();
+    }
+
     /** the language heard, or null: "Detecting…" */
     public void setLanguage(CharSequence name) {
         languageName = name == null ? null : name.toString();
@@ -1140,7 +1355,11 @@ public class VoiceFieldOverlay extends View {
     public void setPlaceholder(String text) {
         if (java.util.Objects.equals(text, placeholder)) return;
         placeholder = text;
-        hintLayout = null;
+        if (fitHint == null) {
+            if (text == null) return;
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this);
+        }
+        fitHint.setText(text, true);
         invalidate();
     }
 
@@ -1188,15 +1407,36 @@ public class VoiceFieldOverlay extends View {
         final int gx = (int) gearRect.centerX(), gy = (int) gearRect.centerY();
         final int gs = dp(18.5f); // user 11-16: the gear a touch smaller in its island (was 22 dp)
         gearIcon.setBounds(Math.round(gx - gs / 2f), Math.round(gy - gs / 2f), Math.round(gx - gs / 2f) + gs, Math.round(gy - gs / 2f) + gs);
-        gearIcon.draw(canvas);
+        // [VTT-GEAR-WEIGHT] user 11-24: the 24 dp bitmap shrunk to 18.5 dp read thinner than its neighbours — ~0.1 dp bolder
+        // outline: the glyph drawn shifted by ±0.05 dp on each axis (a tiny dilation), no size change
+        final float gd = org.telegram.messenger.AndroidUtilities.dpf2(0.05f);
+        for (int gi = 0; gi < 4; gi++) {
+            canvas.save();
+            canvas.translate(gi == 0 ? -gd : gi == 1 ? gd : 0, gi == 2 ? -gd : gi == 3 ? gd : 0);
+            gearIcon.draw(canvas);
+            canvas.restore();
+        }
         canvas.restore();
         // (🌐 English ⌃)
         final float left = gearRect.right + dp(8);
-        langRect.set(left, bottom - h, left + langWidth(), bottom);
+        final float langRight = left + langWidth(); // Send's anchor: langRect itself is emptied below once paused
+        langRect.set(left, bottom - h, langRight, bottom);
+        // [SEND-PILL-PLACE] user 11-25: Send's place from the language pill's own geometry, even while that pill is still
+        // hidden (on resume it rose at ⚙ and jumped right as the language pill came in)
+        // [PILL-MORPH] while the shared pill changes its width Send rides its right edge (it overlapped the wider Enhance)
+        final float sendAfter = langHidden ? gearRect.right : pillMorph ? Math.max(langRight, morphRect.right) : langRight;
         // user 11-17: paused (done) — the language pill goes, Enhance takes the row after ⚙
         final float lv = Math.max(0f, 1f - pausedT * 2f);
         if (lv < .01f && !langHidden) langRect.setEmpty();
-        if (!langHidden && lv >= .01f) {
+        if (pillMorph && !langHidden) { // [PILL-MORPH] the shared glass is drawn by Enhance; only the language content here
+            final float lc = Math.max(0f, 1f - pausedT / .5f);
+            if (lc > 0f) {
+                canvas.save();
+                canvas.clipPath(morphClip);
+                drawLangContent(canvas, langRect, a * lc * lc * (3f - 2f * lc));
+                canvas.restore();
+            }
+        } else if (!langHidden && lv >= .01f) {
             final float a0 = a;
             a *= lv;
             if (langGlass == null) langGlass = delegate.createGlass(this);
@@ -1204,21 +1444,26 @@ public class VoiceFieldOverlay extends View {
             canvas.translate(0, dp(6) * (1f - e));
             sc = (.9f + .1f * e) * (1f - .04f * pressLang);
             canvas.scale(sc, sc, langRect.left + dp(18), langRect.bottom);
-            drawIsland(canvas, langGlass, langRect, a);
-            drawLangContent(canvas, langRect, a);
+            // [MENU-ONE-GLASS] while its menu is up the menu draws this pill (glass + content) as its own first state
+            if (!langMenuUp) {
+                drawIsland(canvas, langGlass, langRect, a);
+                drawLangContent(canvas, langRect, a);
+            }
             canvas.restore();
             a = a0;
         }
         // (💬 Send): listening with some text — the text goes as a message right away
-        sendTextT = approach(sendTextT, !paused && hasText ? 1f : 0f, dt, .10f);
+        sendTextT = approach(sendTextT, !paused && hasText ? 1f : 0f, dt, .06f); // user 11-25: a little quicker
         if (sendTextT > .01f) {
             final String send = org.telegram.messenger.LocaleController.getString(R.string.Send);
-            final float sl = langRect.right + dp(8);
+            // anchored to the pill's place, not langRect: emptied mid-pause, it threw the still fading Send to the
+            // screen's left edge, over ⚙ (both flickered); and Send leaves with the language pill, not after it
+            final float sl = sendAfter + dp(8);
             sendTextRect.set(sl, bottom - h, sl + dp(12) + dp(22) + dp(8) + labelPaint.measureText(send) + dp(16), bottom);
             if (sendTextGlass == null) sendTextGlass = delegate.createGlass(this);
-            final float se = sendTextT * sendTextT * (3 - 2 * sendTextT), sa = a * sendTextT;
+            final float se = sendTextT * sendTextT * (3 - 2 * sendTextT), sa = a * sendTextT * lv;
             canvas.save();
-            sc = (.85f + .15f * se) * (1f - .04f * pressSendText);
+            sc = (.6f + .4f * se) * (1f - .04f * pressSendText); // user 11-25: scales in / out more
             canvas.scale(sc, sc, sendTextRect.left, sendTextRect.centerY());
             drawIsland(canvas, sendTextGlass, sendTextRect, sa);
             if (sendTextIcon == null) sendTextIcon = getContext().getResources().getDrawable(R.drawable.voice_field_send_text).mutate();
@@ -1483,6 +1728,14 @@ public class VoiceFieldOverlay extends View {
         if (revertT > .01f && revertT < .99f) postInvalidateOnAnimation();
     }
 
+    /** [TRIM-BUBBLE-FIELD] the field's bottom in window coordinates while it's shown (NaN otherwise) */
+    public float getFieldBottomInWindow() {
+        if (getVisibility() != VISIBLE || getAlpha() < .05f || field.isEmpty() || getParent() == null) return Float.NaN;
+        final int[] loc = new int[2];
+        getLocationInWindow(loc);
+        return loc[1] + field.bottom;
+    }
+
     public void getPillRect(RectF out) {
         out.set(pill);
     }
@@ -1518,7 +1771,7 @@ public class VoiceFieldOverlay extends View {
     // left to right, the highlight fading with them) while the kept words glide from their old places to the new
     // layout's; the field's height eases on its usual tween meanwhile.
 
-    private boolean wasTrimming, tmActive, tmRemoval;
+    private boolean wasTrimming, tmActive, tmRemoval, hByTm;
     private long tmStart;
     private static final float TM_CRUMBLE = .26f, TM_MOVE_DELAY = .08f, TM_MOVE = .40f, TM_WIPE = .12f;
     private static final float TM_ADD_DELAY = .14f, TM_LAND = .26f, TM_TINT = .45f;
@@ -1963,15 +2216,34 @@ public class VoiceFieldOverlay extends View {
                 textPaint.setColor(textColor);
                 canvas.restore();
             } else {
-                final float x = tmOldTx + w.ox + (tx + w.nx - tmOldTx - w.ox) * mk;
-                final float y = tmOldTy + w.oy + (ty + w.ny - tmOldTy - w.oy) * mk;
+                final float ox = tmOldTx + w.ox, oy = tmOldTy + w.oy, nx = tx + w.nx, ny = ty + w.ny;
                 final boolean pale = !tmRemoval && w.newCut;
                 textPaint.setColor(pale ? cutText : textColor);
-                textPaint.setAlpha((int) (255 * alpha * (pale ? CUT_DIM : 1f)));
-                canvas.drawText(w.w, x, y, textPaint);
-                textPaint.setColor(textColor);
-                w.cx = x;
-                w.cy = y;
+                final float baseA = 255 * alpha * (pale ? CUT_DIM : 1f);
+                if (Math.abs(ny - oy) > textPaint.getTextSize() * 1.9f) {
+                    // [TM-FAR-FADE] user 11-25: a word more than ~1.5 lines away (scrolled out above, or many lines up) glided
+                    // across the crumbling ones — a pile-up at the top. It fades out in place and in at its new place
+                    final float outA = Math.max(0f, 1f - mk * 2.2f), inA = Math.max(0f, Math.min(1f, (mk - .25f) / .55f));
+                    if (outA > 0f) {
+                        textPaint.setAlpha((int) (baseA * outA));
+                        canvas.drawText(w.w, ox, oy, textPaint);
+                    }
+                    if (inA > 0f) {
+                        textPaint.setAlpha((int) (baseA * inA));
+                        canvas.drawText(w.w, nx, ny, textPaint);
+                    }
+                    textPaint.setColor(textColor);
+                    w.cx = nx;
+                    w.cy = ny;
+                } else {
+                    final float x = ox + (nx - ox) * mk;
+                    final float y = oy + (ny - oy) * mk;
+                    textPaint.setAlpha((int) baseA);
+                    canvas.drawText(w.w, x, y, textPaint);
+                    textPaint.setColor(textColor);
+                    w.cx = x;
+                    w.cy = y;
+                }
             }
         }
         textPaint.setAlpha(255);
@@ -2017,19 +2289,43 @@ public class VoiceFieldOverlay extends View {
     private final Matrix rbM = new Matrix();
 
     // ---- "Enhancing…": soft colour light drifting through the glyphs (DictationTextAnimator's organic shimmer)
-    private LinearGradient shimmer;
+    private LinearGradient shimmer, shimmerSweep;
+    private static final boolean shimmerSweepAlways = true; // [VOICE-FIELD-SHIMMER-SWEEP]
     private final Matrix shimmerM = new Matrix();
 
     private void shimmerOn(long now) {
         if (!busy) return;
         if (shimmer == null) {
-            final int mid = DictationGlow.nightTint(dark ? 0xFF5B8CFF : 0xFF1565C8), end = DictationGlow.nightTint(dark ? 0xFFA27CFF : 0xFF0E8C84);
-            final float k = dark ? .6f : .75f;
+            // [VOICE-FIELD-SHIMMER-ACCENT] user 11-24: Day — a brighter coloured accent while Enhance loads, in the theme's
+            // own accent (a deeper and a lighter tone of it) instead of fixed blue / teal at 75 %
+            final int mid = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
+            final int end = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(accent | 0xFF000000, 0xFFFFFFFF, .30f);
+            final float k = dark ? .6f : .95f;
             final int a = ColorUtils.blendARGB(textColor, mid, k), b = ColorUtils.blendARGB(textColor, end, k);
             shimmer = new LinearGradient(0, 0, dp(150), 0, new int[]{textColor, a, ColorUtils.blendARGB(a, b, .5f), b, textColor},
                 new float[]{0f, .3f, .5f, .7f, 1f}, Shader.TileMode.MIRROR);
         }
         final float sec = (now - busyStart) / 1000f;
+        if (shimmerSweepAlways) { // both themes (user 11-24: Night still looked random)
+            // [VOICE-FIELD-SHIMMER-SWEEP] user 11-24: Day — the accent read as random patches (a rotating, wandering
+            // gradient); now one even progress wave: a single accent band sweeps left → right across the whole text,
+            // slightly tilted, and starts again (1.4 s per pass)
+            if (shimmerSweep == null) {
+                final int a = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
+                final int b = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(a, 0xFFFFFFFF, .30f);
+                shimmerSweep = new LinearGradient(0, 0, dp(140), 0, new int[]{textColor, a, b, a, textColor},
+                    new float[]{0f, .3f, .5f, .7f, 1f}, Shader.TileMode.CLAMP);
+            }
+            final float w = Math.max(dp(140), layoutWidth);
+            final float pass = (sec % 1.4f) / 1.4f;
+            final float e = pass * pass * (3f - 2f * pass);
+            shimmerM.reset();
+            shimmerM.setRotate(12f);
+            shimmerM.postTranslate(-dp(140) + (w + dp(140)) * e, 0);
+            shimmerSweep.setLocalMatrix(shimmerM);
+            textPaint.setShader(shimmerSweep);
+            return;
+        }
         final float ang = 28f * (float) Math.sin(sec * .45f) + 12f * (float) Math.sin(sec * .23f + 1.3f);
         shimmerM.reset();
         shimmerM.setRotate(ang);

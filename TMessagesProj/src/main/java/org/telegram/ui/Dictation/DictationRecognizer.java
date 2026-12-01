@@ -1,55 +1,28 @@
-// [DICTATION] Live speech → text, continuous across many recogniser sessions.
+// [DICTATION] Live speech → text, on the device only: tinyasr (DictationAsr) hears our own capture. No system / network
+// speech service is ever used: a language no model knows stays with the route tinyasr has.
 //
-// Real path: tinyasr (below). Only with "Fallback to Google" on, a language tinyasr doesn't know goes to the system's
-// (network) speech service: Android SpeechRecognizer with partial results, never the on-device one (EXTRA_PREFER_OFFLINE
-// off), restarted right after every utterance so it keeps listening until the user stops. Every startListening() is a
-// numbered SESSION with its own listener object; callbacks of an older session (late onResults after a restart, onError
-// of a destroyed instance, onResults after onError) are dropped. All text goes through DictationTranscript, which keeps
-// the finalised text and survives recognisers whose partials reset to the newest phrase.
+// tinyasr: our own capture goes through it in the route's languages (it picks between them itself; English always
+// among them); until its model is downloaded the capture waits, then is recognized from the start. With Auto-Detect,
+// the route starts in the last language tinylid was sure of, and tinylid hears the speech as it grows (as in the
+// tinyasr demo: sure at 85% after 1 s of speech, 75% after 2 s, 60% after 5 s): a sure language other than the route's
+// replays the whole capture in it (once one is sure, another needs 80%); at the stop, an unconfirmed language gets one
+// more verdict on all the speech (unsure: tinyasr picks among the languages tinylid gives ≥ 10%). The sure language is
+// saved for the next dictation.
 //
-// Simulated path (Settings › Design › Dictation › Simulated): a scripted multi-session engine that drives the SAME handlers
-// with real-recogniser semantics — cumulative partials, a phrase reset inside a session with a last-phrase-only final,
-// formatted finals, a NO_MATCH session during a pause, restart gaps and a late stale final of the previous session.
+// Simulated path (Settings › Design › Dictation › Simulated): a scripted multi-session engine with a recogniser's
+// semantics — cumulative partials, a phrase reset inside a session with a last-phrase-only final, formatted finals, a
+// no-match session during a pause, restart gaps and a late stale final of the previous session. Its text goes through
+// DictationTranscript, which keeps the finalised text across sessions.
 //
-// Language (network fallback): candidates come from DictationLanguages (the server's for the chat, else app, keyboard,
-// device, phone number); the first one is used. The network recogniser reports no language: on API 33+ (our own
-// capture, DictationAudio keeps the whole recording) tinylid re-routes the session — the session heard in the wrong
-// language is dropped and its audio is transcribed again, from where that session began, in tinylid's language.
-//
-// tinylid (DictationLid): every ~0.7 s it hears the current session's SPEECH (pauses cut out, as in its demo); from 2 s
-// of speech on, when it is confident among the candidates that the current language is wrong, it re-routes the session
-// like above.
-//
-// tinyasr (DictationAsr): unless the speech settings send this dictation to the system's service ("Fallback to Google",
-// for a language tinyasr doesn't know), none of the network path runs — our own capture goes through tinyasr in the route's
-// languages (it picks between them itself; English always among them); until its model is downloaded the capture waits,
-// then is recognized from the start. With Auto-Detect, the route starts in the last language tinylid was sure of, and
-// tinylid hears the speech as it grows (as in the tinyasr demo: sure at 85% after 1 s of speech, 75% after 2 s, 60%
-// after 5 s): a sure language other than the route's replays the whole capture in it (once one is sure, another needs
-// 80%); at the stop, an unconfirmed language gets one more verdict on all the speech (unsure: tinyasr picks among the
-// languages tinylid gives ≥ 10%). The sure language is saved for the next dictation.
-//
-// `adb logcat -s Dictation` shows the whole session sequence.
+// `adb logcat -s Dictation` shows the whole sequence.
 package org.telegram.ui.Dictation;
 
 import android.content.Context;
-import android.content.Intent;
-import android.media.AudioFormat;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
-import android.text.TextUtils;
 import android.util.Log;
-
-import org.telegram.messenger.AndroidUtilities;
-import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
 
 import java.util.ArrayList;
 import java.util.Locale;
@@ -70,6 +43,9 @@ public class DictationRecognizer {
         }
         /** The language heard (a tag / code), once it's known; null: still detecting. */
         default void onLanguage(String lang) {}
+        /** Debugging (DictationAsr.isShowDetected): a verdict of tinylid — {@code probs[i]} of {@code langs[i]}, among
+         *  the languages it was given (see asrLidLanguages), on {@code speechMs} of speech. */
+        default void onDetected(String[] langs, float[] probs, int speechMs) {}
         /** Recognition ended (user stop, cancel or unrecoverable error). error == null on a normal stop. */
         void onStopped(String full, String error);
     }
@@ -82,25 +58,14 @@ public class DictationRecognizer {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final DictationTranscript transcript = new DictationTranscript();
 
-    private SpeechRecognizer recognizer;
     private boolean stopRequested;
     private boolean finished;
-    private int sessionSeq;
-    private int disconnectRetries, quickNoMatch;
-    private int langAttempt; // 0 = device tag, 1 = recogniser default (no extra), 2 = en-US
-    private long sessionStartTime, lastSessionEnd;
+    private int sessionSeq; // the simulation's sessions
 
-    // language routing (see the header)
-    private ArrayList<String> candidates = new ArrayList<>();
-    private String lang;               // the current session's language tag; null = the recogniser's default
-    private int languageSwitches;
-    private int discardedSession = -1; // dropped for a language switch: its late callbacks are ignored
+    private ArrayList<String> candidates = new ArrayList<>(); // the language candidates (app, keyboard, device…)
 
-    // API 33+: our own capture feeds every session, so a session can start from any earlier point of the recording
+    // our own capture: tinyasr hears all of it
     private DictationAudio audio;
-    private DictationAudio.Feed feed;
-    private int sessionAudioFrom;
-    private int replayFrom = -1;
 
     // tinyasr route (see the header)
     private DictationAsr.Route route;
@@ -138,14 +103,12 @@ public class DictationRecognizer {
     /** [VOICE-FIELD] how far into the audio the current session's feed has read (bytes of 16 kHz PCM16), or -1 */
     public int feedPosition() {
         final DictationAsr.Session a = asr; // tinyasr: how far its session has pushed
-        if (a != null) return a.position();
-        final DictationAudio.Feed f = feed;
-        return f != null ? f.position() : -1;
+        return a != null ? a.position() : -1;
     }
 
     /**
-     * Starts our own capture at once, while the recognisers are still waiting for the voice recorder to let go: the first
-     * session replays from the start, so the first words aren't lost to that wait.
+     * Starts our own capture at once, while the recogniser is still waiting for the voice recorder to let go: it hears
+     * the capture from the start, so the first words aren't lost to that wait.
      */
     public void prepareCapture() {
         if (simulated || audio != null || finished) return;
@@ -154,17 +117,17 @@ public class DictationRecognizer {
             audio.setLevelListener(level -> handler.post(() -> {
                 if (!finished) listener.onLevel(level);
             }));
-            // tinyasr + tinylid on it, as dictation; the system recogniser (EXTRA_AUDIO_SOURCE) only as the fallback
-            route = DictationAsr.route(DictationLanguages.collect(context, currentAccount, dialogId), true);
+            // tinyasr + tinylid on it, as dictation
+            route = DictationAsr.route(DictationLanguages.collect(context, currentAccount, dialogId));
             return;
         }
-        route = DictationAsr.route(DictationLanguages.collect(context, currentAccount, dialogId), true);
-        if (Build.VERSION.SDK_INT >= 33 || route != null) {
+        route = DictationAsr.route(DictationLanguages.collect(context, currentAccount, dialogId));
+        if (route != null) {
             audio = new DictationAudio();
             if (!audio.start(level -> handler.post(() -> {
                 if (!finished) listener.onLevel(level);
             }))) {
-                Log.d(TAG, "own audio capture unavailable → the recogniser's microphone");
+                Log.d(TAG, "own audio capture unavailable");
                 audio = null;
             }
         }
@@ -178,26 +141,16 @@ public class DictationRecognizer {
         } else {
             if (audio == null) prepareCapture();
             candidates = DictationLanguages.collect(context, currentAccount, dialogId);
-            asrRoute = route != null && audio != null;
-            if (asrRoute) {
-                startAsr();
+            if (route == null) {
+                finish("speech recognition unavailable"); // no models
                 return;
             }
-            if (route != null) {
+            if (audio == null) {
                 finish("microphone error"); // no capture of our own for tinyasr
                 return;
             }
-            if (!DictationAsr.isGoogleFallback()) {
-                finish("speech recognition unavailable"); // no models, and the system's service isn't allowed
-                return;
-            }
-            if (audio != null) {
-                DictationLid.preload(context);
-                handler.postDelayed(lidTick, LID_PERIOD);
-            }
-            Log.d(TAG, "language candidates " + candidates);
-            useLanguage(candidates.isEmpty() ? null : candidates.get(0), "start");
-            startSession();
+            asrRoute = true;
+            startAsr();
         }
     }
 
@@ -214,31 +167,13 @@ public class DictationRecognizer {
             stopAsr();
             return;
         }
-        if (transcript.sessionEmpty()) {
-            // the session just restarted and heard nothing: no final will come worth waiting for
-            Log.d(TAG, "stop: current session is empty → finish now");
-            transcript.endSession(sessionSeq, "stop-empty");
-            finish(null);
-            return;
-        }
-        try {
-            if (recognizer != null) recognizer.stopListening();
-        } catch (Exception e) {
-            Log.e(TAG, "stopListening", e);
-        }
-        // the final onResults normally lands within a few hundred ms; don't hang on it
-        handler.postDelayed(() -> {
-            Log.d(TAG, "stop: no final within 1.6 s, keeping the partial");
-            transcript.endSession(sessionSeq, "stop-timeout");
-            finish(null);
-        }, 1600);
+        finish(null);
     }
 
     public void cancel() {
         finished = true;
         handler.removeCallbacksAndMessages(null);
         if (asr != null) asr.cancel();
-        destroyRecognizer();
         closeAudio();
     }
 
@@ -247,17 +182,14 @@ public class DictationRecognizer {
         finished = true;
         handler.removeCallbacksAndMessages(null);
         if (asr != null) asr.cancel();
-        destroyRecognizer();
         closeAudio();
-        if (cleaningRequest >= 0) ConnectionsManager.getInstance(currentAccount).cancelRequest(cleaningRequest, true);
-        final String text = asrRoute ? asrText : shown(transcript.text());
+        final String text = asrRoute ? asrText : transcript.text();
         Log.d(TAG, "finish error=" + error + " sessions=" + sessionSeq + " chars=" + text.length());
         listener.onStopped(text, error);
     }
 
     private void emit() {
-        listener.onText(shown(transcript.text()));
-        scheduleNetworkEnhance();
+        listener.onText(transcript.text());
     }
 
     // ---------------------------------------------------------------- tinyasr
@@ -331,25 +263,11 @@ public class DictationRecognizer {
             asrLidFinal = true;
             final int epoch = asrEpoch;
             audio.stop();
-            DictationLid.predict(audio.copy(0, audio.size()), 500, (probs, ms, speechMs) -> {
+            DictationLid.predict(audio.copy(0, audio.size()), 500, asrLidLanguages(), (probs, ms, speechMs) -> {
                 if (finished || epoch != asrEpoch) return;
+                detected(probs, speechMs);
                 final float minP = Math.min(.6f, DictationLid.minConfidence(speechMs));
                 final DictationLid.Verdict v = DictationLid.verdict(probs, minP);
-                // a language no model knows (or a sure "other"): Google hears all of it, if there's a keyboard language
-                if (v != null && (v.sure || "other".equals(v.lang) && v.p >= minP) && ("other".equals(v.lang) || DictationAsr.routeFor(v.lang, route) == null)) {
-                    Log.d(TAG, "tinyasr stop: tinylid " + speechMs + " ms speech in " + ms + " ms: " + v + " → Google?");
-                    googleAfterStop = true;
-                    if (handOverToGoogle(v.lang)) {
-                        // the feed ends with the capture (stopped above): sessions go on until Google has heard it all;
-                        // never longer than the capture itself and 10 s more
-                        final long capturedMs = audio != null ? audio.size() / (DictationAudio.SAMPLE_RATE * 2 / 1000) : 0;
-                        handler.postDelayed(() -> {
-                            if (!finished) finish(null);
-                        }, capturedMs + 10_000);
-                        return;
-                    }
-                    googleAfterStop = false;
-                }
                 DictationAsr.Route r = null;
                 if (v != null && v.sure) {
                     r = DictationAsr.routeFor(v.lang, route);
@@ -371,63 +289,6 @@ public class DictationRecognizer {
             return;
         }
         finishAsr();
-    }
-
-    /**
-     * user 11-14: tinylid is sure the speech is in a language no downloaded model knows ({@code lid}: its code, or
-     * "other"). With "Fallback to Google" the system recogniser takes over, hearing the capture again from its start —
-     * in one of the language candidates (app / keyboard / device) only: the one tinylid named, else the first candidate
-     * no model knows. Google's service can't detect a language itself (it refuses its language-ID extras), so without
-     * such a candidate tinyasr stays. Needs API 33+ to be fed our own capture.
-     * @return handed over
-     */
-    private boolean handOverToGoogle(String lid) {
-        if (!DictationAsr.isGoogleFallback() || !Dictation.isAvailable() || Build.VERSION.SDK_INT < 33 || audio == null) return false;
-        // user 11-14: every candidate no model knows; Google detects among them (the one tinylid named first)
-        final ArrayList<String> uncovered = new ArrayList<>();
-        for (String c : candidates) {
-            if (DictationAsr.routeFor(baseCode(c), route) == null) uncovered.add(c);
-        }
-        if (uncovered.isEmpty()) return false;
-        final String named = lid != null && !"other".equals(lid) ? DictationLanguages.match(uncovered, lid) : null;
-        if (named != null) {
-            uncovered.remove(named);
-            uncovered.add(0, named);
-        }
-        final String tag = uncovered.get(0);
-        googleDetect = uncovered.size() > 1 ? uncovered : null;
-        Log.d(TAG, "tinyasr → Google in " + tag + (googleDetect != null ? " detecting among " + googleDetect : "") + " (tinylid: " + lid + ", no model for it)");
-        asrEpoch++; // the tinyasr session's late text is dropped
-        if (asr != null) {
-            asr.cancel();
-            asr = null;
-        }
-        handler.removeCallbacks(asrLidTick);
-        asrRoute = false;
-        asrText = "";
-        listener.onText("", 0); // the words heard in the wrong language go; Google's come in their place
-        shownLanguage(tag);
-        useLanguage(tag, "tinylid: no model");
-        replayFrom = 0;
-        lidFrom = 0;
-        startSession();
-        return true;
-    }
-
-    /** handed over to Google after the stop: it goes on over the whole capture (a session ends at each pause) */
-    private boolean googleAfterStop;
-
-    /** after the stop, Google hasn't heard all of the capture yet (handed over from tinyasr at the stop) */
-    private boolean moreCaptured() {
-        return googleAfterStop && feed != null && audio != null && feed.position() < audio.size() - DictationAudio.SAMPLE_RATE * 2 / 10;
-    }
-
-    /** the languages Google may detect among after a hand-over (API 34+), or null: {@link #lang} alone */
-    private ArrayList<String> googleDetect;
-
-    /** "zh-CN" → "zh" (tinyasr's models are keyed by the base language) */
-    private static String baseCode(String tag) {
-        return Locale.forLanguageTag(tag.replace('_', '-')).getLanguage();
     }
 
     private void finishAsr() {
@@ -468,7 +329,7 @@ public class DictationRecognizer {
                     asrLidBusy = false;
                     return;
                 }
-                DictationLid.predict(pcm, 0, (probs, ms, heardMs) -> {
+                DictationLid.predict(pcm, 0, asrLidLanguages(), (probs, ms, heardMs) -> {
                     asrLidBusy = false;
                     if (probs == null) return;
                     asrLidAnsweredMs = heardMs;
@@ -480,6 +341,11 @@ public class DictationRecognizer {
         }
     };
 
+    /** tinylid picks among the candidates (keyboard…) and the languages tinyasr has a route to, not all it knows */
+    private String asrLidLanguages() {
+        return DictationAsr.lidLanguages(DictationLid.languages(), route);
+    }
+
     private static int nextAsrLidStep(int speechMs) {
         for (int i = 0; i < ASR_LID_STEPS.length; i++) {
             if (ASR_LID_STEPS[i] > speechMs) return i;
@@ -487,21 +353,18 @@ public class DictationRecognizer {
         return ASR_LID_STEPS.length; // no more steps: pauses only
     }
 
+    private void detected(float[] probs, int speechMs) {
+        if (probs != null && DictationAsr.isShowDetected()) listener.onDetected(DictationLid.languages(), probs, speechMs);
+    }
+
     private void onAsrLid(float[] probs, long ms, int speechMs) {
         if (finished || stopRequested) return;
+        detected(probs, speechMs);
         final DictationLid.Verdict v = DictationLid.verdict(probs, DictationLid.minConfidence(speechMs));
         Log.d(TAG, "tinyasr: tinylid " + speechMs + " ms speech in " + ms + " ms: " + v + " (route " + route + ")");
-        // "other" is never a sure verdict (no language to switch to), but as sure a "other" means: not ours — Google's
-        if (v != null && !v.sure && "other".equals(v.lang) && v.p >= DictationLid.minConfidence(speechMs)) {
-            handOverToGoogle(v.lang);
-            return;
-        }
         if (v == null || !v.sure) return;
         final DictationAsr.Route r = DictationAsr.routeFor(v.lang, route);
-        if (r == null) { // a language no model knows: Google's recogniser in a keyboard language, else stay
-            handOverToGoogle(v.lang);
-            return;
-        }
+        if (r == null) return; // a language no model knows: tinyasr stays on its route
         if (r.model == route.model && r.langs.equals(route.langs)) {
             asrLidConfirmed = true;
             DictationLid.saveLanguage(v.lang);
@@ -516,517 +379,41 @@ public class DictationRecognizer {
         runAsr(r);
     }
 
-    // ---------------------------------------------------------------- network text cleanup
-    //
-    // The network recogniser returns no punctuation (formatting is offline-only). While it runs, once the text has not
-    // changed for 2 s, the stretch not cleaned yet goes through messages.composeMessageWithAI with the "voice" tone
-    // (punctuation, filler words, repetitions); the result is shown in its place. Each stretch goes once: they are
-    // anchored in the recogniser's own text, and a stretch the recogniser revises afterwards is shown as it is again.
-
-    private static final long NETWORK_ENHANCE_PAUSE = 2000;
-
-    private static class Cleaned {
-        final int from;
-        final String original, cleaned;
-
-        Cleaned(int from, String original, String cleaned) {
-            this.from = from;
-            this.original = original;
-            this.cleaned = cleaned;
-        }
-    }
-
-    private final ArrayList<Cleaned> cleaned = new ArrayList<>();
-    private int cleanedUpTo;       // in the recogniser's text: everything before is cleaned or not to be cleaned
-    private boolean cleaningBusy, networkMode;
-    private int cleaningRequest = -1;
-
-    /** The recogniser's text with the cleaned stretches in place of their originals (where they still match). */
-    private String shown(String raw) {
-        if (cleaned.isEmpty()) return raw;
-        final StringBuilder out = new StringBuilder();
-        int pos = 0;
-        for (Cleaned c : cleaned) {
-            if (c.from < pos || !raw.startsWith(c.original, c.from)) continue;
-            out.append(raw, pos, c.from).append(c.cleaned);
-            pos = c.from + c.original.length();
-        }
-        return out.append(raw, Math.min(pos, raw.length()), raw.length()).toString();
-    }
-
-    private final Runnable networkEnhance = this::networkEnhance;
-
-    private void scheduleNetworkEnhance() {
-        handler.removeCallbacks(networkEnhance);
-        if (networkMode && !finished && !stopRequested) handler.postDelayed(networkEnhance, NETWORK_ENHANCE_PAUSE);
-    }
-
-    private void networkEnhance() {
-        if (finished || stopRequested || !networkMode || cleaningBusy) return;
-        final String raw = transcript.text();
-        if (cleanedUpTo >= raw.length()) return;
-        final int from = cleanedUpTo;
-        final String piece = raw.substring(from);
-        final String core = piece.trim();
-        if (core.split("\\s+").length < 2) return;
-        final int lead = piece.indexOf(core);
-        final String leading = piece.substring(0, lead), trailing = piece.substring(lead + core.length());
-        final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
-        req.text = new TLRPC.TL_textWithEntities();
-        req.text.text = core;
-        req.tone = TL_aicompose.InputAiComposeTone.fromDefault("voice");
-        cleaningBusy = true;
-        final long t0 = SystemClock.elapsedRealtime();
-        Log.d(TAG, "clean (voice) " + core.length() + " chars from " + from + ": " + DictationTranscript.clip(core));
-        cleaningRequest = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-            cleaningBusy = false;
-            cleaningRequest = -1;
-            if (finished) return;
-            if (res == null || res.result_text == null || TextUtils.isEmpty(res.result_text.text)) {
-                Log.d(TAG, "clean failed: " + (err != null ? err.text : null));
-                return;
-            }
-            Log.d(TAG, "clean done in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + DictationTranscript.clip(res.result_text.text));
-            // only if the recogniser hasn't changed that stretch meanwhile
-            if (!transcript.text().startsWith(piece, from)) return;
-            cleaned.add(new Cleaned(from, piece, leading + res.result_text.text.trim() + trailing));
-            cleanedUpTo = from + piece.length();
-            emit();
-        });
-    }
-
-    /** A session starts: with our own capture, the network recogniser's text from here on gets cleaned. */
-    private void onRouteForCleaning() {
-        final boolean network = audio != null;
-        if (network == networkMode) return;
-        networkMode = network;
-        handler.removeCallbacks(networkEnhance);
-        // text produced so far came from the other recogniser (or was cleaned already): not this mode's to clean
-        cleanedUpTo = Math.max(cleanedUpTo, network ? transcript.committedText().length() : transcript.text().length());
-    }
-
-    // ---------------------------------------------------------------- shared handlers (real + simulated)
+    // ---------------------------------------------------------------- simulation handlers
 
     private void handlePartial(int id, String text) {
         if (finished) return;
-        // after stop: partials still feed the transcript (a timeout keeps the newest), but never reach the field —
-        // only the final (onStopped) writes there, so no late partial lands after the final text
+        // after stop: partials still feed the transcript, but never reach the field — only the final (onStopped) writes
+        // there, so no late partial lands after the final text
         if (transcript.onPartial(id, text) && !stopRequested) emit();
-        if (text != null && !text.trim().isEmpty()) shownLanguage(lang);
-    }
-
-    /** Drops this session and hears its audio again from where it began, in {@code tag}. */
-    private void reroute(int id, String tag, String why) {
-        if (externalAudio != null) { // [VOICE-LIVE] the live transcript keeps its start language
-            Log.d(TAG, "live transcript: no switch to " + tag + " (" + why + ")");
-            return;
-        }
-        useLanguage(tag, why);
-        shownLanguage(tag);
-        replayFrom = sessionAudioFrom;
-        lidFrom = sessionAudioFrom;
-        lidEpoch++;
-        stretchSpeechMs = 0;
-        lockLogged = false;
-        lidAgree = 0;
-        lidAgreeLanguage = null;
-        discardedSession = id;
-        // no emit: the field keeps showing this session's text until the replay's first result replaces it (no blink)
-        transcript.discardSession(id);
-        destroyRecognizer();
-        handler.post(() -> {
-            if (!finished && !stopRequested && sessionSeq == id) startSession();
-        });
     }
 
     private void handleFinal(int id, String text) {
-        if (finished || id == discardedSession) return;
+        if (finished) return;
         final boolean current = transcript.isOpen(id);
-        Log.d(TAG, "session " + id + " onResults " + DictationTranscript.clip(text) + (current ? "" : " (stale)"));
+        Log.d(TAG, "session " + id + " final " + DictationTranscript.clip(text) + (current ? "" : " (stale)"));
         if (!current) return;
         if (transcript.onFinal(id, text)) emit();
-        lastSessionEnd = SystemClock.elapsedRealtime();
-        if (stopRequested && !moreCaptured()) {
-            finish(null);
-        } else {
-            restart(id, 0);
-        }
+        if (stopRequested) finish(null);
     }
 
-    private void handleSegment(int id, String text) {
+    /** A session that heard nothing (a pause): it ends with what it has. */
+    private void handleNoMatch(int id) {
         if (finished) return;
-        Log.d(TAG, "session " + id + " segment " + DictationTranscript.clip(text));
-        if (transcript.onSegment(id, text)) emit();
-    }
-
-    /** @return true when handled as a quiet end that should simply restart */
-    private void handleError(int id, int error) {
-        if (finished || id == discardedSession) return;
         final boolean current = transcript.isOpen(id) || id == sessionSeq;
-        Log.d(TAG, "session " + id + " onError " + error + " (" + errorName(error) + ")" + (current ? "" : " (stale, ignored)") + " stop=" + stopRequested
-            + " after " + (SystemClock.elapsedRealtime() - sessionStartTime) + " ms");
+        Log.d(TAG, "session " + id + " no match" + (current ? "" : " (stale, ignored)"));
         if (!current) return;
-        if (transcript.sessionEmpty() && SystemClock.elapsedRealtime() - sessionStartTime < 1000
-            && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-            replayFrom = sessionAudioFrom; // failed before hearing anything (BUSY…): the retry starts at the same audio
-        }
-        transcript.endSession(id, "error " + error);
+        transcript.endSession(id, "no match");
         emit();
-        lastSessionEnd = SystemClock.elapsedRealtime();
-        if (stopRequested && !moreCaptured()) {
-            finish(null);
-            return;
-        }
-        if (simulated) {
-            return; // the script restarts by itself
-        }
-        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-            // silence: keep listening (the user stops explicitly). A recogniser that bounces NO_MATCH instantly gets a short,
-            // growing back-off so it can't spin (and beep) in a tight loop.
-            final boolean instant = SystemClock.elapsedRealtime() - sessionStartTime < 1000;
-            quickNoMatch = instant ? quickNoMatch + 1 : 0;
-            restart(id, instant ? Math.min(1000, 120L * quickNoMatch) : 0);
-            return;
-        }
-        if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED && disconnectRetries < 4) {
-            // the service was still tearing down — fresh instance after a beat
-            disconnectRetries++;
-            destroyRecognizer();
-            restart(id, 300);
-            return;
-        }
-        if ((error == 12 || error == 13) && langAttempt < 2) {
-            // LANGUAGE_NOT_SUPPORTED / UNAVAILABLE → the recogniser's default language, then en-US
-            langAttempt++;
-            destroyRecognizer();
-            restart(id, 60);
-            return;
-        }
-        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) {
-            destroyRecognizer();
-            restart(id, 250);
-            return;
-        }
-        finish(errorText(error));
-    }
-
-    private void restart(int fromSession, long delay) {
-        if (finished || stopRequested && !moreCaptured() || simulated) return; // the simulation script opens its own sessions
-        handler.postDelayed(() -> {
-            if (finished || stopRequested && !moreCaptured() || sessionSeq != fromSession) return;
-            startSession();
-        }, delay);
-    }
-
-    // ---------------------------------------------------------------- real recogniser
-
-    private String languageTag() {
-        if (langAttempt == 0) {
-            return lang;
-        }
-        return langAttempt == 2 ? "en-US" : null;
-    }
-
-    // ---------------------------------------------------------------- language routing
-
-    private void useLanguage(String tag, String why) {
-        langAttempt = 0;
-        lang = tag;
-        Log.d(TAG, "language " + tag + " (" + why + ")");
+        if (stopRequested) finish(null);
     }
 
     // ---------------------------------------------------------------- tinylid
 
     private static final long LID_PERIOD = 700;
-    private static final int LID_MIN_SPEECH_MS = 2000;
     private static final int LID_MIN_NEW_BYTES = DictationAudio.SAMPLE_RATE * 2 / 2;  // 0.5 s more audio per run
-    private static final int LID_MAX_BYTES = DictationAudio.SAMPLE_RATE * 2 * 30;     // the model sees 30 s at most
-    private boolean lidBusy;
-    // tinylid hears the current language's stretch: from the dictation's start, or from where the last re-route replayed
-    private int lidFrom, lidEpoch, lidLastSize;
-    private String lidConfirmed; // the language tinylid switched to, this dictation
-    private int lidAgree;        // consecutive strong verdicts for lidAgreeLanguage
-    private int stretchSpeechMs; // speech (pauses cut) heard in the current language since it was chosen
-
-    private static final int SWITCH_LOCK_SPEECH_MS = 5000;
-    private boolean lockLogged;
-
-    /**
-     * After 5 s of speech in the current language, the language stays: switching then would throw away (and replay) a
-     * lot of text over a late, doubtful verdict. Speech time only: pauses don't count (the tinylid demo's measure).
-     */
-    private boolean languageLocked() {
-        final int ms = stretchSpeechMs; // speech only, measured every ~0.7 s (without our own audio there's nothing to replay)
-        if (ms < SWITCH_LOCK_SPEECH_MS) return false;
-        if (!lockLogged) {
-            lockLogged = true;
-            Log.d(TAG, "language locked: " + ms + " ms of speech in " + lang);
-        }
-        return true;
-    }
-    private String lidAgreeLanguage;
-
-    private final Runnable lidTick = new Runnable() {
-        @Override
-        public void run() {
-            if (finished) return;
-            handler.postDelayed(this, LID_PERIOD);
-            if (lidBusy || stopRequested || audio == null) return;
-            final int epoch = lidEpoch;
-            final int size = audio.size();
-            if (size - lidLastSize < LID_MIN_NEW_BYTES) return;
-            lidLastSize = size;
-            lidBusy = true;
-            final int from = Math.max(lidFrom, size - LID_MAX_BYTES);
-            if (!DictationLid.isReady() || !DictationLid.hasConfusablePair(candidates) || languageSwitches >= 3) {
-                // no tinylid here: only the speech time, for the switch lock
-                DictationLid.measureSpeech(audio.copy(from, size), speechMs -> {
-                    lidBusy = false;
-                    if (epoch == lidEpoch) stretchSpeechMs = speechMs;
-                });
-                return;
-            }
-            DictationLid.predict(audio.copy(from, size), LID_MIN_SPEECH_MS, (probs, ms, speechMs) -> {
-                lidBusy = false;
-                if (epoch == lidEpoch) stretchSpeechMs = speechMs;
-                if (probs != null) onLid(epoch, probs, ms, speechMs);
-            });
-        }
-    };
-
-    private void onLid(int epoch, float[] probs, long ms, int speechMs) {
-        final int id = sessionSeq;
-        if (finished || stopRequested || epoch != lidEpoch || discardedSession == id) return;
-        final String[] langs = DictationLid.languages();
-        int top = 0;
-        for (int i = 1; i < probs.length; i++) if (probs[i] > probs[top]) top = i;
-        // narrowed to the candidates
-        float sum = 0, best = 0;
-        String bestTag = null;
-        final StringBuilder log = new StringBuilder();
-        for (String c : candidates) {
-            float p = 0;
-            for (int i = 0; i < langs.length; i++) {
-                if (DictationLanguages.sameLanguage(langs[i], c)) p += probs[i];
-            }
-            sum += p;
-            if (p > best) {
-                best = p;
-                bestTag = c;
-            }
-            log.append(' ').append(c).append('=').append(String.format(Locale.US, "%.2f", p));
-        }
-        final float share = sum > 0 ? best / sum : 0;
-        Log.d(TAG, "session " + id + " tinylid " + speechMs + " ms speech in " + ms + " ms: top " + langs[top]
-            + String.format(Locale.US, " %.2f", probs[top]) + " |" + log + " → " + bestTag + String.format(Locale.US, " %.2f", share) + " current=" + lang);
-        if (bestTag == null || "nospeech".equals(langs[top]) || "other".equals(langs[top]) || sum < .3f) return;
-        float raw = 0;
-        for (int i = 0; i < langs.length; i++) {
-            if (DictationLanguages.sameLanguage(langs[i], bestTag)) raw += probs[i];
-        }
-        // the share among the candidates alone isn't enough (English heard as "yi .4, ru .2" made Russian .89 of the
-        // three): the language itself has to be likely, more so against text that already showed the current language
-        final boolean strong = !DictationLanguages.sameLanguage(bestTag, lang) && share >= .8f && raw >= .6f;
-        lidAgree = strong && DictationLanguages.sameLanguage(bestTag, lidAgreeLanguage) ? lidAgree + 1 : strong ? 1 : 0;
-        lidAgreeLanguage = strong ? bestTag : null;
-        if (lidAgree < 2) return;
-        // confident over 2 s of speech that the recogniser's language is wrong: tinylid's language, and it holds
-        if (languageLocked()) return;
-        lidConfirmed = bestTag;
-        languageSwitches++;
-        reroute(id, bestTag, "tinylid");
-    }
-
-    /** The system's default (network) recogniser; the on-device one is never used. */
-    private boolean ensureRecognizer() {
-        if (recognizer != null) {
-            return true; // reuse: restarting an existing instance is much faster than a new bind
-        }
-        try {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(context);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "create recognizer", e);
-            recognizer = null;
-        }
-        return recognizer != null;
-    }
-
-    private void startSession() {
-        if (finished) return;
-        if (!ensureRecognizer()) {
-            finish("speech recognition unavailable on this device");
-            return;
-        }
-        final int id = ++sessionSeq;
-        transcript.beginSession(id);
-        onRouteForCleaning();
-        sessionStartTime = SystemClock.elapsedRealtime();
-        Log.d(TAG, "session " + id + " start lang=" + languageTag()
-            + (lastSessionEnd > 0 ? " gap=" + (sessionStartTime - lastSessionEnd) + "ms" : ""));
-        recognizer.setRecognitionListener(new SessionListener(id));
-        final Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        final String lang = languageTag();
-        if (lang != null) {
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
-        }
-        intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
-        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        // after a hand-over from tinyasr: Google detects among the keyboard languages no model knows (a refusal retries
-        // without it: langAttempt > 0)
-        if (googleDetect != null && langAttempt == 0 && Build.VERSION.SDK_INT >= 34) {
-            intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true);
-            intent.putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, googleDetect);
-            intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED);
-            intent.putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, googleDetect);
-        }
-        if (audio != null) {
-            // from where the previous feed stopped (no gap between sessions), or a replay after a language switch
-            final int from = replayFrom >= 0 ? replayFrom : feed != null ? feed.position() : 0;
-            replayFrom = -1;
-            if (feed != null) feed.close();
-            feed = audio.feed(from, true);
-            sessionAudioFrom = from;
-            if (feed != null) {
-                intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, feed.source());
-                intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
-                intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
-                intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, DictationAudio.SAMPLE_RATE);
-                Log.d(TAG, "session " + (sessionSeq) + " audio from " + (from * 1000L / (DictationAudio.SAMPLE_RATE * 2)) + " ms"
-                    + " (captured " + (audio.size() * 1000L / (DictationAudio.SAMPLE_RATE * 2)) + " ms)");
-            }
-        }
-        // the network recogniser formats nothing and detects no language: Google's service refuses both online, the public
-        // extras and its private ones alike (com.google.recognition.extra.ENABLE_TEXT_FORMATTING, …extras.ENABLE_LANG_ID)
-        if (audio == null) {
-            // the recogniser's own microphone: long sessions, every restart is a gap
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000);
-        }
-        // our own audio: restarts are gapless, so a session ends at each pause
-        if (Build.VERSION.SDK_INT >= 33) {
-            intent.putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, false);
-            intent.putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false);
-        }
-        try {
-            recognizer.startListening(intent);
-        } catch (Exception e) {
-            Log.e(TAG, "startListening", e);
-            finish("speech recognition failed to start");
-        }
-    }
-
-    /** One listener per session: everything it receives is tagged with its id. */
-    private class SessionListener implements RecognitionListener {
-        final int id;
-        long lastPartialLog;
-
-        SessionListener(int id) {
-            this.id = id;
-        }
-
-        @Override public void onReadyForSpeech(Bundle params) {
-            disconnectRetries = 0;
-            Log.d(TAG, "session " + id + " ready in " + (SystemClock.elapsedRealtime() - sessionStartTime) + " ms");
-        }
-        @Override public void onBeginningOfSpeech() {
-            quickNoMatch = 0;
-            Log.d(TAG, "session " + id + " speech begins");
-        }
-        @Override public void onRmsChanged(float rmsdB) {
-            if (id != sessionSeq || finished || audio != null) return;
-            // typical range −2 … 10 dB
-            listener.onLevel(Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f)));
-        }
-        @Override public void onBufferReceived(byte[] buffer) {}
-        @Override public void onEndOfSpeech() {
-            Log.d(TAG, "session " + id + " end of speech");
-        }
-        @Override public void onError(int error) {
-            handleError(id, error);
-        }
-        @Override public void onResults(Bundle results) {
-            handleFinal(id, best(results));
-        }
-        @Override public void onPartialResults(Bundle partialResults) {
-            final String b = best(partialResults);
-            if (b == null) return;
-            final long now = SystemClock.elapsedRealtime();
-            if (now - lastPartialLog > 400 || id != sessionSeq) {
-                lastPartialLog = now;
-                Log.d(TAG, "session " + id + " partial " + DictationTranscript.clip(b) + (id != sessionSeq ? " (stale)" : ""));
-            }
-            handlePartial(id, b);
-        }
-        @Override public void onSegmentResults(Bundle segmentResults) {
-            handleSegment(id, best(segmentResults));
-        }
-        @Override public void onEndOfSegmentedSession() {
-            Log.d(TAG, "session " + id + " end of segmented session");
-            handleFinal(id, "");
-        }
-        @Override public void onEvent(int eventType, Bundle params) {}
-    }
-
-    private static String best(Bundle b) {
-        if (b == null) return null;
-        final ArrayList<String> list = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (list == null || list.isEmpty()) return null;
-        return list.get(0);
-    }
-
-    private static String errorName(int error) {
-        switch (error) {
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "NETWORK_TIMEOUT";
-            case SpeechRecognizer.ERROR_NETWORK: return "NETWORK";
-            case SpeechRecognizer.ERROR_AUDIO: return "AUDIO";
-            case SpeechRecognizer.ERROR_SERVER: return "SERVER";
-            case SpeechRecognizer.ERROR_CLIENT: return "CLIENT";
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "SPEECH_TIMEOUT";
-            case SpeechRecognizer.ERROR_NO_MATCH: return "NO_MATCH";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "BUSY";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "PERMISSIONS";
-            case 10: return "TOO_MANY_REQUESTS";
-            case 11: return "SERVER_DISCONNECTED";
-            case 12: return "LANGUAGE_NOT_SUPPORTED";
-            case 13: return "LANGUAGE_UNAVAILABLE";
-            default: return "?";
-        }
-    }
-
-    private static String errorText(int error) {
-        switch (error) {
-            case SpeechRecognizer.ERROR_AUDIO: return "microphone error";
-            case SpeechRecognizer.ERROR_NETWORK:
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "no connection for speech recognition";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "microphone permission needed";
-            case 12:
-            case 13: return "speech recognition language unavailable";
-            default: return "speech recognition stopped (" + error + ")";
-        }
-    }
-
-    private void destroyRecognizer() {
-        if (recognizer != null) {
-            try {
-                recognizer.cancel();
-            } catch (Exception ignore) {}
-            try {
-                recognizer.destroy();
-            } catch (Exception ignore) {}
-            recognizer = null;
-        }
-    }
 
     private void closeAudio() {
-        if (feed != null) {
-            feed.close();
-            feed = null;
-        }
         if (audio != null) {
             audio.stop();
             audio = null;
@@ -1094,7 +481,7 @@ public class DictationRecognizer {
                 at(60, () -> handleFinal(2, "I recorded it this morning on my way to the office."));
             }
             if (body.equals("~")) {
-                at(5000, () -> handleError(id, SpeechRecognizer.ERROR_NO_MATCH));
+                at(5000, () -> handleNoMatch(id));
                 continue;
             }
             for (String phrase : body.split(" \\| ")) {

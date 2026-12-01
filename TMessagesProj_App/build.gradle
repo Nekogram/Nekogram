@@ -53,7 +53,7 @@ android {
         }
     }
 
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -104,17 +104,5 @@ android {
     dependenciesInfo {
         includeInApk false
         includeInBundle false
-    }
-}
-
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        variant.outputs.each { output ->
-            def abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
-            def abiName = abi ?: "universal"
-            def baseVersionCode = output.versionCode.get()
-            output.outputFileName.set("Nekogram-${output.versionName.get()}-${baseVersionCode}-${abiName}.apk")
-            output.versionCode.set(baseVersionCode * 10)
-        }
     }
 }

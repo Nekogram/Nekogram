@@ -47,6 +47,7 @@ public sealed class TlGen_Dialog : TlGen_Object {
     public val pinned: Boolean,
     public val unread_mark: Boolean,
     public val view_forum_as_messages: Boolean,
+    public val spam: Boolean,
     public val peer: TlGen_Peer,
     public val top_message: Int,
     public val read_inbox_max_id: Int,
@@ -71,6 +72,7 @@ public sealed class TlGen_Dialog : TlGen_Object {
         if (folder_id != null) result = result or 16U
         if (ttl_period != null) result = result or 32U
         if (view_forum_as_messages) result = result or 64U
+        if (spam) result = result or 128U
         return result
       }
 

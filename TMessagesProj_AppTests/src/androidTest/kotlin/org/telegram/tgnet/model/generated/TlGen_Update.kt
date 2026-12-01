@@ -2824,4 +2824,102 @@ public sealed class TlGen_Update : TlGen_Object {
       public const val MAGIC: UInt = 0x0F4E4E5AU
     }
   }
+
+  public data class TL_updateBotProfileWidgetQuery(
+    public val query_id: Long,
+    public val query_type: TlGen_WidgetQueryType,
+    public val user_id: Long,
+    public val `data`: List<Byte>,
+    public val wallet_card: TlGen_wallet_Card?,
+  ) : TlGen_Update() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (wallet_card != null) result = result or 1U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(query_id)
+      query_type.serializeToStream(stream)
+      stream.writeInt64(user_id)
+      stream.writeByteArray(data.toByteArray())
+      wallet_card?.serializeToStream(stream)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0xA9E0F526U
+    }
+  }
+
+  public data class TL_updateBotProfileWidgetData(
+    public val bot_id: Long,
+    public val chat_data: String,
+  ) : TlGen_Update() {
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt64(bot_id)
+      stream.writeString(chat_data)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0xE8C61AA8U
+    }
+  }
+
+  public data class TL_updateBotProfileWidget(
+    public val bot_id: Long,
+    public val widget: TlGen_BotProfileWidget?,
+  ) : TlGen_Update() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (widget != null) result = result or 1U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(bot_id)
+      widget?.serializeToStream(stream)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x8ECBFBEDU
+    }
+  }
+
+  public data class TL_updateReadFeed(
+    public val filter_id: Int,
+    public val max_position: TlGen_FeedPosition,
+    public val multiflags_0: Multiflags_0?,
+  ) : TlGen_Update() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (multiflags_0 != null) result = result or 1U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt32(filter_id)
+      max_position.serializeToStream(stream)
+      multiflags_0?.let { stream.writeInt32(it.unread_count) }
+      multiflags_0?.let { stream.writeInt32(it.unread_muted_count) }
+    }
+
+    public data class Multiflags_0(
+      public val unread_count: Int,
+      public val unread_muted_count: Int,
+    )
+
+    public companion object {
+      public const val MAGIC: UInt = 0x74585FB1U
+    }
+  }
 }

@@ -1156,7 +1156,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         final long neededStars = messagesController.getSendPaidMessagesStars(recipientUser.id);
         sendToWallet = messagesController.config.walletPaidMessageRecipientMessageAmountCheck.get()
                 && neededStars > 0 && amount / 1_000_000_000.0 * messagesController.config.tonUsdRate.get()
-                < neededStars / 1000.0 * messagesController.starsUsdWithdrawRate1000;
+                < neededStars / 1000.0 * messagesController.config.starsUsdWithdrawRate1000.get();
 
         sendButton.setLoading(true);
         amountKeyboardSuppressed = true;

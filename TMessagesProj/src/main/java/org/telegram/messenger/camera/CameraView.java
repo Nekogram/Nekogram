@@ -76,7 +76,6 @@ import org.telegram.messenger.video.Mp4Movie;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.InstantCameraView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Stories.LivePlayer;
 
@@ -122,7 +121,6 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
     private int focusAreaSize;
     private Drawable thumbDrawable;
 
-    private final boolean useCamera2 = false && SharedConfig.isUsingCamera2(UserConfig.selectedAccount);
     private final CameraSessionWrapper[] cameraSession = new CameraSessionWrapper[2];
     private CameraSessionWrapper cameraSessionRecording;
 
@@ -2287,59 +2285,39 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 return;
             }
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("CameraView " + "create camera"+(useCamera2 ? "2" : "")+" session " + i);
+                FileLog.d("CameraView " + "create camera session " + i);
             }
 
-            if (useCamera2) {
-                Camera2Session session = Camera2Session.create(i == 0 ? isFrontface : !isFrontface, surfaceWidth, surfaceHeight);
-                if (session == null) return;
-                cameraSession[i] = CameraSessionWrapper.of(session);
-                previewSize[i] = new Size(session.getPreviewWidth(), session.getPreviewHeight());
-                cameraThread.setCurrentSession(cameraSession[i], i);
-                session.whenDone(() -> {
+            if (previewSize[i] == null) {
+                updateCameraInfoSize(i);
+            }
+            if (previewSize[i] == null) {
+                return;
+            }
+            surfaceTexture.setDefaultBufferSize(previewSize[i].getWidth(), previewSize[i].getHeight());
+            CameraSession session = new CameraSession(info[i], previewSize[i], pictureSize[i], ImageFormat.JPEG, false);
+            session.setCurrentFlashMode(Camera.Parameters.FLASH_MODE_OFF);
+            cameraSession[i] = CameraSessionWrapper.of(session);
+            cameraThread.setCurrentSession(cameraSession[i], i);
+            requestLayout();
+            CameraController.getInstance().open(session, surfaceTexture, () -> {
+                if (cameraSession[i] != null) {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("CameraView " + "camera initied " + i);
+                    }
+                    session.setInitied();
                     requestLayout();
-                    if (dual && i == 1 && initFirstCameraAfterSecond) {
-                        initFirstCameraAfterSecond = false;
-                        AndroidUtilities.runOnUIThread(() -> {
-                            updateCameraInfoSize(0);
-                            cameraThread.reinitForNewCamera();
-                            addToDualWait(350L);
-                        });
-                    }
-                });
-                session.open(surfaceTexture);
-            } else {
-                if (previewSize[i] == null) {
-                    updateCameraInfoSize(i);
                 }
-                if (previewSize[i] == null) {
-                    return;
-                }
-                surfaceTexture.setDefaultBufferSize(previewSize[i].getWidth(), previewSize[i].getHeight());
-                CameraSession session = new CameraSession(info[i], previewSize[i], pictureSize[i], ImageFormat.JPEG, false);
-                session.setCurrentFlashMode(Camera.Parameters.FLASH_MODE_OFF);
-                cameraSession[i] = CameraSessionWrapper.of(session);
-                cameraThread.setCurrentSession(cameraSession[i], i);
-                requestLayout();
-                CameraController.getInstance().open(session, surfaceTexture, () -> {
-                    if (cameraSession[i] != null) {
-                        if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d("CameraView " + "camera initied " + i);
-                        }
-                        session.setInitied();
-                        requestLayout();
-                    }
 
-                    if (dual && i == 1 && initFirstCameraAfterSecond) {
-                        initFirstCameraAfterSecond = false;
-                        AndroidUtilities.runOnUIThread(() -> {
-                            updateCameraInfoSize(0);
-                            cameraThread.reinitForNewCamera();
-                            addToDualWait(350L);
-                        });
-                    }
-                }, () -> cameraThread.setCurrentSession(cameraSession[i], i));
-            }
+                if (dual && i == 1 && initFirstCameraAfterSecond) {
+                    initFirstCameraAfterSecond = false;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        updateCameraInfoSize(0);
+                        cameraThread.reinitForNewCamera();
+                        addToDualWait(350L);
+                    });
+                }
+            }, () -> cameraThread.setCurrentSession(cameraSession[i], i));
         });
     }
 
@@ -2347,6 +2325,23 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
 
     }
 
+
+    private static class AudioBufferInfo {
+        final static int MAX_SAMPLES = 10;
+        ByteBuffer[] buffer = new ByteBuffer[MAX_SAMPLES];
+        long[] offset = new long[MAX_SAMPLES];
+        int[] read = new int[MAX_SAMPLES];
+        int results;
+        int lastWroteBuffer;
+        boolean last;
+
+        AudioBufferInfo() {
+            for (int i = 0; i < MAX_SAMPLES; i++) {
+                buffer[i] = ByteBuffer.allocateDirect(2048);
+                buffer[i].order(ByteOrder.nativeOrder());
+            }
+        }
+    }
 
     private class VideoRecorder implements Runnable {
 
@@ -2378,7 +2373,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
         private MediaCodec.BufferInfo videoBufferInfo;
         private MediaCodec.BufferInfo audioBufferInfo;
         private MP4Builder mediaMuxer;
-        private ArrayList<InstantCameraView.AudioBufferInfo> buffersToWrite = new ArrayList<>();
+        private ArrayList<AudioBufferInfo> buffersToWrite = new ArrayList<>();
         private int videoTrackIndex = -5;
         private int audioTrackIndex = -5;
 
@@ -2424,7 +2419,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
         private AudioRecord audioRecorder;
         private FloatBuffer textureBuffer;
 
-        private ArrayBlockingQueue<InstantCameraView.AudioBufferInfo> buffers = new ArrayBlockingQueue<>(10);
+        private ArrayBlockingQueue<AudioBufferInfo> buffers = new ArrayBlockingQueue<>(10);
         private ArrayList<Bitmap> keyframeThumbs = new ArrayList<>();
 
         DispatchQueue fileWriteQueue;
@@ -2447,15 +2442,15 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                             break;
                         }
                     }
-                    InstantCameraView.AudioBufferInfo buffer;
+                    AudioBufferInfo buffer;
                     if (buffers.isEmpty()) {
-                        buffer = new InstantCameraView.AudioBufferInfo();
+                        buffer = new AudioBufferInfo();
                     } else {
                         buffer = buffers.poll();
                     }
                     buffer.lastWroteBuffer = 0;
-                    buffer.results = InstantCameraView.AudioBufferInfo.MAX_SAMPLES;
-                    for (int a = 0; a < InstantCameraView.AudioBufferInfo.MAX_SAMPLES; a++) {
+                    buffer.results = AudioBufferInfo.MAX_SAMPLES;
+                    for (int a = 0; a < AudioBufferInfo.MAX_SAMPLES; a++) {
                         if (audioPresentationTimeUs == -1) {
                             audioPresentationTimeUs = System.nanoTime() / 1000;
                         }
@@ -2487,7 +2482,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                         audioPresentationTimeUs += bufferDurationUs;
                     }
                     if (buffer.results >= 0 || buffer.last) {
-                        if (!running && buffer.results < InstantCameraView.AudioBufferInfo.MAX_SAMPLES) {
+                        if (!running && buffer.results < AudioBufferInfo.MAX_SAMPLES) {
                             done = true;
                         }
                         handler.sendMessage(handler.obtainMessage(MSG_AUDIOFRAME_AVAILABLE, buffer));
@@ -2606,7 +2601,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
             }
         }
 
-        private void handleAudioFrameAvailable(InstantCameraView.AudioBufferInfo input) {
+        private void handleAudioFrameAvailable(AudioBufferInfo input) {
             if (audioStopedByTime) {
                 return;
             }
@@ -2970,7 +2965,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                     bufferSize = ((recordBufferSize / 2048) + 1) * 2048 * 2;
                 }
                 for (int a = 0; a < 3; a++) {
-                    buffers.add(new InstantCameraView.AudioBufferInfo());
+                    buffers.add(new AudioBufferInfo());
                 }
                 audioRecorder = new AudioRecord(MediaRecorder.AudioSource.DEFAULT, audioSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize);
                 audioRecorder.startRecording();
@@ -2989,7 +2984,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 audioFormat.setInteger(MediaFormat.KEY_SAMPLE_RATE, audioSampleRate);
                 audioFormat.setInteger(MediaFormat.KEY_CHANNEL_COUNT, 1);
                 audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, 32000);
-                audioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048 * InstantCameraView.AudioBufferInfo.MAX_SAMPLES);
+                audioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048 * AudioBufferInfo.MAX_SAMPLES);
 
                 audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME_TYPE);
                 audioEncoder.configure(audioFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -3380,7 +3375,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                     break;
                 }
                 case MSG_AUDIOFRAME_AVAILABLE: {
-                    encoder.handleAudioFrameAvailable((InstantCameraView.AudioBufferInfo) inputMessage.obj);
+                    encoder.handleAudioFrameAvailable((AudioBufferInfo) inputMessage.obj);
                     break;
                 }
             }

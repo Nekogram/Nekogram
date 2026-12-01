@@ -1,6 +1,6 @@
 #include <cstring>
 #include <jni.h>
-#include "sqlite/sqlite3.h"
+#include "prebuild/include/sqlite/sqlite3.h"
 #include "tgnet/NativeByteBuffer.h"
 #include "tgnet/BuffersStorage.h"
 
@@ -154,6 +154,10 @@ JNIEXPORT jlong Java_org_telegram_SQLite_SQLiteDatabase_opendb(JNIEnv *env, jobj
     int err = sqlite3_open(fileNameStr, &handle);
     if (SQLITE_OK != err) {
         throw_sqlite3_exception(env, handle, err);
+    } else {
+        // Since 3.53 a REAL turns into text with 17 significant digits; keep the 15 of
+        // earlier versions so values stored or compared as text do not change.
+        sqlite3_db_config(handle, SQLITE_DBCONFIG_FP_DIGITS, 15, (int *) 0);
     }
     if (fileNameStr != 0) {
         env->ReleaseStringUTFChars(fileName, fileNameStr);

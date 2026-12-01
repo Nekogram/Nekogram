@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-PRIVACY-ICONS] Learn More: "Compact Languages" (arrow down in a circle) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,3.2 C16.86,3.2 20.8,7.14 20.8,12 C20.8,16.86 16.86,20.8 12,20.8 C7.14,20.8 3.2,16.86 3.2,12 C3.2,7.14 7.14,3.2 12,3.2 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:fillColor="#00000000"/>
+    <path android:pathData="M12,7.6 L12,16 M8.6,12.7 L12,16.1 L15.4,12.7" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+</vector>

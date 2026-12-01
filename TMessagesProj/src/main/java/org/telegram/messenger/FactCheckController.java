@@ -363,7 +363,7 @@ public class FactCheckController {
 
         final boolean creating = messageObject == null || messageObject.messageOwner == null || messageObject.messageOwner.factcheck == null;
         builder.setTitle(getString(R.string.FactCheckDialog));
-        final int MAX_LENGTH = MessagesController.getInstance(currentAccount).factcheckLengthLimit;
+        final int MAX_LENGTH = MessagesController.getInstance(currentAccount).config.factcheckLengthLimit.get();
         EditTextCaption editText = new EditTextCaption(context, resourcesProvider) {
             AnimatedColor limitColor = new AnimatedColor(this);
             private int limitCount;

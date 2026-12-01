@@ -499,7 +499,7 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
             canvas.drawColor(Theme.multAlpha(0x18000000, parentAlpha));
             for (int i = 0; i < getChildCount(); ++i) {
                 View child2 = getChildAt(i);
-                if (child2 != hintsContainer) {
+                if (child2 instanceof AreaView) {
                     AreaView areaView = (AreaView) child2;
                     float alpha = areaView.highlightAlpha.set(child2 == selectedArea && selectedArea.supportsBounds);
                     if (alpha > 0) {

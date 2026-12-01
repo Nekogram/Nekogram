@@ -107,6 +107,7 @@ public class Stardust {
     }
 
     public void setDark(boolean dark) {
+        plainBlue = dark; // [DUST-PLAIN-BLUE] user 11-24 (as in Anim): Night grains are plain bright colour — no white glint cores, no halos
         this.dark = dark;
         if (Build.VERSION.SDK_INT >= 29) halo.setBlendMode(dark ? BlendMode.PLUS : BlendMode.SRC_OVER);
     }

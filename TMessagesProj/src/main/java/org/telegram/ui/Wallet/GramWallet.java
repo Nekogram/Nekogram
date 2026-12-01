@@ -1727,6 +1727,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         /** See {@link #withPending}; null: the pending row is a plain transfer to {@link #address}. */
         private TL_wallet.WalletOnchainGiftAction pendingAction;
         private TL_stars.StarGift pendingGift;
+        /** See {@link #asTopUp}. */
+        private boolean topUp;
+        /**
+         * wallet.sendTransfer with this message went to the server: from then on a failed send may still have been
+         * broadcast, so it is not "nothing sent" any more.
+         */
+        public volatile boolean handedToServer;
 
         public PreparedMessage(String address, long amount, byte[] body, byte[] stateInit, int mode) {
             this.address = address;
@@ -1762,6 +1769,16 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public PreparedMessage withPending(TL_wallet.WalletOnchainGiftAction action, TL_stars.StarGift gift) {
             this.pendingAction = action;
             this.pendingGift = gift;
+            return this;
+        }
+
+        /**
+         * A payment the server credits by the comment in its body (a listing for Stars paid with Grams): the address is
+         * a top-up one, so the confirmed row, a plain transfer there, keeps showing the purchase of the pending gift
+         * (see {@link #withPending}) instead of offering to send to that address again.
+         */
+        public PreparedMessage asTopUp() {
+            this.topUp = true;
             return this;
         }
 
@@ -1870,6 +1887,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
     /** A queued send that wasn't signed or wasn't taken by the server (wallet.sendTransfer failed). */
     public static final String ERROR_SEND_FAILED = "WALLET_SEND_FAILED";
+    /**
+     * wallet.sendTransfer failed or answered without the sent transaction after the signed message went to the server:
+     * it may still be broadcast, so the same payment must not be offered again right away.
+     */
+    public static final String ERROR_SEND_UNCERTAIN = "WALLET_SEND_UNCERTAIN";
 
     /** The user closed the password request the send needed for the secret phrase: nothing was queued, no error to show. */
     public static final String ERROR_CANCELLED = "WALLET_SEND_CANCELLED";
@@ -2050,6 +2072,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     };
                     final long random_id = Utilities.random.nextLong();
                     transaction.random_id = random_id;
+                    if (prepared != null && prepared.topUp) rememberTopUp(prepared);
                     pendingTransactions.add(0, transaction);
                     if (collectible != null) getCollectibles().onTransferQueued(transaction);
                     transactions.updatedTransactions();
@@ -2096,6 +2119,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         sendTransfer.user_id = MessagesController.getInstance(currentAccount).getInputUser(user);
                         onWalletPageUpdate();
                         log("prepared sendTransfer, sending");
+                        if (prepared != null) prepared.handedToServer = true;
                         getConnectionsManager().sendRequestTyped(sendTransfer, AndroidUtilities::runOnUIThread, (updates, error3) -> {
                             final TL_update.TL_updateSentWalletTransaction sentTransfer = getSentTransaction(updates);
                             final boolean success = error3 == null && sentTransfer != null && isValidMessageHash(sentTransfer.msg_hash);
@@ -2857,6 +2881,85 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         return item;
     }
 
+    /** Top-up payments' comments (PreparedMessage.asTopUp) with the gifts they buy, oldest first; at most this many. */
+    private static final int TOP_UP_LIMIT = 50;
+    private ArrayList<String> topUpComments;
+    private HashMap<String, TL_stars.StarGift> topUpGifts;
+
+    private SharedPreferences topUpPrefs() {
+        return getContext().getSharedPreferences("gram_wallet_topups" + currentAccount, Activity.MODE_PRIVATE);
+    }
+
+    private void loadTopUps() {
+        if (topUpGifts != null) return;
+        topUpComments = new ArrayList<>();
+        topUpGifts = new HashMap<>();
+        try {
+            final JSONArray array = new JSONArray(topUpPrefs().getString("list", "[]"));
+            for (int i = 0; i < array.length(); ++i) {
+                final JSONObject entry = array.getJSONObject(i);
+                final byte[] bytes = android.util.Base64.decode(entry.getString("gift"), android.util.Base64.NO_WRAP);
+                final org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(bytes);
+                final TL_stars.StarGift gift = TL_stars.StarGift.TLdeserialize(data, data.readInt32(false), false);
+                data.cleanup();
+                if (gift == null) continue;
+                final String comment = entry.getString("comment");
+                topUpComments.add(comment);
+                topUpGifts.put(comment, gift);
+            }
+        } catch (Exception e) {
+            err("failed to load top-ups", e);
+        }
+    }
+
+    /** Keeps the gift a top-up payment buys by the payment's comment, which its confirmed row carries too. */
+    private void rememberTopUp(PreparedMessage prepared) {
+        if (prepared.pendingGift == null || prepared.body == null) return;
+        final String comment = WalletEngine2.textCommentFromBody(android.util.Base64.encodeToString(prepared.body, android.util.Base64.NO_WRAP));
+        if (TextUtils.isEmpty(comment)) return;
+        loadTopUps();
+        if (!topUpGifts.containsKey(comment)) topUpComments.add(comment);
+        topUpGifts.put(comment, prepared.pendingGift);
+        while (topUpComments.size() > TOP_UP_LIMIT) {
+            topUpGifts.remove(topUpComments.remove(0));
+        }
+        try {
+            final JSONArray array = new JSONArray();
+            for (String c : topUpComments) {
+                final TL_stars.StarGift gift = topUpGifts.get(c);
+                final org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(gift.getObjectSize());
+                gift.serializeToStream(data);
+                array.put(new JSONObject().put("comment", c).put("gift", android.util.Base64.encodeToString(data.toByteArray(), android.util.Base64.NO_WRAP)));
+                data.cleanup();
+            }
+            topUpPrefs().edit().putString("list", array.toString()).apply();
+        } catch (Exception e) {
+            err("failed to save top-ups", e);
+        }
+    }
+
+    /**
+     * A top-up payment's row, a plain outgoing transfer to the top-up address, drawn as the purchase of its gift (as
+     * while it was pending): read as a transfer it would offer to send there again, and a second payment with the same
+     * comment is never credited.
+     */
+    private void tagTopUpRows(ArrayList<TL_wallet.walletTransaction> rows) {
+        if (rows.isEmpty()) return;
+        loadTopUps();
+        if (topUpGifts.isEmpty()) return;
+        for (int i = 0; i < rows.size(); ++i) {
+            final TL_wallet.walletTransaction row = rows.get(i);
+            if (row == null || row.incoming || TextUtils.isEmpty(row.comment) || !(row.peer instanceof TL_wallet.walletTransactionPeerAddress)) continue;
+            final TL_stars.StarGift gift = topUpGifts.get(row.comment);
+            if (gift == null) continue;
+            final TL_wallet.walletTransactionPeerOnchainGift peer = new TL_wallet.walletTransactionPeerOnchainGift();
+            peer.action = new TL_wallet.walletOnchainGiftActionBuy();
+            row.peer = peer;
+            row.nft = pendingGiftItem(gift);
+            row.amount = -Math.abs(row.amount);
+        }
+    }
+
     /**
      * The gift of a pending on-chain gift operation ({@link PreparedMessage#withPending}) as its row's NFT: the loaded
      * collectible with the gift's address or a minimal one (a gift being bought isn't in the wallet), null without a
@@ -3614,6 +3717,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
 
         private void updatedTransactions() {
+            tagTopUpRows(pendingTransactions);
+            tagTopUpRows(transactions);
             for (int i = pendingTransactions.size() - 1; i >= 0; --i) {
                 final TL_wallet.walletTransaction pending = pendingTransactions.get(i);
                 if (TextUtils.isEmpty(pending.id) && TextUtils.isEmpty(pending.tx_hash) && TextUtils.isEmpty(pending.messageHash)) continue;

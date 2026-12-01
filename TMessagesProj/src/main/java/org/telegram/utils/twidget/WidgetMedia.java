@@ -22,7 +22,9 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -102,6 +104,13 @@ public final class WidgetMedia {
          * window shows it and signs for `bot<id>` (docs/sdk-v1.md §5.13). Checked to be a bot when used.
          */
         final long botId;
+        /**
+         * The widget of a bot's profile page (bot_profile_widget, docs/sdk-v1.md §2.19): no message (`messageId` 0, the
+         * dialog is the bot's), requests and the shared state through bots.*, storage per (account, bot).
+         */
+        final boolean profile;
+        /** UI: the page that shows a profile widget (a block shows a message's). */
+        PageHost page;
         /** UI: the widget's state as the client has it now, null for none; the shared state's hash from the server. */
         String chatData, publicData;
         long publicDataHash;
@@ -153,11 +162,43 @@ public final class WidgetMedia {
             this.chatData = text(media.chat_data);
             this.publicData = text(media.public_data);
             this.publicDataHash = media.public_data_hash;
+            this.profile = false;
+        }
+
+        /** A bot's profile widget: the server's flags as they are, no chat (docs/sdk-v1.md §2.19). */
+        Entry(String url, int account, long botId, TL_bots.TL_botProfileWidget widget) {
+            this.url = url;
+            this.account = account;
+            this.dialogId = botId;
+            this.messageId = 0;
+            this.botId = botId;
+            this.width = 0;
+            this.height = 0;
+            this.payload = widget.payload;
+            this.preview = false;
+            this.isCopy = false;
+            this.canQuery = widget.can_query;
+            this.backgroundQuery = widget.background_query;
+            this.widgetId = 0;
+            this.chatType = null;
+            this.media = null;
+            this.chatData = text(widget.chat_data);
+            this.publicData = text(widget.public_data);
+            this.publicDataHash = widget.public_data_hash;
+            this.profile = true;
         }
 
         String storageKey() {
             return WidgetMedia.storageKey(account, dialogId, messageId);
         }
+    }
+
+    /** The page of a bot's profile that shows its widget (BotProfileWidgetPage): what a block is to a message's. */
+    public interface PageHost {
+        View hostView();
+
+        /** The engine died under the widget: start it again as a shown widget starts. */
+        void restartWidget();
     }
 
     private static final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
@@ -808,6 +849,8 @@ public final class WidgetMedia {
             context.put("preview", entry.preview);
             context.put("wallet", walletAvailable(entry));
             if (entry.chatType != null) context.put("chatType", entry.chatType);
+            // A bot's profile page: no chat there (docs/sdk-v1.md §2.19).
+            if (entry.profile) context.put("surface", "profile");
             TLRPC.User me = entry.canQuery ? UserConfig.getInstance(entry.account).getCurrentUser() : null;
             if (me != null) {
                 JSONObject viewer = new JSONObject();
@@ -885,6 +928,54 @@ public final class WidgetMedia {
         return layout(null, previewUrl(account, result));
     }
 
+    // ── a bot's profile page (docs/sdk-v1.md §2.19, §5.15) ──
+
+    /**
+     * UI: the runtime of a bot's profile widget, made on first use (nothing runs yet), or null when the payload does not
+     * unpack or widgets are off. The url carries the payload and the flags: a change of `bot_profile_widget` (Start
+     * included) is a new widget, on the same storage, keyed by (account, bot).
+     */
+    public static WidgetSandboxMessage profileWidget(int account, long botId, TL_bots.TL_botProfileWidget widget) {
+        if (widget == null || widget.payload == null) return null;
+        String url = URL_PREFIX + "profile/" + account + "/" + botId + "/" + Arrays.hashCode(widget.payload)
+                + "/" + (widget.can_query ? 1 : 0) + (widget.background_query ? 1 : 0);
+        Entry entry = entries.get(url);
+        if (entry == null) {
+            entry = new Entry(url, account, botId, widget);
+            entries.put(url, entry);
+            loadState(entry);
+        } else {
+            entry.publicDataHash = widget.public_data_hash;
+            applyData(entry, text(widget.chat_data), text(widget.public_data));
+        }
+        return find(url);
+    }
+
+    /** UI: `host` shows the profile widget `message` from now on (null: none does). */
+    public static void setPage(WidgetSandboxMessage message, PageHost host) {
+        Entry entry = entryOf(message);
+        if (entry != null) entry.page = host;
+    }
+
+    /** UI: the page is gone or shows another widget: this one stops for good (its storage is written first). */
+    public static void releasePage(WidgetSandboxMessage message) {
+        Entry entry = entryOf(message);
+        if (entry == null || !entry.profile) return;
+        flushStorage();
+        entry.page = null;
+        entries.remove(entry.url);
+        message.release();
+        updatePolls();
+    }
+
+    /** UI: the bot changed the chat state of its profile widget for this user (updateBotProfileWidgetData). */
+    public static void onProfileDataEdited(int account, long botId, String chatData) {
+        for (Entry entry : entries.values()) {
+            if (!entry.profile || entry.account != account || entry.botId != botId) continue;
+            applyData(entry, text(chatData), entry.publicData);
+        }
+    }
+
     /** A widget in a list of inline results: no input reaches it (docs/sdk-v1.md §2.16). */
     public static boolean isPreview(String url) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
@@ -955,6 +1046,15 @@ public final class WidgetMedia {
             error.code = 400;
             error.text = "WIDGET_QUERY_TYPE_UNSUPPORTED";
             AndroidUtilities.runOnUIThread(() -> done.run(null, error));
+            return;
+        }
+        if (entry.profile) {
+            // A profile page's request goes to its bot, with no message (docs/sdk-v1.md §5.15).
+            TL_bots.getProfileWidgetQueryAnswer req = new TL_bots.getProfileWidgetQueryAnswer();
+            req.bot = MessagesController.getInstance(entry.account).getInputUser(entry.botId);
+            req.query_type = type;
+            req.data = data;
+            requestId[0] = ConnectionsManager.getInstance(entry.account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> done.run(res, err));
             return;
         }
         TLRPC.TL_messages_getBotWidgetQueryAnswer req = legacy ? new TLRPC.TL_messages_getBotWidgetQueryAnswer_layer233() : new TLRPC.TL_messages_getBotWidgetQueryAnswer();
@@ -1033,19 +1133,32 @@ public final class WidgetMedia {
     /** The server's period when it gave none, and its bounds, in seconds. */
     private static final int POLL_DEFAULT_S = 30, POLL_MIN_S = 5, POLL_MAX_S = 3600;
 
-    /** The polling of one shared widget (account and widget_id) while a widget of it on screen watches. */
+    /**
+     * The polling of one shared widget (account and widget_id) while a widget of it on screen watches; or of a bot's
+     * profile widget (`botId`, widgetId 0) while its page watches.
+     */
     private static final class Poll {
         final int account;
-        final long widgetId;
+        final long widgetId, botId;
         long hash;
         int periodS = POLL_DEFAULT_S;
         int requestId;
         final Runnable run = () -> poll(this);
 
-        Poll(int account, long widgetId) {
+        Poll(int account, long widgetId, long botId) {
             this.account = account;
             this.widgetId = widgetId;
+            this.botId = botId;
         }
+
+        String key() {
+            return botId != 0 ? account + "/bot" + botId : account + "/" + widgetId;
+        }
+    }
+
+    /** The poll key of a widget: its shared widget's, or its bot's for a profile page. */
+    private static String pollKey(Entry entry) {
+        return entry.profile ? entry.account + "/bot" + entry.botId : entry.account + "/" + entry.widgetId;
     }
 
     /** UI: by "account/widgetId". */
@@ -1055,9 +1168,9 @@ public final class WidgetMedia {
     private static void updatePolls() {
         HashMap<String, Entry> wanted = new HashMap<>();
         for (Entry entry : entries.values()) {
-            if (entry.widgetId == 0 || entry.preview || entry.shown == 0 || appPaused) continue;
+            if (entry.widgetId == 0 && !entry.profile || entry.preview || entry.shown == 0 || appPaused) continue;
             if (entry.message == null || !entry.message.watchesPublicData()) continue;
-            wanted.put(entry.account + "/" + entry.widgetId, entry);
+            wanted.put(pollKey(entry), entry);
         }
         for (java.util.Iterator<java.util.Map.Entry<String, Poll>> i = polls.entrySet().iterator(); i.hasNext(); ) {
             java.util.Map.Entry<String, Poll> item = i.next();
@@ -1070,7 +1183,7 @@ public final class WidgetMedia {
         for (java.util.Map.Entry<String, Entry> item : wanted.entrySet()) {
             if (polls.containsKey(item.getKey())) continue;
             Entry entry = item.getValue();
-            Poll poll = new Poll(entry.account, entry.widgetId);
+            Poll poll = new Poll(entry.account, entry.widgetId, entry.profile ? entry.botId : 0);
             // The shared state the message came with: the server answers "not modified" while it holds.
             poll.hash = entry.publicDataHash;
             polls.put(item.getKey(), poll);
@@ -1082,7 +1195,9 @@ public final class WidgetMedia {
     private static void poll(Poll poll) {
         Entry carrier = null;
         for (Entry entry : entries.values()) {
-            if (entry.account == poll.account && entry.widgetId == poll.widgetId && !entry.preview && entry.shown > 0 && entry.messageId > 0) {
+            if (entry.account != poll.account || entry.preview || entry.shown == 0) continue;
+            boolean of = poll.botId != 0 ? entry.profile && entry.botId == poll.botId : entry.widgetId == poll.widgetId && entry.messageId > 0;
+            if (of) {
                 carrier = entry;
                 break;
             }
@@ -1091,23 +1206,50 @@ public final class WidgetMedia {
             updatePolls();
             return;
         }
-        TLRPC.TL_messages_getWidgetPublicData req = new TLRPC.TL_messages_getWidgetPublicData();
-        req.peer = MessagesController.getInstance(carrier.account).getInputPeer(carrier.dialogId);
-        req.msg_id = carrier.messageId;
-        req.hash = poll.hash;
-        poll.requestId = ConnectionsManager.getInstance(poll.account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+        TLObject req;
+        if (poll.botId != 0) {
+            // A bot's profile widget: its shared state from the bot, with no message (docs/sdk-v1.md §5.15).
+            TL_bots.getProfileWidgetPublicData profile = new TL_bots.getProfileWidgetPublicData();
+            profile.bot = MessagesController.getInstance(carrier.account).getInputUser(poll.botId);
+            profile.hash = poll.hash;
+            req = profile;
+        } else {
+            TLRPC.TL_messages_getWidgetPublicData message = new TLRPC.TL_messages_getWidgetPublicData();
+            message.peer = MessagesController.getInstance(carrier.account).getInputPeer(carrier.dialogId);
+            message.msg_id = carrier.messageId;
+            message.hash = poll.hash;
+            req = message;
+        }
+        poll.requestId = ConnectionsManager.getInstance(poll.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            TLRPC.messages_WidgetPublicData res = response instanceof TLRPC.messages_WidgetPublicData ? (TLRPC.messages_WidgetPublicData) response : null;
             poll.requestId = 0;
-            if (polls.get(poll.account + "/" + poll.widgetId) != poll) return;
+            if (polls.get(poll.key()) != poll) return;
             if (res != null) {
                 poll.periodS = res.period <= 0 ? POLL_DEFAULT_S : Math.max(POLL_MIN_S, Math.min(POLL_MAX_S, res.period));
                 if (res instanceof TLRPC.TL_messages_widgetPublicData) {
                     TLRPC.TL_messages_widgetPublicData changed = (TLRPC.TL_messages_widgetPublicData) res;
                     poll.hash = changed.hash;
-                    onPublicData(poll.account, poll.widgetId, changed.data, changed.hash);
+                    if (poll.botId != 0) onProfilePublicData(poll.account, poll.botId, changed.data, changed.hash);
+                    else onPublicData(poll.account, poll.widgetId, changed.data, changed.hash);
                 }
             }
             AndroidUtilities.runOnUIThread(poll.run, poll.periodS * 1000L);
-        });
+        }));
+    }
+
+    /** UI: a bot's profile widget's new shared state: its page gets it, the cached bot_profile_widget keeps it. */
+    private static void onProfilePublicData(int account, long botId, String data, long hash) {
+        String publicData = text(data);
+        for (Entry entry : entries.values()) {
+            if (!entry.profile || entry.account != account || entry.botId != botId) continue;
+            entry.publicDataHash = hash;
+            applyData(entry, entry.chatData, publicData);
+        }
+        TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(botId);
+        if (full != null && full.bot_profile_widget != null) {
+            full.bot_profile_widget.public_data = data;
+            full.bot_profile_widget.public_data_hash = hash;
+        }
     }
 
     /** UI: a shared widget's new shared state: every widget of it gets it, every message of it keeps it. */
@@ -1213,7 +1355,8 @@ public final class WidgetMedia {
                 openLink(action.optString("url"), "openTelegramLink".equals(kind));
             } else if ("haptic".equals(kind)) {
                 // Only a widget on screen plays one: one running off screen for its height is not seen (§2.7).
-                View view = entry != null && entry.shown > 0 && entry.owner != null ? entry.owner.hostView() : null;
+                View view = entry == null || entry.shown == 0 ? null
+                        : entry.owner != null ? entry.owner.hostView() : entry.page != null ? entry.page.hostView() : null;
                 if (view != null) {
                     String haptic = action.optString("haptic");
                     int feedback = "selection".equals(haptic) ? HapticFeedbackConstants.CLOCK_TICK
@@ -1256,6 +1399,7 @@ public final class WidgetMedia {
             // The block that shows it starts it as it starts a widget it shows (its height waits for the load); one
             // not shown starts the next time it is.
             if (restart && entry != null && entry.owner != null) entry.owner.restartWidget();
+            else if (restart && entry != null && entry.page != null) entry.page.restartWidget();
         }
 
         @Override
@@ -1265,7 +1409,7 @@ public final class WidgetMedia {
             int width = css(message.frameWidthPx());
             int height = clamp(css(message.heightPx()));
             boolean anchorBottom = message.anchorBottom();
-            if (width > 0 && entry.height == 0 && !entry.preview && heightsOf(entry.storageKey()).put(width, height, anchorBottom)) {
+            if (width > 0 && entry.height == 0 && !entry.preview && !entry.profile && heightsOf(entry.storageKey()).put(width, height, anchorBottom)) {
                 MessagesStorage.getInstance(entry.account).putWidgetHeight(entry.dialogId, entry.messageId, width, height, anchorBottom ? 1 : 0, KEEP_WIDTHS);
             }
             if (entry.block != null) entry.block.onResizedAway("frame off screen");

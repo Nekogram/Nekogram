@@ -266,6 +266,18 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         return BulletinFactory.of(bulletinContainer, resourcesProvider);
     }
 
+    private Utilities.Callback<Utilities.Callback<GramWallet.PreparedMessage>> beforeSend;
+    private boolean checkedBeforeSend;
+
+    /**
+     * Asked on every confirm before the wallet signs: hands over the message to send instead (the server's quote
+     * checked again), or null when it can't go (the check has told why itself).
+     */
+    public OnchainGiftConfirmSheet setBeforeSend(Utilities.Callback<Utilities.Callback<GramWallet.PreparedMessage>> beforeSend) {
+        this.beforeSend = beforeSend;
+        return this;
+    }
+
     public OnchainGiftConfirmSheet setCallbacks(Runnable onSent, Utilities.Callback<Boolean> onCompleted, Utilities.Callback<String> onError) {
         this.onSent = onSent;
         this.onCompleted = onCompleted;
@@ -326,6 +338,21 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             checkDeadline();
             return;
         }
+        if (beforeSend != null && !checkedBeforeSend) {
+            sending = true;
+            confirmButton.setLoading(true);
+            beforeSend.run(fresh -> {
+                sending = false;
+                confirmButton.setLoading(false);
+                // isShowing() stays true through the closing animation: a quote that comes then must not send
+                if (fresh == null || handedOver || isDismissed()) return;
+                message = fresh;
+                checkedBeforeSend = true;
+                doConfirm();
+                checkedBeforeSend = false;
+            });
+            return;
+        }
         // with a gasless variant the relayer pays the gas: the wallet needs only that variant's amount (an Accept
         // offer from a near-empty wallet is what gasless is for), else the message's amount and its network fee
         final boolean gasless = message.gasless != null && wallet.isGaslessAvailable();
@@ -351,10 +378,18 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         }, success -> {
             if (queued) {
                 if (!success) {
-                    // not signed or not taken by the server
                     queued = false;
                     sending = false;
                     confirmButton.setLoading(false);
+                    if (message.handedToServer) {
+                        // the signed message reached the server, whose answer failed: it may still be broadcast, so the
+                        // sheet closes instead of offering the same payment again
+                        handedOver = true;
+                        dismiss();
+                        if (onError != null) onError.run(GramWallet.ERROR_SEND_UNCERTAIN);
+                        return;
+                    }
+                    // not signed: nothing left the wallet, another try is safe
                     if (onError != null) onError.run(GramWallet.ERROR_SEND_FAILED);
                     return;
                 }

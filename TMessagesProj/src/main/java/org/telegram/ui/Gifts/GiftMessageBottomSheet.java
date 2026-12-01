@@ -100,7 +100,7 @@ public class GiftMessageBottomSheet extends BottomSheet {
 
         this.gift = gift;
         this.toDialogId = toDialogId;
-        this.captionLimit = MessagesController.getInstance(currentAccount).stargiftsMessageLengthMax;
+        this.captionLimit = MessagesController.getInstance(currentAccount).config.stargiftsMessageLengthMax.get();
 
         navbarContentSourceWallpaper = new GlassSourceWrapped();
         navbarContentDrawableFactory = new BlurredBackgroundDrawableViewFactory(navbarContentSourceWallpaper);
