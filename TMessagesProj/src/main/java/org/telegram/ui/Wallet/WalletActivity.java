@@ -991,6 +991,10 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
                 final int width = MeasureSpec.getSize(widthMeasureSpec);
                 final int height = MeasureSpec.getSize(heightMeasureSpec);
                 setMeasuredDimension(width, height);
+                // the pages' top padding follows the header's height (the list's top padding) wherever it changes,
+                // e.g. in a sheet, where it settles after the insets were dispatched
+                updateHistoryPagePadding(TAB_TRANSACTIONS);
+                updateHistoryPagePadding(TAB_COLLECTIBLES);
                 historyPager.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(height + getHistoryOverlap() + getHistoryUnderlap(), MeasureSpec.EXACTLY));
             }
@@ -3600,7 +3604,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         if (TextUtils.isEmpty(hash)) {
             return;
         }
-        String baseUrl = MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl;
+        String baseUrl = MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get();
         if (TextUtils.isEmpty(baseUrl)) {
             baseUrl = "https://tonviewer.com/";
         } else if (!baseUrl.endsWith("/")) {

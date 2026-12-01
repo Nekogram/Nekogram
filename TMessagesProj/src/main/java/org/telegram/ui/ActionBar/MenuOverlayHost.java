@@ -111,4 +111,12 @@ public interface MenuOverlayHost {
     default int getMenuRise() {
         return 0;
     }
+
+    /**
+     * Whether the pill's content fades out and the items fade in as the menu's shape visibly grows (a pill with text,
+     * about as wide as its menu) rather than with its faster side.
+     */
+    default boolean isMenuContentFadeByShape() {
+        return false;
+    }
 }

@@ -814,10 +814,33 @@ public class EditTextBoldCursor extends EditTextEffects {
     /** [DICTATION] optional shader for the (animated) hint text, e.g. the dictation palette on "Listening…". */
     public android.graphics.Shader hintShaderOverride;
 
+    /** [DICTATION] a hint drawn on its own, over the field's: one line scaled down to the field's width (never
+     *  ellipsized), its changes animated — "Downloading model… 20 / 30 MB". null = none. */
+    private org.telegram.ui.Dictation.FitHintText fitHint;
+
+    public void setFitHint(CharSequence text, boolean animated) {
+        if (fitHint == null) {
+            if (TextUtils.isEmpty(text)) return;
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this);
+        }
+        fitHint.setText(text, animated);
+    }
+
+    private void drawFitHint(Canvas canvas) {
+        if (fitHint == null) return;
+        final float k = fitHint.shown();
+        if (k <= 0f || !hintVisible && hintAlpha == 0) return;
+        // where the field's own hint is: the padding box, centred vertically; its colour, alpha and shader
+        fitHint.draw(canvas, getPaddingLeft(), getMeasuredWidth() - getPaddingRight(),
+            (getPaddingTop() + getMeasuredHeight() - getPaddingBottom()) / 2f,
+            getPaint().getTextSize(), hintColor, hintShaderOverride, (int) (Color.alpha(hintColor) * hintAlpha));
+    }
+
     private void drawHint(Canvas canvas) {
         if (length() != 0 && !transformHintToHeader) {
             return;
         }
+        drawFitHint(canvas);
         if (hintVisible && hintAlpha != 1.0f || !hintVisible && hintAlpha != 0.0f) {
             long newTime = System.currentTimeMillis();
             long dt = newTime - hintLastUpdateTime;

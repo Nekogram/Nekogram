@@ -1,0 +1,2029 @@
+package org.telegram.ui;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.LocaleController.getString;
+
+import android.animation.ValueAnimator;
+import android.os.Build;
+import android.os.SystemClock;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
+import android.graphics.RectF;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.text.style.ClickableSpan;
+import android.text.style.URLSpan;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
+
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FeedReports;
+import org.telegram.messenger.FeedTelemetry;
+import org.telegram.messenger.browser.Browser;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.MessagesController;
+
+import org.telegram.messenger.Utilities;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.blur3.utils.Blur3Utils;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.BackDrawable;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleTextView;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Cells.FeedCategoriesCell;
+import org.telegram.ui.Cells.FeedItemCell;
+import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.FormattedDateSpan;
+import org.telegram.ui.Components.URLSpanUserMention;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.ui.Components.FilterTabsView;
+import org.telegram.ui.Components.FlickerLoadingView;
+import org.telegram.ui.Components.FragmentSearchField;
+import org.telegram.ui.Components.FeedRefreshLayout;
+import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.ShareAlert;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.RLottieImageView;
+import org.telegram.ui.Components.UniversalRecyclerView;
+import org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider;
+import org.telegram.ui.Components.ViewPagerFixed;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
+
+public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFragmentDelegate, NotificationCenter.NotificationCenterDelegate, WindowAnimatedInsetsProvider.Listener {
+
+    private GlassSourceColor saveInterestsBlurSource;
+
+    @Override
+    public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        try {
+            if (saveInterestsBlurSource != null) {
+                saveInterestsBlurSource.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            }
+            if (searchField != null) searchField.updateColors();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+    private static final int PAGE_SIZE = 30;
+    private static final int RETRY = -1;
+    private static final int RETRY_CATEGORIES = -2;
+    private static final int ADDED = 1, SEARCH = 2;
+    private static final int MODE_TOGGLE = 1;
+    private static final String EXPANDED_KEY = "news_expanded";
+    private static final float MORPH_STIFFNESS = 460f;
+    private final FeedState[] feeds = {new FeedState(), new FeedState(), new FeedState()};
+    private final ArrayList<TL_feed.InterestCategory> categories = new ArrayList<>();
+    private final HashSet<Integer> selectedCategories = new HashSet<>();
+    private final HashSet<Integer> savedCategories = new HashSet<>();
+    private boolean savingCategories, destroyed, categoriesLoading, categoriesError, categoriesSaved;
+    private ViewPagerFixed pager;
+    private FilterTabsView tabs;
+    // The chat list's search pill under the header; it scrolls away with the feed and opens the search mode.
+    private FragmentSearchField searchField;
+    private float searchFieldOpen;
+    private ValueAnimator searchFieldAnimator;
+    private int navigationBarHeight;
+    private ProfileActivity.Button2 saveInterestsPill;
+    private ButtonWithCounterView saveInterestsButton;
+    private Boolean saveInterestsPillVisible;
+    private View headerFade;
+    private ActionBarMenuItem modeToggle;
+    private boolean searching, searchResultsVisible;
+    private int imeHeight, targetImeHeight;
+    private String searchQuery = "";
+    private Runnable searchRunnable;
+    private SimpleActionBarMenu headerMenu;
+    private boolean expandedMode = MessagesController.getGlobalMainSettings().getBoolean(EXPANDED_KEY, false);
+    // Compact (0) to Expanded (1), for every row the user hasn't switched on its own.
+    private final MorphValue mode = new MorphValue(expandedMode ? 1f : 0f, expandedMode ? 1f : 0f);
+    // Rows switched by a swipe, per tab; a switch of the feed's mode takes them along and forgets them.
+    private final HashMap<String, MorphValue> rowModes = new HashMap<>();
+    // Expanded posts whose Show more was tapped, for the screen's lifetime.
+    private final HashMap<String, MorphValue> showMore = new HashMap<>();
+    // What each list keeps in place while its rows change height.
+    private final Anchor[] anchors = new Anchor[3];
+    // Each list's reads (For you feed, Added added, the search's search), and the action timed until the user is back.
+    private final FeedReports.Reads[] reads = new FeedReports.Reads[3];
+    private final Runnable telemetryTick = this::telemetryTick;
+    private final FeedTelemetry.Timed timed = FeedReports.timed(currentAccount);
+    private String timedLink;
+    private boolean wasSelected;
+
+    private static class FeedState {
+        final ArrayList<Object> items = new ArrayList<>();
+        final HashSet<String> messageKeys = new HashSet<>();
+        // Album row message -> all album messages sorted by id.
+        final IdentityHashMap<MessageObject, ArrayList<MessageObject>> albums = new IdentityHashMap<>();
+        // A post's read key (`readKey`: an album by its grouped id) -> the first answer's recommendation and the item's rank
+        // in it (For you, search), and the id it is reported under: an album's lowest part listed, in whatever order.
+        final HashMap<String, FeedTelemetry.Attribution> recs = new HashMap<>();
+        final HashMap<String, Integer> postIds = new HashMap<>();
+        UniversalRecyclerView list;
+        RecyclerAnimationScrollHelper scrollHelper;
+        FeedRefreshLayout refreshLayout;
+        View emptyView;
+        int caughtUpMessage = Utilities.random.nextInt(3);
+        boolean loading, loaded, endReached, error, refreshPending, refreshing, retryRefresh;
+        TL_feed.FeedPosition offset, readPosition;
+        Runnable readRunnable;
+    }
+
+    @Override public boolean onFragmentCreate() {
+        if (!super.onFragmentCreate()) return false;
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.channelNewsUpdated);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
+        for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
+        AndroidUtilities.runOnUIThread(telemetryTick, 100);
+        FeedReports.resume(currentAccount);
+        return true;
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.channelNewsUpdated) {
+            loadFeed(1, true);
+        } else if (id == NotificationCenter.didReceiveNewMessages) {
+            long dialogId = (Long) args[0];
+            if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
+            // Added includes every subscribed broadcast channel, not only in_news ones.
+            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+            if (!ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat)) return;
+            FeedState state = feeds[1];
+            // An unloaded or refreshing feed will fetch these posts from the server.
+            if (!state.loaded || state.loading && state.refreshing) return;
+            ArrayList<MessageObject> messages = (ArrayList<MessageObject>) args[1];
+            // RecyclerView anchors to the first visible row, so posts inserted above it stay off-screen.
+            boolean atTop = state.list != null && !state.list.canScrollVertically(-1);
+            int added = 0;
+            // Updates are oldest-first; inserting each at the top leaves the newest first.
+            for (MessageObject messageObject : messages) {
+                TLRPC.Message message = messageObject.messageOwner;
+                if (message == null || message.id <= 0 || message instanceof TLRPC.TL_messageService) continue;
+                if (addMessage(state, message, 0)) added++;
+            }
+            if (added > 0) {
+                update(state);
+                if (atTop) state.list.scrollToPosition(0);
+            }
+        }
+    }
+
+    @Override
+    public View createView(Context context) {
+        // A rebuild (clearViews) brings a new action bar with the search closed: so is the state.
+        searching = searchResultsVisible = false;
+        searchQuery = "";
+        // A glass header as in Settings: the For you / Added switch in the middle, the "…" pill on the right.
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override public void onItemClick(int id) {
+                if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
+            }
+        });
+        SimpleActionBarMenu menu = simpleActionBar.createMenu();
+        headerMenu = menu;
+        // One button in the corner island: it shows the mode a tap switches to.
+        modeToggle = menu.addItem(MODE_TOGGLE, expandedMode ? R.drawable.news_compact : R.drawable.news_expanded);
+        updateModeToggle(false);
+        FrameLayout root = new FrameLayout(context) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                updateListPaddings();
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+            // The user's own touch, wheel or key on News (the main tab bar is not News's).
+            @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+                for (FeedReports.Reads r : reads) r.tracker.userActivity();
+                timed.touch(ev.getDownTime());
+                return super.dispatchTouchEvent(ev);
+            }
+            @Override public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_SCROLL) for (FeedReports.Reads r : reads) r.tracker.userActivity();
+                return super.dispatchGenericMotionEvent(ev);
+            }
+            @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                for (FeedReports.Reads r : reads) r.tracker.userActivity();
+                return super.dispatchKeyEvent(event);
+            }
+        };
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            androidx.core.graphics.Insets system = AndroidUtilities.getDefaultWindowInsets(insets, false);
+            navigationBarHeight = system.bottom;
+            targetImeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            view.setPadding(system.left, view.getPaddingTop(), system.right, 0);
+            updateInterestsButton(false);
+            // Keyboard animations deliver intermediate heights; without one, jump to the final value.
+            view.post(() -> {
+                WindowAnimatedInsetsProvider provider = LaunchActivity.instance != null ? LaunchActivity.instance.getRootAnimatedInsetsListener() : null;
+                if (provider == null || !provider.hasActiveAnimations()) setImeHeight(targetImeHeight);
+            });
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ThemeBind.backgroundColor(root, Theme.key_windowBackgroundWhite, getResourceProvider());
+        fragmentView = root;
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.getRootAnimatedInsetsListener().subscribeToWindowInsetsAnimation(this);
+        }
+        pager = new ViewPagerFixed(context) {
+            @Override public void onTabAnimationUpdate(boolean manual) {
+                super.onTabAnimationUpdate(manual);
+                syncTabs();
+                updateSearchField();
+            }
+            @Override public void onStartTracking() {
+                super.onStartTracking();
+                closeEmptySearch();
+            }
+            // A swipe from a row's edge zone toward the previous page is the row's.
+            @Override protected boolean canScrollForward(MotionEvent e) {
+                return !isRowSwipeCandidate(true) && super.canScrollForward(e);
+            }
+            @Override protected boolean canScrollBackward(MotionEvent e) {
+                return !isRowSwipeCandidate(false) && super.canScrollBackward(e);
+            }
+        };
+        pager.setAllowDisallowInterceptTouch(false);
+        pager.setAdapter(new ViewPagerFixed.Adapter() {
+            @Override public int getItemCount() { return 2; }
+            @Override public int getItemViewType(int position) { return position; }
+            @Override public View createView(int viewType) {
+                FeedState state = feeds[viewType];
+                state.list = createFeedList(context, viewType);
+                state.scrollHelper = null;
+                state.refreshLayout = new FeedRefreshLayout(context, state.list, resourceProvider, () -> {
+                    loadFeed(viewType, true);
+                    if (viewType == 0) loadCategories();
+                });
+                // The drop wears the tabs pill's glass: its fill, rim and tight shadow.
+                state.refreshLayout.setIndicatorGlass(getBaseSimpleGlass().factory, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
+                return state.refreshLayout;
+            }
+            @Override public void bindView(View view, int position, int viewType) {
+                feeds[position].list.adapter.update(false);
+                if (!feeds[position].loaded) loadFeed(position, false);
+            }
+        });
+        root.addView(pager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
+        feeds[SEARCH].list = createFeedList(context, SEARCH);
+        feeds[SEARCH].list.setAlpha(0f);
+        feeds[SEARCH].list.setVisibility(View.GONE);
+        root.addView(feeds[SEARCH].list, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        // The content scrolls under the header's glass, captured from whichever lists are on screen.
+        getBaseSimpleGlass().setViews(root, pager, simpleActionBar, resourceProvider);
+        // The header islands wear the chat list's top-panel glass (its fill tint, rim and shadow), as its folder tabs do.
+        simpleActionBar.setButtonsGlassColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider));
+        getBaseSimpleGlass().setCapture((canvas, position) -> {
+            for (FeedState state : feeds) {
+                UniversalRecyclerView list = state.list;
+                if (list == null || !list.isAttachedToWindow() || list.getVisibility() != View.VISIBLE || list.getAlpha() <= 0f) continue;
+                Blur3Utils.captureRelativeParent(list, canvas, position, list, root);
+            }
+        });
+        getBaseSimpleGlass().setClipView(null);
+        // The main tabs' bottom fade turned upside down: the feed's white, mostly opaque, fading out over its last 60dp.
+        headerFade = new HeaderFade(context) {
+            private final Paint fadePaint = new Paint();
+            private int fadeColor, fadeHeight;
+            @Override protected void onDraw(Canvas canvas) {
+                int color = getThemedColor(Theme.key_windowBackgroundWhite);
+                if (fadePaint.getShader() == null || fadeColor != color || fadeHeight != getHeight()) {
+                    fadeColor = color;
+                    fadeHeight = getHeight();
+                    int alpha = Color.alpha(color);
+                    fadePaint.setShader(new LinearGradient(0, Math.max(0, getHeight() - dp(60)), 0, getHeight(), new int[] {
+                        ColorUtils.setAlphaComponent(color, 0xE8 * alpha / 285),
+                        ColorUtils.setAlphaComponent(color, 0xB0 * alpha / 285),
+                        ColorUtils.setAlphaComponent(color, 0x60 * alpha / 285),
+                        ColorUtils.setAlphaComponent(color, 0),
+                    }, null, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRect(0, 0, getWidth(), getHeight(), fadePaint);
+            }
+        };
+        headerFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(headerFade, root.indexOfChild(simpleActionBar), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
+        searchField = createSearchField(context);
+        // Under the header's fade, so it fades out as it scrolls beneath the tabs.
+        root.addView(searchField, root.indexOfChild(headerFade), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.SEARCH_FIELD_HEIGHT, Gravity.TOP, 7, 0, 7, 0));
+        simpleActionBar.setBackground(null);
+        tabs = createTabs(context);
+        simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
+        source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
+        saveInterestsPill = new ProfileActivity.Button2(context);
+        BlurredBackgroundDrawable background = factory.create(saveInterestsPill,
+                new BlurredBackgroundColorProviderThemed(resourceProvider, Theme.key_windowBackgroundWhite));
+        background.setPadding(dp(8));
+        background.setRadius(dp(22));
+        saveInterestsPill.setBackground(background);
+        ScaleStateListAnimator.apply(saveInterestsPill, .02f, 1.2f);
+        saveInterestsButton = new ButtonWithCounterView(context, resourceProvider);
+        saveInterestsButton.setUseWrapContent(true);
+        saveInterestsButton.setPadding(dp(16), 0, dp(16), 0);
+        saveInterestsButton.setRoundRadius(19);
+        saveInterestsButton.setText(getString(R.string.NewsSaveInterests), false);
+        saveInterestsButton.setShowZero(true);
+        saveInterestsButton.setStateListAnimator(null);
+        saveInterestsPill.addView(saveInterestsButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+        saveInterestsPill.setOnClickListener(v -> saveCategories());
+        root.addView(saveInterestsPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 60, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        updateInterestsButton(false);
+        loadCategories();
+        Bulletin.addDelegate(this, new Bulletin.Delegate() {
+            @Override public int getBottomOffset(int tag) {
+                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+            }
+        });
+        return root;
+    }
+
+    private UniversalRecyclerView createFeedList(Context context, int page) {
+        FeedState state = feeds[page];
+        FeedList list = new FeedList(context, page, (items, adapter) -> {
+            if (page == SEARCH && TextUtils.isEmpty(searchQuery)) return;
+            for (Object object : state.items) {
+                if (object instanceof MessageObject) {
+                    MessageObject message = (MessageObject) object;
+                    items.add(FeedItemCell.Factory.of(message, state.albums.get(message)));
+                }
+                else {
+                    if (!categories.isEmpty()) items.add(FeedCategoriesCell.Factory.of(categories, selectedCategories, this::toggleCategory));
+                    else if (categoriesError) items.add(UItem.asButton(RETRY_CATEGORIES, getString(R.string.Retry)));
+                }
+            }
+            // Search has no pull-to-refresh spinner, so a new query shows placeholders.
+            if ((page == SEARCH || !state.refreshing) && (state.loading || !state.loaded)) {
+                for (int i = 0; i < (state.items.isEmpty() ? 3 : 1); i++) items.add(UItem.asFlicker(-10 - i, FlickerLoadingView.FEED_ITEM));
+            } else if (state.error) {
+                if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
+                items.add(UItem.asFullscreenCustom(state.emptyView, 0, true));
+            } else if (!state.loading && state.loaded && (items.isEmpty() || state.endReached && page != SEARCH)) {
+                if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
+                if (items.isEmpty()) {
+                    items.add(UItem.asFullscreenCustom(state.emptyView, 0, true));
+                } else {
+                    items.get(items.size() - 1).hideDivider = true;
+                    items.add(UItem.asCustom(state.emptyView, LayoutHelper.WRAP_CONTENT));
+                }
+            }
+            if (!items.isEmpty()) {
+                items.get(items.size() - 1).hideDivider = true;
+            }
+        }, (item, view, position, x, y) -> {
+            if (item.object instanceof MessageObject) {
+                MessageObject message = (MessageObject) item.object;
+                FeedItemCell cell = view instanceof FeedItemCell ? (FeedItemCell) view : null;
+                int galleryIndex = cell != null ? cell.getGalleryIndexAt(x, y) : -1;
+                // A gallery picture opens in the viewer; a cut post shows the rest first.
+                if (galleryIndex >= 0) openGallery(page, cell, galleryIndex);
+                else if (cell != null && cell.isCut()) revealMore(page, message);
+                else openMessage(page, message);
+            }
+            else if (item.id == RETRY) loadFeed(page, state.retryRefresh);
+            else if (item.id == RETRY_CATEGORIES) loadCategories();
+        }, (item, view, position, x, y) -> {
+            if (!(item.object instanceof MessageObject) || !(view instanceof FeedItemCell)) return false;
+            showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
+            return true;
+        });
+        list.setClipToPadding(false);
+        list.setPadding(0, getHeaderHeight(), 0, getListBottomPadding(page));
+        list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState != RecyclerView.SCROLL_STATE_DRAGGING) return;
+                // The user's scroll takes over from a morph's anchor.
+                anchors[page] = null;
+                if (page != SEARCH) closeEmptySearch();
+                else if (getParentActivity() != null) AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+            }
+            @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                if (page != SEARCH) updateSearchField();
+                if (dy >= 0 && list.layoutManager.findLastVisibleItemPosition() >= list.adapter.getItemCount() - 5 && !state.error) loadFeed(page, false);
+                if (page == 1) markVisibleRead(state);
+                updateReads(page);
+            }
+        });
+        return list;
+    }
+
+    private View createEmptySearchView(Context context) {
+        RLottieImageView sticker = new RLottieImageView(context);
+        sticker.setAnimation(R.raw.utyan_empty, 130, 130);
+        sticker.playAnimation();
+
+        TextView title = new TextView(context);
+        title.setText(getString(R.string.SearchEmptyViewTitle2));
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+        title.setGravity(Gravity.CENTER);
+
+        TextView subtitle = new TextView(context);
+        subtitle.setText(getString(R.string.SearchEmptyViewFilteredSubtitle2));
+        subtitle.setTextSize(14);
+        ThemeBind.textColor(subtitle, Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
+        subtitle.setGravity(Gravity.CENTER);
+
+        LinearLayout content = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // Shrink, then drop, the sticker when the keyboard leaves too little height.
+                int available = MeasureSpec.getSize(heightMeasureSpec);
+                if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    int textWidth = MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight()), MeasureSpec.AT_MOST);
+                    int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                    title.measure(textWidth, unspecified);
+                    subtitle.measure(textWidth, unspecified);
+                    int size = Math.min(dp(130), available - getPaddingTop() - getPaddingBottom() - title.getMeasuredHeight() - subtitle.getMeasuredHeight() - dp(8 + 16));
+                    LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) sticker.getLayoutParams();
+                    int visibility = size < dp(56) ? View.GONE : View.VISIBLE;
+                    if (sticker.getVisibility() != visibility) sticker.setVisibility(visibility);
+                    params.width = params.height = Math.max(0, size);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(24), dp(12), dp(24), dp(12));
+        content.addView(sticker, LayoutHelper.createLinear(130, 130, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 16));
+        content.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        content.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        return content;
+    }
+
+    private void setSearching(boolean value) {
+        if (searching == value) return;
+        searching = value;
+        if (!value) search("");
+        animateSearchField(value);
+    }
+
+    /** As on the chat list: the pill itself becomes the field, rises into the header row and the keyboard opens. */
+    private void openSearch() {
+        if (searchField == null) return;
+        setSearching(true);
+        searchField.setCloseButtonVisible(true);
+        if (!searchField.editText.isFocused()) searchField.editText.requestFocus();
+        AndroidUtilities.showKeyboard(searchField.editText);
+    }
+
+    private void closeSearch() {
+        if (searchField == null || !searching) return;
+        // The X's ripple ends with the tap instead of lingering as a grey disc while the field closes.
+        searchField.post(searchField::jumpDrawablesToCurrentState);
+        searchField.editText.getText().clear();
+        AndroidUtilities.hideKeyboard(searchField.editText);
+        searchField.editText.clearFocus();
+        searchField.setCloseButtonVisible(false);
+        setSearching(false);
+    }
+
+    private org.telegram.ui.Components.RLottieDrawable toggleShrink, toggleEnlarge;
+
+    /**
+     * The toggle's icon is the action it performs, as the link preview's media size button (MessagePreviewView's
+     * ToggleButton): media_shrink while compact, media_enlarge while expanded; a switch plays the new state's
+     * animation once from its start, otherwise its last frame stands.
+     */
+    private void updateModeToggle(boolean animated) {
+        if (modeToggle == null) return;
+        modeToggle.setContentDescription(getString(expandedMode ? R.string.NewsCompact : R.string.NewsExpanded));
+        ImageView view = modeToggle.getIconView();
+        if (view == null) return;
+        if (toggleShrink == null) {
+            toggleShrink = toggleLottie(R.raw.media_shrink, view);
+            toggleEnlarge = toggleLottie(R.raw.media_enlarge, view);
+        }
+        org.telegram.ui.Components.RLottieDrawable current = expandedMode ? toggleEnlarge : toggleShrink;
+        boolean play = animated && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled());
+        // Only the icon's frames change; the island around it (fill, rim, shadow) stays as it is.
+        if (play) {
+            toggleShrink.setCurrentFrame(0);
+            toggleEnlarge.setCurrentFrame(0);
+            view.setImageDrawable(current);
+            current.start();
+        } else {
+            current.stop();
+            current.setCurrentFrame(current.getFramesCount() - 1, false);
+            view.setImageDrawable(current);
+        }
+    }
+
+    private static org.telegram.ui.Components.RLottieDrawable toggleLottie(int res, View parent) {
+        org.telegram.ui.Components.RLottieDrawable drawable = new org.telegram.ui.Components.RLottieDrawable(res, dp(24), dp(24));
+        drawable.setMasterParent(parent);
+        drawable.setAllowDecodeSingleFrame(true);
+        drawable.setPlayInDirectionOfCustomEndFrame(true);
+        drawable.setAutoRepeat(0);
+        return drawable;
+    }
+
+    private int getHeaderHeight() {
+        if (simpleActionBar == null) return ActionBar.getCurrentActionBarHeight();
+        return (simpleActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + ActionBar.getCurrentActionBarHeight() + simpleActionBar.getExtraHeight();
+    }
+
+    /** The lists start under the header's glass and the refresh drop comes out of its edge. */
+    private void updateListPaddings() {
+        int top = getHeaderHeight();
+        for (int i = 0; i < feeds.length; i++) {
+            FeedState state = feeds[i];
+            // The feeds start under the search pill; search results start under the header.
+            int listTop = (i == SEARCH ? getSearchFieldOpenTop() : getSearchFieldTop()) + dp(DialogsActivity.SEARCH_FIELD_HEIGHT);
+            if (state.list != null && state.list.getPaddingTop() != listTop) {
+                state.list.setPadding(0, listTop, 0, state.list.getPaddingBottom());
+            }
+            if (state.refreshLayout != null) state.refreshLayout.setIndicatorTop(listTop);
+        }
+        updateSearchField();
+        if (headerFade != null && headerFade.getLayoutParams().height != top + dp(8)) {
+            headerFade.getLayoutParams().height = top + dp(8);
+            headerFade.requestLayout();
+        }
+    }
+
+    // Touching the feeds while the query is still empty means the user went back to browsing.
+    private void closeEmptySearch() {
+        if (searching && TextUtils.isEmpty(searchQuery)) closeSearch();
+    }
+
+    private void setImeHeight(int height) {
+        if (imeHeight == height) return;
+        imeHeight = height;
+        updateInterestsButton(false);
+    }
+
+    @Override public View getAnimatedInsetsTargetView() {
+        return fragmentView;
+    }
+
+    @Override public void onAnimatedInsetsChanged(View view, WindowInsetsCompat insets) {
+        setImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
+    }
+
+    @Override public void onAnimatedInsetsFinished() {
+        setImeHeight(targetImeHeight);
+    }
+
+    // The feeds stay on screen while search is open; results replace them once there is a query.
+    private void updateSearchResultsVisible() {
+        boolean visible = searching && !TextUtils.isEmpty(searchQuery);
+        if (searchResultsVisible == visible) return;
+        searchResultsVisible = visible;
+        UniversalRecyclerView results = feeds[SEARCH].list;
+        animateVisible(pager, !visible, 1f);
+        animateVisible(results, visible, 1f);
+        if (visible) results.scrollToPosition(0);
+    }
+
+    private static void animateVisible(View view, boolean visible, float hiddenScale) {
+        view.animate().cancel();
+        if (visible) view.setVisibility(View.VISIBLE);
+        view.animate().alpha(visible ? 1f : 0f).scaleX(visible ? 1f : hiddenScale).scaleY(visible ? 1f : hiddenScale)
+                .setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                .withEndAction(visible ? null : () -> view.setVisibility(View.GONE)).start();
+    }
+
+    private void search(String query) {
+        if (query.equals(searchQuery)) return;
+        searchQuery = query;
+        FeedState state = feeds[SEARCH];
+        if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+        searchRunnable = null;
+        state.items.clear();
+        state.messageKeys.clear();
+        state.albums.clear();
+        state.recs.clear();
+        state.postIds.clear();
+        state.emptyView = null;
+        state.loaded = false;
+        state.error = false;
+        state.endReached = false;
+        state.refreshPending = false;
+        update(state);
+        updateSearchResultsVisible();
+        if (TextUtils.isEmpty(query)) return;
+        AndroidUtilities.runOnUIThread(searchRunnable = () -> {
+            searchRunnable = null;
+            loadFeed(SEARCH, true);
+        }, 500);
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (searching) {
+            if (invoked) closeSearch();
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    private View createEmptyFeedView(Context context, int message) {
+        FrameLayout empty = new FrameLayout(context);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(dp(24), dp(24), dp(24), dp(24));
+        empty.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+
+        BackupImageView sticker = new BackupImageView(context);
+        content.addView(sticker, LayoutHelper.createLinear(130, 130, Gravity.CENTER_HORIZONTAL));
+        MediaDataController.getInstance(currentAccount).setPlaceholderImage(sticker, "UtyaDuck", "😎", "130_130");
+
+        TextView title = new TextView(context);
+        title.setText(getString(message == 1 ? R.string.NewsCaughtUpTitleScroll : message == 2 ? R.string.NewsCaughtUpTitleHeadlines : R.string.NewsCaughtUpTitle));
+        title.setTextSize(20);
+        title.setTypeface(AndroidUtilities.bold());
+        ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+        title.setGravity(Gravity.CENTER);
+        content.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
+
+        TextView subtitle = new TextView(context);
+        subtitle.setText(getString(message == 1 ? R.string.NewsCaughtUpSubtitleScroll : message == 2 ? R.string.NewsCaughtUpSubtitleHeadlines : R.string.NewsCaughtUpSubtitle));
+        subtitle.setTextSize(14);
+        ThemeBind.textColor(subtitle, Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
+        subtitle.setGravity(Gravity.CENTER);
+        content.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        return empty;
+    }
+
+    @Override public boolean isSupportEdgeToEdge() { return true; }
+
+    @Override protected boolean useSimpleActionBar() { return true; }
+
+    // The feed runs under the glass header and tab bar: a lifted post passes under their pills.
+    @Override public boolean clipsScrimUnderOccluders() { return true; }
+
+    @Override public GlassSourceRenderNode getGlassSource() {
+        return getBaseSimpleGlass().getGlassSource();
+    }
+
+    @Override public GlassSourceRenderNode getFrostedGlassSource() {
+        return getBaseSimpleGlass().getFrostedGlassSource();
+    }
+
+    private void update(FeedState state) {
+        if (state.list != null) state.list.adapter.update(true);
+    }
+
+    private void loadFeed(int page, boolean refresh) {
+        FeedState state = feeds[page];
+        if (destroyed) return;
+        if (state.loading) {
+            state.refreshPending |= refresh;
+            return;
+        }
+        if (!refresh && state.endReached) return;
+        if (page == SEARCH && TextUtils.isEmpty(searchQuery)) return;
+        // Only the debounced request starts a search; load-more waits for its first page.
+        if (page == SEARCH && !refresh && (searchRunnable != null || !state.loaded)) return;
+        String query = searchQuery;
+        state.refreshing = refresh;
+        state.retryRefresh = refresh;
+        if (refresh && state.refreshLayout != null) state.refreshLayout.setRefreshing(true);
+        state.loading = true;
+        state.error = false;
+        update(state);
+        TLObject request;
+        if (page == 0 || page == SEARCH) {
+            TL_feed.TL_feed_getForYou req = new TL_feed.TL_feed_getForYou();
+            req.limit = PAGE_SIZE;
+            if (page == SEARCH) req.query = query;
+            request = req;
+        } else {
+            TL_feed.TL_feed_getFeed req = new TL_feed.TL_feed_getFeed();
+            req.limit = PAGE_SIZE;
+            req.offset_position = refresh ? null : state.offset;
+            request = req;
+        }
+        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (destroyed) return;
+            state.loading = false;
+            if (state.refreshPending) {
+                state.refreshPending = false;
+                loadFeed(page, true);
+                return;
+            }
+            if (page == SEARCH && !query.equals(searchQuery)) {
+                // The query changed while loading; a pending debounce will request the new one.
+                if (!TextUtils.isEmpty(searchQuery) && searchRunnable == null) loadFeed(page, true);
+                else update(state);
+                return;
+            }
+            boolean cascade = refresh || !state.loaded;
+            state.loaded = true;
+            state.refreshing = false;
+            if (refresh && (response instanceof TL_feed.ForYouFeed || response instanceof TL_feed.TL_feedMessages)) {
+                state.items.clear();
+                state.messageKeys.clear();
+                state.albums.clear();
+                state.recs.clear();
+                state.postIds.clear();
+                state.emptyView = null;
+                state.caughtUpMessage = Utilities.random.nextInt(3);
+                state.offset = null;
+                state.endReached = false;
+            }
+            int count = 0, added = 0;
+            if (response instanceof TL_feed.ForYouFeed) {
+                TL_feed.ForYouFeed feed = (TL_feed.ForYouFeed) response;
+                Long recommendation = (feed.flags & 1) != 0 ? feed.recommendation_id : null;
+                cachePeers(feed.users, feed.chats);
+                count = feed.items.size();
+                int rank = 0;
+                for (TL_feed.FeedItem item : feed.items) {
+                    if (item instanceof TL_feed.TL_feedItemMessage) {
+                        attribute(state, Collections.singletonList(((TL_feed.TL_feedItemMessage) item).message), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
+                        if (addMessage(state, ((TL_feed.TL_feedItemMessage) item).message)) added++;
+                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = ((TL_feed.TL_feedItemMessageGroup) item).messages;
+                        if (group != null) attribute(state, group, new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
+                        TLRPC.Message main = pickGroupMessage(group);
+                        if (addMessage(state, main)) added++;
+                        if (group != null) for (TLRPC.Message message : group) if (message != main) addMessage(state, message);
+                    } else if (item instanceof TL_feed.TL_feedItemInterestCategories && page == 0 && !categoriesSaved && !hasCategories(state)) {
+                        state.items.add(item);
+                    }
+                }
+            } else if (response instanceof TL_feed.TL_feedMessages) {
+                TL_feed.TL_feedMessages feed = (TL_feed.TL_feedMessages) response;
+                cachePeers(feed.users, feed.chats);
+                if (feed.read_max_position != null && isNewer(feed.read_max_position, state.readPosition)) state.readPosition = feed.read_max_position;
+                count = feed.messages.size();
+                for (TLRPC.Message message : feed.messages) if (addMessage(state, message)) added++;
+                // Prefer the server cursor; older responses may only include messages.
+                if (feed.min_position != null) {
+                    state.offset = feed.min_position;
+                } else if (!feed.messages.isEmpty()) {
+                    TLRPC.Message last = feed.messages.get(feed.messages.size() - 1);
+                    state.offset = new TL_feed.FeedPosition();
+                    state.offset.date = last.date;
+                    state.offset.peer = last.peer_id;
+                    state.offset.id = last.id;
+                }
+            } else if (!(response instanceof TL_feed.TL_feedMessagesNotModified)) {
+                state.error = true;
+            }
+            if (!state.error) {
+                // Recommendations are fresh batches, not fixed-size history pages.
+                // A short batch can still be followed by more recommendations.
+                state.endReached = page == 0 || page == SEARCH ? count == 0 : count < PAGE_SIZE || added == 0;
+            }
+            cascade &= !state.error && state.list != null;
+            // Unanimated so the item animator doesn't fight the cascade.
+            if (cascade) state.list.adapter.update(false);
+            else update(state);
+            if (refresh && !state.error && state.list != null) state.list.scrollToPosition(0);
+            if (cascade) cascade(state.list);
+            if (refresh && state.refreshLayout != null) state.refreshLayout.setRefreshing(false);
+            if (page == 1 && state.list != null) state.list.post(() -> markVisibleRead(state));
+        }));
+        getConnectionsManager().bindRequestToGuid(requestId, classGuid);
+    }
+
+    private void cascade(UniversalRecyclerView list) {
+        if (list == null) return;
+        // Wait for the layout so freshly bound rows are included.
+        list.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                list.getViewTreeObserver().removeOnPreDrawListener(this);
+                ArrayList<View> children = new ArrayList<>();
+                for (int i = 0; i < list.getChildCount(); i++) children.add(list.getChildAt(i));
+                Collections.sort(children, (a, b) -> Integer.compare(a.getTop(), b.getTop()));
+                for (int i = 0; i < children.size(); i++) {
+                    View child = children.get(i);
+                    child.animate().cancel();
+                    child.setAlpha(0f);
+                    child.setTranslationY(dp(24));
+                    child.animate().alpha(1f).translationY(0).setStartDelay(i * 40L).setDuration(360).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
+                return true;
+            }
+        });
+        list.invalidate();
+    }
+
+    @Override public void onParentTabAppear() {
+        if (searchResultsVisible) cascade(feeds[SEARCH].list);
+        else if (pager != null) cascade(feeds[pager.getCurrentPosition()].list);
+    }
+
+    private void markVisibleRead(FeedState state) {
+        if (destroyed || state.list == null) return;
+        int first = state.list.layoutManager.findFirstVisibleItemPosition();
+        int last = state.list.layoutManager.findLastVisibleItemPosition();
+        if (first < 0) return;
+        TLRPC.Message max = null;
+        for (int i = first; i <= last; i++) {
+            UItem item = state.list.adapter.getItem(i);
+            if (item == null || !(item.object instanceof MessageObject)) continue;
+            TLRPC.Message message = ((MessageObject) item.object).messageOwner;
+            if (max == null || message.date > max.date || message.date == max.date && message.id > max.id) max = message;
+        }
+        if (max == null) return;
+        TL_feed.FeedPosition position = new TL_feed.FeedPosition();
+        position.date = max.date;
+        position.peer = max.peer_id;
+        position.id = max.id;
+        if (!isNewer(position, state.readPosition)) return;
+        state.readPosition = position;
+        if (state.readRunnable != null) AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
+        AndroidUtilities.runOnUIThread(state.readRunnable = () -> {
+            state.readRunnable = null;
+            TL_feed.TL_feed_readFeed req = new TL_feed.TL_feed_readFeed();
+            req.max_position = state.readPosition;
+            getConnectionsManager().sendRequest(req, (response, error) -> {
+                if (response instanceof TLRPC.Updates) getMessagesController().processUpdates((TLRPC.Updates) response, false);
+            });
+        }, 500);
+    }
+
+    private static boolean isNewer(TL_feed.FeedPosition a, TL_feed.FeedPosition b) {
+        return b == null || a.date > b.date || a.date == b.date && a.id > b.id;
+    }
+
+    private boolean addMessage(FeedState state, TLRPC.Message message) {
+        return addMessage(state, message, -1);
+    }
+
+    private boolean addMessage(FeedState state, TLRPC.Message message, int index) {
+        if (message == null || message instanceof TLRPC.TL_messageEmpty || message.peer_id == null) return false;
+        String key = MessageObject.getDialogId(message) + ":" + message.id;
+        if (!state.messageKeys.add(key)) return false;
+        MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
+        if (state == feeds[SEARCH]) messageObject.setQuery(searchQuery);
+        FeedTelemetry.keepLowest(state.postIds, readKey(message), message.id);
+        if (message.grouped_id != 0 && addToAlbum(state, messageObject)) return true;
+        if (index < 0) state.items.add(messageObject);
+        else state.items.add(index, messageObject);
+        return true;
+    }
+
+    /** Joins the message to an already listed album row; false when it starts a new row. */
+    private boolean addToAlbum(FeedState state, MessageObject messageObject) {
+        long dialogId = messageObject.getDialogId(), groupId = messageObject.messageOwner.grouped_id;
+        for (int i = 0; i < state.items.size(); i++) {
+            Object object = state.items.get(i);
+            if (!(object instanceof MessageObject)) continue;
+            MessageObject main = (MessageObject) object;
+            if (main.messageOwner.grouped_id != groupId || main.getDialogId() != dialogId) continue;
+            ArrayList<MessageObject> album = state.albums.get(main);
+            if (album == null) {
+                album = new ArrayList<>();
+                album.add(main);
+            }
+            album.add(messageObject);
+            Collections.sort(album, (a, b) -> Integer.compare(a.getId(), b.getId()));
+            // The row shows its message's caption, so prefer the album message that has one.
+            if (TextUtils.isEmpty(main.messageOwner.message) && !TextUtils.isEmpty(messageObject.messageOwner.message)) {
+                state.albums.remove(main);
+                state.items.set(i, main = messageObject);
+            }
+            state.albums.put(main, album);
+            return true;
+        }
+        return false;
+    }
+
+    private static TLRPC.Message pickGroupMessage(ArrayList<TLRPC.Message> messages) {
+        if (messages == null || messages.isEmpty()) return null;
+        for (TLRPC.Message message : messages) {
+            if (message != null && !TextUtils.isEmpty(message.message)) return message;
+        }
+        return messages.get(0);
+    }
+
+    private boolean hasCategories(FeedState state) {
+        for (Object item : state.items) if (item instanceof TL_feed.TL_feedItemInterestCategories) return true;
+        return false;
+    }
+
+    private void cachePeers(ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
+        getMessagesController().putUsers(users, false);
+        getMessagesController().putChats(chats, false);
+        getMessagesStorage().putUsersAndChats(users, chats, true, true);
+    }
+
+    private void loadCategories() {
+        if (categoriesLoading || destroyed) return;
+        categoriesLoading = true;
+        categoriesError = false;
+        int id = getConnectionsManager().sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (destroyed) return;
+            categoriesLoading = false;
+            if (!(response instanceof TL_feed.TL_interestCategories)) {
+                categoriesError = true;
+                update(feeds[0]);
+                return;
+            }
+            TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+            categories.clear();
+            categories.addAll(result.categories);
+            // A refresh must not overwrite unsaved edits or an in-flight save.
+            if (!savingCategories && selectedCategories.equals(savedCategories)) {
+                selectedCategories.clear();
+                selectedCategories.addAll(result.selected);
+                savedCategories.clear();
+                savedCategories.addAll(result.selected);
+            }
+            updateInterestsButton(false);
+            update(feeds[0]);
+        }));
+        getConnectionsManager().bindRequestToGuid(id, classGuid);
+    }
+
+    private void toggleCategory(int id) {
+        if (!selectedCategories.remove(id)) selectedCategories.add(id);
+        update(feeds[0]);
+        updateInterestsButton(true);
+    }
+
+    private int getListBottomPadding(int page) {
+        int padding = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+        return page == SEARCH ? Math.max(padding, imeHeight) : padding;
+    }
+
+    private boolean isInterestsButtonVisible() {
+        return savingCategories || !selectedCategories.isEmpty() && !selectedCategories.equals(savedCategories);
+    }
+
+    private void updateInterestsButton(boolean animated) {
+        boolean visible = isInterestsButtonVisible();
+        if (saveInterestsPill != null) {
+            if (saveInterestsPillVisible == null || saveInterestsPillVisible != visible) {
+                saveInterestsPillVisible = visible;
+                saveInterestsPill.animate().cancel();
+                if (animated) {
+                    if (visible) {
+                        if (saveInterestsPill.getVisibility() != View.VISIBLE) {
+                            saveInterestsPill.setAlpha(0f);
+                            saveInterestsPill.setScaleX(.7f);
+                            saveInterestsPill.setScaleY(.7f);
+                            saveInterestsPill.setTranslationY(dp(10));
+                        }
+                        saveInterestsPill.setVisibility(View.VISIBLE);
+                        saveInterestsPill.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0)
+                            .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(null).start();
+                    } else {
+                        saveInterestsPill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(dp(10))
+                            .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                            .withEndAction(() -> saveInterestsPill.setVisibility(View.GONE)).start();
+                    }
+                } else {
+                    saveInterestsPill.setAlpha(visible ? 1f : 0f);
+                    saveInterestsPill.setScaleX(visible ? 1f : .7f);
+                    saveInterestsPill.setScaleY(visible ? 1f : .7f);
+                    saveInterestsPill.setTranslationY(visible ? 0 : dp(10));
+                    saveInterestsPill.setVisibility(visible ? View.VISIBLE : View.GONE);
+                }
+            }
+            saveInterestsPill.setEnabled(!savingCategories);
+            saveInterestsButton.setLoading(savingCategories);
+            saveInterestsButton.setCount(selectedCategories.size(), animated);
+            saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
+            params.bottomMargin = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            saveInterestsPill.setLayoutParams(params);
+        }
+        for (int i = 0; i < feeds.length; i++) {
+            FeedState state = feeds[i];
+            if (state.list == null) continue;
+            int padding = getListBottomPadding(i);
+            if (state.list.getPaddingBottom() == padding) continue;
+            state.list.setPadding(0, state.list.getPaddingTop(), 0, padding);
+            // The fullscreen empty view subtracts list padding, so it shrinks above the keyboard.
+            if (state.emptyView != null) state.emptyView.requestLayout();
+        }
+    }
+
+    private void saveCategories() {
+        if (savingCategories || selectedCategories.isEmpty() || selectedCategories.equals(savedCategories)) return;
+        savingCategories = true;
+        updateInterestsButton(true);
+        TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
+        req.category_ids.addAll(selectedCategories);
+        int id = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (destroyed) return;
+            savingCategories = false;
+            if (response instanceof TLRPC.TL_boolTrue) {
+                savedCategories.clear();
+                savedCategories.addAll(req.category_ids);
+                categoriesSaved = true;
+                for (int i = feeds[0].items.size() - 1; i >= 0; i--) {
+                    if (feeds[0].items.get(i) instanceof TL_feed.TL_feedItemInterestCategories) feeds[0].items.remove(i);
+                }
+                update(feeds[0]);
+                // A compact centred pill hugging its text (glass radius 24 = half its 48dp height).
+                Bulletin saved = BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.NewsInterestsSaved)).setPillStyle(true);
+                if (saved.getLayout() instanceof Bulletin.LottieLayout) {
+                    // contact_check fakes its check's cut-out with a black stroke over the white disc, which shows black on
+                    // the glass toast; brightness becomes alpha, so the check is see-through and the disc takes the tint.
+                    int tint = getThemedColor(Theme.key_undo_infoColor);
+                    float third = 1f / 3f;
+                    ((Bulletin.LottieLayout) saved.getLayout()).imageView.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[] {
+                        0, 0, 0, 0, Color.red(tint),
+                        0, 0, 0, 0, Color.green(tint),
+                        0, 0, 0, 0, Color.blue(tint),
+                        third, third, third, 0, 0,
+                    }));
+                }
+                saved.show();
+            } else {
+                BulletinFactory.of(this).createErrorBulletin(getString(R.string.NewsInterestsError)).show();
+            }
+            updateInterestsButton(true);
+        }));
+        getConnectionsManager().bindRequestToGuid(id, classGuid);
+    }
+
+    private void openMessage(int page, MessageObject message) {
+        Bundle args = new Bundle();
+        long dialogId = message.getDialogId();
+        args.putLong(dialogId < 0 ? "chat_id" : "user_id", Math.abs(dialogId));
+        args.putInt("message_id", message.getId());
+        args.putBoolean("from_news", true);
+        args.putBoolean("for_news", true);
+        if (getMessagesController().checkCanOpenChat(args, this)) {
+            ChatActivity chatActivity = new ChatActivity(args);
+            chatActivity.setNewsPreviewMessage(message);
+            timed.end();
+            prepareChat(page, message, chatActivity);
+            presentFragment(chatActivity);
+        }
+    }
+
+    /**
+     * What opening a post's chat gives it (a row tap, the viewer's Show in chat): open_post, sent by the chat once it is
+     * created (on a tablet it opens in the right pane and presentFragment says false), and a recommended post's visit.
+     */
+    private void prepareChat(int page, MessageObject message, ChatActivity chat) {
+        FeedTelemetry.Event event = feedEvent(page, message, "open_post", null);
+        if (event.attr != null) chat.feedVisit = FeedReports.newVisit(event.attr, new int[] {event.msgId}, message.messageOwner.grouped_id); // no slate (Added, search today): a channel opened by itself
+        chat.feedOpenPost = event;
+    }
+
+    @Override public boolean canParentTabsSlide(MotionEvent event, boolean forward) {
+        if (isRowSwipeCandidate(forward)) return false;
+        if (searchResultsVisible) return true;
+        if (pager == null || pager.isManualScrolling()) return false;
+        int[] location = new int[2];
+        simpleActionBar.getLocationOnScreen(location);
+        // Header gestures navigate the main tabs. Content gestures exhaust the feed pager first.
+        return event.getRawY() < location[1] + simpleActionBar.getHeight() || !pager.canScrollHorizontally(forward ? 1 : -1);
+    }
+
+    @Override public void onParentScrollToTop() {
+        int page = searchResultsVisible ? SEARCH : pager != null ? pager.getCurrentPosition() : -1;
+        if (page < 0 || feeds[page].list == null) return;
+        FeedState state = feeds[page];
+        // Near the top the list scrolls there; from further away it jumps, the old and the new rows sliding as in the chat list.
+        if (state.list.layoutManager.findFirstVisibleItemPosition() < 2) {
+            state.list.smoothScrollToPosition(0);
+            return;
+        }
+        anchors[page] = null;
+        if (state.scrollHelper == null) state.scrollHelper = new RecyclerAnimationScrollHelper(state.list, state.list.layoutManager);
+        state.scrollHelper.setScrollDirection(RecyclerAnimationScrollHelper.SCROLL_DIRECTION_UP);
+        state.scrollHelper.scrollToPosition(0, 0, false, true);
+    }
+    @Override public void onFragmentDestroy() {
+        destroyed = true;
+        AndroidUtilities.cancelRunOnUIThread(telemetryTick);
+        timed.close();
+        for (FeedReports.Reads r : reads) r.finish();
+        mode.cancel();
+        for (MorphValue value : rowModes.values()) value.cancel();
+        for (MorphValue value : showMore.values()) value.cancel();
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.getRootAnimatedInsetsListener().unsubscribeFromWindowInsetsAnimation(this);
+        }
+        if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+        getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
+        getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        Bulletin.removeDelegate(this);
+        super.onFragmentDestroy();
+        for (FeedState state : feeds) {
+            if (state.readRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
+                state.readRunnable.run();
+            }
+            state.list = null;
+            state.scrollHelper = null;
+            state.refreshLayout = null;
+            state.emptyView = null;
+        }
+    }
+
+    /**
+     * The post's menu: feedback on For you's recommendations, its link and forwarding.
+     * The post lifts over the blurred feed as a rounded card, scaled to leave 16dp at each side (less when it is
+     * too tall to stand over the menu), with the menu always under it.
+     */
+    private void showPostMenu(int page, FeedItemCell cell, MessageObject message, ArrayList<MessageObject> album) {
+        if (isRowMorphing(page, message) || fragmentView == null) return;
+        // Added is the user's own channels; only recommendations take feedback.
+        boolean recommended = page != 1;
+        ArrayList<MessageObject> messages = album != null && !album.isEmpty() ? album : new ArrayList<>(Collections.singletonList(message));
+        ItemOptions options = ItemOptions.makeOptions(this, cell);
+        if (recommended) {
+            options.add(R.drawable.msg_rate_up, getString(R.string.NewsInteresting), () -> sendFeedback(page, message, true));
+            enlargeIcon(options);
+            options.add(R.drawable.msg_rate_down, getString(R.string.NewsNotInterested), () -> sendFeedback(page, message, false));
+            enlargeIcon(options);
+            options.addGap();
+        }
+        options.add(R.drawable.msg_link2, getString(R.string.CopyLink), () -> {
+                copyLink(message);
+                report(feedEvent(page, message, "forward", "copy_link"));
+            })
+            .add(R.drawable.msg_forward, getString(R.string.Forward), () -> forward(page, message, messages));
+        int items = (recommended ? 2 : 0) + 2;
+        int gaps = recommended ? 1 : 0;
+        int menuHeight = dp(48) * items + dp(8) * gaps + dp(16);
+        // It rests between the header and the tab bar, never under their pills.
+        int[] location = new int[2];
+        fragmentView.getLocationInWindow(location);
+        int insetTop = location[1] + getHeaderHeight();
+        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        int available = fragmentView.getRootView().getHeight() - insetTop - insetBottom;
+        int width = cell.getWidth(), height = cell.getHeight();
+        float scale = Math.min((width - dp(32)) / (float) width, (available - menuHeight - dp(32)) / (float) height);
+        scale = Math.max(.3f, scale);
+        float radius = dp(20) / scale;
+        options.setScrimViewBackground(new CardBackground(getThemedColor(Theme.key_windowBackgroundWhite), radius))
+            .setRoundRadius((int) radius)
+            .setBlur(true)
+            .allowMoveScrim()
+            .setMoveScrimScale(scale)
+            .setMoveScrimOpaque()
+            .setMoveScrimInsets(insetTop, insetBottom)
+            .forceBottom(true)
+            .hideScrimUnder()
+            .show();
+    }
+
+    /** The fade under the header; a post lifted into its menu passes under it too. */
+    private static class HeaderFade extends View implements ItemOptions.ScrimOverlay {
+        HeaderFade(Context context) {
+            super(context);
+        }
+    }
+
+    /**
+     * The lifted post's card. The menu fades its background with the dim; this one stays opaque, so the post never
+     * shows through to the blur on its way out and back, and the dim's progress only rounds its corners.
+     */
+    private static class CardBackground extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final float radius;
+        private float progress;
+
+        CardBackground(int color, float radius) {
+            paint.setColor(color);
+            this.radius = radius;
+        }
+
+        @Override public void draw(Canvas canvas) {
+            rect.set(getBounds());
+            canvas.drawRoundRect(rect, radius * progress, radius * progress, paint);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            progress = alpha / 255f;
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter colorFilter) {}
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /** The thumbs are drawn small in their 24dp icons. */
+    private static void enlargeIcon(ItemOptions options) {
+        ActionBarMenuSubItem item = options.getLast();
+        if (item == null || item.getImageView() == null) return;
+        item.getImageView().setScaleX(1.25f);
+        item.getImageView().setScaleY(1.25f);
+    }
+
+    private String postLink(MessageObject message) {
+        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        String username = ChatObject.getPublicUsername(chat);
+        String prefix = "https://" + getMessagesController().linkPrefix + "/";
+        if (!TextUtils.isEmpty(username)) return prefix + username + "/" + message.getId();
+        return prefix + "c/" + (-message.getDialogId()) + "/" + message.getId();
+    }
+
+    private void copyLink(MessageObject message) {
+        AndroidUtilities.addToClipboard(postLink(message));
+        BulletinFactory.of(this).createCopyLinkBulletin().show();
+    }
+
+    /**
+     * A post the user is not interested in leaves the feed at once; the server learns either way, through the outbox
+     * (persisted, retried, under the post's id: an album's lowest). There is no Undo, so it goes at the tap (reads.md §5).
+     */
+    private void sendFeedback(int page, MessageObject message, boolean interesting) {
+        report(feedEvent(page, message, interesting ? FeedTelemetry.Event.LIKE : FeedTelemetry.Event.DISLIKE, null));
+        if (interesting) {
+            BulletinFactory.of(this).createSimpleBulletin(getContext().getResources().getDrawable(R.drawable.msg_rate_up).mutate(), getString(R.string.NewsInterestingDone)).show();
+            return;
+        }
+        // The lifted post lands back in its row first; then the row leaves the list.
+        FeedState state = feeds[page];
+        AndroidUtilities.runOnUIThread(() -> {
+            if (destroyed || !state.items.remove(message)) return;
+            state.albums.remove(message);
+            update(state);
+        }, 420);
+        BulletinFactory.of(this).createSimpleBulletin(getContext().getResources().getDrawable(R.drawable.msg_rate_down).mutate(), getString(R.string.NewsNotInterestedDone)).show();
+    }
+
+    private void forward(int page, MessageObject message, ArrayList<MessageObject> messages) {
+        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        String link = TextUtils.isEmpty(ChatObject.getPublicUsername(chat)) ? null : postLink(message);
+        ShareAlert alert = new ShareAlert(getParentActivity(), messages, null, ChatObject.isChannelAndNotMegaGroup(chat), link, false, resourceProvider);
+        // A forward to a chat is the server's to see; a copied link is the client's.
+        alert.setDelegate(new ShareAlert.ShareAlertDelegate() {
+            @Override public boolean didCopy() {
+                report(feedEvent(page, message, "forward", "copy_link"));
+                return false;
+            }
+        });
+        showDialog(alert);
+    }
+
+    /** Opens the post's pictures in the viewer, zooming out of the tapped one and back into it. */
+    private void openGallery(int page, FeedItemCell cell, int index) {
+        ArrayList<MessageObject> media = new ArrayList<>(cell.getMedia());
+        if (index >= media.size() || getParentActivity() == null) return;
+        MessageObject item = media.get(index);
+        String kind = FeedReports.mediaKind(item);
+        MessageObject post = cell.getMessage();
+        FeedTelemetry.Event event = kind != null ? feedEvent(page, post, "open_media", kind) : null;
+        MessageObject first = media.get(0);
+        PhotoViewer.getInstance().setParentActivity(this);
+        boolean opened = PhotoViewer.getInstance().openPhoto(media, index, first.getDialogId(), 0, 0, new PhotoViewer.EmptyPhotoViewerProvider() {
+            @Override
+            public void willShowInChat(ChatActivity chat) {
+                prepareChat(page, post, chat); // as a tap on the post
+            }
+            @Override
+            public PhotoViewer.PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, TLRPC.FileLocation fileLocation, int index, boolean needPreview, boolean closing) {
+                if (messageObject == null) return null;
+                for (FeedState state : feeds) {
+                    UniversalRecyclerView list = state.list;
+                    if (list == null || !list.isAttachedToWindow()) continue;
+                    for (int i = 0; i < list.getChildCount(); i++) {
+                        View child = list.getChildAt(i);
+                        if (!(child instanceof FeedItemCell)) continue;
+                        FeedItemCell feedCell = (FeedItemCell) child;
+                        ArrayList<MessageObject> cellMedia = feedCell.getMedia();
+                        for (int j = 0; j < cellMedia.size(); j++) {
+                            MessageObject item = cellMedia.get(j);
+                            if (item.getId() != messageObject.getId() || item.getDialogId() != messageObject.getDialogId()) continue;
+                            BackupImageView image = feedCell.getGalleryImage(j);
+                            if (image == null || !image.isAttachedToWindow() || image.getAlpha() <= 0f) return null;
+                            int[] coords = new int[2];
+                            image.getLocationInWindow(coords);
+                            PhotoViewer.PlaceProviderObject object = new PhotoViewer.PlaceProviderObject();
+                            object.viewX = coords[0];
+                            object.viewY = coords[1];
+                            object.parentView = list;
+                            list.getLocationInWindow(coords);
+                            object.animatingImageViewYOffset = -coords[1];
+                            object.imageReceiver = image.getImageReceiver();
+                            object.thumb = object.imageReceiver.getBitmapSafe();
+                            object.radius = object.imageReceiver.getRoundRadius(true);
+                            object.dialogId = messageObject.getDialogId();
+                            object.clipTopAddition = getHeaderHeight();
+                            return object;
+                        }
+                    }
+                }
+                return null;
+            }
+        });
+        if (opened && event != null) beginTimed(event, true, null);
+    }
+
+    private void haptic() {
+        try {
+            if (fragmentView != null) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignore) {}
+    }
+
+    /** Switches every row between Compact and Expanded; each list keeps the row it is read at in place. */
+    private void setExpandedMode(boolean expanded) {
+        if (expandedMode == expanded) return;
+        expandedMode = expanded;
+        updateModeToggle(true);
+        MessagesController.getGlobalMainSettings().edit().putBoolean(EXPANDED_KEY, expanded).apply();
+        haptic();
+        for (int page = 0; page < feeds.length; page++) anchors[page] = captureCentredAnchor(page);
+        float target = expanded ? 1f : 0f;
+        for (MorphValue row : rowModes.values()) row.animateTo(target);
+        mode.animateTo(target);
+    }
+
+    /** Expands or collapses one row; it keeps its top, and lands in view if it was partly above. */
+    private void toggleRow(int page, FeedItemCell cell) {
+        MessageObject message = cell.getMessage();
+        FeedState state = feeds[page];
+        if (message == null || state.list == null) return;
+        String key = postKey(page, message);
+        MorphValue row = rowModes.get(key);
+        if (row == null) rowModes.put(key, row = new MorphValue(mode.value, mode.target));
+        int position = state.list.getChildAdapterPosition(cell);
+        if (position != RecyclerView.NO_POSITION) {
+            Anchor anchor = new Anchor();
+            anchor.position = position;
+            anchor.top = cell.getTop();
+            anchor.row = row;
+            anchor.from = row.value;
+            anchors[page] = anchor;
+        }
+        haptic();
+        if (row.target <= .5f) report(feedEvent(page, message, "expand", null));
+        row.animateTo(row.target > .5f ? 0f : 1f);
+    }
+
+    private void revealMore(int page, MessageObject message) {
+        String key = postKey(page, message);
+        MorphValue value = showMore.get(key);
+        if (value == null || value.target < 1f) report(feedEvent(page, message, "expand", null)); // once per reveal, not per tap
+        if (value == null) showMore.put(key, value = new MorphValue(0f, 0f));
+        value.animateTo(1f);
+    }
+
+    private static String postKey(int page, MessageObject message) {
+        return page + "_" + message.getDialogId() + "_" + message.getId();
+    }
+
+    private float expandProgress(int page, MessageObject message) {
+        MorphValue row = rowModes.get(postKey(page, message));
+        return row != null ? row.value : mode.value;
+    }
+
+    private boolean isRowExpanded(int page, MessageObject message) {
+        MorphValue row = rowModes.get(postKey(page, message));
+        return (row != null ? row.target : mode.target) > .5f;
+    }
+
+    private boolean isRowMorphing(int page, MessageObject message) {
+        MorphValue row = rowModes.get(postKey(page, message));
+        return row != null ? row.isRunning() : mode.isRunning();
+    }
+
+    /**
+     * A list resting at its top keeps its first row's top (the layout manager's own anchor);
+     * anywhere else the row crossing the visible centre keeps its midpoint's distance from it.
+     */
+    private Anchor captureCentredAnchor(int page) {
+        UniversalRecyclerView list = feeds[page].list;
+        if (list == null || list.getChildCount() == 0 || !list.canScrollVertically(-1)) return null;
+        float centre = (list.getHeight() - list.getPaddingBottom()) / 2f;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child.getTop() > centre || child.getBottom() < centre) continue;
+            int position = list.getChildAdapterPosition(child);
+            if (position == RecyclerView.NO_POSITION) continue;
+            Anchor anchor = new Anchor();
+            anchor.position = position;
+            anchor.centre = centre;
+            anchor.midOffset = (child.getTop() + child.getBottom()) / 2f - centre;
+            return anchor;
+        }
+        return null;
+    }
+
+    private void applyAnchor(int page) {
+        Anchor anchor = anchors[page];
+        UniversalRecyclerView list = feeds[page].list;
+        if (anchor == null || list == null) return;
+        View view = list.layoutManager.findViewByPosition(anchor.position);
+        if (view == null) return;
+        int top;
+        if (anchor.row != null) {
+            MorphValue row = anchor.row;
+            float travelled = row.target == anchor.from ? 1f : Math.max(0f, Math.min(1f, (row.value - anchor.from) / (row.target - anchor.from)));
+            top = Math.round(AndroidUtilities.lerp(anchor.top, Math.max(0, anchor.top), travelled));
+        } else {
+            int height = view instanceof FeedItemCell ? ((FeedItemCell) view).getMorphHeight() : view.getHeight();
+            top = Math.round(anchor.centre + anchor.midOffset - height / 2f);
+        }
+        list.layoutManager.scrollToPositionWithOffset(anchor.position, top);
+    }
+
+    private void onMorphFrame() {
+        for (int page = 0; page < feeds.length; page++) {
+            UniversalRecyclerView list = feeds[page].list;
+            if (list == null) continue;
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                if (child instanceof FeedItemCell) ((FeedItemCell) child).syncProgress();
+            }
+            applyAnchor(page);
+        }
+    }
+
+    private void onMorphEnd() {
+        if (destroyed) return;
+        onMorphFrame();
+        if (mode.isRunning()) return;
+        boolean running = false;
+        for (Iterator<MorphValue> it = rowModes.values().iterator(); it.hasNext(); ) {
+            MorphValue row = it.next();
+            if (row.isRunning()) running = true;
+            else if (row.target == mode.target) it.remove();
+        }
+        for (MorphValue value : showMore.values()) running |= value.isRunning();
+        if (!running) Arrays.fill(anchors, null);
+    }
+
+    private boolean isRowSwipeCandidate(boolean forward) {
+        // Rows reveal Expand / Collapse by a swipe toward the start of the line.
+        if (LocaleController.isRTL != forward) return false;
+        UniversalRecyclerView list = searchResultsVisible ? feeds[SEARCH].list : pager != null ? feeds[pager.getCurrentPosition()].list : null;
+        return list instanceof FeedList && ((FeedList) list).isSwipeCandidate();
+    }
+
+    // MARK: read metrics and feed events (reads.md, the iOS client's rules)
+
+    /**
+     * Every 100 ms (400 ms while away). A list's reads count while at least half of it is on screen (the pager's and the
+     * main tabs' slides, the search's fade), nothing is over News (a screen, a sheet, a dialog, the viewer, the lock) and the app is
+     * in the foreground; leaving ends them. A timed action ends when the user is back: News, selected and visible, active
+     * again after the action began and left; its media viewer closed (whatever covers News next); News no longer the
+     * selected tab.
+     */
+    private void telemetryTick() {
+        MainTabsActivity tabs = null;
+        if (getParentLayout() != null) for (BaseFragment f : getParentLayout().getFragmentStack()) if (f instanceof MainTabsActivity) tabs = (MainTabsActivity) f;
+        boolean selected = tabs != null && tabs.getCurrentVisibleFragment() == this;
+        boolean visible = FeedReports.isVisible(tabs) && !FeedReports.hasDialog(this), active = selected && visible; // News's own dialogs too
+        boolean viewer = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
+        timed.tick(visible, active, viewer, FeedReports.top(this));
+        if (!selected && wasSelected) timed.end();
+        wasSelected = selected;
+        boolean counting = false;
+        for (int page = 0; page < reads.length; page++) {
+            boolean on = visible && FeedReports.isHalfOnScreen(feeds[page].list);
+            counting |= on;
+            updateReads(page);
+            reads[page].tracker.setActive(on);
+            reads[page].tracker.tick();
+        }
+        AndroidUtilities.runOnUIThread(telemetryTick, counting || active ? 100 : 400);
+    }
+
+    /**
+     * The list's posts in the viewport the header, the floating tab bar and the keyboard leave, with the pull-to-refresh
+     * shift; an album keyed by its grouped id; each row measured as it shows (a card, a cut text, the whole post), that
+     * layout its role (P3).
+     */
+    private void updateReads(int page) {
+        FeedState state = feeds[page];
+        ArrayList<FeedTelemetry.Entry> entries = new ArrayList<>();
+        UniversalRecyclerView list = state.list;
+        for (int i = 0; list != null && i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            // A row still fading in after a load (the cascade) is not in view yet.
+            if (!(child instanceof FeedItemCell) || ((FeedItemCell) child).getMessage() == null || child.getAlpha() < .5f) continue;
+            FeedItemCell cell = (FeedItemCell) child;
+            MessageObject post = cell.getMessage();
+            float top = list.getTranslationY() + child.getY();
+            FeedTelemetry.Attribution rec = slate(state, post);
+            FeedTelemetry.Entry entry = FeedTelemetry.inView(post.getDialogId(), postId(state, post), post.messageOwner.grouped_id, top, top + child.getHeight(),
+                list.getPaddingTop(), list.getHeight() - Math.max(list.getPaddingBottom(), imeHeight), (rec != null ? rec : NO_SLATE).with(layout(page, cell)));
+            if (entry != null) entries.add(entry);
+        }
+        reads[page].tracker.update(entries);
+    }
+
+    /**
+     * The row's layout where its expand, its Show more and the mode take it (an animation belongs to the new one): a
+     * change ends its read and starts the next at once (P1).
+     */
+    private String layout(int page, FeedItemCell cell) {
+        MessageObject message = cell.getMessage();
+        if (!isRowExpanded(page, message)) return "card";
+        MorphValue more = showMore.get(postKey(page, message));
+        return cell.canShowMore() && (more == null || more.target < 1f) ? "cut" : "whole";
+    }
+
+    // A read with no slate: no id, no rank, its layout as role (reads.md §5).
+    private static final FeedTelemetry.Attribution NO_SLATE = new FeedTelemetry.Attribution(null, 0, null);
+
+    /**
+     * A post's slate in its list, the For you or search answer's id and the item's rank; null on Added and for an answer
+     * with no id. An action's role is the place's: `preview` with a slate, none without (reads.md §5).
+     */
+    private static FeedTelemetry.Attribution slate(FeedState state, MessageObject message) {
+        return state.recs.get(readKey(message.messageOwner));
+    }
+
+    /** A post's key in the feed: an album is one post, by its grouped id. */
+    private static String readKey(TLRPC.Message message) {
+        return MessageObject.getDialogId(message) + ":" + (message.grouped_id != 0 ? "g" + message.grouped_id : message.id);
+    }
+
+    /** An answer's item: a post the feed already lists keeps the answer it came with. */
+    private static void attribute(FeedState state, List<TLRPC.Message> item, FeedTelemetry.Attribution attribution) {
+        if (attribution.id == null) return; // an answer with no id is no slate
+        for (TLRPC.Message m : item) if (m != null && m.peer_id != null && !state.recs.containsKey(readKey(m))) state.recs.put(readKey(m), attribution);
+    }
+
+    /** The id a row's post is reported under: an album's lowest part listed (`addMessage`). */
+    private static int postId(FeedState state, MessageObject message) {
+        Integer id = state.postIds.get(readKey(message.messageOwner));
+        return id != null ? id : message.getId();
+    }
+
+    private FeedTelemetry.Event feedEvent(int page, MessageObject message, String action, String kind) {
+        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        return new FeedTelemetry.Event(message.getDialogId(), chat != null && !chat.min ? chat.access_hash : 0, postId(feeds[page], message), action, kind,
+            surface(page), slate(feeds[page], message), FeedReports.now(currentAccount), Utilities.random.nextLong());
+    }
+
+    /** Added is not the feed (reads.md O3): the user's own channels. */
+    private static String surface(int page) {
+        return page == SEARCH ? "search" : page == ADDED ? "added" : "feed";
+    }
+
+    /** An action with no duration; the timed one still waiting ends first. */
+    private void report(FeedTelemetry.Event event) {
+        timed.end();
+        FeedReports.event(currentAccount, event);
+    }
+
+    /** An action timed until the user is back (FeedTelemetry.Timed; leaving the tab ends it too). */
+    private void beginTimed(FeedTelemetry.Event event, boolean media, String ivUrl) {
+        timed.begin(event, media, PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+        FeedReports.hold(currentAccount, event, ivUrl); // a kill sends it untimed
+    }
+
+    private static class Anchor {
+        int position;
+        // Centred rule.
+        float centre, midOffset;
+        // A swiped row's rule: its top, from its row's value when the swipe committed.
+        MorphValue row;
+        int top;
+        float from;
+    }
+
+    /** A 0..1 value on the morph's spring; a new target turns it around where it is. */
+    private final class MorphValue {
+        float value, target;
+        private SpringAnimation spring;
+
+        MorphValue(float value, float target) {
+            this.value = value;
+            this.target = target;
+        }
+
+        boolean isRunning() {
+            return spring != null && spring.isRunning();
+        }
+
+        void animateTo(float to) {
+            target = to;
+            if (spring == null) {
+                spring = new SpringAnimation(new FloatValueHolder(value));
+                spring.setSpring(new SpringForce(to).setStiffness(MORPH_STIFFNESS).setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY));
+                spring.setMinimumVisibleChange(1f / 1000f);
+                spring.addUpdateListener((animation, v, velocity) -> {
+                    value = v;
+                    onMorphFrame();
+                });
+                spring.addEndListener((animation, canceled, v, velocity) -> {
+                    value = v;
+                    onMorphEnd();
+                });
+            }
+            if (!spring.isRunning()) {
+                if (value == to) return;
+                spring.setStartValue(value);
+            }
+            spring.animateToFinalPosition(to);
+        }
+
+        void cancel() {
+            if (spring != null) spring.cancel();
+        }
+    }
+
+    /** A feed list whose rows morph between the modes and reveal Expand / Collapse by a swipe from their edge zone. */
+    private class FeedList extends UniversalRecyclerView implements FeedItemCell.Host {
+        private final int page;
+        private final int touchSlop;
+        private FeedItemCell swipeCell;
+        private float swipeDownX, swipeDownY, swipeOffset;
+        private boolean swipeCandidate, swiping, swipeReached, swipeExpands;
+        private ValueAnimator swipeReturn;
+
+        FeedList(Context context, int page, Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems, Utilities.Callback5<UItem, View, Integer, Float, Float> onClick, Utilities.Callback5Return<UItem, View, Integer, Float, Float, Boolean> onLongClick) {
+            super(context, currentAccount, classGuid, fillItems, onClick, onLongClick, resourceProvider);
+            this.page = page;
+            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        @Override public float getExpandProgress(MessageObject message) {
+            return expandProgress(page, message);
+        }
+
+        @Override public float getShowMoreProgress(MessageObject message) {
+            MorphValue value = showMore.get(postKey(page, message));
+            return value != null ? value.value : 0f;
+        }
+
+        @Override public boolean onLink(MessageObject message, ClickableSpan span) {
+            // App fix: a mention by name opens the profile as in a chat (the span would open a browser page with the user's
+            // id); a user not loaded opens nothing, as in a chat.
+            boolean mention = span instanceof URLSpanUserMention;
+            TLRPC.User user = mention ? getMessagesController().getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL())) : null;
+            if (mention && user == null) return true;
+            // A formatted date opens nothing.
+            String url = mention ? "@" : span instanceof URLSpan && !(span instanceof FormattedDateSpan) ? ((URLSpan) span).getURL() : null;
+            String kind = FeedTelemetry.linkKind(url, url != null && Browser.isInternalUrl(url, null));
+            // A double tap is one event.
+            boolean repeat = kind != null && timed.event != null && url.equals(timedLink) && SystemClock.uptimeMillis() - timed.start < 1000;
+            if (kind != null && !repeat) {
+                boolean iv = kind.equals("iv"); // Browser.openUrl tries it as Instant View, the link as it will see it
+                beginTimed(feedEvent(page, message, iv ? "open_iv" : "open_link", iv ? null : kind), false,
+                    iv ? Browser.withoutWebAuthTokens(Uri.parse(url)).toString() : null);
+                timedLink = url;
+            }
+            if (!mention) return false;
+            if (!repeat) getMessagesController().openChatOrProfileWith(user, null, NewsActivity.this, 0, false);
+            return true;
+        }
+
+        // A row lifted into its menu leaves the screen but stays in the capture of the glass over the list
+        // (the header's and the tab bar's pills), which would otherwise lose it and get it back in one frame.
+        private boolean capturing;
+
+        @Override protected void captureChild(Canvas canvas, View child, long drawingTime) {
+            capturing = true;
+            super.captureChild(canvas, child, drawingTime);
+            capturing = false;
+        }
+
+        @Override public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+            if (!capturing && child instanceof FeedItemCell && ((FeedItemCell) child).isScrimHidden()) return false;
+            return super.drawChild(canvas, child, drawingTime);
+        }
+
+        // The gallery scrolls sideways; touching it must not light the row up.
+        @Override protected boolean canHighlightChildAt(View child, float x, float y) {
+            return !(child instanceof FeedItemCell && ((FeedItemCell) child).isInGallery(x, y)) && super.canHighlightChildAt(child, x, y);
+        }
+
+        @Override public void onChildAttachedToWindow(View child) {
+            super.onChildAttachedToWindow(child);
+            // A cached row comes back without a rebind; it may have missed a morph meanwhile.
+            if (child instanceof FeedItemCell) ((FeedItemCell) child).syncProgress();
+        }
+
+        boolean isSwipeCandidate() {
+            return swipeCandidate || swiping;
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (handleSwipe(e)) return true;
+            return super.onInterceptTouchEvent(e);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (swiping) {
+                handleSwipe(e);
+                return true;
+            }
+            if (e.getActionMasked() != MotionEvent.ACTION_DOWN && handleSwipe(e)) {
+                // The list saw the gesture begin; let it forget it.
+                MotionEvent cancel = MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.onTouchEvent(cancel);
+                cancel.recycle();
+                return true;
+            }
+            return super.onTouchEvent(e);
+        }
+
+        /** @return true once the gesture is the row's swipe. */
+        private boolean handleSwipe(MotionEvent e) {
+            int action = e.getActionMasked();
+            float direction = LocaleController.isRTL ? -1 : 1;
+            if (action == MotionEvent.ACTION_DOWN) {
+                swipeCandidate = swiping = false;
+                // Only from the edge zone, as in the chat list: a swipe from the middle pages.
+                float zone = getWidth() * .35f;
+                boolean inZone = LocaleController.isRTL ? e.getX() > getWidth() - zone : e.getX() < zone;
+                View child = findChildViewUnder(e.getX(), e.getY());
+                if (inZone && child instanceof FeedItemCell && getScrollState() == SCROLL_STATE_IDLE && (swipeReturn == null || !swipeReturn.isRunning())) {
+                    FeedItemCell cell = (FeedItemCell) child;
+                    if (cell.getMessage() != null && !isRowMorphing(page, cell.getMessage())) {
+                        swipeCell = cell;
+                        swipeCandidate = true;
+                        swipeDownX = e.getX();
+                        swipeDownY = e.getY();
+                    }
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = (e.getX() - swipeDownX) * direction, dy = e.getY() - swipeDownY;
+                if (swiping) {
+                    setSwipeOffset(dx);
+                    return true;
+                }
+                if (!swipeCandidate) return false;
+                if (dx < -touchSlop || Math.abs(dy) > touchSlop && Math.abs(dy) >= Math.abs(dx)) {
+                    swipeCandidate = false;
+                    return false;
+                }
+                if (dx > touchSlop && dx > Math.abs(dy) * 1.5f) {
+                    swipeCandidate = false;
+                    swiping = true;
+                    swipeReached = false;
+                    swipeExpands = !isRowExpanded(page, swipeCell.getMessage());
+                    // The content starts moving from under the finger, not a slop away from it.
+                    swipeDownX = e.getX() - touchSlop * direction;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    cancelClickRunnables(true);
+                    setSwipeOffset(touchSlop);
+                    return true;
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                swipeCandidate = false;
+                if (!swiping) return false;
+                swiping = false;
+                finishSwipe(action == MotionEvent.ACTION_UP && swipeReached);
+                return true;
+            }
+            return false;
+        }
+
+        private void setSwipeOffset(float dx) {
+            float threshold = dp(FeedItemCell.SWIPE_THRESHOLD);
+            float offset = Math.max(0, dx);
+            if (offset > threshold) offset = threshold + (offset - threshold) * .3f;
+            swipeOffset = offset;
+            boolean reached = offset >= threshold;
+            if (reached != swipeReached) {
+                swipeReached = reached;
+                if (reached) haptic();
+            }
+            swipeCell.setSwipe(offset, swipeExpands);
+        }
+
+        /** The content springs back while a committed row morphs, landing together. */
+        private void finishSwipe(boolean commit) {
+            FeedItemCell cell = swipeCell;
+            MessageObject message = cell.getMessage();
+            boolean expands = swipeExpands;
+            if (commit) toggleRow(page, cell);
+            if (swipeReturn != null) swipeReturn.cancel();
+            swipeReturn = ValueAnimator.ofFloat(swipeOffset, 0f);
+            swipeReturn.addUpdateListener(a -> {
+                // A row rebound to another post meanwhile drew its own state already.
+                if (cell.getMessage() == message) cell.setSwipe((float) a.getAnimatedValue(), expands);
+            });
+            swipeReturn.setDuration(commit ? 315 : 300);
+            swipeReturn.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            swipeReturn.start();
+        }
+    }
+
+    /** The chat list's search field (FragmentSearchField at rest: 48dp, 4dp inset, r20 grey pill); a tap opens search. */
+    private FragmentSearchField createSearchField(Context context) {
+        FragmentSearchField field = new FragmentSearchField(context, resourceProvider) {
+            @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (ev.getAction() == MotionEvent.ACTION_DOWN && getAlpha() < 0.25f) return false;
+                return super.dispatchTouchEvent(ev);
+            }
+        };
+        field.setPadding(dp(4), dp(4), dp(4), dp(4));
+        field.setPivotX(0);
+        field.setPivotY(0);
+        field.editText.setHint(getString(R.string.Search));
+        field.editText.setContentDescription(getString(R.string.Search));
+        // As on the chat list, the pill is the field: focusing it opens search, typing searches.
+        field.setupBlurredBackground(getBaseSimpleGlass().factory.create(field).setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider)));
+        field.setBlurredBackgroundVisibility(0f);
+        field.editText.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) openSearch();
+        });
+        field.setCloseButtonOnClickListener(this::closeSearch);
+        // Leaving search, the X is gone within ~80 ms instead of the chat list's 380 ms fade.
+        field.setCloseButtonHideDuration(80);
+        field.editText.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (searching) search(s.toString().trim());
+            }
+        });
+        return field;
+    }
+
+    /** The raised pill's top: centred in the header row, where the chat list's search field goes. */
+    private int getSearchFieldOpenTop() {
+        int row = simpleActionBar != null && simpleActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
+        return row + (ActionBar.getCurrentActionBarHeight() - dp(DialogsActivity.SEARCH_FIELD_HEIGHT)) / 2;
+    }
+
+    /** As far under the header's buttons as the chat list's pill is under its header row. */
+    private int getSearchFieldTop() {
+        return getHeaderHeight() - dp(9);
+    }
+
+    /** Distance the page's list has scrolled from its top, up to the pill's height. */
+    private float searchFieldCollapse(int page) {
+        int max = dp(DialogsActivity.SEARCH_FIELD_HEIGHT);
+        if (page < 0 || page >= SEARCH) return 0;
+        UniversalRecyclerView list = feeds[page].list;
+        if (list == null || list.getChildCount() == 0) return 0;
+        if (list.layoutManager.findFirstVisibleItemPosition() > 0) return max;
+        View first = list.layoutManager.findViewByPosition(0);
+        if (first == null) return max;
+        return Math.max(0, Math.min(max, list.getPaddingTop() - first.getTop()));
+    }
+
+    /** As in the chat list: the pill rides up with the feed and fades as it passes under the header. */
+    private void updateSearchField() {
+        if (searchField == null || pager == null) return;
+        int current = pager.getCurrentPosition();
+        float position = pager.getPositionAnimated();
+        float offset = Math.abs(position - current);
+        int next = position > current ? current + 1 : current - 1;
+        float collapse = AndroidUtilities.lerp(searchFieldCollapse(current), searchFieldCollapse(next), offset);
+        float height = dp(DialogsActivity.SEARCH_FIELD_HEIGHT);
+        float top = getSearchFieldTop() - collapse;
+        // Searching, the pill rises into the header row as the tabs and the menu fade, as on the chat list.
+        float rowTop = getSearchFieldOpenTop();
+        searchField.setTranslationY(AndroidUtilities.lerp(top, rowTop, searchFieldOpen));
+        // The feed rises with it by the same amount on the same clock, so the gap under the pill never changes;
+        // its scroll is untouched. Search results start the same distance under the raised pill.
+        pager.setTranslationY((rowTop - top) * searchFieldOpen);
+        float alpha = AndroidUtilities.lerp(1f - collapse / height, 1f, searchFieldOpen);
+        searchField.setAlpha(alpha);
+        searchField.setVisibility(alpha > 0 ? View.VISIBLE : View.INVISIBLE);
+        searchField.setBlurredBackgroundVisibility(searchFieldOpen);
+        // In the header row it sits above the header, so its X and its text take the touches there.
+        searchField.setTranslationZ(searchFieldOpen > 0 ? dp(1) : 0);
+        float header = 1f - searchFieldOpen;
+        if (tabs != null) {
+            // Alpha only: a scale's sub-pixel tail made the labels step a pixel as they settled. Taps are off while
+            // searching (canPerformActions), so the pill needs no visibility change either.
+            tabs.setAlpha(header);
+        }
+        if (headerMenu != null) {
+            headerMenu.setAlpha(header);
+            headerMenu.setVisibility(header > 0 ? View.VISIBLE : View.INVISIBLE);
+            simpleActionBar.setMenuPillAlpha(header);
+        }
+    }
+
+    private void animateSearchField(boolean open) {
+        if (searchFieldAnimator != null) searchFieldAnimator.cancel();
+        searchFieldAnimator = ValueAnimator.ofFloat(searchFieldOpen, open ? 1f : 0f);
+        searchFieldAnimator.addUpdateListener(a -> {
+            searchFieldOpen = (float) a.getAnimatedValue();
+            updateSearchField();
+        });
+        searchFieldAnimator.setDuration(350); // the chat list's search transition (EASE_OUT_QUINT, 350 ms)
+        searchFieldAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        searchFieldAnimator.start();
+    }
+
+    /**
+     * For you / Added as the chat list's folder tabs: the same FilterTabsView in the same glass pill (radius 18,
+     * 6.666dp inset, 7dp vertical padding), hugging its two tabs. Its indicator follows the pager while swiping.
+     */
+    private FilterTabsView createTabs(Context context) {
+        FilterTabsView view = new FilterTabsView(context, resourceProvider) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int width = 2 * dp(23.5f - 12) + getPaddingLeft() + getPaddingRight(), tabs = 0;
+                for (int i = 0; i < getTabsCount(); i++) tabs += getTab(i).getWidth(false) + dp(24);
+                // each tab 25% wider than its text + padding (designer 11-20)
+                final int extra = getTabsCount() > 0 ? Math.round(tabs * .25f / getTabsCount()) : 0;
+                setExtraTabWidth(extra);
+                width += tabs + extra * getTabsCount();
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
+            }
+            @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+                return super.onInterceptTouchEvent(ev);
+            }
+        };
+        view.setBlurredBackground(getBaseSimpleGlass().factory.create(view)
+            .setColorProvider(BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider))
+            .setRadius(dp(18))
+            .setPadding(dp(6.666f)));
+        view.setPadding(0, dp(7), 0, dp(7));
+        view.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
+            @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
+                if (pager != null) pager.scrollToPosition(tab.id);
+            }
+            @Override public void onPageScrolled(float progress) {}
+            @Override public void onSamePageSelected() {
+                onParentScrollToTop();
+            }
+            @Override public int getTabCounter(int tabId) {
+                return 0;
+            }
+            @Override public boolean didSelectTab(FilterTabsView.TabView tabView, boolean selected) {
+                return false;
+            }
+            @Override public boolean isTabMenuVisible() {
+                return false;
+            }
+            @Override public void onDeletePressed(int id) {}
+            @Override public void onPageReorder(int fromId, int toId) {}
+            @Override public boolean canPerformActions() {
+                return !searching;
+            }
+        });
+        view.addTab(0, 0, getString(R.string.NewsForYou), false, false, false);
+        view.addTab(1, 1, getString(R.string.Added), false, false, false);
+        view.finishAddingTabs(false);
+        view.selectTabWithId(0, 1f);
+        return view;
+    }
+
+    /** Moves the tabs' indicator with a swipe, and settles it where the pager lands; a tapped tab animates its own. */
+    private void syncTabs() {
+        if (tabs == null || pager == null || tabs.isAnimatingIndicator()) return;
+        int current = pager.getCurrentPosition();
+        float position = pager.getPositionAnimated();
+        float offset = Math.abs(position - current);
+        if (offset < .001f) {
+            tabs.selectTabWithId(current, 1f);
+        } else {
+            tabs.selectTabWithId(position > current ? current + 1 : current - 1, offset);
+        }
+    }
+}

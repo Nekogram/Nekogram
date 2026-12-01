@@ -561,7 +561,7 @@ public class RecordedAudioPlayerView extends View {
     }
 
     private int accentColor() {
-        return Theme.getColor(Theme.key_chat_messagePanelVoiceBackground, resourcesProvider);
+        return Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider); // [VOICE-ONE-ACCENT] = the send button
     }
 
     private float currentProgressFraction() {
@@ -573,6 +573,8 @@ public class RecordedAudioPlayerView extends View {
 
     private final Path handlePath = new Path();
     private final Path chipClipPath = new Path();
+    private Path playShape; // [PLAY-ONE-SHAPE]
+    private final Paint playShapePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[] handleRadii = new float[8];
     private final AnimatedFloat chipFitT = new AnimatedFloat(this, 0, 160, CubicBezierInterpolator.EASE_OUT);
     private final AnimatedFloat pillDurationT = new AnimatedFloat(this, 0, 260, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -760,7 +762,7 @@ public class RecordedAudioPlayerView extends View {
         final float played = currentProgressFraction();
         final float playedVisible = playedT.set(isPlaying() || wasPlaying || progressPressed ? 1f : 0f);
 
-        // duration chip geometry first: bars are cut out under it
+        // duration chip geometry first ([VOICE-PILL-OVER] the chip is drawn over the bars, nothing is cut out)
         final float textW = text.getCurrentWidth();
         final float fullPillW = dp(8 + 12 + 4 + 9) + textW;
         final float durationShown = pillDurationT.set(fullPillW <= (rx - lx) - dp(8));
@@ -773,15 +775,8 @@ public class RecordedAudioPlayerView extends View {
         // 1. bars: steady ones inside the kept range; leaving bars shrink + fade, returning bars
         //    grow from the centre with a small overshoot while their colour warms from dark to bar colour
         canvas.save();
-        chipClipPath.rewind();
-        tmpRect.set(pillRect);
-        tmpRect.inset(-dp(3), -dp(3));
-        chipClipPath.addRoundRect(tmpRect, tmpRect.height() / 2f, tmpRect.height() / 2f, Path.Direction.CW);
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            canvas.clipOutPath(chipClipPath);
-        } else {
-            canvas.clipPath(chipClipPath, android.graphics.Region.Op.DIFFERENCE);
-        }
+        // [VOICE-PILL-OVER] no cut-out under the chip any more (was a clip-out of the pill + 3 dp: a ring of bare track
+        // around it): the bars run across the whole track and the opaque chip is simply drawn on top of them
         final float stepOut = dt / DISSOLVE_MS, stepIn = dt / REFORM_MS;
         for (int i = 0; i < count; i++) {
             final float fc = (i + 0.5f) / count;
@@ -804,6 +799,7 @@ public class RecordedAudioPlayerView extends View {
                     final float outDir = fc < (left + right) / 2f ? -1f : 1f;
                     final int n = Math.round(16 + 44 * barNorm[i]);
                     trimDust.setDark(isDarkTheme());
+                    trimDust.tones = Stardust.tonesOf(accent, isDarkTheme()); // [DUST-THEME] the recorded area's own colour, not the stock blue
                     for (int q = 0; q < n; q++) {
                         final float ry = trimDust.rand() - .5f;
                         final float px = bxc + (trimDust.rand() - .5f) * pitch * 1.1f;
@@ -906,15 +902,15 @@ public class RecordedAudioPlayerView extends View {
             if (dustBucketN[b] == 0) continue;
             final float ba = (b + 0.5f) / DUST_BUCKETS * 0.6f;
             if (darkPollen) {
-                final int c = (b & 1) == 0 ? 0xFF7CD4FF : 0xFFA8E6FF; // Dark pollen: cyan / light blue
-                dustPaint.setColor(Theme.multAlpha(c, Math.min(1f, ba * 0.45f)));
-                dustPaint.setStrokeWidth(dot * 2.6f); // soft glow
-                canvas.drawPoints(dustBucketPts[b], 0, dustBucketN[b], dustPaint);
-                dustPaint.setColor(Theme.multAlpha(b >= DUST_BUCKETS - 2 ? 0xFFEAF4FF : c, Math.min(1f, ba * 1.6f)));
+                // [DUST-PLAIN-BLUE] Night (as in Anim): the steady cut-range pollen = plain solid grains in the area's tones
+                // (no glow, no near-white core); the same buckets / alphas / grain size as the old core
+                final int[] tn = Stardust.tonesOf(accent, true); // [DUST-THEME]
+                dustPaint.setColor(Theme.multAlpha(tn[b % tn.length], Math.min(1f, ba * 1.6f)));
                 dustPaint.setStrokeWidth(dot * 0.8f);
             } else {
                                 // one look with the stardust: fine (≈1 dp) accent-blue grains, the brightest bucket a lighter-blue glint
-                final int c = b >= DUST_BUCKETS - 2 ? 0xFF4FB2F5 : (b & 1) == 0 ? 0xFF178FE5 : 0xFF298ACF;
+                final int[] tn = Stardust.tonesOf(accent, false); // [DUST-THEME] the area's colour (was the stock blues)
+                final int c = b >= DUST_BUCKETS - 2 ? tn[6] : (b & 1) == 0 ? tn[1] : tn[3];
                 dustPaint.setColor(Theme.multAlpha(c, Math.min(1f, ba * 1.6f)));
                 dustPaint.setStrokeWidth(Math.max(1f, dp(1)));
             }
@@ -969,32 +965,35 @@ public class RecordedAudioPlayerView extends View {
         canvas.save();
         canvas.scale(ps, ps, pillRect.centerX(), pillRect.centerY());
         // [DICTATION] liquid-glass drop: a light translucent tint (a touch lighter than the capsule — the bars are cut out
-        // under it), and a thin bright white specular rim, strongest at the top and fading round the sides. No shadow,
-        // no inner gradient.
-        capPaint.setColor(Theme.multAlpha(0xFFFFFFFF, 0.16f * chipA));
+        // under it). No rim, no shadow, no inner gradient.
+        // [VOICE-PILL-DARK] the trim handles' own deeper accent (solid, like the handles; no rim) instead of a white 0.22
+        // tint that lightened the track: the white ▶ / duration rise from ≈ 2.4:1 to ≈ 3.7:1 on the default accent
+        capPaint.setColor(Theme.multAlpha(handleColor, chipA));
         canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, capPaint);
-        if (chipRim == null) {
-            chipRim = new android.graphics.LinearGradient(0, 0, 0, 1, new int[]{0xE6FFFFFF, 0x40FFFFFF, 0x14FFFFFF, 0x59FFFFFF},
-                new float[]{0f, .45f, .75f, 1f}, android.graphics.Shader.TileMode.CLAMP);
-            chipStrokePaint.setShader(chipRim);
-        }
-        chipRimMatrix.setScale(1, pillRect.height());
-        chipRimMatrix.postTranslate(0, pillRect.top);
-        chipRim.setLocalMatrix(chipRimMatrix);
-        chipStrokePaint.setStyle(Paint.Style.STROKE);
-        chipStrokePaint.setStrokeWidth(Math.max(1f, dpf(0.75f)));
-        chipStrokePaint.setColor(0xFFFFFFFF);
-        chipStrokePaint.setAlpha((int) (255 * chipA));
-        tmpRect.set(pillRect);
-        tmpRect.inset(dpf(0.4f), dpf(0.4f));
-        canvas.drawRoundRect(tmpRect, tmpRect.height() / 2f, tmpRect.height() / 2f, chipStrokePaint);
         final int sz = dp(12);
         canvas.save();
         canvas.translate(lerp(pillRect.centerX() - sz / 2f, pillRect.left + dp(7), durationShown), cy);
         playPauseDrawable.setColor(0xFFFFFFFF);
         playPauseDrawable.setBounds(0, -sz / 2, sz, sz / 2);
         playPauseDrawable.setAlpha((int) (0xFF * chipA));
-        playPauseDrawable.draw(canvas);
+        if (playPauseDrawable.getProgress() <= 0f && !isPlaying()) {
+            // [PLAY-ONE-SHAPE] user 11-24: the drawable's ▶ is two mirrored halves — their seam left a one-pixel step on the
+            // edge; at rest it's one rounded triangle (same box and optical offset), the play ↔ pause morph unchanged
+            if (playShape == null) {
+                playShape = new Path();
+                final float w = dpf(9.6f), h = dpf(11f), x0 = sz / 2f - w / 2f + dpf(1);
+                playShape.moveTo(x0, -h / 2f);
+                playShape.lineTo(x0 + w, 0);
+                playShape.lineTo(x0, h / 2f);
+                playShape.close();
+                playShapePaint.setPathEffect(new android.graphics.CornerPathEffect(dpf(1.6f)));
+            }
+            playShapePaint.setColor(0xFFFFFFFF);
+            playShapePaint.setAlpha((int) (0xFF * chipA));
+            canvas.drawPath(playShape, playShapePaint);
+        } else {
+            playPauseDrawable.draw(canvas);
+        }
         canvas.restore();
         if (durationShown > 0) {
             text.setTextColor(0xFFFFFFFF);
@@ -1089,6 +1088,7 @@ public class RecordedAudioPlayerView extends View {
         vacDust.clear();
         vacDust.suckDx = vacDust.suckDy = 0;
         vacDust.setDark(dustDark);
+        vacDust.tones = Stardust.tonesOf(accentColor(), dustDark); // [DUST-THEME]
         final float out = dustFromLeft ? 1f : -1f;
         final float dpx = AndroidUtilities.density;
         int n = 0, k = 0;

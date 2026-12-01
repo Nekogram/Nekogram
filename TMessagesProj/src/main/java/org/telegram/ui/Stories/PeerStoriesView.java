@@ -150,7 +150,7 @@ import org.telegram.ui.Components.EditTextCaption;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.HashtagActivity;
 import org.telegram.ui.Components.HintView;
-import org.telegram.ui.Components.InstantCameraView;
+import org.telegram.ui.Components.InstantCameraViewBase;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingDrawable;
@@ -365,7 +365,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     private boolean isRecording;
     private float animatingKeyboardHeight;
     private ChatAttachAlert chatAttachAlert;
-    private InstantCameraView instantCameraView;
+    private InstantCameraViewBase instantCameraView;
     private int enterViewBottomOffset;
     private boolean isLongPressed;
 
@@ -7805,7 +7805,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (instantCameraView != null || !CameraView.isCameraAllowed()) {
             return;
         }
-        instantCameraView = new InstantCameraView(getContext(), new InstantCameraView.Delegate() {
+        instantCameraView = InstantCameraViewBase.create(getContext(), new InstantCameraViewBase.Delegate() {
             @Override
             public View getFragmentView() {
                 return PeerStoriesView.this;

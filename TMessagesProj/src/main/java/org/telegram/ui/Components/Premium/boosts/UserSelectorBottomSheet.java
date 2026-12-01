@@ -617,7 +617,7 @@ public class UserSelectorBottomSheet extends BottomSheetWithRecyclerListView imp
 
     protected int getLimit() {
         if (type == TYPE_CALL) {
-            return Math.max(0, MessagesController.getInstance(currentAccount).conferenceCallSizeLimit - excludeUserIds.size() - 1);
+            return Math.max(0, MessagesController.getInstance(currentAccount).config.conferenceCallSizeLimit.get() - excludeUserIds.size() - 1);
         } else {
             return 10;
         }

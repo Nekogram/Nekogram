@@ -177,6 +177,9 @@ public class TL_wallet {
                 case walletTransactionPeerOnchainGift.constructor:
                     result = new walletTransactionPeerOnchainGift();
                     break;
+                case walletTransactionPeerStaking.constructor:
+                    result = new walletTransactionPeerStaking();
+                    break;
             }
             return TLdeserialize(WalletTransactionPeer.class, result, stream, constructor, exception);
         }
@@ -206,6 +209,9 @@ public class TL_wallet {
             } else if (peer instanceof walletTransactionPeerOnchainGift) {
                 if (!(this instanceof walletTransactionPeerOnchainGift)) return false;
                 return Objects.equals(((walletTransactionPeerOnchainGift) this).action, ((walletTransactionPeerOnchainGift) peer).action);
+            } else if (peer instanceof walletTransactionPeerStaking) {
+                if (!(this instanceof walletTransactionPeerStaking)) return false;
+                return Objects.equals(((walletTransactionPeerStaking) this).action, ((walletTransactionPeerStaking) peer).action);
             } else if (peer instanceof walletTransactionPeerUnsupported) {
                 return this instanceof walletTransactionPeerUnsupported;
             }
@@ -712,6 +718,75 @@ public class TL_wallet {
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {}
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+    public static class walletTransactionPeerStaking extends WalletTransactionPeer {
+        public static final int constructor = 0x9f7783f7;
+
+        public WalletStakingAction action;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            action = WalletStakingAction.TLdeserialize(stream, stream.readInt32(exception), exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            action.serializeToStream(stream);
+        }
+    }
+
+    public static class WalletStakingAction extends TLObject {
+
+        public static WalletStakingAction TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            WalletStakingAction result = null;
+            switch (constructor) {
+                case walletStakingActionDeposit.constructor:
+                    result = new walletStakingActionDeposit();
+                    break;
+                case walletStakingActionWithdraw.constructor:
+                    result = new walletStakingActionWithdraw();
+                    break;
+                case walletStakingActionWithdrawPending.constructor:
+                    result = new walletStakingActionWithdrawPending();
+                    break;
+            }
+            return TLdeserialize(WalletStakingAction.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            return obj != null && obj.getClass() == getClass();
+        }
+
+        @Override
+        public int hashCode() {
+            return getClass().hashCode();
+        }
+    }
+    public static class walletStakingActionDeposit extends WalletStakingAction {
+        public static final int constructor = 0x55b9ed3b;
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+    public static class walletStakingActionWithdraw extends WalletStakingAction {
+        public static final int constructor = 0x0f18bd73;
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+    public static class walletStakingActionWithdrawPending extends WalletStakingAction {
+        public static final int constructor = 0x34e46ca8;
+
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
@@ -2320,6 +2395,133 @@ public class TL_wallet {
             if (hasFlag(flags, FLAG_0)) {
                 stream.writeString(bg_nft_address);
             }
+        }
+    }
+
+    public static class walletStakingInfo extends TLObject {
+        public static final int constructor = 0x77f36bf3;
+
+        public boolean halted;
+        public boolean deposits_closed;
+        public double apr;
+        public long staked;
+        public long available;
+        public long pending_ton;
+        public int round_closes_at;
+
+        public static walletStakingInfo TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final walletStakingInfo result = walletStakingInfo.constructor != constructor ? null : new walletStakingInfo();
+            return TLdeserialize(walletStakingInfo.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            int flags = stream.readInt32(exception);
+            halted = hasFlag(flags, FLAG_0);
+            deposits_closed = hasFlag(flags, FLAG_1);
+            apr = stream.readDouble(exception);
+            staked = stream.readInt64(exception);
+            available = stream.readInt64(exception);
+            pending_ton = stream.readInt64(exception);
+            round_closes_at = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            int flags = 0;
+            flags = setFlag(flags, FLAG_0, halted);
+            flags = setFlag(flags, FLAG_1, deposits_closed);
+            stream.writeInt32(flags);
+            stream.writeDouble(apr);
+            stream.writeInt64(staked);
+            stream.writeInt64(available);
+            stream.writeInt64(pending_ton);
+            stream.writeInt32(round_closes_at);
+        }
+    }
+
+    public static class walletStakingPrepared extends TLObject {
+        public static final int constructor = 0x3ea23faf;
+
+        public String destination;
+        public long value;
+        public byte[] body;
+
+        public static walletStakingPrepared TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final walletStakingPrepared result = walletStakingPrepared.constructor != constructor ? null : new walletStakingPrepared();
+            return TLdeserialize(walletStakingPrepared.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            destination = stream.readString(exception);
+            value = stream.readInt64(exception);
+            body = stream.readByteArray(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(destination);
+            stream.writeInt64(value);
+            stream.writeByteArray(body);
+        }
+    }
+
+    public static class getStakingInfo extends TLMethod<walletStakingInfo> {
+        public static final int constructor = 0xa75d90fb;
+
+        @Override
+        public walletStakingInfo deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return walletStakingInfo.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+
+    public static class stake extends TLMethod<walletStakingPrepared> {
+        public static final int constructor = 0x321d6b4f;
+
+        public boolean stake_all;
+        public long amount;
+
+        @Override
+        public walletStakingPrepared deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return walletStakingPrepared.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            int flags = 0;
+            flags = setFlag(flags, FLAG_0, stake_all);
+            stream.writeInt32(flags);
+            stream.writeInt64(amount);
+        }
+    }
+
+    public static class unstake extends TLMethod<walletStakingPrepared> {
+        public static final int constructor = 0xf46f432c;
+
+        public boolean withdraw_all;
+        public long amount;
+
+        @Override
+        public walletStakingPrepared deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return walletStakingPrepared.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            int flags = 0;
+            flags = setFlag(flags, FLAG_0, withdraw_all);
+            stream.writeInt32(flags);
+            stream.writeInt64(amount);
         }
     }
 

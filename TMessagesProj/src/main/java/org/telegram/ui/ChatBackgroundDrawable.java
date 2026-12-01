@@ -99,7 +99,7 @@ public class ChatBackgroundDrawable extends Drawable {
             dimAmount = wallpaper.settings.intensity / 100f;
            // imageReceiver.setColorFilter(new PorterDuffColorFilter(ColorUtils.setAlphaComponent(Color.BLACK, (int) (dimAmount * 255)), PorterDuff.Mode.DARKEN));
         }
-        if ((isPattern || wallPaper.document == null) && wallPaper.settings != null && wallPaper.settings.second_background_color != 0 && wallPaper.settings.third_background_color != 0) {
+        if ((isPattern || wallPaper.document == null) && wallPaper.settings != null && wallPaper.settings.background_color != 0) {
             motionBackgroundDrawable = new MotionBackgroundDrawable();
             motionBackgroundDrawable.setColors(
                     wallPaper.settings.background_color,
@@ -107,12 +107,15 @@ public class ChatBackgroundDrawable extends Drawable {
                     wallPaper.settings.third_background_color,
                     wallPaper.settings.fourth_background_color
             );
-            EmojiThemes.loadWallpaperImage(UserConfig.selectedAccount, wallPaper.id, wallPaper, result -> {
-                motionBackgroundDrawable.setPatternBitmap(wallPaper.settings.intensity, result.bitmap);
-                if (parent != null) {
-                    parent.invalidate();
-                }
-            });
+            if (wallPaper.document != null) {
+                EmojiThemes.loadWallpaperImage(UserConfig.selectedAccount, wallPaper.id, wallPaper, result -> {
+                    motionBackgroundDrawable.setPatternBitmap(wallPaper.settings.intensity, result.bitmap);
+                    motionBackgroundDrawable.setPatternColorFilter(motionBackgroundDrawable.getPatternColor());
+                    if (parent != null) {
+                        parent.invalidate();
+                    }
+                });
+            }
         } else {
             String imageFilter;
             int w = Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);

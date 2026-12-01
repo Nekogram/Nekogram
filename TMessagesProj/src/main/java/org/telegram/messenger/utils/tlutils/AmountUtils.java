@@ -152,7 +152,7 @@ public class AmountUtils {
             if (currency == AmountUtils.Currency.TON) {
                 return AmountUtils.Amount.fromDecimal(usd / MessagesController.getInstance(UserConfig.selectedAccount).config.tonUsdRate.get(), AmountUtils.Currency.TON).round(2);
             } else if (currency == AmountUtils.Currency.STARS) {
-                return AmountUtils.Amount.fromDecimal(usd * 100000 / MessagesController.getInstance(UserConfig.selectedAccount).starsUsdSellRate1000, AmountUtils.Currency.STARS).round(0);
+                return AmountUtils.Amount.fromDecimal(usd * 100000 / MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdSellRate1000.get(), AmountUtils.Currency.STARS).round(0);
             }
 
             return AmountUtils.Amount.fromDecimal(0, currency);
@@ -160,7 +160,7 @@ public class AmountUtils {
 
         public double convertToUsd() {
             if (this.currency == Currency.STARS) {
-                return this.asDouble() / 1000 * MessagesController.getInstance(UserConfig.selectedAccount).starsUsdSellRate1000 / 100;
+                return this.asDouble() / 1000 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdSellRate1000.get() / 100;
             } else if (this.currency == Currency.TON) {
                 return this.asDouble() * MessagesController.getInstance(UserConfig.selectedAccount).config.tonUsdRate.get();
             }

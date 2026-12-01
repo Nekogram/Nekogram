@@ -34,7 +34,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.GroupCallActivity;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer;
 
 import java.io.File;
 import java.io.FileOutputStream;

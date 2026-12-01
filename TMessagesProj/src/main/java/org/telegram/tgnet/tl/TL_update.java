@@ -300,6 +300,37 @@ public class TL_update {
         }
     }
 
+    public static class TL_updateReadFeed extends TLRPC.Update {
+        public static final int constructor = 0x74585fb1;
+
+        public int flags;
+        public int filter_id;
+        public TL_feed.FeedPosition max_position;
+        public int unread_count;
+        public int unread_muted_count;
+
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            filter_id = stream.readInt32(exception);
+            max_position = TL_feed.FeedPosition.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_0)) {
+                unread_count = stream.readInt32(exception);
+                unread_muted_count = stream.readInt32(exception);
+            }
+        }
+
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(flags);
+            stream.writeInt32(filter_id);
+            max_position.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt32(unread_count);
+                stream.writeInt32(unread_muted_count);
+            }
+        }
+    }
+
     public static class TL_updateReadMonoForumInbox extends TLRPC.Update {
         public static final int constructor = 0x77b0e372;
 
@@ -3409,6 +3440,94 @@ public class TL_update {
             stream.writeInt64(user_id);
             stream.writeByteArray(data);
             stream.writeInt64(widget_id);
+        }
+    }
+
+    /** The widget on a bot's profile page changed (Start, a block, an unblock, "Delete and stop"); none: the plain profile. */
+    public static class TL_updateBotProfileWidget extends TLRPC.Update {
+        public static final int constructor = 0x8ecbfbed;
+
+        public int flags;
+        public long bot_id;
+        public TL_bots.TL_botProfileWidget widget;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            bot_id = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                widget = TL_bots.TL_botProfileWidget.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, widget != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(bot_id);
+            if (hasFlag(flags, FLAG_0)) {
+                widget.serializeToStream(stream);
+            }
+        }
+    }
+
+    /** The bot changed the chat state of its profile widget for this user (bots.editProfileWidgetChatData). */
+    public static class TL_updateBotProfileWidgetData extends TLRPC.Update {
+        public static final int constructor = 0xe8c61aa8;
+
+        public long bot_id;
+        public String chat_data;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            bot_id = stream.readInt64(exception);
+            chat_data = stream.readString(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt64(bot_id);
+            stream.writeString(chat_data);
+        }
+    }
+
+    /** A request from a bot's profile widget, sent to the bot (parsed only). */
+    public static class TL_updateBotProfileWidgetQuery extends TLRPC.Update {
+        public static final int constructor = 0xa9e0f526;
+
+        public int flags;
+        public long query_id;
+        public TLRPC.WidgetQueryType query_type;
+        public long user_id;
+        public byte[] data;
+        public TL_wallet.card wallet_card;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            query_id = stream.readInt64(exception);
+            query_type = TLRPC.WidgetQueryType.TLdeserialize(stream, stream.readInt32(exception), exception);
+            user_id = stream.readInt64(exception);
+            data = stream.readByteArray(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                wallet_card = TL_wallet.card.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, wallet_card != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(query_id);
+            query_type.serializeToStream(stream);
+            stream.writeInt64(user_id);
+            stream.writeByteArray(data);
+            if (hasFlag(flags, FLAG_0)) {
+                wallet_card.serializeToStream(stream);
+            }
         }
     }
 

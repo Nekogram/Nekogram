@@ -11,6 +11,12 @@
     </queries>
 
     <application android:name="org.telegram.messenger.HuaweiApplicationLoader" tools:replace="name">
+        <!-- HMS app id (agconnect-services.json client.app_id, BuildVars.HUAWEI_APP_ID). The agcp
+             plugin wrote it into the manifest up to AGP 8; on AGP 9 it only generates resources. -->
+        <meta-data
+            android:name="com.huawei.hms.client.appid"
+            android:value="appid=101184875" />
+
         <service
             android:name="org.telegram.messenger.GoogleVoiceClientService"
             android:exported="true"

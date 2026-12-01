@@ -111,6 +111,9 @@ import org.telegram.messenger.BotInlineKeyboard;
 import org.telegram.messenger.ChatMessageSharedResources;
 import org.telegram.messenger.ChatObject;
 import org.telegram.utils.code.highlight.CodeHighlighting;
+import org.telegram.utils.file.pkpass.PkPass;
+import org.telegram.utils.file.pkpass.PkPassCard;
+import org.telegram.utils.file.pkpass.PkPassLoader;
 import org.telegram.utils.twidget.WidgetSandboxTheme;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
@@ -1582,6 +1585,20 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public Drawable summaryReplySelector;
     public Text summaryTitle, summarySubtitle;
     public int summaryStartX, summaryStartY;
+    private PkPassCard pkPassCard;
+    private boolean drawPkPass;
+    private boolean pkPassAtTop;
+    private boolean pkPassReady;
+    private boolean pkPassAnimateIn;
+    private int pkPassHeight;
+    private int pkPassFromHeight;
+    private int pkPassTopGap;
+    private int pkPassWidth;
+    private int pkPassOffset;
+    private final Rect pkPassBubbleBounds = new Rect();
+    private final RectF pkPassRect = new RectF();
+    private final Path pkPassClip = new Path();
+    private final float[] pkPassRadii = new float[8];
 
     private AnimatedFloat translationLoadingFloat;
     private LinkPath translationLoadingPath;
@@ -1762,8 +1779,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     private boolean wouldBeInPip;
     private AnimatedFloat roundVideoPlayPipFloat = new AnimatedFloat(this, 200, CubicBezierInterpolator.EASE_OUT);
-    private Paint roundVideoPipPaint;
-
     private FlagSecureReason flagSecure;
 
     public boolean makeVisibleAfterChange;
@@ -9001,7 +9016,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
                     String filter;
                     if (messageObject.isAnimatedEmoji() || messageObject.isDice()) {
-                        float zoom = MessagesController.getInstance(currentAccount).animatedEmojisZoom;
+                        float zoom = MessagesController.getInstance(currentAccount).config.animatedEmojisZoom.get();
                         photoWidth = (int) ((photoWidth / 512.0f) * maxWidth * zoom);
                         photoHeight = (int) ((photoHeight / 512.0f) * maxHeight * zoom);
                     } else {
@@ -11171,6 +11186,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             !currentMessageObject.isQuickReply() &&
             !currentMessageObject.isRepostPreview &&
             (!currentMessageObject.isOutOwner() || currentMessageObject.isSent()) &&
+            (!TranscribeButton.isSecret(currentMessageObject) || TranscribeButton.useLocal(currentMessageObject)) && // [DICTATION] a secret chat: on the device only
             (
                 UserConfig.getInstance(currentAccount).isPremium()
                 ||
@@ -11179,7 +11195,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 TranscribeButton.useLocal(currentMessageObject) // [DICTATION]
                 ||
                 MessagesController.getInstance(currentAccount).transcribeAudioTrialWeeklyNumber > 0 &&
-                currentMessageObject.getDuration() <= MessagesController.getInstance(currentAccount).transcribeAudioTrialDurationMax && (
+                currentMessageObject.getDuration() <= MessagesController.getInstance(currentAccount).config.transcribeAudioTrialDurationMax.get() && (
                     currentMessageObject.messageOwner != null && (
                         !TextUtils.isEmpty(currentMessageObject.messageOwner.voiceTranscription) ||
                         currentMessageObject.messageOwner.voiceTranscriptionFinal
@@ -11197,7 +11213,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentMessageObject.isVoice() && useSeekBarWaveform ||
                 currentMessageObject.isRoundVideo()
             ) && currentMessageObject.messageOwner != null && !(MessageObject.getMedia(currentMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaWebPage) &&
-            (currentMessageObject.messageOwner.media == null || currentMessageObject.messageOwner.media.ttl_seconds == 0)
+            // [DICTATION] a secret chat's self-destruct timer is on every media of it (not view-once): the transcript goes with the message
+            (currentMessageObject.messageOwner.media == null || currentMessageObject.messageOwner.media.ttl_seconds == 0 || TranscribeButton.isSecret(currentMessageObject))
         );
         if (useTranscribeButton && TranscribeButton.isStale(currentMessageObject)) {
             // [DICTATION] made on the server / on the device while the setting said otherwise: closed, opened again its way
@@ -13274,6 +13291,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
+            drawPkPass(canvas);
             Drawable menuDrawable;
             if (currentMessageObject.isOutOwner()) {
                 Theme.chat_docNamePaint.setColor(getThemedColor(Theme.key_chat_outFileNameText));
@@ -15249,6 +15267,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     public void onSuccessDownload(String fileName) {
+        if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPkPass && !pkPassReady && currentMessageObject != null) {
+            requestPkPass(currentMessageObject);
+        }
         if (documentAttachType == DOCUMENT_ATTACH_TYPE_STICKER && currentMessageObject.isDice()) {
             DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
             setCurrentDiceValue(true);
@@ -16923,7 +16944,138 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawSummaryReply = false;
         }
 
+        updatePkPassLayout(messageObject);
+
         requestLayout();
+    }
+
+    private void updatePkPassLayout(MessageObject messageObject) {
+        drawPkPass = false;
+        pkPassOffset = 0;
+        if (messageObject.type != MessageObject.TYPE_FILE || documentAttachType != DOCUMENT_ATTACH_TYPE_DOCUMENT || drawPhotoImage || currentMessagesGroup != null || currentPosition != null) {
+            return;
+        }
+        final TLRPC.Document document = messageObject.getDocument();
+        if (!PkPassLoader.canPreview(currentAccount, document)) {
+            return;
+        }
+        if (pkPassCard == null) {
+            pkPassCard = new PkPassCard();
+        }
+        // the pass is the bubble's own upper part: body width = bubble width without the tail
+        pkPassWidth = backgroundWidth - dp(11);
+        PkPass pass = PkPassLoader.get(document.id);
+        if (pass != null) {
+            try {
+                pkPassHeight = pkPassCard.measure(pass, pkPassWidth);
+            } catch (Throwable e) {
+                // a pass that breaks the layout must not break the chat: show the plain document
+                FileLog.e(e);
+                PkPassLoader.markFailed(document.id);
+                return;
+            }
+        } else {
+            // a 5:7 placeholder until the file is downloaded and parsed
+            pkPassHeight = PkPassCard.placeholderHeight(pkPassWidth);
+            requestPkPass(messageObject);
+        }
+        pkPassReady = pass != null;
+        pkPassAtTop = namesOffset == 0;
+        // a header above (forwarded from, reply, name) needs a gap before the pass
+        pkPassTopGap = pkPassAtTop ? 0 : dp(6);
+        pkPassOffset = pkPassHeight + pkPassTopGap;
+        namesOffset += pkPassOffset;
+        drawPkPass = true;
+    }
+
+    private void requestPkPass(MessageObject messageObject) {
+        PkPassLoader.load(currentAccount, messageObject, () -> {
+            if (currentMessageObject != messageObject || !drawPkPass || delegate == null) {
+                return;
+            }
+            if (PkPassLoader.get(messageObject.getDocument().id) != null) {
+                // from the placeholder height to the card's own one, animated by the list
+                pkPassFromHeight = pkPassHeight;
+                pkPassAnimateIn = true;
+                delegate.forceUpdate(this, false);
+            } else {
+                // not a pass after all: give the place back
+                delegate.forceUpdateNoAnimation(this, false);
+            }
+        });
+    }
+
+    private void drawPkPass(Canvas canvas) {
+        if (!drawPkPass || pkPassCard == null) {
+            return;
+        }
+        final int restoreCount = canvas.getSaveCount();
+        try {
+            drawPkPassInternal(canvas);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            canvas.restoreToCount(restoreCount);
+            drawPkPass = false;
+            PkPassLoader.markFailed(currentMessageObject.getDocument().id);
+            if (delegate != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (delegate != null) {
+                        delegate.forceUpdateNoAnimation(this, false);
+                    }
+                });
+            }
+        }
+    }
+
+    private void drawPkPassInternal(Canvas canvas) {
+        final float progress = transitionParams.animateChangeProgress;
+        final boolean animating = pkPassAnimateIn && pkPassReady && progress < 1f;
+        if (!animating && progress >= 1f) {
+            pkPassAnimateIn = false;
+        }
+        if (!transitionParams.animateButton) {
+            // the change animation may end without a frame at progress 1, leaving the file icon where it was mid-way
+            radialProgress.setProgressRect(buttonX, buttonY, buttonX + dp(44), buttonY + dp(44));
+        }
+        final float by = transitionParams.animateButton ? AndroidUtilities.lerp(transitionParams.animateFromButtonY, buttonY, progress) : buttonY;
+        final float height = animating ? AndroidUtilities.lerp(pkPassFromHeight, pkPassHeight, progress) : pkPassHeight;
+
+        // body of the bubble, as MessageDrawable.generatePath builds it: 2dp padding, 8dp on the tail side
+        final Rect b = pkPassBubbleBounds;
+        final boolean out = currentMessageObject.isOutOwner();
+        final boolean media = currentBackgroundDrawable != null && currentBackgroundDrawable.isMediaType();
+        final int padding = dp(2);
+        final float left = b.left + (out || media ? padding : dp(8));
+        final float right = b.right - (!out || media ? padding : dp(8));
+        final float cardTop = by - dp(10) - height - (captionAbove && captionLayout != null ? captionLayout.textHeight(transitionParams) : 0);
+        final float cardBottom = cardTop + height;
+        final float top = pkPassAtTop ? Math.min(cardTop, b.top + padding) : cardTop;
+        pkPassRect.set(left, top, right, cardBottom);
+
+        float far = 0, near = 0;
+        if (pkPassAtTop) {
+            far = dp(SharedConfig.bubbleRadius);
+            near = drawPinnedTop ? dp(Math.min(6, SharedConfig.bubbleRadius)) : far;
+        }
+        final float tl = out ? far : near;
+        final float tr = out ? near : far;
+        pkPassRadii[0] = pkPassRadii[1] = tl;
+        pkPassRadii[2] = pkPassRadii[3] = tr;
+        pkPassRadii[4] = pkPassRadii[5] = pkPassRadii[6] = pkPassRadii[7] = 0;
+        pkPassClip.rewind();
+        pkPassClip.addRoundRect(pkPassRect, pkPassRadii, Path.Direction.CW);
+
+        canvas.save();
+        canvas.clipPath(pkPassClip);
+        final float x = left + (right - left - pkPassWidth) / 2f;
+        final int color = getThemedColor(out ? Theme.key_chat_outFileBackground : Theme.key_chat_inFileBackground);
+        if (!pkPassReady || animating) {
+            PkPassCard.drawPlaceholder(canvas, x, cardTop, pkPassWidth, (int) height, pkPassRect, color, pkPassReady ? 1f - progress : 1f);
+        }
+        if (pkPassReady) {
+            pkPassCard.draw(canvas, x, cardTop, pkPassRect, animating ? progress : 1f);
+        }
+        canvas.restore();
     }
 
     private String getNameFromDialogId(long fromId) {
@@ -17190,6 +17342,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 transitionYOffsetForDrawables = (y + h + transitionParams.deltaBottom) - ((int) (y + h + transitionParams.deltaBottom));
             }
             drawable.setBounds((int) (x + transitionParams.deltaLeft), (int) (y + transitionParams.deltaTop), (int) (x + w + transitionParams.deltaRight), (int) (y + h + transitionParams.deltaBottom));
+            if (drawable == currentBackgroundDrawable) {
+                // the bubble drawables are shared between cells: keep this cell's bounds for the pkpass part
+                pkPassBubbleBounds.set(drawable.getBounds());
+            }
         }
     }
 
@@ -17445,9 +17601,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 // compact incoming messages have no bubble: only keep growing content from running past the animated bottom
                 canvas.clipRect(0, 0, getMeasuredWidth(), r.bottom - dp(4));
             } else {
+                // a pkpass fills the bubble body up to its 2dp padding: the usual 4dp inset would cut its edges
+                final int inset = drawPkPass ? dp(2) : dp(4);
                 canvas.clipRect(
-                        r.left + dp(4), r.top + dp(4),
-                        r.right - dp(4), r.bottom - dp(4)
+                        r.left + inset, r.top + inset,
+                        r.right - inset, r.bottom - dp(4)
                 );
             }
             clipContent = true;
@@ -21077,7 +21235,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final int s = Math.max(start, block.charactersOffset) - block.charactersOffset;
                     final int e = Math.min(end, block.charactersEnd) - block.charactersOffset;
                     if (s >= e || e > block.textLayout.getText().length()) continue;
-                    spokenWordPath.setCurrentLayout(block.textLayout, s, 0, block.textYOffset(layout.textLayoutBlocks, transitionParams) + block.padTop);
+                    // a right-to-left block is drawn that much to the left (see drawMessageText): the highlight with it
+                    final float rtl = block.isRtl() ? layout.textXOffset - (block.quote ? dp(10) : 0) : 0;
+                    spokenWordPath.setCurrentLayout(block.textLayout, s, -rtl, block.textYOffset(layout.textLayoutBlocks, transitionParams) + block.padTop);
                     block.textLayout.getSelectionPath(s, e, spokenWordPath);
                 }
                 spokenWordPath.closeRects();

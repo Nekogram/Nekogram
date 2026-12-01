@@ -1,4 +1,4 @@
-// Android binding only. WidgetHost, the validator and QuickJS are compiled directly from
+// Android binding only. WidgetHost and the validator are compiled directly from
 // jni/twidget/widget-sandbox; the renderer is TwidgetCore on its litehtml fork (jni/twidget/twidget).
 #include "twidget-bridge.h"
 #include "backend.h"
@@ -22,6 +22,7 @@
 #include <android/log.h>
 #include <android/trace.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -1167,18 +1168,12 @@ std::shared_ptr<twidget::SandboxResources> resources(const std::string &path) {
 // The bundles as bytes under `key`, which create then takes as its directory: the isolated process
 // (WidgetEngineService) reads them from the APK's assets and has no files of its own to put them in.
 extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_registerResources(
-    JNIEnv *e, jclass, jbyteArray key, jbyteArray sandbox, jbyteArray validator, jbyteArray renderer,
-    jbyteArray sandboxBytecode, jbyteArray validatorBytecode) {
+    JNIEnv *e, jclass, jbyteArray key, jbyteArray sandbox, jbyteArray validator, jbyteArray renderer) {
+    // No bytecode (the `.qbc` bundles are QuickJS's): Nova compiles each bundle once a process.
     auto value = std::make_shared<twidget::SandboxResources>();
     value->sandboxBundle = bytes(e, sandbox);
     value->validatorBundle = bytes(e, validator);
     value->rendererBundle = bytes(e, renderer);
-    auto binary = [e](jbyteArray array) {
-        std::string data = bytes(e, array);
-        return std::vector<uint8_t>(data.begin(), data.end());
-    };
-    value->sandboxBytecode = binary(sandboxBytecode);
-    value->validatorBytecode = binary(validatorBytecode);
     std::lock_guard lock(resourcesMutex);
     resourceCache[bytes(e, key)] = std::move(value);
 }
@@ -1190,10 +1185,21 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxN
 extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_prepare(JNIEnv *e, jclass,
                                                                                                jbyteArray path) {
     try {
-        twidget::TrustedValidator::prepare(resources(bytes(e, path)), twidget::QuickJSBackend::Native);
+        twidget::TrustedValidator::prepare(resources(bytes(e, path)), twidget::quickjsDefaultBackend());
     } catch (const std::exception &) {
         // The session makes its own.
     }
+}
+
+// The threads this process's sessions will run on, started before its seccomp filter takes the right to start threads
+// away (WidgetEngineService): a session takes five (its engine's, its validator's, the host's, `control`, the recorder) and gives
+// them back when it ends. A session that finds none left fails to start.
+extern "C" JNIEXPORT jint JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_reserveThreads(JNIEnv *, jclass, jint count) {
+    size_t before = twidget::JSThread::reserved(), wanted = before + size_t(count > 0 ? count : 0);
+    twidget::JSThread::reserve(wanted - before);
+    // Until they wait (their start, made before the filter, is what may need calls the filter refuses), 0.5 s at most.
+    for (int i = 0; i < 100 && twidget::JSThread::reserved() < wanted; i++) usleep(5000);
+    return jint(twidget::JSThread::reserved());
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandboxNative_create(
@@ -1235,6 +1241,18 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandbox
             if ((*value)["viewportHeight"].isNumber())
                 options.viewportHeight = (*value)["viewportHeight"].asNumber();
         }
+        // The widget's code and the validator's run on the one engine the build has (twidget.cmake): Nova, the
+        // nova-safe engine (Rust, no `unsafe` in the engine).
+        options.engine = options.validatorEngine = twidget::quickjsDefaultBackend();
+#ifdef __ANDROID__
+        if (options.engine == twidget::QuickJSBackend::Nova) {
+            static std::once_flag named;
+            std::call_once(named, [] {
+                __android_log_print(ANDROID_LOG_INFO, "WidgetEngine", "Nova engine: %s",
+                                    twidget::novaAvailable() ? twidget::novaDescription().c_str() : "not in this build");
+            });
+        }
+#endif
         options.cpuLimitMs *= cpuMultiplier;
         options.cpuQuotaMs *= cpuMultiplier;
         options.mainThreadQuotaMs *= cpuMultiplier;
@@ -1310,6 +1328,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_utils_twidget_WidgetSandbox
             // The edge that stays put when the height changes (docs/sdk-v1.md §2.12): set before the size it anchors.
             j.set("resizeAnchor", d.resizeAnchor);
             j.set("dead", d.dead.value_or("")).set("error", d.lastError.value_or(""));
+            // The engine names itself once, at boot ("nova_embed 1.0.0 (nova <commit>)").
+            if (auto engine = d.diags.find("engine"); engine != d.diags.end() && !engine->second.second.empty())
+                j.set("engine", engine->second.second.back());
             // How the sandbox bundle was evaluated and how long it took ("sandbox bundle eval 8 ms (bytecode)").
             if (auto boot = d.diags.find("boot"); boot != d.diags.end() && !boot->second.second.empty())
                 j.set("boot", boot->second.second.back());
@@ -1608,7 +1629,7 @@ extern "C" bool registerTwidgetNatives(JNIEnv *e) {
     }
     const JNINativeMethod methods[] = {
         BIND(create, "([B[B[BFFI[B[B[B[BZLjava/lang/Object;)J"),
-        BIND(registerResources, "([B[B[B[B[B[B)V"),
+        BIND(registerResources, "([B[B[B[B)V"),
         BIND(prepare, "([B)V"),
         BIND(destroy, "(J)V"),
         BIND(visible, "(JZ)V"),

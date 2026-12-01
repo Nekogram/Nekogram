@@ -1,10 +1,8 @@
-// [DICTATION] tinylid (github.com/dkaraush/tinylid): spoken language identification on-device (v12: 15 languages + "other";
-// older models: 125 + "nospeech"), a 4-bit Whisper-tiny encoder linked into the native library. Independent of the speech
-// service, so it runs beside any recogniser. Its weights (~4.4 MB) are not in the APK: they come from the server as a
+// [DICTATION] tinylid (github.com/dkaraush/tinylid): spoken language identification on-device (v15: 58 languages + "other";
+// older models: 15 + "other", 125 + "nospeech"), a 4-bit Whisper-tiny encoder linked into the native library. Its weights (~4.4 MB) are not in the APK: they come from the server as a
 // Document (DictationModels, "tinylid"; a retrained model arrives by itself; a model the compiled code can't read is
-// rejected by tinylid_load) when tinyasr runs with Auto-Detect (dictation, voice messages, call captions), or when a voice recording
-// starts with candidate languages the speech service's own detector confuses (ru / uk / pl…), and checked for an update
-// at most once a day. The model loads on its own thread; predictions run there too.
+// rejected by tinylid_load) when tinyasr runs with Auto-Detect (dictation, voice messages, call captions), and checked
+// for an update at most once a day. The model loads on its own thread; predictions run there too.
 package org.telegram.ui.Dictation;
 
 import android.content.Context;
@@ -20,7 +18,6 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,7 +28,7 @@ public final class DictationLid {
     private static final String TAG = "Dictation";
     private static final String FILE_NAME = "tinylid.bin";
     private static final long MODEL_BYTES = 4_400_000L; // until the server says
-    private static final long UPDATE_CHECK_PERIOD = 24 * 60 * 60 * 1000L;
+    private static final long UPDATE_CHECK_PERIOD = 60 * 60 * 1000L; // checked when used, not more often than this
 
     public interface Result {
         /** On the main thread; {@code probs[i]} belongs to {@code languages()[i]}; null when there was too little speech. */
@@ -47,46 +44,13 @@ public final class DictationLid {
     private static volatile String[] languages;
     private static boolean loadStarted;
     private static volatile boolean downloading, loading;
+    private static volatile boolean updating; // a newer model is known and on its way: awaitLoad waits for it too
     private static final Object loadLock = new Object();
 
     private DictationLid() {}
 
-    /** Groups of languages the speech service's detector mixes up; tinylid is only worth its download for these. */
-    private static final String[][] CONFUSABLE = {
-        {"ru", "uk", "be", "pl", "cs", "sk", "bg", "sr", "hr", "bs", "sl", "mk"},
-        {"sv", "no", "nb", "nn", "da"},
-        {"es", "pt", "ca", "gl", "it"},
-        {"nl", "de", "af"},
-        {"ms", "id"},
-        {"hi", "ur"},
-    };
-
-    /** Two candidates from one confusable group (ru + uk, uk + pl, ru + pl…). */
-    public static boolean hasConfusablePair(List<String> candidates) {
-        if (candidates == null) return false;
-        for (String[] group : CONFUSABLE) {
-            int n = 0;
-            for (String c : candidates) {
-                final String l = Locale.forLanguageTag(c).getLanguage();
-                for (String g : group) {
-                    if (g.equals(l)) {
-                        n++;
-                        break;
-                    }
-                }
-            }
-            if (n >= 2) return true;
-        }
-        return false;
-    }
-
     private static File file(Context context) {
         return new File(context.getFilesDir(), FILE_NAME);
-    }
-
-    /** A voice recording starts: for confusable candidates, have the model (download / update check) and load it. */
-    public static void ensure(Context context, List<String> candidates) {
-        if (hasConfusablePair(candidates)) ensure(context);
     }
 
     /** tinyasr is about to run: with Auto-Detect, tinylid picks its language — have the model and load it. */
@@ -106,7 +70,10 @@ public final class DictationLid {
         final boolean due = System.currentTimeMillis() - prefs.getLong("tinylid_checked", 0) > UPDATE_CHECK_PERIOD;
         if (f.exists()) preload(app);
         if (!f.exists() && !DictationModels.canAutoDownload()) return; // auto-download off: not by itself
-        if (!f.exists() || due) download(app);
+        // tinylid is about to be used: the list known so far has another Document for it — the new model now (online: a
+        // voice message waits for it, see awaitLoad); else the server is asked about it again (once an hour)
+        final boolean updated = DictationModels.hasUpdate(DictationModels.find(DictationModels.cachedList(), DictationModels.LID), f);
+        if (!f.exists() || due || updated) download(app, updated && org.telegram.messenger.ApplicationLoader.isNetworkOnline());
     }
 
     /** Loads the downloaded model once, if there is one. */
@@ -150,12 +117,13 @@ public final class DictationLid {
         }
     }
 
-    /** On a background thread: waits (up to {@code timeoutMs}) while the model is being downloaded or loaded. */
+    /** On a background thread: waits (up to {@code timeoutMs}) while the model — or a newer one known to replace it — is
+     *  being downloaded or loaded. */
     public static boolean awaitLoad(long timeoutMs) {
         final long end = SystemClock.elapsedRealtime() + timeoutMs;
         synchronized (loadLock) {
             long left;
-            while (model == 0 && (downloading || loading) && (left = end - SystemClock.elapsedRealtime()) > 0) {
+            while ((model == 0 || updating) && (downloading || loading) && (left = end - SystemClock.elapsedRealtime()) > 0) {
                 try {
                     loadLock.wait(left);
                 } catch (InterruptedException e) {
@@ -166,19 +134,24 @@ public final class DictationLid {
         return model != 0;
     }
 
-    /** Downloads the model (or only checks the server's list for a newer one), then loads a new one. */
-    private static void download(Context app) {
+    /** Downloads the model (or only asks the server's list for a newer one), then loads a new one. tinylid picks the
+     *  language of everything, and an old one doesn't know the newer languages: unlike a language pack, a newer one
+     *  replaces it on any network. {@code known}: a newer one is already known — who is about to use it waits. */
+    private static void download(Context app, boolean known) {
         if (downloading) return;
         downloading = true;
+        updating = known;
         final File f = file(app);
         if (!f.exists()) DictationAsr.missingStart(FILE_NAME, Math.max(DictationModels.size(DictationModels.LID), MODEL_BYTES));
         downloader.execute(() -> {
             final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
             final long[] lastNotify = {0};
+            boolean reloading = false;
             try {
-                final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.list(), DictationModels.LID);
+                final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.fresh(), DictationModels.LID);
                 if (entry == null && !f.exists()) Log.d(TAG, "tinylid: not on the server");
-                final int r = DictationModels.download(entry, f, (read, total) -> {
+                if (DictationModels.hasUpdate(entry, f)) Log.d(TAG, "tinylid: a newer model on the server, updating");
+                final int r = DictationModels.download(entry, f, true, (read, total) -> {
                     DictationAsr.missingProgress(FILE_NAME, read, total);
                     final long now = SystemClock.elapsedRealtime();
                     if (now - lastNotify[0] > 100) {
@@ -190,11 +163,17 @@ public final class DictationLid {
                 if (r > 0) {
                     loadStarted = true;
                     loading = true;
-                    executor.execute(() -> load(f));
+                    reloading = true;
+                    executor.execute(() -> {
+                        load(f);
+                        updating = false;
+                        loaded();
+                    });
                 }
             } catch (Throwable e) {
                 Log.d(TAG, "tinylid: download failed: " + e);
             } finally {
+                if (!reloading) updating = false;
                 downloading = false;
                 loaded();
                 DictationAsr.missingEnd(FILE_NAME);
@@ -207,7 +186,7 @@ public final class DictationLid {
         final File f = file(context.getApplicationContext());
         f.delete();
         DictationModels.forget(f);
-        MessagesController.getGlobalMainSettings().edit().remove("tinylid_etag").remove("tinylid_checked").apply();
+        MessagesController.getGlobalMainSettings().edit().remove("tinylid_etag").remove("tinylid_checked").remove("tinylid_lang").apply();
         loadStarted = false;
         executor.execute(() -> {
             final long m = model;
@@ -229,6 +208,15 @@ public final class DictationLid {
      * {@code minSpeechMs} of it, its language in fast mode (only the real audio, no padding to 30 s).
      */
     public static void predict(byte[] pcm, int minSpeechMs, Result result) {
+        predict(pcm, minSpeechMs, null, result);
+    }
+
+    /**
+     * {@link #predict} among {@code allowed} only (codes, comma-separated: "ru,en-US" — the keyboard's languages): a
+     * language outside them gives its probability to its closest allowed one (Ukrainian with only "ru": Russian), else
+     * to "other"; the probabilities then sum to 1 over the allowed languages and "other". Null / empty: all languages.
+     */
+    public static void predict(byte[] pcm, int minSpeechMs, String allowed, Result result) {
         if (model == 0) return;
         executor.execute(() -> {
             final long m = model; // read here: a reload / delete (on this executor) frees the one before
@@ -242,6 +230,7 @@ public final class DictationLid {
             }
             final float[] probs = new float[languages.length];
             final boolean ok = nativePredict(m, speech, 0, speech.length, false, probs);
+            if (ok && allowed != null && !allowed.isEmpty()) nativeRestrict(m, probs, allowed);
             final long ms = SystemClock.elapsedRealtime() - t0;
             AndroidUtilities.runOnUIThread(() -> result.done(ok ? probs : null, ms, speechMs));
         });
@@ -327,6 +316,12 @@ public final class DictationLid {
         return MessagesController.getGlobalMainSettings().getString("tinylid_lang", null);
     }
 
+    /** Forgets the last sure language: the next dictation starts on the keyboard's again. From Delete all models and the
+     *  debug settings (opening them, Clear Sent Media Cache, Forget All Hints). */
+    public static void forgetLanguage() {
+        MessagesController.getGlobalMainSettings().edit().remove("tinylid_lang").apply();
+    }
+
     public static void saveLanguage(String lang) {
         if (lang != null && !lang.equals(lastLanguage())) {
             MessagesController.getGlobalMainSettings().edit().putString("tinylid_lang", lang).apply();
@@ -380,4 +375,5 @@ public final class DictationLid {
     private static native void nativeFree(long model);
     private static native String[] nativeLanguages(long model);
     private static native boolean nativePredict(long model, byte[] pcm, int offset, int length, boolean exact, float[] probs);
+    private static native boolean nativeRestrict(long model, float[] probs, String langs);
 }

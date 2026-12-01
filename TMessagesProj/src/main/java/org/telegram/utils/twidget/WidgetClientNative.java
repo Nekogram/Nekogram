@@ -2,8 +2,8 @@ package org.telegram.utils.twidget;
 
 /**
  * What the client process runs of the widget engine's native code: widget-sandbox's gesture policy and twidget's CPU
- * filter pass, compiled into the client library (jni/twidget/twidget-client.cpp), so this process never loads
- * libtwidget.so, the engine (QuickJS, the validator, the renderer) that only the isolated WidgetEngineService maps.
+ * filter pass (and the file gate's stat), compiled into the client library (jni/twidget/twidget-client.cpp), so this process never loads
+ * libtwidget.so, the engine (Nova, the validator, the renderer) that only the isolated WidgetEngineService maps.
  * Neither piece reads widget code. Resolved by name; the client library is loaded at startup (NativeLoader).
  */
 final class WidgetClientNative {
@@ -30,6 +30,9 @@ final class WidgetClientNative {
     static native void arbiterCancel(long arbiter);
 
     static native double arbiterHoldDeadline(long arbiter);
+
+    // WidgetFileGate: a file's status, as newfstatat's struct (`kind` 0) or statx's (1); null with `error[0]` set.
+    static native byte[] statPath(String path, int kind, int flags, int mask, int[] error);
 
     private WidgetClientNative() {}
 }

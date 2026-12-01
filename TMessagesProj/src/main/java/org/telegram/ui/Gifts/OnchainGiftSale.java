@@ -17,6 +17,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -215,6 +216,248 @@ public class OnchainGiftSale {
                 }, error -> showError(context, currentAccount, resourcesProvider, sheet.getBulletinFactory(), error, fixed))
                 .show();
         });
+    }
+
+    /**
+     * Whether a listing for Stars can be paid with Grams from the built-in wallet (appConfig
+     * stars_resale_ton_topup_enabled): a Stars listing that isn't an on-chain lot, for oneself or another user.
+     */
+    public static boolean canPayStarsLotFromWallet(int currentAccount, TL_stars.TL_starGiftUnique gift, long recipientId) {
+        if (gift == null || TextUtils.isEmpty(gift.slug) || gift.resale_ton_only || isOnchainLot(gift) || gift.onchain_sale || gift.fixed_sale) {
+            return false;
+        }
+        if (recipientId < 0) return false;
+        final AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;
+        return config.starsResaleTonTopupEnabled.get() && config.walletAvailable.get()
+            && gift.getResellAmount(AmountUtils.Currency.STARS).asDecimal() > 0;
+    }
+
+    /**
+     * Pays a listing for Stars with Grams from the built-in wallet: buyStarGiftOnchain on a Stars lot quotes the
+     * amount by the current Stars rate and gives a top-up address and the body that names the payment. Once the
+     * payment is seen the server credits the listing's price in Stars and buys the gift with them (for
+     * {@code recipientId} when it isn't 0 or the own id); the outcome comes with the usual updates, and when the gift
+     * is gone meanwhile the Stars stay on the balance. The quote is asked again before the wallet signs.
+     *
+     * @param onSent the payment left (not confirmed by the network yet): the sheets can close
+     * @param onPaid the payment went through on-chain
+     */
+    public static void buyStarsLot(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long recipientId, TLRPC.TL_textWithEntities caption, boolean showName,
+                                   Theme.ResourcesProvider resourcesProvider, Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent, Runnable onPaid) {
+        if (gift == null || TextUtils.isEmpty(gift.slug) || recipientId < 0) return;
+        final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
+        final long toId = recipientId != 0 && recipientId != selfId ? recipientId : 0;
+        final TLRPC.InputPeer peer = toId != 0 ? MessagesController.getInstance(currentAccount).getInputPeer(toId) : null;
+        if (toId != 0 && peer == null) return;
+        if (isStarsLotPaymentInFlight(currentAccount, gift.slug)) {
+            showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorInProgress));
+            return;
+        }
+        final long stars = (long) gift.getResellAmount(AmountUtils.Currency.STARS).asDecimal();
+        final String name = giftName(gift);
+        quoteStarsLot(currentAccount, gift, peer, caption, showName, 0, setLoading, (message, error) -> {
+            if (message == null) {
+                showStarsLotError(context, currentAccount, resourcesProvider, bulletins, error, toId);
+                return;
+            }
+            if (!OnchainGiftConfirmSheet.checkBalance(context, currentAccount, resourcesProvider, bulletins, message.amount, R.string.GiftOnchainNotEnoughToBuy)) {
+                return;
+            }
+            final long quoted = message.amount;
+            final OnchainGiftConfirmSheet sheet = new OnchainGiftConfirmSheet(context, currentAccount, gift, resourcesProvider);
+            final String starsText = LocaleController.formatPluralStringComma("Stars", (int) stars);
+            final String gramsText = formatString(R.string.GiftOnchainGramAmount, AmountUtils.Amount.fromNano(quoted, AmountUtils.Currency.TON).asFormatString());
+            sheet.setTexts(getString(R.string.GiftStarsLotConfirmTitle), AndroidUtilities.replaceTags(toId != 0 ?
+                formatString(R.string.GiftStarsLotConfirmTextTo, name, starsText, gramsText, DialogObject.getShortName(currentAccount, toId)) :
+                formatString(R.string.GiftStarsLotConfirmText, name, starsText, gramsText)));
+            sheet.tableView.addRow(getString(R.string.GiftOnchainRowPrice), StarsIntroActivity.replaceStarsWithPlain("⭐️ " + LocaleController.formatNumber(stars, ','), .8f));
+            sheet.tableView.addRow(getString(R.string.GiftStarsLotRowPay), gramWithUsd(quoted));
+            if (toId != 0) {
+                sheet.tableView.addRow(getString(R.string.WalletRecipient), DialogObject.getName(currentAccount, toId));
+                if (caption != null && !TextUtils.isEmpty(caption.text)) {
+                    final CharSequence text = new SpannableStringBuilder(caption.text);
+                    org.telegram.messenger.MessageObject.addEntitiesToText(text, caption.entities, false, false, false, false);
+                    sheet.tableView.addRow(getString(R.string.Message), org.telegram.messenger.Emoji.replaceEmoji(text, null, false));
+                }
+            } else {
+                sheet.tableView.addRow(getString(R.string.GiftOnchainRowYouReceive), name);
+            }
+            addAttributeRows(sheet, gift);
+            sheet.setNote(formatString(R.string.GiftStarsLotNote, starsText))
+                .setConfirmText(formatString(R.string.GiftStarsLotPayButton, gramsText))
+                .setNotEnoughText(R.string.GiftOnchainNotEnoughToBuy)
+                .setMessage(message)
+                // the quote again, with the amount shown: the payment must be exactly what the server expects now
+                .setBeforeSend(done -> quoteStarsLot(currentAccount, gift, peer, caption, showName, quoted, null, (fresh, err) -> {
+                    if (fresh != null && fresh.amount == quoted) {
+                        done.run(fresh);
+                        return;
+                    }
+                    done.run(null);
+                    if (fresh != null || err != null && "STARGIFT_ONCHAIN_PRICE_CHANGED".equals(err.text)) {
+                        // the rate moved: the sheet again with the new amount
+                        sheet.dismiss();
+                        showGlobalBulletin(gift, getString(R.string.GiftStarsLotErrorPriceChanged));
+                        buyStarsLot(context, currentAccount, gift, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onPaid);
+                    } else {
+                        showStarsLotError(context, currentAccount, resourcesProvider, sheet.getBulletinFactory(), err, toId);
+                    }
+                }))
+                .setCallbacks(() -> {
+                    markStarsLotPayment(currentAccount, gift.slug, true);
+                    watchStarsLotPurchase(currentAccount, gift.slug, toId != 0 ? toId : selfId);
+                    if (onSent != null) onSent.run();
+                    showGlobalBulletin(gift, formatString(R.string.GiftStarsLotSent, name));
+                }, success -> {
+                    if (!success) {
+                        // failed on-chain: nothing was credited, the lot can be paid again
+                        markStarsLotPayment(currentAccount, gift.slug, false);
+                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainFailed, name));
+                        return;
+                    }
+                    // the lot left the seller's lists once the server bought it with the credited Stars
+                    StarsController.getInstance(currentAccount).invalidateProfileGiftsWith(gift.slug);
+                    if (onPaid != null) onPaid.run();
+                    showGlobalBulletin(gift, formatString(R.string.GiftStarsLotPaid, name));
+                }, sendError -> {
+                    if (GramWallet.ERROR_SEND_UNCERTAIN.equals(sendError)) {
+                        markStarsLotPayment(currentAccount, gift.slug, true);
+                        watchStarsLotPurchase(currentAccount, gift.slug, toId != 0 ? toId : selfId);
+                    }
+                    showStarsLotError(context, currentAccount, resourcesProvider, sheet.getBulletinFactory(), sendError, toId);
+                })
+                .show();
+        });
+    }
+
+    /** How long a sent payment for a Stars lot keeps the same lot from being paid again. */
+    private static final long STARS_LOT_PAYMENT_HOLD_MS = 10 * 60 * 1000L;
+    /** account + slug of Stars lots paid from the wallet: when the payment left (elapsedRealtime). */
+    private static final java.util.HashMap<String, Long> starsLotPayments = new java.util.HashMap<>();
+
+    /**
+     * A payment for this lot left the wallet a short while ago: a second one would be a separate top-up (a payment
+     * repeated with the same comment is never credited, a new quote converts more Grams to Stars), so it waits.
+     */
+    private static boolean isStarsLotPaymentInFlight(int currentAccount, String slug) {
+        final Long sent = starsLotPayments.get(currentAccount + "_" + slug);
+        if (sent == null) return false;
+        if (android.os.SystemClock.elapsedRealtime() - sent > STARS_LOT_PAYMENT_HOLD_MS) {
+            starsLotPayments.remove(currentAccount + "_" + slug);
+            return false;
+        }
+        return true;
+    }
+
+    private static void markStarsLotPayment(int currentAccount, String slug, boolean sent) {
+        if (sent) {
+            starsLotPayments.put(currentAccount + "_" + slug, android.os.SystemClock.elapsedRealtime());
+        } else {
+            starsLotPayments.remove(currentAccount + "_" + slug);
+        }
+    }
+
+    /**
+     * The gift bought with the credited Stars comes later than the payment's confirmation, as the service message
+     * (messageActionStarGiftUnique) in the dialog with the owner: the profile lists of the owner and of the seller
+     * reload once it arrives.
+     */
+    private static void watchStarsLotPurchase(int currentAccount, String slug, long ownerId) {
+        final NotificationCenter center = NotificationCenter.getInstance(currentAccount);
+        final NotificationCenter.NotificationCenterDelegate[] observer = new NotificationCenter.NotificationCenterDelegate[1];
+        final Runnable stop = () -> {
+            if (observer[0] != null) {
+                center.removeObserver(observer[0], NotificationCenter.didReceiveNewMessages);
+                observer[0] = null;
+            }
+        };
+        observer[0] = (id, account, args) -> {
+            if (id != NotificationCenter.didReceiveNewMessages || args.length < 2 || !(args[1] instanceof java.util.ArrayList)) return;
+            for (Object o : (java.util.ArrayList<?>) args[1]) {
+                if (!(o instanceof org.telegram.messenger.MessageObject)) continue;
+                final TLRPC.Message message = ((org.telegram.messenger.MessageObject) o).messageOwner;
+                if (message == null || !(message.action instanceof TLRPC.TL_messageActionStarGiftUnique)) continue;
+                final TL_stars.StarGift bought = ((TLRPC.TL_messageActionStarGiftUnique) message.action).gift;
+                if (!(bought instanceof TL_stars.TL_starGiftUnique) || !TextUtils.equals(slug, ((TL_stars.TL_starGiftUnique) bought).slug)) continue;
+                final StarsController stars = StarsController.getInstance(currentAccount);
+                stars.invalidateProfileGiftsWith(slug);
+                stars.invalidateProfileGifts(ownerId);
+                stop.run();
+                return;
+            }
+        };
+        center.addObserver(observer[0], NotificationCenter.didReceiveNewMessages);
+        AndroidUtilities.runOnUIThread(stop, STARS_LOT_PAYMENT_HOLD_MS);
+    }
+
+    /** buyStarGiftOnchain for a Stars lot: the wallet's message to the top-up address, or the error. */
+    private static void quoteStarsLot(int currentAccount, TL_stars.TL_starGiftUnique gift, TLRPC.InputPeer peer, TLRPC.TL_textWithEntities caption, boolean showName,
+                                      long expectedAmount, Utilities.Callback<Boolean> setLoading, Utilities.Callback2<GramWallet.PreparedMessage, TLRPC.TL_error> done) {
+        final TL_stars.buyStarGiftOnchain req = new TL_stars.buyStarGiftOnchain();
+        req.slug = gift.slug;
+        req.expected_amount = expectedAmount;
+        req.peer = peer;
+        req.message = caption;
+        req.show_name = showName;
+        if (setLoading != null) setLoading.run(true);
+        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
+            if (setLoading != null) setLoading.run(false);
+            GramWallet.PreparedMessage message = null;
+            if (response instanceof TL_stars.TL_payments_starGiftOnchainSalePayload) {
+                final TL_stars.TL_payments_starGiftOnchainSalePayload payload = (TL_stars.TL_payments_starGiftOnchainSalePayload) response;
+                // nft_address is the top-up address here, payload the body that names the payment
+                // without the body the payment carries no comment naming it and is never credited; this branch has no
+                // gasless variant
+                if (!TextUtils.isEmpty(payload.nft_address) && payload.amount > 0 && payload.payload != null && payload.payload.length > 0 && !payload.gasless_available) {
+                    message = GramWallet.PreparedMessage.of(payload);
+                }
+            }
+            if (message == null) {
+                if (error == null) {
+                    error = new TLRPC.TL_error();
+                    error.text = GramWallet.ERROR_UNSUPPORTED_SEND_MODE;
+                }
+                done.run(null, error);
+                return;
+            }
+            // the wallet's history shows a purchase while it is being sent, not a transfer to an address
+            message.withPending(new TL_wallet.walletOnchainGiftActionBuy(), gift).asTopUp();
+            done.run(message, null);
+        }, ConnectionsManager.RequestFlagFailOnServerErrors);
+    }
+
+    private static void showStarsLotError(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, Object error, long toId) {
+        final String text = error instanceof TLRPC.TL_error ? ((TLRPC.TL_error) error).text : error instanceof String ? (String) error : null;
+        if (text == null) {
+            showError(context, currentAccount, resourcesProvider, bulletins, (TLRPC.TL_error) null);
+            return;
+        }
+        switch (text) {
+            case "STARGIFT_ONCHAIN_SALE_DISABLED":
+                showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorDisabled));
+                return;
+            case "STARGIFT_ONCHAIN_PRICE_CHANGED":
+                showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorPriceChanged));
+                return;
+            case "STARGIFT_NOT_FOUND":
+            case "STARGIFT_RESELL_NOT_ALLOWED":
+                if (bulletins != null) {
+                    bulletins.createErrorBulletin(getString(R.string.GiftStarsLotErrorGone), resourcesProvider).show();
+                } else {
+                    showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorGone));
+                }
+                return;
+            case "USER_DISALLOWED_STARGIFTS":
+                showAlert(context, resourcesProvider, formatString(R.string.GiftStarsLotErrorDisallowed, toId != 0 ? DialogObject.getShortName(currentAccount, toId) : ""));
+                return;
+            case "STARGIFT_MESSAGE_INVALID":
+                showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorMessage));
+                return;
+            case "PEER_INVALID":
+                showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorRecipient));
+                return;
+        }
+        showError(context, currentAccount, resourcesProvider, bulletins, text, null);
     }
 
     /**
@@ -570,6 +813,10 @@ public class OnchainGiftSale {
             case "WALLET_TRANSFER_SEND_FAILED": // wallet.sendTransfer: the server didn't take the signed message
                 // over the confirmation sheet, which stays open for another try
                 text = getString(R.string.GiftOnchainErrorSendFailed);
+                break;
+            case GramWallet.ERROR_SEND_UNCERTAIN:
+                // the sheet closed: the payment may still go through, so no retry before the wallet's history shows it
+                text = getString(R.string.GiftOnchainErrorSendUncertain);
                 break;
             case GramWallet.ERROR_CANCELLED:
             case "PASSCODE_FAILED": // the passcode sheet closed without the passcode

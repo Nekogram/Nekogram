@@ -1035,7 +1035,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(lastReqId, true);
                 lastReqId = 0;
             }
-            boolean serverStickersOnly = MessagesController.getInstance(currentAccount).suggestStickersApiOnly;
+            boolean serverStickersOnly = MessagesController.getInstance(currentAccount).config.suggestStickersApiOnly.get();
 
             delayLocalResults = false;
             if (!serverStickersOnly) {

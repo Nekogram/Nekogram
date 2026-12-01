@@ -79,6 +79,10 @@ final class AudioRecorderV2Controller {
                                 listener.onRecordingResumed();
                             }
                             completePendingFinish(state);
+                            if (pendingPause && !finishRequested) { // [PAUSE-WHILE-RESUMING]
+                                pendingPause = false;
+                                session.pauseRecording();
+                            }
                         }
                     }
 
@@ -185,8 +189,17 @@ final class AudioRecorderV2Controller {
         return session.start();
     }
 
+    // [PAUSE-WHILE-RESUMING] user 11-25: a pause tap in the first second after a resume (the session still RESUMING /
+    // STARTING) was dropped — it is kept and applied as soon as capture is running again
+    private boolean pendingPause;
+
     boolean togglePause() {
         AudioRecordingSession.State state = session.getStateInfo().getState();
+        if (state == AudioRecordingSession.State.RESUMING) { // only a resume (a start's own toggles must stay no-ops)
+            pendingPause = !pendingPause;
+            return true;
+        }
+        pendingPause = false;
         if (state == AudioRecordingSession.State.RECORDING) {
             return session.pauseRecording();
         }

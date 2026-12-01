@@ -386,7 +386,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             forum = currentChat.forum;
             forumTabs = currentChat.forum_tabs;
             forumSidebar = currentChat.forum_sidebar;
-            canForum = userId == 0 && (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().forumUpgradeParticipantsMin) && (info == null || info.linked_chat_id == 0);
+            canForum = userId == 0 && (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().config.forumUpgradeParticipantsMin.get()) && (info == null || info.linked_chat_id == 0);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatSwitchedForum);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatAvailableReactionsUpdated);
@@ -957,7 +957,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 autoTranslationCell.setTextAndCheckAndIcon(getString(R.string.ChannelAutotranslation), currentChat.autotranslation, R.drawable.msg_translate, false);
                 getMessagesController().getBoostsController().getBoostsStats(dialogId, boostsStatus -> {
                     if (boostsStatus != null) {
-                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().channelAutotranslationLevelMin ? R.drawable.permission_locked : 0);
+                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get() ? R.drawable.permission_locked : 0);
                     }
                 });
                 typeEditContainer.addView(autoTranslationCell, LayoutHelper.createLinear(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -976,9 +976,9 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                             currentChat.level = boostsStatus.level;
                             getMessagesController().putChat(currentChat, false);
                         }
-                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().channelAutotranslationLevelMin ? R.drawable.permission_locked : 0);
+                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get() ? R.drawable.permission_locked : 0);
 
-                        if (newValue && boostsStatus.level < getMessagesController().channelAutotranslationLevelMin) {
+                        if (newValue && boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get()) {
                             autoTranslationCell.setChecked(false);
                             loading[0] = false;
                             getMessagesController().getBoostsController().userCanBoostChannel(dialogId, boostsStatus, canApplyBoost -> {
@@ -1107,7 +1107,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                         if (!(info == null || info.linked_chat_id == 0)) {
                             text = AndroidUtilities.replaceTags(getString("ChannelTopicsDiscussionForbidden", R.string.ChannelTopicsDiscussionForbidden));
                         } else {
-                            text = AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelTopicsForbidden", getMessagesController().forumUpgradeParticipantsMin));
+                            text = AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelTopicsForbidden", getMessagesController().config.forumUpgradeParticipantsMin.get()));
                         }
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.topics, text).show();
                         try {
@@ -1335,7 +1335,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (channelAffiliateProgramsCell != null) {
                 infoContainer.addView(channelAffiliateProgramsCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             }
-            if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+            if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
                 channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
             }
             if (logCell != null) {
@@ -1367,7 +1367,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (userInfo != null) {
                 botAffiliateProgramCell.setValue(userInfo.starref_program == null ? getString(R.string.AffiliateProgramBotOff) : String.format(Locale.US, "%.1f%%", userInfo.starref_program.commission_permille / 10.0f), false);
             }
-            if (!getMessagesController().starrefProgramAllowed) {
+            if (!getMessagesController().config.starrefProgramAllowed.get()) {
                 botAffiliateProgramCell.setVisibility(View.GONE);
             }
 
@@ -1794,7 +1794,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().checkCurrentImageVisibility();
         }
-        if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+        if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
             channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
         }
     }
@@ -1804,7 +1804,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             canForum = false;
             return;
         }
-        canForum = (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().forumUpgradeParticipantsMin) && (info == null || info.linked_chat_id == 0);
+        canForum = (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().config.forumUpgradeParticipantsMin.get()) && (info == null || info.linked_chat_id == 0);
         if (forumsCell != null) {
             forumsCell.getCheckBox().setIcon(canForum ? 0 : R.drawable.permission_locked);
         }
@@ -2306,7 +2306,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             availableReactions = info.available_reactions;
             preloadedReactions.clear();
             preloadedReactions.addAll(ReactionsUtils.startPreloadReactions(currentChat, info));
-            if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+            if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
                 channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
             }
         }

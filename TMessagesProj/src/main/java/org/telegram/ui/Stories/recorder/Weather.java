@@ -399,7 +399,7 @@ public class Weather {
 
         final MessagesController messagesController = MessagesController.getInstance(UserConfig.selectedAccount);
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(UserConfig.selectedAccount);
-        final String username = messagesController.weatherSearchUsername;
+        final String username = messagesController.config.weatherSearchUsername.get();
 
         final TLRPC.User[] bot = new TLRPC.User[] { messagesController.getUser(username) };
         Runnable request = () -> {

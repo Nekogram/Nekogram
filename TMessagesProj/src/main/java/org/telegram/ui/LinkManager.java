@@ -892,7 +892,7 @@ public class LinkManager {
                 return true;
             }
 
-            if (!MessagesController.getInstance(currentAccount).autoarchiveAvailable && "archive-and-mute".equalsIgnoreCase(second)) {
+            if (!MessagesController.getInstance(currentAccount).config.autoarchiveAvailable.get() && "archive-and-mute".equalsIgnoreCase(second)) {
                 // TODO ???
                 return true;
             }

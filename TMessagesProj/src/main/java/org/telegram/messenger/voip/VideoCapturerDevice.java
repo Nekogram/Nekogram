@@ -48,6 +48,7 @@ public class VideoCapturerDevice {
 
     private static VideoCapturerDevice[] instance = new VideoCapturerDevice[2];
     private CapturerObserver nativeCapturerObserver;
+    private CameraRotationObserver cameraRotationObserver;
 
     public VideoCapturerDevice(boolean screencast) {
         if (Build.VERSION.SDK_INT < 18) {
@@ -145,7 +146,7 @@ public class VideoCapturerDevice {
                     return;
                 }
                 if (videoCapturer == null) {
-                    videoCapturer = new ScreenCapturerAndroid(mediaProjectionPermissionResultData, new MediaProjection.Callback() {
+                    videoCapturer = new ScreenCapturer(mediaProjectionPermissionResultData, new MediaProjection.Callback() {
                         @Override
                         public void onStop() {
                             AndroidUtilities.runOnUIThread(() -> {
@@ -232,13 +233,19 @@ public class VideoCapturerDevice {
                             return;
                         }
                         nativeCapturerObserver = nativeGetJavaVideoCapturerObserver(nativePtr);
-                        videoCapturer.initialize(videoCapturerSurfaceTextureHelper, ApplicationLoader.applicationContext, nativeCapturerObserver);
+                        cameraRotationObserver = new CameraRotationObserver(nativeCapturerObserver, enumerator.isFrontFacing(cameraName));
+                        videoCapturer.initialize(videoCapturerSurfaceTextureHelper, ApplicationLoader.applicationContext, cameraRotationObserver);
                         FileLog.d("VideoCapturerDevice init(" + ptr + "): videoCapturer.startCapture CAMERA");
                         videoCapturer.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS);
                     });
                 } else {
                     FileLog.d("VideoCapturerDevice init(" + ptr + "): videoCapturer.switchCamera CAMERA");
-                    handler.post(() -> ((CameraVideoCapturer) videoCapturer).switchCamera(new CameraVideoCapturer.CameraSwitchHandler() {
+                    final boolean frontFacing = enumerator.isFrontFacing(cameraName);
+                    handler.post(() -> {
+                        if (cameraRotationObserver != null) {
+                            cameraRotationObserver.setFrontFacing(frontFacing);
+                        }
+                        ((CameraVideoCapturer) videoCapturer).switchCamera(new CameraVideoCapturer.CameraSwitchHandler() {
                         @Override
                         public void onCameraSwitchDone(boolean isFrontCamera) {
                             AndroidUtilities.runOnUIThread(() -> {
@@ -250,9 +257,12 @@ public class VideoCapturerDevice {
 
                         @Override
                         public void onCameraSwitchError(String errorDescription) {
-
+                            if (cameraRotationObserver != null) {
+                                cameraRotationObserver.setFrontFacing(!frontFacing);
+                            }
                         }
-                    }, cameraName));
+                    }, cameraName);
+                    });
                 }
             }
         });

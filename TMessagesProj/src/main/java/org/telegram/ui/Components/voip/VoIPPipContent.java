@@ -19,7 +19,7 @@ import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
 import org.telegram.utils.pip.PipTextureView;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer;
 
 import java.util.List;
 

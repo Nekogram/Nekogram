@@ -142,6 +142,8 @@ public class VideoEditedInfo {
         public static final byte TYPE_LINK = 7;
         public static final byte TYPE_WEATHER = 8;
         public static final byte TYPE_VIDEO = 9;
+        public static final byte TYPE_CAPTION = 11; // a text shown from captionStart to captionEnd (ms of the video)
+        private static final byte TYPE_CAPTION_NO_WORDS = 10; // as first saved, without its words: read as TYPE_CAPTION
 
         public byte type;
         public byte subType;
@@ -197,6 +199,10 @@ public class VideoEditedInfo {
         public long roundLeft;
         public long roundRight;
         public long roundDuration;
+
+        public long captionStart;
+        public long captionEnd;
+        public int[] captionWords; // 4 ints a word: char start, char end (in text), start ms, end ms (of the video)
 
         public int W, H;
         public ReactionsLayoutInBubble.VisibleReaction visibleReaction;
@@ -269,6 +275,17 @@ public class VideoEditedInfo {
                 roundLeft = data.readInt64(exception);
                 roundRight = data.readInt64(exception);
                 roundDuration = data.readInt64(exception);
+            } else if (type == TYPE_CAPTION || type == TYPE_CAPTION_NO_WORDS) {
+                captionStart = data.readInt64(exception);
+                captionEnd = data.readInt64(exception);
+                if (type == TYPE_CAPTION) {
+                    final int wordsCount = data.readInt32(exception);
+                    if (wordsCount > 0 && wordsCount <= 4096) {
+                        captionWords = new int[wordsCount];
+                        for (int i = 0; i < wordsCount; ++i) captionWords[i] = data.readInt32(exception);
+                    }
+                }
+                type = TYPE_CAPTION;
             } else if (type == TYPE_PHOTO) {
                 segmentedPath = data.readString(exception);
                 int magic = data.readInt32(exception);
@@ -345,6 +362,12 @@ public class VideoEditedInfo {
                 data.writeInt64(roundLeft);
                 data.writeInt64(roundRight);
                 data.writeInt64(roundDuration);
+            } else if (type == TYPE_CAPTION) {
+                data.writeInt64(captionStart);
+                data.writeInt64(captionEnd);
+                final int wordsCount = captionWords == null || captionWords.length > 4096 ? 0 : captionWords.length;
+                data.writeInt32(wordsCount);
+                for (int i = 0; i < wordsCount; ++i) data.writeInt32(captionWords[i]);
             } else if (type == TYPE_PHOTO) {
                 data.writeString(segmentedPath);
                 if (crop != null) {
@@ -410,6 +433,9 @@ public class VideoEditedInfo {
             entity.roundDuration = roundDuration;
             entity.roundLeft = roundLeft;
             entity.roundRight = roundRight;
+            entity.captionStart = captionStart;
+            entity.captionEnd = captionEnd;
+            entity.captionWords = captionWords;
             entity.linkSettings = linkSettings;
             entity.weather = weather;
             return entity;

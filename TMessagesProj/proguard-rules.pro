@@ -8,8 +8,7 @@
 -keep @androidx.annotation.Keep class * { *; }
 -keepclasseswithmembers class * { @androidx.annotation.Keep *; }
 
--keep class org.webrtc.* { *; }
--keep class org.webrtc.audio.* { *; }
+# org.webrtc and org.jni_zero: TMessagesProj_Modules/webrtc/consumer-rules.pro
 -keep class org.webrtc.voiceengine.* { *; }
 # org.telegram.messenger: only the names that native code and reflection resolve at runtime.
 # Before changing these rules see TMessagesProj/proguard-checklist.md and run Tools/r8_keep_check.py.

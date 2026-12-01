@@ -50,7 +50,7 @@ public class AccountFrozenAlert {
             return false;
         }
         try {
-            final Matcher m = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?").matcher(MessagesController.getInstance(currentAccount).freezeAppealUrl);
+            final Matcher m = Pattern.compile("t\\.me/([a-zA-Z0-9]+)/?").matcher(MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get());
             return m.find() && username.equalsIgnoreCase(m.group(1));
         } catch (Exception e) {
             FileLog.e(e);
@@ -75,7 +75,7 @@ public class AccountFrozenAlert {
         BottomSheet[] sheet = new BottomSheet[1];
 
         final Runnable openAppeal = () -> {
-            String url = MessagesController.getInstance(currentAccount).freezeAppealUrl;
+            String url = MessagesController.getInstance(currentAccount).config.freezeAppealUrl.get();
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 url = "https://" + url;
             }
@@ -111,7 +111,7 @@ public class AccountFrozenAlert {
         linearLayout.addView(featureCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 0, 0));
 
         featureCell = new ExplainStarsSheet.FeatureCell(context, ExplainStarsSheet.FeatureCell.STYLE_SHEET, resourcesProvider);
-        featureCell.set(R.drawable.menu_feature_hourglass, getString(R.string.AccountFrozen3Title), replaceSingleTag(formatString(R.string.AccountFrozen3Text, formatYearMonthDay(MessagesController.getInstance(currentAccount).freezeUntilDate, true)), openAppeal::run));
+        featureCell.set(R.drawable.menu_feature_hourglass, getString(R.string.AccountFrozen3Title), replaceSingleTag(formatString(R.string.AccountFrozen3Text, formatYearMonthDay(MessagesController.getInstance(currentAccount).config.freezeUntilDate.get(), true)), openAppeal::run));
         linearLayout.addView(featureCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 0, 0));
 
         ButtonWithCounterView button = new ButtonWithCounterView(context, true, resourcesProvider);

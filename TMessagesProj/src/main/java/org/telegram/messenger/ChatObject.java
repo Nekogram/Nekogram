@@ -571,7 +571,7 @@ public class ChatObject {
             final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = nextLoadOffset != null ? nextLoadOffset : "";
-            req.limit = isConference ? currentAccount.getMessagesController().conferenceCallSizeLimit : 20;
+            req.limit = isConference ? currentAccount.getMessagesController().config.conferenceCallSizeLimit.get() : 20;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loadingMembers = false;
                 if (fromBegin) {

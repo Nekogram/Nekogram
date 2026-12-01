@@ -93,8 +93,18 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
         updateBalance(false);
     }
 
+    private boolean walletTon;
+
+    /** In Grams the built-in wallet's balance instead of the Gram earnings', in the cloud's own look. */
+    public void setWalletTon(boolean walletTon, boolean animated) {
+        if (this.walletTon != walletTon) {
+            this.walletTon = walletTon;
+            updateBalance(animated);
+        }
+    }
+
     private void updateBalance(boolean animated) {
-        final AmountUtils.Amount balance = walletBalance ?
+        final AmountUtils.Amount balance = walletBalance || walletTon && currency == AmountUtils.Currency.TON ?
             AmountUtils.Amount.fromNano(org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).getBalance(), AmountUtils.Currency.TON) :
             StarsController.getInstance(currentAccount, currency).getBalanceAmount();
 
@@ -113,7 +123,7 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
                 new StarsIntroActivity.StarsOptionsSheet(getContext(), resourcesProvider).show();
             }), true, dp(8f / 3f), dp(1)));
         } else if (currency == AmountUtils.Currency.TON) {
-            textView1.setText(StarsIntroActivity.replaceStarsWithPlain(true, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.Gift2MessageStarsInfoTON, balance.asDecimalString())), .60f, coloredImageSpansTon));
+            textView1.setText(StarsIntroActivity.replaceStarsWithPlain(true, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.Gift2MessageStarsInfoTON, walletTon ? balance.round(2).asFormatString(',') : balance.asDecimalString())), .60f, coloredImageSpansTon));
             coloredImageSpansTon[0].setColorKey(Theme.key_undo_cancelColor);
 
             final StringBuilder sb = new StringBuilder(10);
@@ -150,7 +160,7 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.starBalanceUpdated || id == NotificationCenter.walletUpdate && walletBalance) {
+        if (id == NotificationCenter.starBalanceUpdated || id == NotificationCenter.walletUpdate && (walletBalance || walletTon)) {
             updateBalance(true);
         }
     }

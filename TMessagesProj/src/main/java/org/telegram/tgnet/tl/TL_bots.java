@@ -1193,10 +1193,8 @@ public class TL_bots {
     }
 
     public static class checkUsername extends TLMethod<TLRPC.Bool> {
-        public static final int constructor = 0xe3ac4c61;
+        public static final int constructor = 0x87f2219b;
 
-        public int flags;
-        public boolean additional;
         public String username;
 
         @Override
@@ -1207,8 +1205,6 @@ public class TL_bots {
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, additional);
-            stream.writeInt32(flags);
             stream.writeString(username);
         }
     }
@@ -1261,9 +1257,9 @@ public class TL_bots {
     }
 
     public static class exportBotToken extends TLMethod<TL_bots.exportedBotToken> {
-        public static final int constructor = 0xbd0d99eb;
+        public static final int constructor = 0x63b089;
 
-        public TLRPC.InputUser bot;
+        public long bot_id;
         public boolean revoke;
 
         @Override
@@ -1274,7 +1270,7 @@ public class TL_bots {
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
-            bot.serializeToStream(stream);
+            stream.writeInt64(bot_id);
             stream.writeBool(revoke);
         }
     }
@@ -1329,6 +1325,139 @@ public class TL_bots {
             stream.writeInt32(constructor);
             bot.serializeToStream(stream);
             stream.writeString(username);
+        }
+    }
+
+    /** The widget a bot shows full screen on its profile page (widget-sandbox docs/sdk-v1.md §2.19, §5.15). */
+    public static class TL_botProfileWidget extends TLObject {
+        public static final int constructor = 0x7c1a8022;
+
+        public int flags;
+        public boolean can_query;
+        public boolean background_query;
+        public byte[] payload;
+        public String public_data;
+        public long public_data_hash;
+        public String chat_data;
+
+        public static TL_botProfileWidget TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final TL_botProfileWidget result = TL_botProfileWidget.constructor != constructor ? null : new TL_botProfileWidget();
+            return TLdeserialize(TL_botProfileWidget.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            can_query = hasFlag(flags, FLAG_0);
+            background_query = hasFlag(flags, FLAG_1);
+            payload = stream.readByteArray(exception);
+            if (hasFlag(flags, FLAG_2)) {
+                public_data = stream.readString(exception);
+                public_data_hash = stream.readInt64(exception);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                chat_data = stream.readString(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, can_query);
+            flags = setFlag(flags, FLAG_1, background_query);
+            flags = setFlag(flags, FLAG_2, public_data != null);
+            flags = setFlag(flags, FLAG_3, chat_data != null);
+            stream.writeInt32(flags);
+            stream.writeByteArray(payload);
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeString(public_data);
+                stream.writeInt64(public_data_hash);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                stream.writeString(chat_data);
+            }
+        }
+    }
+
+    public static class getProfileWidgetQueryAnswer extends TLMethod<TLRPC.TL_messages_botWidgetQueryAnswer> {
+        public static final int constructor = 0x85748074;
+
+        public TLRPC.InputUser bot;
+        public TLRPC.WidgetQueryType query_type;
+        public byte[] data;
+
+        @Override
+        public TLRPC.TL_messages_botWidgetQueryAnswer deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.TL_messages_botWidgetQueryAnswer.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            bot.serializeToStream(stream);
+            query_type.serializeToStream(stream);
+            stream.writeByteArray(data);
+        }
+    }
+
+    public static class getProfileWidgetPublicData extends TLMethod<TLRPC.messages_WidgetPublicData> {
+        public static final int constructor = 0x72a0d773;
+
+        public TLRPC.InputUser bot;
+        public long hash;
+
+        @Override
+        public TLRPC.messages_WidgetPublicData deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.messages_WidgetPublicData.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            bot.serializeToStream(stream);
+            stream.writeInt64(hash);
+        }
+    }
+
+    public static class editProfileWidgetData extends TLMethod<TLRPC.Bool> {
+        public static final int constructor = 0x35ff9572;
+
+        public int flags;
+        public int cache_time;
+        public String public_data;
+
+        @Override
+        public TLRPC.Bool deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt32(cache_time);
+            }
+            stream.writeString(public_data);
+        }
+    }
+
+    public static class editProfileWidgetChatData extends TLMethod<TLRPC.Bool> {
+        public static final int constructor = 0xfcc22359;
+
+        public TLRPC.InputUser user_id;
+        public String chat_data;
+
+        @Override
+        public TLRPC.Bool deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            user_id.serializeToStream(stream);
+            stream.writeString(chat_data);
         }
     }
 }

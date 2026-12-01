@@ -12,10 +12,9 @@ import androidx.annotation.Nullable;
  * TextureView that keeps its SurfaceTexture alive across detach / reattach, so the view
  * can move between windows while the producer (ExoPlayer) keeps rendering into it.
  *
- * The texture is either adopted from another TextureView ({@link #adoptSurfaceTexture}, after
- * that view has been detached) or created by this view itself on its first draw. In both cases
- * it is never released on detach; the external listener (e.g. ExoPlayer) does not get
- * {@code onSurfaceTextureDestroyed} for it, so the producer keeps its Surface.
+ * The texture is created by this view on its first draw and never released on detach; the
+ * external listener (e.g. ExoPlayer) does not get {@code onSurfaceTextureDestroyed} for it, so
+ * the producer keeps its Surface.
  */
 @SuppressLint("ViewConstructor")
 public class PipTextureView extends TextureView implements TextureView.SurfaceTextureListener {
@@ -28,13 +27,6 @@ public class PipTextureView extends TextureView implements TextureView.SurfaceTe
         super(context);
         setOpaque(false);
         super.setSurfaceTextureListener(this);
-    }
-
-    public void adoptSurfaceTexture(@NonNull SurfaceTexture texture) {
-        surfaceTexture = texture;
-        if (getSurfaceTexture() != texture) {
-            setSurfaceTexture(texture);
-        }
     }
 
     /** Must be called while the view is detached from the window. */

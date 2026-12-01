@@ -156,6 +156,14 @@ final class DictationModels {
         return cached();
     }
 
+    /** On a background thread: the list asked for again now (not more than once a minute: then the one known so far),
+     *  whatever its age — tinylid's own update check. */
+    static ArrayList<TLRPC.TL_transcriptionModel> fresh() {
+        final CountDownLatch l = fetch();
+        if (l != null) await(l);
+        return cached();
+    }
+
     private static void await(CountDownLatch l) {
         try {
             l.await(FETCH_WAIT_MS, TimeUnit.MILLISECONDS);

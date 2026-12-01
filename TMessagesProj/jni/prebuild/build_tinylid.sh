@@ -97,10 +97,14 @@ export TZ=UTC
 export LC_ALL=C
 
 objcopy="$NDK_TOOLCHAIN/bin/llvm-objcopy"
-if [ ! -x "$objcopy" ]; then
-  echo "error: llvm-objcopy not found at $objcopy (set ANDROID_NDK_HOME)" >&2
-  exit 1
-fi
+lld="$NDK_TOOLCHAIN/bin/ld.lld"
+ar="$NDK_TOOLCHAIN/bin/llvm-ar"
+for tool in "$objcopy" "$lld" "$ar"; do
+  if [ ! -x "$tool" ]; then
+    echo "error: $(basename "$tool") not found at $tool (set ANDROID_NDK_HOME)" >&2
+    exit 1
+  fi
+done
 
 echo "Building tinylid Android archives"
 echo "  source:    $tinylid_dir"
@@ -149,11 +153,16 @@ for abi in $ABIS; do
 
   mkdir -p "$(dirname "$destination")"
   temporary_archive=$(mktemp "$(dirname "$destination")/.libtinylid.a.XXXXXX")
-  cp "$artifact" "$temporary_archive"
+  # Every Rust staticlib carries its own copy of core / alloc and the allocator shims, and archives from the same rustc
+  # (libwallet_engine.a, libtlottie.a) name them the same → duplicate symbols (__rust_no_alloc_shim_is_unstable_v2,
+  # rust_eh_personality). One pre-linked object instead, with only the C API (tinylid_*) global: the rest is local to
+  # it and can't clash (as build_tinyasr.sh).
+  prelinked="$target_dir/$rust_target/$profile/tinylid.o"
+  "$lld" -r --whole-archive "$artifact" -o "$prelinked"
+  "$objcopy" --wildcard --keep-global-symbol='tinylid_*' "$prelinked"
+  unlink "$temporary_archive"
+  "$ar" rcD "$temporary_archive" "$prelinked"
   chmod 0644 "$temporary_archive"
-  # The no_std C API carries its own (empty) rust_eh_personality, and so does libtlottie.a: weak here, so the
-  # linker keeps one instead of failing on a duplicate symbol.
-  "$objcopy" --weaken-symbol=rust_eh_personality "$temporary_archive"
   mv -f "$temporary_archive" "$destination"
   temporary_archive=
   finalize_archive "$destination"

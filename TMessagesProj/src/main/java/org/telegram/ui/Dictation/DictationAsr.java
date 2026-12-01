@@ -4,8 +4,8 @@
 // any downloaded model it no longer lists. Their files (~35 MB each, + the 2.3 MB VAD) are not in the APK: they come
 // from the server as Documents — from the speech settings (SpeechSettingsActivity),
 // or when a voice recording starts in their languages — kept in the app's files, their updates checked for at most once
-// a day (a model the compiled code can't read is rejected by tinyasr_load). Dictation in their languages runs on them alone; other
-// languages go to the system's speech service only with "Fallback to Google" on. Voice messages can be transcribed
+// a day (a model the compiled code can't read is rejected by tinyasr_load). Dictation runs on them alone: no system / network
+// speech service is ever used. Voice messages can be transcribed
 // with them too ("Transcribe voice messages locally"), with word timings. Models load on their own thread; each
 // dictation / transcription runs on a thread of its own.
 package org.telegram.ui.Dictation;
@@ -153,6 +153,8 @@ public final class DictationAsr {
         // [ASR-VARIANTS] a model none of whose languages is its own best is skipped: another model has each of them, and
         // one in more or more concrete variants (version 2's en-ru-uz "uz", still listed, next to the Uzbek model's
         // "uz-Latn" / "uz-Latin-Russian" / "uz-Cyrl"; its en and ru are en-ru-uk's)
+        // — or one other model has all of its languages, as well, and more of them ("id", still listed or downloaded, next
+        // to "id-ms")
         for (boolean changed = true; changed; ) {
             changed = false;
             for (Model m : out) {
@@ -168,6 +170,13 @@ public final class DictationAsr {
                         break;
                     }
                     worse |= best > q;
+                }
+                // a model another one holds whole, and more ("id" next to "id-ms"): the larger one alone
+                for (Model o : out) {
+                    if (worse || o == m || o.langs.length <= m.langs.length) continue;
+                    boolean holds = true;
+                    for (String l : m.langs) holds &= quality(o, l) >= quality(m, l);
+                    if (holds) covered = worse = true;
                 }
                 if (covered && worse) {
                     out.remove(m);
@@ -306,6 +315,16 @@ public final class DictationAsr {
         prefs().edit().putBoolean("asr_auto", on).apply();
     }
 
+    /** Betas, for debugging (the speech settings' "Show Detected Languages", off by default): a dictation shows
+     *  tinylid's last verdict — its top languages, how sure, and how much speech it heard — above its buttons. */
+    public static boolean isShowDetected() {
+        return (org.telegram.messenger.BuildVars.DEBUG_VERSION || org.telegram.messenger.BuildVars.isBetaApp()) && prefs().getBoolean("asr_show_detected", false);
+    }
+
+    public static void setShowDetected(boolean on) {
+        prefs().edit().putBoolean("asr_show_detected", on).apply();
+    }
+
     /** The server has speech models: without them none of the speech features (dictation, the voice recording's live
      *  transcript, call captions, local transcription, the speech settings) is shown. */
     public static boolean isSupported() {
@@ -339,26 +358,16 @@ public final class DictationAsr {
         return isAllowed(account) && DictationModels.hasModels();
     }
 
-    /** One setting for Premium (default off: the server transcribes), one without (default on), so buying or losing
-     *  Premium switches to the other's. */
-    private static String localTranscriptionKey(int account) {
-        return org.telegram.messenger.UserConfig.getInstance(account).isPremium() ? "asr_local_premium" : "asr_local_free";
-    }
-
+    /** Premium picks (default off: the server transcribes); without Premium it's always on the device (Cloud-based is
+     *  Premium's), so buying or losing Premium switches to the other's. */
     public static boolean isLocalTranscription(int account) {
-        return prefs().getBoolean(localTranscriptionKey(account), !org.telegram.messenger.UserConfig.getInstance(account).isPremium());
+        if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium()) return true;
+        return prefs().getBoolean("asr_local_premium", false);
     }
 
     public static void setLocalTranscription(int account, boolean on) {
-        prefs().edit().putBoolean(localTranscriptionKey(account), on).apply();
-    }
-
-    public static boolean isGoogleFallback() {
-        return prefs().getBoolean("asr_google", false);
-    }
-
-    public static void setGoogleFallback(boolean on) {
-        prefs().edit().putBoolean("asr_google", on).apply();
+        if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium()) return;
+        prefs().edit().putBoolean("asr_local_premium", on).apply();
     }
 
     /** Without Auto-Detect: the language is one dictation picks from (picked by hand — its model downloading if it
@@ -513,7 +522,16 @@ public final class DictationAsr {
     /** From the settings: download {@code m} now. */
     public static void download(Model m) {
         if (m == null || isDownloaded(m)) return;
+        prefs().edit().putBoolean("tinyasr_manual_" + m.name, true).apply();
         download(m, false);
+    }
+
+    /** {@code m} was asked for by hand (Download in the settings, a language picked in a dictation's menu), not downloaded
+     *  by itself (a keyboard's language, tinylid's verdict on a voice message or in a call): only such a model gives a
+     *  dictation's Auto-Detect languages beyond the keyboard's; one that came by itself serves voice messages and
+     *  captions. One downloaded before this was remembered counts as come by itself. */
+    public static boolean isManual(Model m) {
+        return m != null && prefs().getBoolean("tinyasr_manual_" + m.name, false);
     }
 
     /** A downloaded model (or the VAD it runs with) has a newer file on the server, not downloaded by itself (off Wi-Fi
@@ -539,7 +557,7 @@ public final class DictationAsr {
         return null;
     }
 
-    /** Betas: removes the downloaded files (models in use are freed once nothing runs on them). */
+    /** Removes the downloaded files (models in use are freed once nothing runs on them). */
     public static void deleteAll() {
         for (Model m : models()) {
             synchronized (m) {
@@ -561,7 +579,7 @@ public final class DictationAsr {
         DictationLid.delete(ApplicationLoader.applicationContext);
         final SharedPreferences.Editor e = prefs().edit();
         for (String key : prefs().getAll().keySet()) {
-            if (key.startsWith("tinyasr_etag_") || key.startsWith("tinyasr_checked_")) e.remove(key);
+            if (key.startsWith("tinyasr_etag_") || key.startsWith("tinyasr_checked_") || key.startsWith("tinyasr_manual_")) e.remove(key);
         }
         e.apply();
         DictationModels.forgetAll();
@@ -603,10 +621,9 @@ public final class DictationAsr {
 
     /**
      * Dictation: with Auto-Detect, the candidates' languages (app, keyboard, device…) of the model of the first one tinyasr
-     * knows; without it, the languages switched on in the settings. Null: the system's speech service — only with
-     * {@code allowFallback} and "Fallback to Google" on, when the first candidate is a language tinyasr doesn't know.
+     * knows; without it, the languages switched on in the settings. Null: the server's model list isn't known yet.
      */
-    public static Route route(List<String> candidates, boolean allowFallback) {
+    public static Route route(List<String> candidates) {
         final ArrayList<String> cand = new ArrayList<>();
         if (candidates != null) {
             for (String c : candidates) {
@@ -630,7 +647,6 @@ public final class DictationAsr {
                 return route(first, enabled, cand);
             }
         }
-        if (allowFallback && isGoogleFallback() && (cand.isEmpty() || !supported(cand.get(0)))) return null;
         for (String c : cand) {
             if (supported(c)) return route(c, cand, cand);
         }
@@ -639,13 +655,17 @@ public final class DictationAsr {
             DictationModels.refresh(); // none known yet: maybe next time
             return null;
         }
-        Model m = all[0];
+        Model m = null;
         for (Model d : all) {
-            if (isDownloaded(d)) {
+            if (isDownloaded(d) && isManual(d)) { // one asked for by hand before one that came by itself
                 m = d;
                 break;
             }
         }
+        for (Model d : all) {
+            if (m == null && isDownloaded(d)) m = d;
+        }
+        if (m == null) m = all[0];
         return new Route(m, TextUtils.join(",", m.langs), cand);
     }
 
@@ -677,14 +697,20 @@ public final class DictationAsr {
     /**
      * The model tinylid's language {@code lang} would be recognized with, from {@code base} on: {@code base}'s if it has it,
      * else a downloaded one with it (Auto-Detect uses any downloaded language, not only the candidates), else — for one of
-     * the candidates (app, keyboard…), or with {@code fetch} (tinylid is sure of it) — the one to download. Null: no
-     * model, or one that isn't downloaded for a language nobody asked for, or one {@link #allowed} rules out.
+     * the candidates (app, keyboard…), or with {@code fetch} (tinylid is sure of it; never in a dictation: there only the
+     * keyboard's languages and the models already downloaded) — the one to download. Null: no model, or one that isn't
+     * downloaded for a language nobody asked for, or one {@link #allowed} rules out.
+     * A dictation (not {@code file}, no {@code fetch}) takes a downloaded model only if it was downloaded by hand (see
+     * isManual), or for a candidate, or for a language switched on in the settings: one that came by itself (for a
+     * voice message, a call's captions) doesn't add its languages to the user's own speech.
      */
     private static Model modelFor(String lang, Route base, boolean file, boolean fetch) {
         final List<String> cand = file ? null : base.candidates; // a voice message: not the keyboard's, no sibling rule
         if (base.model.has(lang) && allowed(lang, base.model, cand)) return base.model;
+        final boolean dictation = !file && !fetch;
+        final boolean asked = !dictation || cand != null && cand.contains(lang) || !isAutoDetect() && isLanguageEnabled(lang);
         for (Model c : models()) {
-            if (c.has(lang) && isDownloaded(c) && allowed(lang, c, cand)) return c;
+            if (c.has(lang) && isDownloaded(c) && (asked || isManual(c)) && allowed(lang, c, cand)) return c;
         }
         final Model m = modelOf(lang);
         if (m == null) return null;
@@ -706,9 +732,34 @@ public final class DictationAsr {
         return true;
     }
 
-    /** tinylid's sure language {@code lang}: its route from {@code base} on (see modelFor), or null to stay. */
+    /** A dictation, tinylid's sure language {@code lang}: its route from {@code base} on (see modelFor) — a candidate's
+     *  model or a downloaded one, never one to download for a language the keyboard doesn't have — or null to stay. */
     public static Route routeFor(String lang, Route base) {
+        final Model m = modelFor(lang, base, false, false);
+        return m == null ? null : new Route(m, lang, base.candidates);
+    }
+
+    /** Call captions (someone else's speech), tinylid's sure language {@code lang}: as {@link #routeFor}, but a model
+     *  that isn't downloaded may be (whenReady: with auto-download on). */
+    public static Route routeForCaptions(String lang, Route base) {
         return routeFor(lang, base, false);
+    }
+
+    /**
+     * The languages tinylid picks among in a dictation on {@code base} (for DictationLid.predict): the candidates (app,
+     * keyboard…) and those of {@code lidLangs} with a route from here (see modelFor): the route's model's and the
+     * downloaded models' — not a language whose model would have to be downloaded. The rest gives its probability to
+     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other".
+     */
+    public static String lidLanguages(String[] lidLangs, Route base) {
+        final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (base.candidates != null) out.addAll(base.candidates);
+        if (lidLangs != null) {
+            for (String l : lidLangs) {
+                if (!out.contains(l) && modelFor(l, base, false, false) != null) out.add(l);
+            }
+        }
+        return TextUtils.join(",", out);
     }
 
     private static Route routeFor(String lang, Route base, boolean file) {
@@ -775,11 +826,16 @@ public final class DictationAsr {
 
     /** {@code ready} once {@code m} is loaded (at once if it is), downloading it first when it is missing. */
     public static void whenReady(Model m, Ready ready) {
+        whenReady(m, false, ready);
+    }
+
+    /** {@link #whenReady}; {@code force}: the user asked for it — a missing model downloads on any network. */
+    public static void whenReady(Model m, boolean force, Ready ready) {
         if (m.handle != 0) {
             ready.done(true);
             return;
         }
-        if (!isDownloaded(m) && !DictationModels.canAutoDownload()) { // auto-download off: not by itself
+        if (!isDownloaded(m) && !force && !DictationModels.canAutoDownload()) { // auto-download off: not by itself
             ready.done(false);
             return;
         }
@@ -1264,6 +1320,12 @@ public final class DictationAsr {
         default void onModelMissing() {
             onText(null, null, true);
         }
+
+        /** On the main thread: not transcribed here — tinylid heard a language it doesn't know ("other") or one no
+         *  tinyasr model has; in the model's languages the text would be nonsense. */
+        default void onUnknownLanguage() {
+            onText(null, null, true);
+        }
     }
 
     /** {@code m} can't be had now: not loaded, not on the device, and auto-download is off for this network —
@@ -1276,7 +1338,8 @@ public final class DictationAsr {
      * An .ogg (Opus) voice message → its text, piece by piece; returns a cancel. tinylid hears the message's first 30 s
      * of speech and picks the language (unsure: the languages it considers likely, tinyasr chooses) — whatever the
      * languages picked in the settings (those are the user's own; a message may be in another, its model downloading);
-     * without a verdict, {@code route}.
+     * without a verdict (no tinylid here, too little speech), {@code route}. A language tinylid doesn't know, or one no
+     * model has, isn't transcribed: {@link FileListener#onUnknownLanguage}.
      */
     /** {@link #nativeDecode}, null on an OutOfMemoryError (a long message): this transcription fails, not the app. */
     private static float[] decodeSafely(String path) {
@@ -1303,6 +1366,10 @@ public final class DictationAsr {
             final Route r = !cancelled[0] ? detectRoute(pcm, route) : route;
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancelled[0]) return;
+                if (r == null) {
+                    listener.onUnknownLanguage();
+                    return;
+                }
                 whenReady(r.model, ok -> {
                     if (cancelled[0]) return;
                     if (!ok) {
@@ -1326,10 +1393,51 @@ public final class DictationAsr {
         return () -> cancelled[0] = true;
     }
 
+    // ---------------------------------------------------------------- decoded audio (story captions)
+
+    /**
+     * On a background thread: the route for the speech in {@code pcm} (16 kHz mono), by tinylid's verdict alone. Null:
+     * no verdict (no tinylid here, too little speech), or a language no model has.
+     */
+    public static Route detectRoute(float[] pcm) {
+        DictationLid.ensureForFile(ApplicationLoader.applicationContext);
+        final Route base = route(null);
+        if (base == null || pcm == null || pcm.length == 0) return null;
+        final Route r = detectRoute(pcm, base);
+        return r == base ? null : r; // base: nothing heard, not a verdict
+    }
+
+    /**
+     * {@code pcm} (16 kHz mono) → its text with word timings, piece by piece, on {@code route}; returns a cancel. The
+     * user asked for it: a missing model downloads on any network ({@link #isDownloading}, {@link #progress}).
+     */
+    public static Runnable transcribe(float[] pcm, Route route, FileListener listener) {
+        final boolean[] cancelled = {false};
+        whenReady(route.model, true, ok -> {
+            if (cancelled[0]) return;
+            if (!ok) {
+                listener.onText(null, null, true);
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    transcribe(pcm, route, listener, cancelled);
+                } catch (Throwable e) {
+                    Log.e(TAG, "tinyasr: transcription failed", e);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!cancelled[0]) listener.onText(null, null, true);
+                    });
+                }
+            }, "DictationAsrFile").start();
+        });
+        return () -> cancelled[0] = true;
+    }
+
     private static final int LID_FILE_SECONDS = 90; // audio tinylid's speech (first 30 s of it) is looked for in
     private static final long LID_WAIT_MS = 30000; // tinylid not there yet: how long a voice message waits for it
 
-    /** On a background thread: the route tinylid's verdict on the file gives, else {@code fallback}. */
+    /** On a background thread: the route tinylid's verdict on the file gives; without a verdict, {@code fallback}; null
+     *  when the verdict is a language nothing here can recognize ("other", or one no model has). */
     private static Route detectRoute(float[] pcm, Route fallback) {
         final int n = Math.min(pcm.length, LID_FILE_SECONDS * 16000);
         final byte[] pcm16 = new byte[n * 2];
@@ -1345,13 +1453,14 @@ public final class DictationAsr {
         final DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
         Route r = null;
         if (v != null && v.sure) {
-            r = routeFor(v.lang, fallback, true); // null: a language no model here knows → the candidates' route
-        } else if (v != null) {
-            r = routeAmong(DictationLid.languages(), probs, fallback, true);
+            r = routeFor(v.lang, fallback, true); // null: a language no model knows
+        } else if (v != null && !("other".equals(v.lang) && v.p >= .6f)) {
+            r = routeAmong(DictationLid.languages(), probs, fallback, true); // null: none of the likely ones has a model
         }
+        if (r == null && (v == null || "nospeech".equals(v.lang))) r = fallback; // no verdict, or nothing said (older models)
         Log.d(TAG, "tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + v
-            + " → " + (r != null ? r : fallback));
-        return r != null ? r : fallback;
+            + " → " + (r != null ? r : "unknown language"));
+        return r;
     }
 
     private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled) {

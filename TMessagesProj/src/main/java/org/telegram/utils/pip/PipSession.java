@@ -26,6 +26,7 @@ public final class PipSession {
     int state = STATE_PRIMARY;
     int stateBeforeSystem = STATE_PRIMARY;
     @Nullable FloatingHost floating;
+    boolean dismissedByUser;
     boolean ownFloating;
     boolean ownFloatingOverlay;
 
@@ -91,6 +92,14 @@ public final class PipSession {
         return true;
     }
 
+    /**
+     * A copy of what the floating window shows now: its placeholder while that is up (a paused
+     * video may have drawn nothing into the window's texture), its texture otherwise.
+     */
+    public @Nullable Bitmap getFloatingFrame() {
+        return floating != null ? floating.getCurrentFrame() : null;
+    }
+
     /** Where the floating window will appear for content of this size, in screen coordinates. */
     public static void getFloatingTargetRect(int contentWidth, int contentHeight, @NonNull RectF out) {
         FloatingHost.getTargetRect(contentWidth, contentHeight, out);
@@ -127,18 +136,33 @@ public final class PipSession {
         coordinator.invalidateSystem();
     }
 
-    /** Close PiP (user, system or the content). Ends the session for good. */
+    /** Close PiP (system or the content). Ends the session for good. */
     public void dismiss() {
+        dismiss(true, false);
+    }
+
+    /** Closed from the floating window itself (close button, dragged away). */
+    void dismissByUser(boolean animated) {
+        dismiss(animated, true);
+    }
+
+    /** Valid in {@link PipContent#onDismissed}: the user closed the window, not the system or the content. */
+    public boolean isDismissedByUser() {
+        return dismissedByUser;
+    }
+
+    private void dismiss(boolean animated, boolean byUser) {
         if (state == STATE_DISMISSED) {
             return;
         }
         final int prevState = state;
         state = STATE_DISMISSED;
+        dismissedByUser = byUser;
         if (floating != null) {
             // the host releases its texture after the content has released the producer
             final FloatingHost host = floating;
             floating = null;
-            host.dismiss(prevState == STATE_FLOATING, content::onDismissed);
+            host.dismiss(animated && prevState == STATE_FLOATING, content::onDismissed);
             coordinator.onSessionDismissed(this, prevState);
         } else {
             content.onDismissed();
@@ -162,6 +186,13 @@ public final class PipSession {
     /** Enter system PiP right now (a PiP button in the content's own UI). False if not possible. */
     public boolean enterSystemPip() {
         return state != STATE_DISMISSED && coordinator.enterSystemPip(this);
+    }
+
+    /** Hides the floating window for a while (e.g. over the round video recorder) without closing it. */
+    public void setFloatingHidden(boolean hidden) {
+        if (floating != null) {
+            floating.setHidden(hidden);
+        }
     }
 
     /** Playback state, size or availability changed. */

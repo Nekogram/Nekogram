@@ -1120,8 +1120,8 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             }
         }
         int count = 0;
-        final int maxQuestionLength = todo ? getMessagesController().todoTitleLengthMax : MAX_QUESTION_LENGTH;
-        final int maxAnswerLength = todo ? getMessagesController().todoItemLengthMax : MAX_ANSWER_LENGTH;
+        final int maxQuestionLength = todo ? getMessagesController().config.todoTitleLengthMax.get() : MAX_QUESTION_LENGTH;
+        final int maxAnswerLength = todo ? getMessagesController().config.todoItemLengthMax.get() : MAX_ANSWER_LENGTH;
         if (!TextUtils.isEmpty(getFixedString(descriptionString)) && descriptionString.length() > MAX_CAPTION_LENGTH) {
             enabled = false;
         } else if (!TextUtils.isEmpty(getFixedString(solutionString)) && solutionString.length() > MAX_SOLUTION_LENGTH) {
@@ -1348,7 +1348,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             left = MAX_CAPTION_LENGTH - (descriptionString != null ? descriptionString.length() : 0);
         } else if (index == questionRow) {
             if (todo) {
-                max = getMessagesController().todoTitleLengthMax;
+                max = getMessagesController().config.todoTitleLengthMax.get();
             } else {
                 max = MAX_QUESTION_LENGTH;
             }
@@ -1359,7 +1359,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         } else if (index >= answerStartRow && index < answerStartRow + answersCount) {
             index -= answerStartRow;
             if (todo) {
-                max = getMessagesController().todoItemLengthMax;
+                max = getMessagesController().config.todoItemLengthMax.get();
             } else {
                 max = MAX_ANSWER_LENGTH;
             }
@@ -2717,7 +2717,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     private int getAnswersMaxCount() {
         if (todo) {
-            return getMessagesController().todoItemsMax;
+            return getMessagesController().config.todoItemsMax.get();
         } else {
             return getMessagesController().config.pollAnswersMax.get();
         }

@@ -88,9 +88,9 @@ public final class WidgetConformanceRunner {
                 if (!"auto".equals(test.optString("set"))) continue;
                 String id = test.optString("id");
                 if (filter != null && !filter.isEmpty() && !id.contains(filter)) continue;
-                // A bot's profile page test: this client has no profile pages.
+                // A bot's profile page (CLIENTS.md, "The bot's profile page"): on the profile screen, not in a bubble.
                 if ("profile".equals(test.optString("surface"))) {
-                    line("SKIP " + id + " · a profile page");
+                    line("SKIP " + id + " · a profile page: WidgetConformanceActivity --es profile " + test.optString("file") + " --es botUsername <bot>");
                     continue;
                 }
                 JSONObject result = runTest(test);

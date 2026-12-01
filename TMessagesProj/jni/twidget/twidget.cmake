@@ -1,7 +1,8 @@
 # Include from the client's CMakeLists; twidget_target_sources compiles every engine/render source into
 # libtwidget.so (jni/CMakeLists.txt), the only library the isolated engine processes load. No .a.
 #
-# widget-sandbox (host, validator, QuickJS, protocol, bundles) comes from jni/twidget/widget-sandbox.
+# widget-sandbox (host, validator, protocol, bundles) comes from jni/twidget/widget-sandbox. The JavaScript engine is
+# Nova (jni/twidget/nova, a prebuilt static library) on every ABI; widget-sandbox's quickjs-ng is not compiled.
 # The renderer is twidget's TwidgetCore on twidget's litehtml fork (TW_LITEHTML_TWIDGET), from
 # jni/twidget/twidget: CSS animations, Web Animations, canvas and compositor layers need the fork.
 # widget-sandbox's own renderer-litehtml and its upstream litehtml are not compiled.
@@ -20,12 +21,11 @@ function(twidget_target_sources target)
 
     set(root "${WIDGET_SANDBOX_SOURCE_DIR}")
     set(bridge_dir "${_TWIDGET_BRIDGE_DIR}")
-    set(qjs "${root}/packages/ios/Sources/CQuickJS")
     set(sandbox "${root}/packages/desktop/sandbox")
     set(core "${TWIDGET_SOURCE_DIR}/core/src")
     set(litehtml "${TWIDGET_SOURCE_DIR}/litehtml")
     set(gumbo "${litehtml}/src/gumbo")
-    foreach(required "${qjs}/quickjs/quickjs.c" "${sandbox}/src/widget_host.cpp"
+    foreach(required "${sandbox}/src/widget_host.cpp"
                      "${core}/renderer.cpp" "${litehtml}/src/document.cpp")
         if(NOT EXISTS "${required}")
             message(FATAL_ERROR "Missing ${required} in jni/twidget")
@@ -45,12 +45,6 @@ function(twidget_target_sources target)
         "inline constexpr const char* TW_UA_STYLESHEET = R\"tw-ua(${ua_stylesheet})tw-ua\";\n")
     configure_file("${generated}/tw_ua_stylesheet.h.tmp" "${generated}/tw_ua_stylesheet.h" COPYONLY)
 
-    set(qjs_sources
-        "${qjs}/quickjs/quickjs.c"
-        "${qjs}/quickjs/dtoa.c"
-        "${qjs}/quickjs/libregexp.c"
-        "${qjs}/quickjs/libunicode.c"
-        "${qjs}/shim/qjs_shim.c")
     file(GLOB sandbox_sources CONFIGURE_DEPENDS "${sandbox}/src/*.cpp")
     # Intl on Windows' own ICU (icu.h): Android answers Intl from Java (WidgetSandboxIntl).
     list(FILTER sandbox_sources EXCLUDE REGEX "/icu_intl\\.cpp$")
@@ -69,26 +63,38 @@ function(twidget_target_sources target)
         "${core}/paint_policy.cpp"
         "${bridge_dir}/twidget-bridge.cpp")
 
-    target_sources("${target}" PRIVATE ${qjs_sources} ${gumbo_sources} ${sandbox_sources} ${litehtml_sources}
+    target_sources("${target}" PRIVATE ${gumbo_sources} ${sandbox_sources} ${litehtml_sources}
         ${core_sources})
+
+    # The engine: Nova (widget-sandbox's QuickJSBackend::Nova), nova-safe (the submodule jni/twidget/nova), a
+    # JavaScript engine in Rust with `unsafe` forbidden in every engine crate, as the prebuilt static library of its C
+    # interface (prebuild/build_nova.sh), on every ABI. The core is compiled without QuickJS (TW_NO_QUICKJS), so there
+    # is nothing a session could fall back to, and no library means no build.
+    set(nova_library "${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libnova_embed_ffi.a")
+    set(nova_include "${CMAKE_HOME_DIRECTORY}/prebuild/include/nova")
+    if(NOT EXISTS "${nova_library}" OR NOT EXISTS "${nova_include}/nova_engine.h")
+        message(FATAL_ERROR "twidget: ${nova_library} is missing: build it with prebuild/build_nova.sh")
+    endif()
+    set(sandbox_definitions "TW_NOVA_ENGINE=1;TW_NO_QUICKJS=1")
+    set(sandbox_includes "${sandbox}/include;${nova_include}")
+    # What `cargo rustc -- --print native-static-libs` lists besides the libraries below: the unwinder, which the
+    # NDK's clang links itself.
+    set_property(TARGET "${target}" APPEND PROPERTY LINK_LIBRARIES "${nova_library}")
     # Dependency include paths belong to these sources, not unrelated client components.
     set(cxx_options "-std=c++20;-O2;-fexceptions;-frtti;-fno-fast-math;-fvisibility=hidden")
-    set_source_files_properties(${qjs_sources} PROPERTIES
-        INCLUDE_DIRECTORIES "${qjs}/include;${qjs}/quickjs"
-        COMPILE_DEFINITIONS "_GNU_SOURCE;QUICKJS_NG_BUILD"
-        COMPILE_OPTIONS "-std=gnu11;-O2;-fno-strict-aliasing;-fno-fast-math;-fvisibility=hidden")
     set_source_files_properties(${gumbo_sources} PROPERTIES
         INCLUDE_DIRECTORIES "${litehtml}/gumbo-include;${litehtml}/gumbo-include/gumbo;${gumbo}"
         COMPILE_OPTIONS "-std=gnu99;-O2;-fno-fast-math;-fvisibility=hidden;-w")
     set_source_files_properties(${sandbox_sources} PROPERTIES
-        INCLUDE_DIRECTORIES "${qjs}/include;${qjs}/quickjs;${sandbox}/include"
+        INCLUDE_DIRECTORIES "${sandbox_includes}"
+        COMPILE_DEFINITIONS "${sandbox_definitions}"
         COMPILE_OPTIONS "${cxx_options}")
     # The fork is compiled as it comes, without its warnings (as twidget's own CMake does).
     set_source_files_properties(${litehtml_sources} PROPERTIES
         INCLUDE_DIRECTORIES "${litehtml}/include;${litehtml}/include/litehtml;${litehtml}/gumbo-include;${litehtml}/src"
         COMPILE_OPTIONS "${cxx_options};-w")
     set_source_files_properties(${core_sources} PROPERTIES
-        INCLUDE_DIRECTORIES "${qjs}/include;${qjs}/quickjs;${sandbox}/include;${core};${litehtml}/include;${litehtml}/include/litehtml;${litehtml}/gumbo-include;${bridge_dir};${generated}"
+        INCLUDE_DIRECTORIES "${sandbox}/include;${core};${litehtml}/include;${litehtml}/include/litehtml;${litehtml}/gumbo-include;${bridge_dir};${generated}"
         COMPILE_DEFINITIONS "TW_LITEHTML_TWIDGET"
         COMPILE_OPTIONS "${cxx_options}")
     find_package(Threads REQUIRED)

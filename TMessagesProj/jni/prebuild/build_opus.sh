@@ -20,12 +20,23 @@
 # build_opus/ is used as temporary workspace and is removed after a successful
 # build. Sources are never copied.
 #
+# Float build with DRED (Deep REDundancy) for calls: libopus rejects DRED in a
+# fixed-point build. The neural weights stay out of the library
+# (USE_WEIGHTS_FILE, about 2 MB): the app loads the blob at call start and hands
+# it to tgcalls (Opus DRED in tgcalls). Without the blob libopus behaves as a
+# plain float 1.6.1 build: no DRED, no neural concealment.
+#
+# The models' sources (dnn/*_data.c/h) are not in opus's git tree: like opus's
+# autogen.sh, this script downloads the model archive autogen.sh pins (sha256
+# checked) into prebuild/build/opus-model/, never into the source tree. The
+# release tarball ships the same files.
+#
 # Why an explicit source list instead of opus's own CMake:
-# for the FIXED_POINT ARM path, opus's CMake defines
-# OPUS_ARM_MAY_HAVE_NEON / OPUS_ARM_PRESUME_NEON, which make the code reference
-# celt_pitch_xcorr_neon -- a symbol provided only by celt/arm/celt_pitch_xcorr_arm.s.
-# Instead, this build enables only the NEON intrinsic sources/macros, avoiding
-# the asm-only symbol while still retaining NEON acceleration.
+# opus's CMake defines OPUS_ARM_MAY_HAVE_NEON / OPUS_ARM_PRESUME_NEON, which
+# make the code reference celt_pitch_xcorr_neon -- a symbol provided only by
+# celt/arm/celt_pitch_xcorr_arm.s. Instead, this build enables only the NEON
+# intrinsic sources/macros, avoiding the asm-only symbol while still retaining
+# NEON acceleration. x86 builds use the plain C paths.
 #
 # Optional environment overrides:
 #   OPUS_SOURCE_DIR=/path/to/opus
@@ -48,6 +59,9 @@ GEN_DIR="$BUILD_DIR/cmake"
 require_ndk
 require_cmake_ninja
 require_command awk
+require_command curl
+require_command shasum
+require_command tar
 
 # Extract a make-style:
 #
@@ -73,10 +87,15 @@ mkvar() {
 
 # Convert newline-separated relative source paths into a semicolon-separated
 # list of absolute paths suitable for passing to CMake.
+# Generated model sources (*_data.c) come from the model archive instead.
 to_cmake_list() {
     local out="" f
     while IFS= read -r f; do
-        [ -n "$f" ] && out="$out;$OPUS_SRC/$f"
+        [ -z "$f" ] && continue
+        case "$f" in
+            dnn/*_data.c) out="$out;$MODEL_DIR/$f" ;;
+            *) out="$out;$OPUS_SRC/$f" ;;
+        esac
     done
     echo "${out#;}"
 }
@@ -84,8 +103,9 @@ to_cmake_list() {
 OPUS_MK="$OPUS_SRC/opus_sources.mk"
 CELT_MK="$OPUS_SRC/celt_sources.mk"
 SILK_MK="$OPUS_SRC/silk_sources.mk"
+LPCNET_MK="$OPUS_SRC/lpcnet_sources.mk"
 
-for m in "$OPUS_MK" "$CELT_MK" "$SILK_MK"; do
+for m in "$OPUS_MK" "$CELT_MK" "$SILK_MK" "$LPCNET_MK"; do
     [ -f "$m" ] || {
         echo "ERROR: missing $m" >&2
         echo "       Set OPUS_SOURCE_DIR if the source tree is elsewhere." >&2
@@ -93,23 +113,47 @@ for m in "$OPUS_MK" "$CELT_MK" "$SILK_MK"; do
     }
 done
 
+# The model archive opus's autogen.sh pins for this source tree.
+MODEL_SHA="$(sed -n 's/^dnn\/download_model.sh "\([0-9a-f]*\)".*/\1/p' "$OPUS_SRC/autogen.sh")"
+[ -n "$MODEL_SHA" ] || { echo "ERROR: no model hash in $OPUS_SRC/autogen.sh" >&2; exit 1; }
+MODEL_DIR="$SCRIPT_DIR/build/opus-model/$MODEL_SHA"
+if [ ! -f "$MODEL_DIR/dnn/dred_rdovae_enc_data.c" ]; then
+    mkdir -p "$MODEL_DIR"
+    MODEL_TAR="$MODEL_DIR/opus_data-$MODEL_SHA.tar.gz"
+    curl -fsSL -o "$MODEL_TAR" "https://media.xiph.org/opus/models/opus_data-$MODEL_SHA.tar.gz"
+    [ "$(shasum -a 256 "$MODEL_TAR" | awk '{print $1}')" = "$MODEL_SHA" ] || {
+        echo "ERROR: checksum mismatch for $MODEL_TAR" >&2
+        rm -f "$MODEL_TAR"
+        exit 1
+    }
+    # extracted aside and moved in whole, so an interrupted run leaves no half model behind
+    rm -rf "$MODEL_DIR/extract"
+    mkdir -p "$MODEL_DIR/extract"
+    tar -xzf "$MODEL_TAR" -C "$MODEL_DIR/extract"
+    rm -rf "$MODEL_DIR/dnn"
+    mv "$MODEL_DIR/extract/dnn" "$MODEL_DIR/dnn"
+    rm -rf "$MODEL_DIR/extract"
+fi
+
 BASE_LIST="$({
     mkvar "$OPUS_MK" OPUS_SOURCES
     mkvar "$OPUS_MK" OPUS_SOURCES_FLOAT
     mkvar "$CELT_MK" CELT_SOURCES
     mkvar "$SILK_MK" SILK_SOURCES
-    mkvar "$SILK_MK" SILK_SOURCES_FIXED
+    mkvar "$SILK_MK" SILK_SOURCES_FLOAT
+    mkvar "$LPCNET_MK" DEEP_PLC_SOURCES
+    mkvar "$LPCNET_MK" DRED_SOURCES
 } | to_cmake_list)"
 
 NEON_LIST="$({
     mkvar "$CELT_MK" CELT_SOURCES_ARM_NEON_INTR
     mkvar "$SILK_MK" SILK_SOURCES_ARM_NEON_INTR
-    mkvar "$SILK_MK" SILK_SOURCES_FIXED_ARM_NEON_INTR
+    mkvar "$LPCNET_MK" DNN_SOURCES_NEON
 } | to_cmake_list)"
 
-INCLUDES="$OPUS_SRC;$OPUS_SRC/include;$OPUS_SRC/celt;$OPUS_SRC/silk;$OPUS_SRC/silk/fixed"
+INCLUDES="$OPUS_SRC;$OPUS_SRC/include;$OPUS_SRC/celt;$OPUS_SRC/silk;$OPUS_SRC/silk/float;$OPUS_SRC/dnn;$MODEL_DIR/dnn"
 
-BASE_DEFS="OPUS_BUILD;FIXED_POINT;USE_ALLOCA;restrict=;LOCALE_NOT_USED;HAVE_LRINT;HAVE_LRINTF"
+BASE_DEFS="OPUS_BUILD;USE_ALLOCA;restrict=;LOCALE_NOT_USED;HAVE_LRINT;HAVE_LRINTF;ENABLE_DEEP_PLC;ENABLE_DRED;USE_WEIGHTS_FILE;DISABLE_DEBUG_FLOAT"
 
 # Enable only intrinsic NEON support: no plain NEON macros, no RTCD and no
 # hand-written ARM assembly dependency.
@@ -139,9 +183,8 @@ target_include_directories(opus PRIVATE
 
 target_compile_options(opus PRIVATE
     -std=c11
-    -Oz
+    -O2
     -g0
-    -ffast-math
     -funroll-loops
     -fno-strict-aliasing
     -fno-math-errno

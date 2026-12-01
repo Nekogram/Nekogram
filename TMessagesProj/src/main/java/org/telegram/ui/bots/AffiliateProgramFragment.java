@@ -358,7 +358,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
 
     public TL_payments.starRefProgram getDefaultProgram() {
         final TL_payments.starRefProgram program = new TL_payments.starRefProgram();
-        program.commission_permille = Utilities.clamp(50, getMessagesController().starrefMaxCommissionPermille, getMessagesController().starrefMinCommissionPermille);
+        program.commission_permille = Utilities.clamp(50, getMessagesController().config.starrefMaxCommissionPermille.get(), getMessagesController().config.starrefMinCommissionPermille.get());
         program.duration_months = 1;
         return program;
     }
@@ -380,7 +380,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
         items.add(UItem.asHeader(getString(R.string.AffiliateProgramCommission)));
         items.add(UItem.asIntSlideView(
             1,
-            getMessagesController().starrefMinCommissionPermille, program.commission_permille, getMessagesController().starrefMaxCommissionPermille,
+            getMessagesController().config.starrefMinCommissionPermille.get(), program.commission_permille, getMessagesController().config.starrefMaxCommissionPermille.get(),
             val -> String.format(Locale.US, "%.1f%%", val / 10.0f),
             val -> { program.commission_permille = val; updateEnabled(); }
         ).setMinSliderValue(initialProgram == null ? -1 : initialProgram.commission_permille));

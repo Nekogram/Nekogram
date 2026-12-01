@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-SETTINGS-PLATE] the send button's mic shape (filled capsule, round-capped arc), with a longer stem -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,2.8 C13.55,2.8 14.8,4.05 14.8,5.6 L14.8,11.4 C14.8,12.95 13.55,14.2 12,14.2 C10.45,14.2 9.2,12.95 9.2,11.4 L9.2,5.6 C9.2,4.05 10.45,2.8 12,2.8 Z" android:fillColor="#FFFFFFFF"/>
+    <path android:pathData="M6,11.2 C6,14.51 8.69,17.2 12,17.2 C15.31,17.2 18,14.51 18,11.2 M12,17.2 L12,20.85" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

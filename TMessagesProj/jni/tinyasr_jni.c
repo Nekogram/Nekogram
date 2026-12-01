@@ -41,9 +41,10 @@ static double monotonic(void) {
 static cpu_set_t pin_set;
 static int pin_cores, all_cores, threads = 1;
 
-/** Once: the cores tinyasr runs on and how many threads it splits its steps over. Steps wait for their slowest task, so
- *  threads only go to the biggest cluster (capacity within 90% of the biggest, e.g. the 2 prime cores of a Snapdragon
- *  8 Elite), and only when it has 2 or more cores; otherwise one thread on the fast cores (capacity within 60%). */
+/** Once: the cores tinyasr runs on and how many threads it splits its steps over: the big cores only, at most MAX_THREADS
+ *  (more is no faster on a phone). Steps wait for their slowest task, so the biggest cluster alone when it has 2 or more
+ *  cores (capacity within 90% of the biggest, e.g. the 2 prime cores of a Snapdragon 8 Elite); a single prime core
+ *  (1 + 3 + 4) takes the performance cores with it (capacity within 60%). Never the little cores. */
 static void read_cores(void) {
     int cap[CPU_SETSIZE], n = 0, max = 0;
     for (; n < CPU_SETSIZE; n++) {
@@ -69,7 +70,8 @@ static void read_cores(void) {
             pin_cores++;
         }
     }
-    if (big >= 2) threads = big < MAX_THREADS ? big : MAX_THREADS;
+    threads = pin_cores < MAX_THREADS ? pin_cores : MAX_THREADS;
+    if (threads < 1) threads = 1;
 }
 
 static void init_cores(void) {

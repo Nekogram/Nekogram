@@ -141,6 +141,52 @@ public class GiftMarketMorphMenu extends FrameLayout {
         return this;
     }
 
+    private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable morphGlass;
+
+    /** [MENU-ONE-GLASS] the anchor's OWN glass (same factory + colours as the pill): the morph is that glass growing into
+     *  the menu — no own backdrop / tint / rim / stand-in plate, so nothing swaps or cross-fades at either end */
+    private int overlapTop, overlapBottom;
+
+    /** [MENU-OVERLAP] a grow-up menu without room above may span [top, bottom] (menu coords), covering what's under it */
+    public GiftMarketMorphMenu setOverlapRange(int top, int bottom) {
+        overlapTop = top;
+        overlapBottom = bottom;
+        return this;
+    }
+
+    private Runnable anchorSync;
+
+    /** [MENU-ANCHOR-SYNC] puts the stand-in anchor on the real one's current rect (read every closing frame) */
+    public GiftMarketMorphMenu setAnchorSync(Runnable r) {
+        anchorSync = r;
+        return this;
+    }
+
+    public interface AnchorContent {
+        void draw(Canvas canvas, float alpha);
+    }
+    private AnchorContent anchorContent;
+
+    /** [MENU-ONE-GLASS] draws the anchor's label / icon on the morph glass (menu coords) at the anchor's fading alpha */
+    public GiftMarketMorphMenu setAnchorContent(AnchorContent c) {
+        anchorContent = c;
+        return this;
+    }
+
+    public GiftMarketMorphMenu setMorphGlass(org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glass) {
+        morphGlass = glass;
+        return this;
+    }
+
+    private boolean growFromAnchor;
+
+    /** [MENU-FROM-ANCHOR] growing up: the menu's bottom edge stays on the anchor's bottom (it grows OUT of the anchor,
+     *  covering it, instead of appearing above it); left-aligned with the anchor, centred on it if that doesn't fit */
+    public GiftMarketMorphMenu setGrowFromAnchor(boolean on) {
+        growFromAnchor = on;
+        return this;
+    }
+
     private boolean keepAnchorBg;
 
     /** [GIFT-MARKET-NEW] leave the anchor's background alone (e.g. glass + ripple layers: restoring the ripple's alpha at the
@@ -327,23 +373,45 @@ public class GiftMarketMorphMenu extends FrameLayout {
         computeFrom();
         column.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         int maxH = maxHeight;
-        if (growUp && from.top > 0) maxH = Math.min(maxH, (int) from.top - dp(16)); // never past the top of the screen
+        if (growUp && overlapBottom > 0) maxH = Math.min(maxH, overlapBottom - overlapTop); // [MENU-OVERLAP] may cover what's below
+        else if (growUp && from.top > 0) maxH = Math.min(maxH, (int) from.top - dp(16)); // never past the top of the screen
+        if (!growUp && getHeight() > 0) maxH = Math.min(maxH, getHeight() - dp(16)); // [DICTATION] never taller than the screen
         final int w = Math.max(minWidth, column.getMeasuredWidth() + extraWidth), h = Math.min(column.getMeasuredHeight(), Math.max(dp(48), maxH));
         // grows from the anchor's near corner: left-anchored on the left half, right-anchored on the right half
         float l = from.centerX() > getWidth() / 2f ? from.right - w : from.left;
         if (l + w > getWidth() - dp(8)) l = getWidth() - dp(8) - w;
         l = Math.max(dp(8), l);
+        if (growUp && growFromAnchor) { // [MENU-FROM-ANCHOR]
+            float gl = from.left;
+            if (gl + w > getWidth() - dp(8)) gl = from.centerX() - w / 2f;
+            gl = Math.max(dp(8), Math.min(getWidth() - dp(8) - w, gl));
+            if (overlapBottom > 0 && from.bottom - h < overlapTop) { // [MENU-OVERLAP] no room above: it grows down over the content
+                final float top = overlapTop;
+                to.set(gl, top, gl + w, Math.min(top + h, Math.max(from.bottom, overlapBottom)));
+                return;
+            }
+            final float top = Math.max(dp(8), from.bottom - h);
+            to.set(gl, top, gl + w, from.bottom);
+            return;
+        }
         if (growUp) { // [DICTATION] the menu sits ABOVE its anchor (the island stays visible and tappable below it)
             final float top = Math.max(dp(8), from.top - dp(8) - h);
             to.set(l, top, l + w, top + h);
             return;
         }
-        to.set(l, from.top, l + w, from.top + h);
+        // [DICTATION] an anchor low on the screen: the menu moves up to stay on it whole (it was cut off below, its last
+        // rows out of reach), the rest scrolls inside
+        float top = from.top;
+        if (getHeight() > 0 && top + h > getHeight() - dp(8)) top = Math.max(dp(8), getHeight() - dp(8) - h);
+        to.set(l, top, l + w, top + h);
     }
 
     /** The anchor's resting rect. Re-read every frame while closing: the action may have changed the anchor (the sort
      *  pill's label "Date" → "Price" changes its width), and the fold must land on its NEW size, not jump at the end. */
     private void computeFrom() {
+        // [MENU-ANCHOR-SYNC] a moving anchor (the voice field grew) is re-placed — only while folding back: on open a layout
+        // pass mid-spring re-anchored the whole menu to the moved pill (user 11-25: a sharp shift in the last frames)
+        if (anchorSync != null && closing) anchorSync.run();
         final int[] a = new int[2], me = new int[2];
         anchor.getLocationInWindow(a);
         getLocationInWindow(me);
@@ -496,8 +564,11 @@ public class GiftMarketMorphMenu extends FrameLayout {
         cur.set(AndroidUtilities.lerp(from.left, to.left, p), AndroidUtilities.lerp(from.top, to.top, p),
             AndroidUtilities.lerp(from.right, to.right, p), AndroidUtilities.lerp(from.bottom, to.bottom, p));
         if (cur.width() <= 1 || cur.height() <= 1) return;
-        final float pc = Math.max(0f, Math.min(1f, p));
-        final float r = AndroidUtilities.lerp(from.height() / 2f, dp(16), pc);
+        final float pc0 = Math.max(0f, Math.min(1f, p));
+        // [MENU-FROM-ANCHOR] user 11-24: growing out of a pill, the half-transparent glass showed the bright bubbles behind
+        // it for a few frames and then went dark (read as a blink) — the plate turns opaque ~2.5× faster than the shape grows
+        final float pc = growFromAnchor && !closing ? Math.min(1f, pc0 * 2.5f) : pc0; // closing: the glass fades evenly as the pill returns
+        final float r = AndroidUtilities.lerp(from.height() / 2f, dp(16), pc0);
         path.rewind();
         path.addRoundRect(cur, r, r, Path.Direction.CW);
         // soft shadow outside the shape only (the glass is translucent)
@@ -510,6 +581,19 @@ public class GiftMarketMorphMenu extends FrameLayout {
             canvas.drawRoundRect(cur, r, r, shadow);
             shadow.setShadowLayer(dp(1), 0, dp(.5f), Theme.multAlpha(0xFF000000, (dark ? .25f : .07f) * pc));
             canvas.drawRoundRect(cur, r, r, shadow);
+            canvas.restore();
+        }
+        if (morphGlass != null && pc < 1f) { // [MENU-ONE-GLASS] one shape: it starts as the pill's own glass and its style
+            // turns into the menu's regular background as it grows (below); no second object over it
+            morphGlass.setRadius(r);
+            morphGlass.setBounds((int) cur.left, (int) cur.top, (int) Math.ceil(cur.right), (int) Math.ceil(cur.bottom));
+            morphGlass.setAlpha((int) (255 * (1f - pc)));
+            morphGlass.draw(canvas);
+        }
+        if (anchorContent != null && anchor.getAlpha() > 0f) {
+            canvas.save();
+            canvas.clipPath(path);
+            anchorContent.draw(canvas, anchor.getAlpha());
             canvas.restore();
         }
         canvas.save();

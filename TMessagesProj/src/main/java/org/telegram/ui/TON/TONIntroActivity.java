@@ -37,7 +37,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
@@ -71,7 +70,6 @@ import org.telegram.ui.Stars.ExplainStarsSheet;
 import org.telegram.ui.Stars.StarsController;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
-import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.bots.ChannelAffiliateProgramsFragment;
 import org.telegram.ui.Wallet.WalletDiamondView;
 
@@ -111,10 +109,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
     private AnimatedTextView starBalanceTextView;
     private AnimatedTextView starBalanceTitleView;
 
-    private FrameLayout oneButtonsLayout;
-    private ButtonWithCounterView buyButton;
-    private LinearLayout twoButtonsLayout;
-    private ButtonWithCounterView topUpButton;
+    private LinearLayout buttonsLayout;
     private ButtonWithCounterView withdrawButton;
 
     public static boolean allowTopUp() {
@@ -313,80 +308,35 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         ThemeBind.textColor(starBalanceTitleView, Theme.key_windowBackgroundWhiteGrayText2, resourceProvider);
         balanceLayout.addView(starBalanceTitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, Gravity.CENTER, 24, 0, 24, 8));
 
-        FrameLayout buttonsLayout = new FrameLayout(getContext());
-
-        oneButtonsLayout = new FrameLayout(getContext()) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (twoButtons) return false;
-                return super.dispatchTouchEvent(ev);
-            }
-        };
-        buttonsLayout.addView(oneButtonsLayout);
+        buttonsLayout = new LinearLayout(getContext());
+        buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
 
         // With the wallet the card has only Withdraw (design "GramEarnings · Gram Earnings") from the first frame:
-        // no Top Up / Stats switch once the revenue stats load.
+        // no Stats switch once the revenue stats load. Without it only Stats, once there is revenue;
+        // Gram Earnings are never topped up via Fragment.
         walletWithdraw = GramEarningsWithdraw.isAvailable(currentAccount);
         if (walletWithdraw) {
-            twoButtons = true;
-        }
-
-        if (allowTopUp && !walletWithdraw) {
-            buyButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-            buyButton.setRound();
-            buyButton.setText(getString(R.string.TopUpViaFragment), false);
-            buyButton.setOnClickListener(v -> {
-                Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
+            buttonsShown = true;
+            withdrawButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
+            withdrawButton.setText(getString(R.string.GramEarningsWithdrawButton), false);
+            withdrawButton.setOnClickListener(v -> GramEarningsWithdraw.showAvailable(this, withdrawButton));
+            buttonsLayout.addView(withdrawButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 0, 0));
+        } else {
+            final ButtonWithCounterView statsButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
+            final SpannableStringBuilder ssb = new SpannableStringBuilder("x  ");
+            ssb.setSpan(new ColoredImageSpan(R.drawable.mini_stats, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.append(getString(R.string.TonStats));
+            statsButton.setText(ssb, false);
+            statsButton.setOnClickListener(v -> {
+                presentFragment(new BotStarsActivity(BotStarsActivity.TYPE_TON, getUserConfig().getClientUserId()));
             });
-            oneButtonsLayout.addView(buyButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.FILL));
-        }
-
-        twoButtonsLayout = new LinearLayout(getContext()) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (!twoButtons) return false;
-                return super.dispatchTouchEvent(ev);
-            }
-        };
-        buttonsLayout.addView(twoButtonsLayout);
-
-        topUpButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-        SpannableStringBuilder ssb = new SpannableStringBuilder("x  ");
-        ssb.setSpan(new ColoredImageSpan(R.drawable.mini_topup, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ssb.append(getString(R.string.TonTopUp));
-        topUpButton.setText(ssb, false);
-        topUpButton.setOnClickListener(v -> {
-            Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
-        });
-        if (walletWithdraw) {
-            // Gram Earnings go straight to the built-in wallet (layer 234) instead of topping up via Fragment.
-            topUpButton.setText(getString(R.string.GramEarningsWithdrawButton), false);
-            topUpButton.setOnClickListener(v -> GramEarningsWithdraw.showAvailable(this, topUpButton));
-        }
-        if (allowTopUp || walletWithdraw) {
-            twoButtonsLayout.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, walletWithdraw ? 0 : 8, 0));
-        }
-
-        withdrawButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-        ssb = new SpannableStringBuilder("x  ");
-        ssb.setSpan(new ColoredImageSpan(R.drawable.mini_stats, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ssb.append(getString(R.string.TonStats));
-        withdrawButton.setText(ssb, false);
-        withdrawButton.setOnClickListener(v -> {
-            presentFragment(new BotStarsActivity(BotStarsActivity.TYPE_TON, getUserConfig().getClientUserId()));
-        });
-        if (!walletWithdraw) {
-            twoButtonsLayout.addView(withdrawButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 0, 0));
+            buttonsLayout.addView(statsButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 0, 0));
         }
 
         balanceLayout.addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 6, 20, 4));
 
-        oneButtonsLayout.animate().cancel();
-        twoButtonsLayout.animate().cancel();
-        twoButtonsLayout.setAlpha(twoButtons ? 1.0f : 0.0f);
-        oneButtonsLayout.setAlpha(twoButtons ? 0.0f : 1.0f);
-        twoButtonsLayout.setVisibility(twoButtons ? View.VISIBLE : View.GONE);
-        oneButtonsLayout.setVisibility(twoButtons ? View.GONE : View.VISIBLE);
+        buttonsLayout.setAlpha(buttonsShown ? 1.0f : 0.0f);
+        buttonsLayout.setVisibility(buttonsShown ? View.VISIBLE : View.GONE);
 
         updateBalance();
 
@@ -418,40 +368,21 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         // not forced: the loaded stats post botStarsUpdated, which calls this again (an endless request loop)
         final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), false);
         if (walletWithdraw) return;
-        updateButtonsLayouts(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
+        updateButtons(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
     }
 
-    private boolean twoButtons;
+    private boolean buttonsShown;
     private boolean walletWithdraw;
-    private void updateButtonsLayouts(boolean two, boolean animated) {
-        if (twoButtons == two) return;
-        twoButtons = two;
-        if (animated) {
-            oneButtonsLayout.setVisibility(View.VISIBLE);
-            twoButtonsLayout.setVisibility(View.VISIBLE);
-            oneButtonsLayout.animate()
-                .alpha(two ? 0.0f : 1.0f)
-                .withEndAction(() -> {
-                    if (two) {
-                        oneButtonsLayout.setVisibility(View.GONE);
-                    }
-                })
-                .start();
-            twoButtonsLayout.animate()
-                .alpha(!two ? 0.0f : 1.0f)
-                .withEndAction(() -> {
-                    if (!two) {
-                        twoButtonsLayout.setVisibility(View.GONE);
-                    }
-                })
-                .start();
+    private void updateButtons(boolean show, boolean animated) {
+        if (buttonsShown == show) return;
+        buttonsShown = show;
+        buttonsLayout.animate().cancel();
+        buttonsLayout.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (animated && show) {
+            buttonsLayout.setAlpha(0.0f);
+            buttonsLayout.animate().alpha(1.0f).start();
         } else {
-            oneButtonsLayout.animate().cancel();
-            twoButtonsLayout.animate().cancel();
-            twoButtonsLayout.setAlpha(two ? 1.0f : 0.0f);
-            oneButtonsLayout.setAlpha(two ? 0.0f : 1.0f);
-            twoButtonsLayout.setVisibility(two ? View.VISIBLE : View.GONE);
-            oneButtonsLayout.setVisibility(two ? View.GONE : View.VISIBLE);
+            buttonsLayout.setAlpha(show ? 1.0f : 0.0f);
         }
     }
 
@@ -772,7 +703,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
 
         private final HeaderView headerView;
         private final FrameLayout footerView;
-        private final ButtonWithCounterView topUpButton;
+        private final ButtonWithCounterView closeButton;
         private Runnable whenPurchased;
 
         private int lastThemedBackgroundColor;
@@ -847,7 +778,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             Context context,
             Theme.ResourcesProvider resourcesProvider,
             AmountUtils.Amount requiredAmount,
-            boolean canToUpFragment,
             Runnable whenPurchased
         ) {
             super(context, null, false, false, false, resourcesProvider);
@@ -879,26 +809,16 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             headerView.titleView.setText(formatString(R.string.TonNeededTitle,
                 AmountUtils.Amount.fromNano(requiredAmount.asNano() - balance.asNano(), AmountUtils.Currency.TON).asFormatString()));
 
-            headerView.subtitleView.setText(AndroidUtilities.replaceTags(getString(R.string.FragmentAddFunds)));
-            headerView.subtitleView.setMaxWidth(HintView2.cutInFancyHalf(headerView.subtitleView.getText(), headerView.subtitleView.getPaint()));
+            // Gram are never topped up via Fragment: no hint on where to add funds, the sheet only closes.
+            headerView.subtitleView.setVisibility(View.GONE);
             actionBar.setTitle(getTitle());
 
             footerView = new FrameLayout(context);
 
-            topUpButton = new ButtonWithCounterView(getContext(), getResourcesProvider());
-            footerView.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 10, 20, 20));
-
-            if (canToUpFragment || allowTopUp()) {
-                topUpButton.setText(getString(R.string.TopUpViaFragment), false);
-                topUpButton.setOnClickListener(v -> {
-                    Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
-                });
-            } else {
-                topUpButton.setText(getString(R.string.Close), false);
-                topUpButton.setOnClickListener(v -> {
-                   dismiss();
-                });
-            }
+            closeButton = new ButtonWithCounterView(getContext(), getResourcesProvider()).setRound();
+            footerView.addView(closeButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 24, 20, 20));
+            closeButton.setText(getString(R.string.Close), false);
+            closeButton.setOnClickListener(v -> dismiss());
 
             if (adapter != null) {
                 adapter.update(false);

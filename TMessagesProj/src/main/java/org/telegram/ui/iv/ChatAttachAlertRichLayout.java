@@ -1393,9 +1393,13 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         final int[] shiftDp = new int[] { 6 };
         final Utilities.Callback2<String, Utilities.Callback2<Bitmap, Boolean>> generate = (src, done) -> {
             Utilities.themeQueue.postRunnable(() -> {
+                if (!TextUtils.equals(src, source[0])) {
+                    // a newer edit has queued its own render
+                    return;
+                }
                 boolean err = false;
                 Bitmap bitmap = null;
-                Latex r = Latex.render(source[0], dp(26), false);
+                Latex r = Latex.render(src, dp(26), false);
                 if (r == null) {
                     err = true;
                     r = Latex.render(getString(R.string.ArticleLatexError), dp(26), false);

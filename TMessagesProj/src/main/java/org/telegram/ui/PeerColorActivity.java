@@ -553,7 +553,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                         resaleGifts.cancel();
                                         resaleGifts = null;
                                     }
-                                } else if (resaleGifts == null || resaleGifts.gift_id != selectedTabGift.id) {
+                                } else if (resaleGifts == null || !resaleGifts.containsCollection(selectedTabGift.id)) {
                                     resaleGifts = new ResaleGiftsFragment.ResaleGiftsList(currentAccount, selectedTabGift.id, first -> update()).offchainOnly();
                                     resaleGifts.load();
                                 }
@@ -857,7 +857,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                 resaleGifts.cancel();
                                 resaleGifts = null;
                             }
-                        } else if (resaleGifts == null || resaleGifts.gift_id != selectedTabGift.id) {
+                        } else if (resaleGifts == null || !resaleGifts.containsCollection(selectedTabGift.id)) {
                             resaleGifts = new ResaleGiftsFragment.ResaleGiftsList(currentAccount, selectedTabGift.id, first -> update()).offchainOnly();
                             resaleGifts.load();
                         }
@@ -2334,22 +2334,22 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     minlvl = Math.min(minlvl, mc.peerColors.minLevel());
                     maxlvl = Math.max(maxlvl, mc.peerColors.minLevel());
                 }
-                minlvl = Math.min(minlvl, mc.channelBgIconLevelMin);
-                maxlvl = Math.min(maxlvl, mc.channelBgIconLevelMin);
+                minlvl = Math.min(minlvl, mc.config.channelBgIconLevelMin.get());
+                maxlvl = Math.min(maxlvl, mc.config.channelBgIconLevelMin.get());
                 if (mc.profilePeerColors != null) {
                     minlvl = Math.min(minlvl, mc.profilePeerColors.maxLevel());
                     maxlvl = Math.max(maxlvl, mc.profilePeerColors.maxLevel());
                     minlvl = Math.min(minlvl, mc.profilePeerColors.minLevel());
                     maxlvl = Math.max(maxlvl, mc.profilePeerColors.minLevel());
                 }
-                minlvl = Math.min(minlvl, mc.channelProfileIconLevelMin);
-                maxlvl = Math.max(maxlvl, mc.channelProfileIconLevelMin);
-                minlvl = Math.min(minlvl, mc.channelEmojiStatusLevelMin);
-                maxlvl = Math.max(maxlvl, mc.channelEmojiStatusLevelMin);
-                minlvl = Math.min(minlvl, mc.channelWallpaperLevelMin);
-                maxlvl = Math.max(maxlvl, mc.channelWallpaperLevelMin);
-                minlvl = Math.min(minlvl, mc.channelCustomWallpaperLevelMin);
-                maxlvl = Math.max(maxlvl, mc.channelCustomWallpaperLevelMin);
+                minlvl = Math.min(minlvl, mc.config.channelProfileIconLevelMin.get());
+                maxlvl = Math.max(maxlvl, mc.config.channelProfileIconLevelMin.get());
+                minlvl = Math.min(minlvl, mc.config.channelEmojiStatusLevelMin.get());
+                maxlvl = Math.max(maxlvl, mc.config.channelEmojiStatusLevelMin.get());
+                minlvl = Math.min(minlvl, mc.config.channelWallpaperLevelMin.get());
+                maxlvl = Math.max(maxlvl, mc.config.channelWallpaperLevelMin.get());
+                minlvl = Math.min(minlvl, mc.config.channelCustomWallpaperLevelMin.get());
+                maxlvl = Math.max(maxlvl, mc.config.channelCustomWallpaperLevelMin.get());
                 int currentLevel = chat == null ? 0 : chat.level;
                 if (currentLevel < maxlvl) {
                     lock = new LevelLock(context, true, Math.max(currentLevel, minlvl), resourcesProvider);

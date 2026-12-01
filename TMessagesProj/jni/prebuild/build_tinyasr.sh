@@ -8,6 +8,8 @@ tinyasr_dir=${TINYASR_SOURCE_DIR:-"$SCRIPT_DIR/../tinyasr"}
 tinyasr_dir=$(CDPATH= cd -- "$tinyasr_dir" && pwd)
 manifest="$tinyasr_dir/Cargo.toml"
 profile=release
+# c-api on top of the default std: without std (--no-default-features) the library has no threads at all, and
+# tinyasr_set_threads / tinyasr_set_parallel_for do nothing (tinyasr_jni.c sets them for the big cores)
 features=c-api
 
 if [ ! -f "$manifest" ]; then
@@ -139,7 +141,6 @@ for abi in $ABIS; do
     --profile "$profile" \
     --target "$rust_target" \
     --lib \
-    --no-default-features \
     --features "$features" \
     --crate-type staticlib \
     -- \

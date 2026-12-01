@@ -146,7 +146,7 @@ public class ChannelRecommendationsCell {
         if (!loading) {
             int count = chats.size();
             if (!UserConfig.getInstance(currentAccount).isPremium() && rec.more > 0) {
-                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).recommendedChannelsLimitDefault);
+                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).config.recommendedChannelsLimitDefault.get());
             }
             count = Math.min(count, 10);
             for (int i = 0; i < count; ++i) {

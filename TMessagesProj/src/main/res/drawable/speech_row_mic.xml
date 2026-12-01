@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-SETTINGS-COMPACT] Dictation row: outline mic, the Learn More sheet's 1.5 strokes -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,3.25 C13.66,3.25 15,4.59 15,6.25 L15,11.25 C15,12.91 13.66,14.25 12,14.25 C10.34,14.25 9,12.91 9,11.25 L9,6.25 C9,4.59 10.34,3.25 12,3.25 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M5.75,11 C5.75,14.45 8.55,17.25 12,17.25 C15.45,17.25 18.25,14.45 18.25,11" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M12,17.25 L12,20.75" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

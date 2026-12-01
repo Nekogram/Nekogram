@@ -25,8 +25,16 @@ interface IWidgetEngine {
 
     /**
      * The bundles read and registered now, so that the first session does not wait for them (WidgetRemoteEngine#prewarm).
+     * `nova`: the engine the client's sessions ask for now (WidgetSandboxSession#engineName), which the validator made
+     * ahead runs on.
      */
     oneway void warmup();
+
+    /**
+     * The client's file gate (WidgetFileGate), right after the bind and before anything else: from Android 10 the
+     * engine's files open through it (its seccomp filter's file broker).
+     */
+    void files(IBinder gate);
 
     /**
      * Debug switches for sessions made from now on (WidgetSandboxNative#conformance, #attackScan, #limits). Private

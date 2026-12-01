@@ -1,68 +1,85 @@
 package org.telegram.ui.Components.chat;
 
-import static org.telegram.messenger.AndroidUtilities.dp;
-
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.RectF;
+import android.net.Uri;
 import android.os.SystemClock;
-import android.text.TextPaint;
-import android.util.Log;
 import android.util.LongSparseArray;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
 import androidx.annotation.NonNull;
-import androidx.core.math.MathUtils;
-
-
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.FeedReports;
+import org.telegram.messenger.FeedTelemetry;
+import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.ChatActivity;
+import org.telegram.ui.PhotoViewer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 
+/**
+ * A chat's reads: its posts in the viewport the chat's bars leave, an album as one post (by its grouped id, reported under
+ * its lowest id, its rows past the list's edge extrapolated from its photos and the album's layout). By reads.md §6's one
+ * rule: a channel's posts; elsewhere only forwarded channel posts, under their source channel and post, the surface by
+ * place (`FeedTelemetry.place`; Saved: actions only, no reads). Reads count while the chat is visible (`FeedReports.isVisible`, not
+ * under its search results list); leaving ends them. A visit from the feed attributes a channel's reads while it is on
+ * (`FeedReports.isVisitOn`), and its link, Instant View and media opens (N17).
+ */
 public class ChatActivityMessageMetricsView extends View implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalLayoutListener {
-    private static final long GRACE_TIME = 300;
-    private static final long MAX_WATCH_TIME = 5 * 60 * 1000; // 5 min
-    private static final long USER_ACTIVE_TIME = 15 * 1000; // 15 sec
-    private static final long FLUSH_TIME = 5 * 1000; // 5 sec
-    private static final long REPEAT_PERIOD = 400;
-
-    private static final String TAG = "ViewMetrics";
 
     private final boolean DRAW_DEBUG;
-
     private final RectF viewPortInsets = new RectF();
     private final RectF viewPort = new RectF();
+    private final RectF tmpRect = new RectF();
+    private final LongSparseArray<Row> rows = new LongSparseArray<>();
+    private final Runnable tick = this::tick;
+    private FeedTelemetry.Timed timed;
+    private final FeedTelemetry.SameLink sameLink = new FeedTelemetry.SameLink();
+    private ChatActivity chat;
+    private MessageObject playing; // the message of a timed open_media played in place
     private long dialogId;
-    private int currentAccount;
-    private ViewGroup root;
-    private ViewGroup list;
-    private long lastUserActivityTime;
+    private boolean channel;
+    private String surface;
+    private ViewGroup root, list;
+    private FeedReports.Reads reads;
+    private boolean updateInNextDraw, ticking;
 
     public ChatActivityMessageMetricsView(Context context) {
         super(context);
         DRAW_DEBUG = SharedConfig.debugViewMetrics;
     }
 
-    public void init(int currentAccount, long dialogId, ViewGroup root, ViewGroup list) {
+    public void init(ChatActivity chat, long dialogId, ViewGroup root, ViewGroup list) {
+        this.chat = chat;
         this.dialogId = dialogId;
-        this.currentAccount = currentAccount;
         this.root = root;
         this.list = list;
+        timed = FeedReports.timed(chat.getCurrentAccount());
+        channel = ChatObject.isChannelAndNotMegaGroup(chat.getCurrentChat());
+        surface = FeedTelemetry.place(dialogId, channel, chat.isComments, UserObject.isBot(chat.getCurrentUser()),
+            dialogId == UserConfig.getInstance(chat.getCurrentAccount()).getClientUserId());
+        if (!surface.equals("saved")) reads = new FeedReports.Reads(chat.getCurrentAccount(), surface);
     }
 
     public void setViewportPadding(float left, float top, float right, float bottom) {
@@ -70,283 +87,250 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         invalidateViewPort();
     }
 
+    /** A touch, a wheel scroll or a key of the user's on the chat. */
     public void setIsUserActive() {
-        lastUserActivityTime = SystemClock.uptimeMillis();
+        if (reads != null) reads.tracker.userActivity();
+        timed.touch(SystemClock.uptimeMillis());
+    }
+
+    /** A link tapped in a post: open_iv or open_link by News's rule (FeedTelemetry.linkKind), one for a double tap. */
+    public void feedLink(MessageObject message, String url) {
+        String kind = FeedTelemetry.linkKind(url, url != null && Browser.isInternalUrl(url, null));
+        if (kind == null || sameLink.repeat(url, SystemClock.uptimeMillis())) return;
+        if ("iv".equals(kind)) { // at its open, after any "Open link?" dialog (Browser.openUrl, or the chat's cached page)
+            String ivUrl = Browser.withoutWebAuthTokens(Uri.parse(url)).toString();
+            FeedReports.pendingLink.hold(url, () -> feedAction(message, "open_iv", null, ivUrl));
+        } else if ("external".equals(kind)) FeedReports.pendingLink.hold(url, () -> feedAction(message, "open_link", kind, null)); // at the browser's open
+        else feedAction(message, "open_link", kind, null);
+    }
+
+    /** The Instant View button: open_iv, one for a double tap (by the page's URL, as a link). */
+    public void feedInstantView(MessageObject message, String url) {
+        if (!sameLink.repeat(url, SystemClock.uptimeMillis())) feedAction(message, "open_iv", null, null);
+    }
+
+    /**
+     * An action on a post the chat's reads would send (`source`): the place's surface, under the post's channel and id (an
+     * album's lowest, as its read); a visit's slate and role while it is on, else none. Timed until the chat is back
+     * (FeedTelemetry.Timed).
+     */
+    public void feedAction(MessageObject message, String action, String kind, String ivUrl) {
+        action(message, action, kind, ivUrl, false);
+    }
+
+    /** A tap on the header of a forward from `source`, opening it with `args`: open_channel (FeedTelemetry.forwardHeader), sent when that screen opens. */
+    public void feedForwardHeader(MessageObject message, TLRPC.Chat source, android.os.Bundle args) {
+        TLRPC.MessageFwdHeader fwd = message != null && message.getId() > 0 ? message.messageOwner.fwd_from : null;
+        if (fwd == null || !(fwd.from_id instanceof TLRPC.TL_peerChannel) || fwd.from_id.channel_id != source.id) return;
+        int account = chat.getCurrentAccount();
+        FeedTelemetry.Event event = FeedTelemetry.forwardHeader(surface, message.getDialogId(), message.getId(), source.id, fwd.channel_post,
+            FeedReports.now(account), Utilities.random.nextLong());
+        if (event != null) FeedReports.pendingLink.hold(args, () -> FeedReports.event(account, event));
+    }
+
+    /** A voice, round or track played in place by a tap: open_media until its play stops (or the chat closes). */
+    public void feedPlay(MessageObject message) {
+        action(message, "open_media", FeedReports.mediaKind(message), null, true);
+    }
+
+    private void action(MessageObject message, String action, String kind, String ivUrl, boolean play) {
+        long[] source = message != null && message.getDialogId() == dialogId ? source(message) : null;
+        if (source == null) return;
+        long groupId = message.messageOwner.grouped_id;
+        int id = (int) source[1];
+        androidx.collection.LongSparseArray<MessageObject.GroupedMessages> map = chat.getGroupedMessagesMap();
+        for (int i = 0; groupId != 0 && i < map.size(); i++) {
+            MessageObject.GroupedMessages part = map.valueAt(i);
+            if (!part.messages.isEmpty() && part.messages.get(0).messageOwner.grouped_id == groupId) id = Math.min(id, lowestId(part));
+        }
+        TLRPC.Chat from = MessagesController.getInstance(chat.getCurrentAccount()).getChat(-source[0]);
+        FeedTelemetry.Event event = new FeedTelemetry.Event(source[0], from != null && !from.min ? from.access_hash : 0, id, action, kind, surface,
+            chat.feedVisit != null ? chat.feedVisit.of(id, groupId) : null, FeedReports.now(chat.getCurrentAccount()), Utilities.random.nextLong());
+        if (!channel) {
+            event.via = dialogId;
+            event.viaMsg = message.getId();
+        }
+        playing = play ? message : null;
+        timed.begin(event, action.equals("open_media"), play || PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+        FeedReports.hold(chat.getCurrentAccount(), event, ivUrl); // a kill sends it untimed
+        startTick(100);
     }
 
     private void invalidateViewPort() {
-        viewPort.set(
-            viewPortInsets.left,
-            viewPortInsets.top,
-            getMeasuredWidth() - viewPortInsets.right,
-            getMeasuredHeight() - viewPortInsets.bottom
-        );
+        viewPort.set(viewPortInsets.left, viewPortInsets.top, getMeasuredWidth() - viewPortInsets.right, getMeasuredHeight() - viewPortInsets.bottom);
     }
 
     public void finish() {
-        for (int a = 0, N = watchers.size(); a < N; a++) {
-            final MessageWatcher watcher = watchers.valueAt(a);
-            if (watcher.visible) {
-                pendingMetrics.add(watcher.buildMetrics());
-            }
-        }
-        if (BuildVars.LOGS_ENABLED) {
-            Log.d(TAG, "finish");
-        }
-        watchers.clear();
-        flushImpl();
+        stopTick();
+        timed.close();
+        if (reads != null) reads.finish();
     }
 
-    private Runnable pendingFlush;
+    private void startTick(long delay) {
+        if (ticking) return;
+        ticking = true;
+        AndroidUtilities.runOnUIThread(tick, delay);
+    }
 
-    private void flushImpl() {
-        if (pendingFlush != null) {
-            AndroidUtilities.cancelRunOnUIThread(pendingFlush);
-            pendingFlush = null;
+    private void stopTick() {
+        AndroidUtilities.cancelRunOnUIThread(tick);
+        ticking = false;
+    }
+
+    private void tick() {
+        ticking = false;
+        // Not under the search results list, nor slid aside by the hashtag search's pager (or not yet slid in), nor a
+        // post from News before its scroll to its top.
+        boolean visible = FeedReports.isVisible(chat), active = visible && !chat.isSearchListShown() && FeedReports.isHalfOnScreen(list) && !chat.isNewsPreviewPending();
+        MediaController player = MediaController.getInstance();
+        if (timed.event == null) playing = null;
+        timed.tick(visible, visible, playing != null ? player.isPlayingMessage(playing) && !player.isMessagePaused()
+            : PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible(), FeedReports.top(chat));
+        processCurrentFrame();
+        if (reads != null) {
+            reads.tracker.setActive(active);
+            reads.tracker.tick();
         }
+        // Outside a channel only while a forwarded channel post shows, a read is open or an action is timed.
+        if (channel || rows.size() > 0 || timed.event != null || reads != null && !reads.tracker.idle()) startTick(active ? 100 : 400);
+    }
 
-        if (!pendingMetrics.isEmpty()) {
-            TLRPC.TL_messages_reportReadMetrics req = new TLRPC.TL_messages_reportReadMetrics();
-            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-            req.metrics = new ArrayList<>(pendingMetrics);
-            ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, null, (r, e) -> {});
-            pendingMetrics.clear();
+    /** The channel post a message stands for (FeedTelemetry.source); null: it sends nothing. */
+    private long[] source(MessageObject m) {
+        TLRPC.MessageFwdHeader fwd = m.messageOwner.fwd_from;
+        long from = fwd != null && fwd.from_id instanceof TLRPC.TL_peerChannel ? fwd.from_id.channel_id : 0;
+        return m.getId() > 0 ? FeedTelemetry.source(channel, dialogId, m.getId(), from, fwd != null ? fwd.channel_post : 0) : null;
+    }
+
+    /**
+     * A post on screen: its cells' union and their photos', its lowest (source) id, its channel and a message of it here;
+     * an album's rows (all its parts') and those its cells lay out.
+     */
+    private static final class Row {
+        final RectF rect = new RectF(), photo = new RectF();
+        long groupId, channel;
+        int message;
+        int id = Integer.MAX_VALUE, first = Integer.MAX_VALUE, last = -1;
+        float[] layout;
+        final HashMap<MessageObject.GroupedMessages, Integer> offsets = new HashMap<>();
+    }
+
+    /** An album's rows: its loaded parts' (a split album's parts are groups of their own), one under another in id order. */
+    private void albumLayout(Row row, MessageObject.GroupedMessages group) {
+        ArrayList<MessageObject.GroupedMessages> parts = new ArrayList<>();
+        androidx.collection.LongSparseArray<MessageObject.GroupedMessages> map = chat.getGroupedMessagesMap();
+        for (int i = 0; i < map.size(); i++) {
+            MessageObject.GroupedMessages part = map.valueAt(i);
+            // !contains: after a send one group sits in the map under its local and its server key.
+            if (!parts.contains(part) && !part.messages.isEmpty() && part.messages.get(0).messageOwner.grouped_id == row.groupId) parts.add(part);
+        }
+        if (group != null && !group.messages.isEmpty() && !parts.contains(group)) parts.add(group); // emptied by deletes: a cell may still hold it
+        row.layout = new float[0];
+        if (parts.isEmpty()) return;
+        Collections.sort(parts, (x, y) -> Integer.compare(lowestId(x), lowestId(y)));
+        row.id = Math.min(row.id, lowestId(parts.get(0)));
+        float unit = 1; // a compact album's, from a part with positions
+        for (MessageObject.GroupedMessages part : parts) for (MessageObject.GroupedMessagePosition p : part.posArray) if (p.compactUnit > 0) unit = p.compactUnit;
+        for (MessageObject.GroupedMessages part : parts) {
+            int base = row.layout.length;
+            row.offsets.put(part, base);
+            if (part.posArray.isEmpty()) (row.layout = Arrays.copyOf(row.layout, base + 1))[base] = loneRow(part.messages.get(0), unit);
+            for (MessageObject.GroupedMessagePosition p : part.posArray) if (base + p.maxY >= row.layout.length) row.layout = Arrays.copyOf(row.layout, base + p.maxY + 1);
+            // Row heights: ph, times the row's own unit in a compact album (its rows scale by their widths).
+            for (MessageObject.GroupedMessagePosition p : part.posArray) for (int y = p.minY; y <= p.maxY; y++) row.layout[base + y] = Math.max(row.layout[base + y], p.ph * (p.compactUnit > 0 ? p.compactUnit : 1) / (p.maxY - p.minY + 1));
         }
     }
 
+    /** A one-message part's (no positions) one row, as calculate() lays out a row: a file or a track 100, a photo its share of the max height. */
+    private static float loneRow(MessageObject m, float unit) {
+        if (m.isDocument() || m.isMusic()) return 100;
+        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(m.photoThumbs, AndroidUtilities.getPhotoSize());
+        return (size != null && size.w > 0 && size.h > 0 ? Math.min(1, 800f / 814 * size.h / size.w) : 1) * unit;
+    }
 
-    private static final RectF tmpRect = new RectF();
-    private long lastTime;
+    private static MessageObject.GroupedMessages partOf(Row row, int id) {
+        for (MessageObject.GroupedMessages part : row.offsets.keySet()) for (MessageObject m : part.messages) if (m.getId() == id) return part;
+        return null;
+    }
 
-    private final ArrayList<TLRPC.TL_inputMessageReadMetric> pendingMetrics = new ArrayList<>();
+    private int lowestId(MessageObject.GroupedMessages part) {
+        int id = Integer.MAX_VALUE;
+        for (MessageObject m : part.messages) {
+            long[] source = source(m);
+            if (source != null) id = (int) Math.min(id, source[1]);
+        }
+        return id;
+    }
 
     private void processCurrentFrame() {
-        if (root == null || list == null) {
-            return;
-        }
-
-        final long time = SystemClock.uptimeMillis();
-        final long timeDiff = lastTime == 0 ? 0 : (time - lastTime);
-        lastTime = time;
-
-        for (int a = 0, N = groupedPositions.size(); a < N; a++) {
-            groupedPositions.valueAt(a).set(0, 0, 0, 0);
-        }
-
+        if (root == null || list == null || reads == null) return;
+        if (chat.feedVisit != null && !FeedReports.isVisitOn(chat.getCurrentAccount(), chat, chat.feedVisit)) chat.feedVisit = null;
+        rows.clear();
         for (int a = 0, N = list.getChildCount(); a < N; a++) {
-            final View child = list.getChildAt(a);
-            if (!ViewPositionWatcher.computeRectInParent(child, root, tmpRect)) {
-                continue;
+            View child = list.getChildAt(a);
+            ChatMessageCell cell = child instanceof ChatMessageCell ? (ChatMessageCell) child : null;
+            MessageObject message = cell != null ? cell.getMessageObject() : null;
+            long[] source = message != null && message.getDialogId() == dialogId ? source(message) : null;
+            if (source == null || !ViewPositionWatcher.computeRectInParent(child, root, tmpRect)) continue;
+            long groupId = message.messageOwner.grouped_id; // the server's: a split album's parts have their own local ids
+            Row row = rows.get(groupId != 0 ? groupId : message.getId());
+            if (row == null) {
+                rows.put(groupId != 0 ? groupId : message.getId(), row = new Row());
+                row.rect.set(tmpRect);
+                row.groupId = groupId;
+                row.channel = source[0];
+                row.message = message.getId();
             }
-
-            final MessageObject message;
-            if (child instanceof ChatMessageCell) {
-                message = ((ChatMessageCell) child).getMessageObject();
-            } else if (child instanceof ChatActionCell) {
-                message = ((ChatActionCell) child).getMessageObject();
-            } else {
-                continue;
-            }
-            if (message == null) {
-                continue;
-            }
-
-            final long dialogId = message.getDialogId();
-            if (dialogId != this.dialogId) {
-                continue;
-            }
-
-            final int messageId = message.getId();
-            final long groupId = message.getGroupId();
-            if (dialogId == 0 || messageId <= 0) {
-                continue;
-            }
-
-            MessageWatcher watcher = watchers.get(messageId);
-            if (watcher == null) {
-                watcher = new MessageWatcher(messageId, groupId);
-                watchers.put(messageId, watcher);
-                if (BuildVars.LOGS_ENABLED) {
-                    Log.d(TAG, messageId + " " + groupId + " in screen");
-                }
-            }
-            watcher.position.set(tmpRect);
-
-            if (groupId != 0) {
-                RectF groupedPosition = groupedPositions.get(groupId);
-                if (groupedPosition == null) {
-                    groupedPosition = new RectF();
-                    groupedPositions.put(groupId, groupedPosition);
-                }
-                groupedPosition.union(watcher.position);
-            }
-            watcher.lastUpdateMillis = time;
+            row.rect.union(tmpRect);
+            row.id = (int) Math.min(row.id, source[1]);
+            MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
+            MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
+            if (groupId == 0) continue;
+            if (row.layout == null) albumLayout(row, group);
+            // A one-message part's cell (or a sliced one's) has no group or position: its part, whose one row it is.
+            MessageObject.GroupedMessages part = group != null ? group : partOf(row, message.getId());
+            Integer offset = part != null ? row.offsets.get(part) : null;
+            if (offset == null || position == null && !part.posArray.isEmpty()) continue;
+            // A photo or video album scales by its photos (a caption cell is taller); a file or music album by its cells, whose
+            // photo is an icon or unset. A photo geometry outside the cell (stale from a recycled cell) is never read.
+            ImageReceiver image = cell.getPhotoImage();
+            boolean photo = !(part.isDocuments || message.isDocument() || message.isMusic()) && image.getImageHeight() > 0 && image.getImageY() >= 0 && image.getImageY2() <= child.getHeight();
+            float photoTop = photo ? tmpRect.top + image.getImageY() : tmpRect.top;
+            row.photo.union(tmpRect.left, photoTop, tmpRect.right, photo ? photoTop + image.getImageHeight() : tmpRect.bottom);
+            row.first = Math.min(row.first, offset + (position != null ? position.minY : 0));
+            row.last = Math.max(row.last, offset + (position != null ? position.maxY : 0));
         }
-
-        for (int N = groupedPositions.size(), a = N - 1;  a >= 0; a--) {
-            final RectF position = groupedPositions.valueAt(a);
-            if (position.isEmpty()) {
-                groupedPositions.removeAt(a);
+        ArrayList<FeedTelemetry.Entry> entries = new ArrayList<>();
+        for (int a = 0; a < rows.size(); a++) {
+            Row row = rows.valueAt(a);
+            if (row.last >= 0) {
+                float[] bounds = FeedTelemetry.albumBounds(row.rect.top, row.rect.bottom, row.photo.top, row.photo.bottom, row.layout, row.first, row.last);
+                row.rect.top = bounds[0];
+                row.rect.bottom = bounds[1];
             }
-        }
-
-        for (int a = 0, N = watchers.size(); a < N; a++) {
-            final MessageWatcher watcher = watchers.valueAt(a);
-            if (watcher.groupId != 0) {
-                final RectF position = groupedPositions.get(watcher.groupId);
-                if (position != null) {
-                    watcher.position.set(position);
-                }
+            FeedTelemetry.Entry entry = FeedTelemetry.inView(row.channel, row.id, row.groupId, row.rect.top, row.rect.bottom, viewPort.top, viewPort.bottom,
+                chat.feedVisit != null ? chat.feedVisit.of(row.id, row.groupId) : null);
+            if (entry == null) continue;
+            if (!channel) {
+                entry.via = dialogId;
+                entry.viaMsg = row.message;
             }
+            entries.add(entry);
         }
-
-
-        for (int N = watchers.size(), a = N - 1;  a >= 0; a--) {
-            final MessageWatcher watcher = watchers.valueAt(a);
-            final long messageId = watcher.messageId;
-            final long groupId = watcher.groupId;
-
-            final RectF groupedPosition = groupId != 0 ?
-                groupedPositions.get(groupId) : null;
-
-            final boolean isVisibleOnScreen = watcher.lastUpdateMillis == time || groupedPosition != null;
-            final boolean isVisibleInViewPort = isVisibleOnScreen && RectF.intersects(viewPort,
-                groupedPosition != null ? groupedPosition : watcher.position);
-
-            if (isVisibleInViewPort) {
-                if (watcher.lastViewMillis != 0) {
-                    watcher.visibleTime += timeDiff;
-                    if (time - lastUserActivityTime < USER_ACTIVE_TIME) {
-                        watcher.activeTime += timeDiff;
-                    }
-                }
-                watcher.lastViewMillis = time;
-
-                final float viewHeight = watcher.position.height();
-                final float seenTop = viewPort.top - watcher.position.top;
-                final float seenBottom = viewHeight - (watcher.position.bottom - viewPort.bottom);
-
-                watcher.seenTopPx = Math.min(watcher.seenTopPx, MathUtils.clamp(seenTop, 0, viewHeight));
-                watcher.seenBottomPx = Math.max(watcher.seenBottomPx, MathUtils.clamp(seenBottom, 0, viewHeight));
-                watcher.maxViewPortHeight = Math.max(watcher.maxViewPortHeight, viewPort.height());
-                watcher.maxPostTotalHeight = Math.max(watcher.maxPostTotalHeight, viewHeight);
-
-                if (!watcher.visible && watcher.visibleTime > GRACE_TIME) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        Log.d(TAG, messageId + " " + groupId + " in viewport");
-                    }
-                    watcher.visible = true;
-                }
-            }
-
-            if (!isVisibleInViewPort && watcher.visibleTime > 0 && (time - GRACE_TIME) > watcher.lastViewMillis) {
-                if (watcher.visible) {
-                    pendingMetrics.add(watcher.buildMetrics());
-                }
-                watchers.removeAt(a);
-                if (BuildVars.LOGS_ENABLED) {
-                    Log.d(TAG, messageId + " " + groupId + " out of viewport: " + watcher.visibleTime);
-                }
-            } else if (watcher.visible && watcher.visibleTime > MAX_WATCH_TIME) {
-                pendingMetrics.add(watcher.buildMetrics());
-                watchers.removeAt(a);
-                if (BuildVars.LOGS_ENABLED) {
-                    Log.d(TAG, messageId + " " + groupId + " out of time");
-                }
-            } else if (!watcher.visible && watcher.lastUpdateMillis != time && (watcher.groupId == 0 || groupedPosition == null)) {
-                watchers.removeAt(a);
-                if (BuildVars.LOGS_ENABLED) {
-                    Log.d(TAG, messageId + " " + groupId + " out of screen");
-                }
-            }
-        }
-
-        if (!pendingMetrics.isEmpty() && pendingFlush == null) {
-            AndroidUtilities.runOnUIThread(pendingFlush = this::flushImpl, FLUSH_TIME);
-        }
-
-        if (DRAW_DEBUG) {
-            invalidate();
-        }
+        reads.tracker.update(entries);
+        if (DRAW_DEBUG) invalidate();
     }
-
-    private final LongSparseArray<MessageWatcher> watchers = new LongSparseArray<>();
-    private final LongSparseArray<RectF> groupedPositions = new LongSparseArray<>();
-
-    private static class MessageWatcher {
-        public final int messageId;
-        public final long groupId;
-        private final RectF position = new RectF();
-        private final long viewId;
-
-        private long lastUpdateMillis;
-        private long lastViewMillis;
-
-        private long visibleTime;
-        private long activeTime;
-        private boolean visible;
-        private float maxPostTotalHeight = 0;
-        private float maxViewPortHeight = 0;
-
-        private float seenTopPx = Float.MAX_VALUE;
-        private float seenBottomPx = 0f;
-
-        private MessageWatcher(int messageId, long groupId) {
-            this.messageId = messageId;
-            this.groupId = groupId;
-            this.viewId = Utilities.random.nextLong();
-        }
-
-        public TLRPC.TL_inputMessageReadMetric buildMetrics() {
-            final TLRPC.TL_inputMessageReadMetric metrics = new TLRPC.TL_inputMessageReadMetric();
-            metrics.msg_id = messageId;
-            metrics.view_id = viewId;
-            metrics.time_in_view_ms = (int) visibleTime;
-            metrics.active_time_in_view_ms = (int) activeTime;
-            metrics.height_to_viewport_ratio_permille = getHeightToViewportRatioPermille();
-            metrics.seen_range_ratio_permille = getSeenRangeRatioPermille();
-            return metrics;
-        }
-
-        public int getHeightToViewportRatioPermille() {
-            if (maxViewPortHeight == 0) {
-                return 1000;
-            }
-            return Math.round((maxPostTotalHeight / maxViewPortHeight) * 1000);
-        }
-
-        public int getSeenRangeRatioPermille() {
-            if (maxPostTotalHeight == 0 || seenTopPx > seenBottomPx) {
-                return 0;
-            }
-            return Math.round(((seenBottomPx - seenTopPx) / maxPostTotalHeight) * 1000);
-        }
-    }
-
-    private final Runnable scheduledCheckRunnable = this::scheduledCheck;
-
-    private void scheduledCheck() {
-        AndroidUtilities.runOnUIThread(scheduledCheckRunnable, REPEAT_PERIOD);
-        processCurrentFrame();
-    }
-
-
-    /* Attach */
 
     private ViewTreeObserver observer;
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        lastTime = 0;
         observer = getViewTreeObserver();
         observer.addOnPreDrawListener(this);
         observer.addOnGlobalLayoutListener(this);
         observer.addOnScrollChangedListener(this);
-        AndroidUtilities.runOnUIThread(scheduledCheckRunnable, REPEAT_PERIOD);
-        if (BuildVars.LOGS_ENABLED) {
-            Log.d(TAG, "attach");
-        }
+        startTick(100);
     }
 
     @Override
@@ -357,11 +341,8 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             observer.removeOnScrollChangedListener(this);
         }
         observer = null;
-        lastTime = 0;
-        AndroidUtilities.cancelRunOnUIThread(scheduledCheckRunnable);
-        if (BuildVars.LOGS_ENABLED) {
-            Log.d(TAG, "detach");
-        }
+        stopTick();
+        if (reads != null) reads.tracker.setActive(false);
         super.onDetachedFromWindow();
     }
 
@@ -370,8 +351,6 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         super.onLayout(changed, left, top, right, bottom);
         invalidateViewPort();
     }
-
-    private boolean updateInNextDraw;
 
     @Override
     public void onScrollChanged() {
@@ -388,57 +367,15 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         if (updateInNextDraw) {
             processCurrentFrame();
             updateInNextDraw = false;
+            if (rows.size() > 0) startTick(100); // a forward scrolled in
         }
         return true;
     }
 
-    /* Debug Draw */
-
-    private TextPaint tmpTextPaint;
-
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        if (!DRAW_DEBUG) {
-            return;
-        }
-
-        if (tmpTextPaint == null) {
-            tmpTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            tmpTextPaint.setColor(0xFF0000FF);
-            tmpTextPaint.setTextSize(dp(10));
-        }
-
-        super.onDraw(canvas);
+        if (!DRAW_DEBUG) return;
         canvas.drawRect(viewPort, Theme.DEBUG_RED_STROKE);
-
-        for (int a = 0, N = watchers.size(); a < N; a++) {
-            final MessageWatcher watcher = watchers.valueAt(a);
-
-            canvas.drawRect(watcher.position, Theme.DEBUG_GREEN_STROKE);
-
-            canvas.save();
-
-            float y = MathUtils.clamp(watcher.position.centerY() - dp(20), viewPort.top - dp(40), viewPort.bottom);
-            y = MathUtils.clamp(y, watcher.position.top, watcher.position.bottom - dp(40));
-
-            canvas.translate(watcher.position.left, y);
-            canvas.drawRect(0, 0, watcher.position.width(), dp(40), Theme.DEBUG_GREEN_B0);
-            canvas.translate(dp(10), dp(16));
-
-            canvas.save();
-            canvas.drawText("time_in_view_ms: " + watcher.visibleTime, 0, 0, tmpTextPaint);
-            canvas.translate(0, dp(16));
-            canvas.drawText("active_time_in_view_ms: " + watcher.activeTime, 0, 0, tmpTextPaint);
-            canvas.restore();
-
-            canvas.save();
-            canvas.translate(getWidth() / 2f, 0);
-            canvas.drawText("height_to_viewport_ratio_permille: " + watcher.getHeightToViewportRatioPermille(), 0, 0, tmpTextPaint);
-            canvas.translate(0, dp(16));
-            canvas.drawText("seen_range_ratio_permille: " + watcher.getSeenRangeRatioPermille(), 0, 0, tmpTextPaint);
-            canvas.restore();
-
-            canvas.restore();
-        }
+        for (int a = 0; a < rows.size(); a++) canvas.drawRect(rows.valueAt(a).rect, Theme.DEBUG_GREEN_STROKE);
     }
 }

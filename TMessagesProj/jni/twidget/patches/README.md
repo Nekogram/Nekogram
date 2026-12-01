@@ -9,10 +9,11 @@ and this file lists what earlier patches became there.
 |---|---|---|
 | `widget-sandbox/` | github.com/TelegramMessenger/widget-sandbox | `6623c34`, branch `android/no-quickjs` (2026-11-17: the core can build without QuickJS, `TW_NO_QUICKJS`, which the client does not define; see "The engine" below), on `ae8e800`, branch `android/prepared-validator`: four local commits on `android-dev`'s `733594c`, none on GitHub until pushed (`9ecb718`, branch `android/nova-engine`: the Nova engine, below; `4e9a284`, branch `android/nova-memory-limit`: Nova's limit in allocated bytes; `ae8e800`, 2026-11-17: `TrustedValidator::prepare`, the validator's widget-independent half made ahead of the widget, see Processes, brought over from `2f33bb4` on `v0.6.4` with the engine it runs on as a parameter; `packages/desktop/sandbox`'s C++ only, the bundles are unchanged). `733594c`, branch `android-dev` under them (2026-11-15: the Android client's line, `bot-profile` merged with `tdesktop-fixes` (`a6cf612`: QuickJS `fbc91d8` and the host's fixes: host calls that cannot be copied or are too long fail, a host function that throws stops the widget, no promise jobs after a kill, Intl bounds), plus the QuickJS notes in `docs/changes.md`; not on GitHub until pushed). `fcb001d`, branch `bot-profile` on `v0.6.5` before it (2026-11-14: the bot's profile page, `context.surface`, the device's safe-area layer, `viewportHeight`, the UA layer padding the body on all four sides, conformance `auto/46`–`48`; `v0.6.5` under it: a 1024 nesting-depth cap, deep documents walked with loops. `7281b95`, `v0.6.4` before it (2026-11-11: the QuickJS security release, the pin moves to `b526a81`: five memory-safety fixes reachable from widget JS, use-after-free in `FinalizationRegistry.prototype.unregister()` and in `Map.prototype.clear()` with an iterator value, the `reset_weak_ref()` abort with a WeakRef as a WeakMap value for its own target, out-of-bounds reads in direct eval and in mapped arguments with too many closure variables; the bundles differ only in the version stamp. `c498cef` after `v0.6.3` before it: 2026-11-10: the QuickJS pin moves to `ca3594d`, `await using` only in async functions, bundles unchanged; `v0.6.3` at `7a2ec35` before it: 2026-11-09: QuickJS parser label hardening, failed `new_label()` allocations fail the parse instead of reaching `fd->label_slots[-1]`; the six `corpus/attacks/render-*` widgets for native renderers; the bundles differ only in the version stamp. `v0.6.2` before it: the same for `push_scope()`; `v0.6.1`: the QuickJS security release), unchanged |
 | `widget-sandbox/packages/ios/Sources/CQuickJS/quickjs/` | its submodule, github.com/TelegramMessenger/quickjs | `fbc91d8`, fork `tdesktop-fixes` (2026-11-15: Telegram Desktop's engine, a fast forward of `b526a81` by 49 commits, after an external report against 13.2.2: `OP_ret` took its return address from the stack unchecked, so a script could resume inside an operand's bytes and run `get_loc`/`put_loc` past its frame's locals; fixed by `08a83c9`, `db22ea7` (no `new super()`), `b163d1c`, `d86b4b8`, `e9a41e4` and the rest; bytecode format unchanged). `b526a81`, fork `master` before it (2026-11-11: reconciles `b02310a` and `ca3594d` with the five fixes from the fork's `tdesktop-fixes` branch, each with an engine regression test; `ca3594d` before it, 2026-11-10: `await using` in a for-in/of head is a SyntaxError outside async functions, its disposal ran `OP_await` in a normal frame whose exit skipped `close_var_refs()`, a use-after-return from widget script; the interpreter refuses suspending a normal frame; reported against 13.2.1. On top of `b02310a`, 2026-11-09: new_label() allocation failures fail the parse instead of reaching `fd->label_slots[-1]`, with a test, on top of `09bb809`: the same for push_scope() and `fd->scopes[-1]`, on top of `1a402cb`, branch `fixes-backport`, 2026-11-06: memory-safety fixes from quickjs-ng after 0.17.0 on `c24d6b0`, among them the RegExp bytecode use-after-free of the widget RCE report), pinned by widget-sandbox; only its `quickjs.c`, `dtoa.c`, `libregexp.c` and `libunicode.c` are compiled (its own `test262` submodule is `update = none`) |
+| `nova/` | github.com/TelegramMessenger/nova-safe | `a680a4f6`, branch `tdesktop-perf` (2026-11-22): the Nova engine, the only one since 2026-11-24; see "The engine" below. Its own submodule `tests/test262` is not needed here. |
 | `twidget/` | github.com/TelegramMessenger/twidget | `d6eabf2`, branch `bot-profile` on `7249ce7` (2026-11-14: the profile page's `surface` and `deviceSafeArea` messages, `--tg-safe-area-inset-*`, `--tg-viewport-height`, the page's height bounds; not on GitHub until pushed). `7249ce7` before it (2026-11-11: from an external report, root `font-weight: bolder`/`lighter` no longer read a null parent, a paint pass expands at most 10,000 `<use>`, path data must start with a moveto, the CPU filter pass caps infinite or NaN blur radii and shadow offsets. `3e25003` before it: SVG path data after a closepath that is no command ends the path; `M0 0z4` repeated `z` forever and ran the engine out of memory. `4769d72` before it: list markers out of a style's range are decimal, roman past 3999 drew one 'M' per thousand. `8c6d311` before it: var() substitution is capped at 16,384 tokens per declaration, and a layout pass at 100,000 + 50 per element boxes, past which the renderer freezes with its badge: nested var() and nested flex/grid/table boxes ran out of memory or hung the host thread. `f385525` before it: repeating gradients of a zero or tiny period draw their average colour; `repeating-linear-gradient(red 50%, blue 50%)` grew its stops until the engine ran out of memory. On main after the reorganisation (`f083a1f`: `core/`, `litehtml/` at the top), which changed only paths since `db9afca`'s layout fixes) |
 
 What the Android build compiles (`jni/twidget/twidget.cmake`, into `libtwidget.so` alone, not the client library, but for the client's share below): widget-sandbox's C++ core
-(`packages/desktop/sandbox`, without `icu_intl.cpp`, Windows' ICU: Android answers Intl from Java) with its QuickJS (`packages/ios/Sources/CQuickJS`), twidget's `core/src` and its litehtml fork
+(`packages/desktop/sandbox`, without `icu_intl.cpp`, Windows' ICU: Android answers Intl from Java) without its QuickJS (`TW_NO_QUICKJS`) and with Nova (below), twidget's `core/src` and its litehtml fork
 (`litehtml`); `twidget.cmake` generates `tw_ua_stylesheet.h` from widget-sandbox's `profile.json`, as twidget's CMake does. The JS bundles in `assets/WidgetSandbox/WidgetJS` are widget-sandbox's
 `packages/desktop/WidgetJS` of the same commit, byte for byte; `manifest.txt` is their SHA-256.
 
@@ -23,7 +24,7 @@ draws a widget into a View, which stays in `org.telegram.ui.Components`: `RichWi
 
 ## Processes (since 2026-11-07)
 
-A widget's code (its JavaScript in QuickJS; the validator; the TwidgetCore renderer) runs in an isolated process,
+A widget's code (its JavaScript in Nova; the validator; the TwidgetCore renderer) runs in an isolated process,
 `WidgetEngineService` (`android:isolatedProcess`, `:widgets`): no permissions, no network (no `inet` group), no access
 to the app's files, SELinux `isolated_app`; on every Android widgets run on (6+). A process is bound with
 `BIND_IMPORTANT`, so it runs in the client's scheduling group (top-app with the chat on screen; in `foreground` a weak
@@ -93,43 +94,88 @@ phone kept it on slow cores). It loads only `libtwidget.so` and the bundles from
   Unbound, the system kills an isolated process at once. The engine ends itself when its native heap passes 400 MB
   (`WidgetEngineService.Memory`, looked at twice a second while sessions run): bound as important, the system would
   kill other apps first (a repeating gradient once took 3.9 GB and the launcher).
-- seccomp (`twidget-seccomp.cpp`, `WidgetEngineService#onCreate`, before any session). Three kinds of rule. Calls
-  nothing in an app makes and exploits do end the process: ptrace, perf events, eBPF, io_uring, keyrings, module and
-  mount calls, kernel-mode `userfaultfd`, `process_vm_readv`/`writev` on another process (libunwindstack reads its
-  own memory so for ANR and crash dumps), another architecture's or x32 numbers. Exec and process creation get EPERM
-  (`clone` with any `CLONE_NEW*` flag or without `CLONE_THREAD`; `clone3` ENOSYS, bionic falls back). Calls the
-  engine has no use for get EPERM too, so that a system library that tries one fails softly (since 2026-11-17):
-  `splice`/`tee`/`vmsplice`, System V IPC, POSIX message queues, kernel AIO, fanotify, pidfd calls, `kcmp`, NUMA
-  placement, the new mount API, the clock and host name, `mknod`, serving a socket (`bind`, `listen`, `accept`),
-  non-`AF_UNIX` sockets, and `MSG_OOB` in any send or receive.
-- `ioctl` goes by a list of commands (since 2026-11-17; it was open, with the reason that ART's GC makes userfaultfd
-  ioctls from a signal handler, where a trap kills the process: that only rules out trapping those). It is the widest
-  door into the kernel: every driver whose node the device's policy lets an app open takes its commands there, and
-  on the Redmi Note 11 (Android 13, patch level 2024-01) the engine's process does open Qualcomm's FastRPC node
-  (`/dev/adsprpc-smd`, mode 0664; see the self-test's lines below). Let through, by exact number: binder's
-  (`BINDER_WRITE_READ` in both protocol sizes, `VERSION`, `SET_MAX_THREADS`, `THREAD_EXIT`, the idle ones, one-way
-  spam detection, the extended error), ashmem's, `TCGETS`, `FIONREAD`, `TIOCOUTQ`, `FIONBIO`, `FIOCLEX`/`FIONCLEX`,
-  and incremental-fs's two "is the file all there" queries; userfaultfd's by their type (0xAA), since ART takes new
-  ones as kernels get them. Every other command is answered ENOTTY by the filter, what a file that does not know the
-  command says, and no driver sees it. Not narrowed: `openat` (its path is in memory: which nodes open is the
-  policy's), 32-bit x86's `socketcall` (bionic's only way to sockets there), and what ART itself needs with
-  arguments an exploit wants too (`mmap`/`mprotect` with PROT_EXEC for the JIT, `memfd_create`, `futex`, `prctl`).
-  The filter is still a list of what is refused, ending in "allow": a list of what is allowed needs audit runs on
-  far more devices than the ones here.
-- Enforcing since 2026-11-11 (`SECCOMP_ENFORCE`), with no SIGSYS handler or escape hatch that code in the process
-  could take over. Before Linux 4.14 there is no `SECCOMP_RET_KILL_PROCESS` (the kernel would kill the one thread and
+- seccomp (`twidget-seccomp.cpp`, `WidgetEngineService#filter`, at the first bind, before any session). A list of
+  the allowed calls: every call not on it gets ENOSYS, not a kill, so that a call some vendor's library makes on a
+  device the list was not tried on fails the way a call an older kernel lacks does (bionic, Rust's std and most
+  libraries fall back). The list (since 2026-11-24) is what the engine processes call once the filter is on, found by
+  tracing every call they made (conformance, the attack corpus, the stress kit, the hostile client, the pool and boot
+  runners, on both engines, on Android 6, 9, 13 and 16), and checked by running the same enforcing: a call refused in
+  a way ART does not survive is on it. From Android 10, on arm64, 30 calls with any arguments and 10 with some: memory
+  (`munmap`, `mremap` for ART's compacting GC, `membarrier`), the process's own descriptors (`read`, `write`, `close`,
+  `lseek`, `fstat`, `pread64`), waiting and time, the process's own identity and priority (ART aborts without
+  `getpriority`), signals; no call that takes a path (the file broker below). Some kinds only where needed:
+  before Android 10 (`getdents64`, `pselect6`, `recvmsg`, ashmem's ioctls, `newfstatat`/`statx` and `openat` to read),
+  in private builds (`writev`: the log is
+  a way out that is not the client's), in a process that starts threads (`set_robust_list`, `set_tid_address`).
+  Before the filter: the bundles read, the time zone loaded, the log connected (no `socket`/`connect` after), and in
+  a process of one widget's every thread its sessions use started (`twidget::JSThread::reserve`).
+- Threads. A process of one widget's (Android 10+, not low-RAM, more than one engine process) starts 4 sessions'
+  threads ahead (`SESSIONS_PER_PROCESS` x 5: the engine's, the validator's, the host's, `control`, the recorder;
+  plus one validator ahead) and its filter refuses `clone`; the client puts no more than 4 sessions in it
+  (`EngineProcess#full`). The process ends itself when unbound (`exitNow`): Android 13 starts a thread there. A
+  shared process (before Android 10, low-RAM, `widgets_processes=1`) keeps starting threads: `clone` with bionic's
+  thread flags exactly.
+- The file broker (since 2026-11-24, Android 10+). The process opens no file and looks at none by its path itself:
+  `openat`, `newfstatat` (`fstatat64`) and `statx` trap (SIGSYS, a data value of their own), and the handler has the
+  broker thread (`widget-files`, started before the filter) ask the client's `WidgetFileGate` over binder through
+  libbinder_ndk (no Java there: the thread waiting in the handler may hold what ART needs). The gate, in the client,
+  resolves the path (links, `..`) and lets through a regular file under the font directories (fonts.xml's on AOSP and
+  whatever `SystemFonts` names, `/data/fonts/files` for updated fonts) and the time zone data's files: the file opened
+  read-only, its descriptor in the reply (libbinder's `fcntl(F_DUPFD_CLOEXEC)` is the one fcntl allowed), or its stat
+  (newfstatat's struct or statx's, made in the client: HWUI ends the process when statx of an updated font fails).
+  Any other path gets EACCES: `/proc`, `/sys`, `/dev`, the app's files, a relative path. Code that escapes can call
+  the gate too and gets the same fonts. Before the gate comes (`IWidgetEngine#files`, the client's first call after
+  the bind) a call waits for it up to 3 s. A stat of a descriptor (an empty path with `AT_EMPTY_PATH`) is answered in
+  the process from `fstat`. Seen refused on the devices, with nothing failing: `/sys/devices/system/cpu(/possible)`
+  (bionic's CPU count), stats of `/system`, `/system_ext`, `/apex/com.android.art`, `/proc/cpuinfo`.
+- Rules on arguments. `openat` never to write (`O_WRONLY`, `O_RDWR`, `O_CREAT`, `O_TRUNC`, `O_APPEND`, `O_TMPFILE`:
+  EPERM; `/proc/self/mem` would write past the next rule); before Android 10 it opens to read by itself, with
+  `O_RDWR` let through (ART names its mappings through `/dev/ashmem` and fails its new threads without it), and
+  which files open is SELinux's isolated_app (no file of the app's, no shared storage). `mmap`/`mprotect` with PROT_EXEC: EPERM from Android 10
+  (before, ART's JIT flips its code cache with `mprotect`). `tgkill` to this process only; `kill` is off the list
+  (the memory watcher ends the process by `exit_group`). `prctl`: a thread's or a mapping's name only. `futex`: on the
+  process's own futexes wait, wake, their bitset forms and requeue, and a wait on a shared one (bionic's wait for a
+  system property); before Android 10 also a shared wake and requeue (ART's); no priority-inheritance operation,
+  `FUTEX_WAKE_OP` or shared wake from 10 (ENOSYS). `madvise`: `MADV_DONTNEED` and `MADV_FREE` only (EINVAL). Both
+  lists are what audit runs on Android 6, 9, 13 and 16 saw. `clone3`
+  ENOSYS (bionic falls back). `userfaultfd` with user-mode faults only. Calls nothing in an app makes and exploits do
+  end the process: ptrace, perf events, eBPF, io_uring, keyrings, module and mount calls, `process_vm_*` on another
+  process, another architecture's numbers. Exec and process creation get EPERM. Calls the engine has no use for but a
+  system library might make (`splice`, System V IPC, message queues, kernel AIO, serving a socket, ...) get EPERM.
+- `ioctl` goes by a list of commands: binder's `BINDER_WRITE_READ` (both protocol sizes) and `BINDER_THREAD_EXIT`,
+  before Android 10 ashmem's `SET_NAME`/`SET_SIZE` and `RNDGETENTCNT`, and userfaultfd's by their type (0xAA, ART
+  takes new ones as kernels get them). Every other command is answered ENOTTY by the filter, and no driver sees it:
+  on the Redmi Note 11 the engine's process does open Qualcomm's FastRPC node (`/dev/adsprpc-smd`). Not narrowed:
+  32-bit x86's `socketcall` (bionic's only way to sockets there).
+- Checked enforcing (2026-11-24): Redmi Note 11 (Android 13) and the Pixel 10 Pro Fold emulator (Android 16)
+  conformance 68/68, 134 attacks with none failed, the hostile client 27/0 and the pool 6/0 on both engines, the
+  Fold's stress kit (127 widgets); the Android 9 emulator 66-67/68 (`06-text-fonts-a` as before the filter, one timing
+  limit), 120 attacks, hostile 27/0; Android 6 66/68 (as before), 120 attacks, hostile 27/0. The same with the file
+  broker, on the Redmi (updated emoji font from `/data/fonts` included) and the Fold. Landlock is there on the Fold's
+  kernel (6.12, ABI 6) and not on the 4.x ones; it restricts only the thread that asks, and ART's threads exist before
+  the filter, so it is not used: the broker narrows the paths on every kernel. Not tried: 32-bit and x86 processes; their entries are there by their headers and bionic's sources.
+- Enforcing since 2026-11-11 (`SECCOMP_ENFORCE`), with no escape hatch that code in the process could take over; from
+  Android 10 the SIGSYS handler is there for the file broker only (any other SIGSYS goes to the handler before it, as
+  without it; code that takes the handler over gets no more than the gate gives). Before Linux 4.14 there is no `SECCOMP_RET_KILL_PROCESS` (the kernel would kill the one thread and
   leave the engine stuck): there the calls trap, and SIGSYS's default ends the process. Audit (the switch flipped
   back, for a look at what a device's engine calls) traps every refused call, logs it as `TwidgetSeccomp` (an ioctl
   with its command) and redoes it through an escape hatch the filter lets through: a logging layer, not a boundary.
   Calls the system's own app filter refuses as well come back ENOSYS in audit (stacked filters report our trap data).
-  Private builds run a self-test at start (`self-test:` lines): an inet socket, exec, `splice`, a send with
-  `MSG_OOB`, an ioctl that is not on the list on a file that would answer it, and which of a few vendor nodes open.
-  Redmi Note 11, 2026-11-17: `/dev/adsprpc-smd` opens (`/dev/kgsl-3d0` does not) and a FastRPC command to it comes
-  back ENOTTY from the filter; `FIOQSIZE` on a procfs file ENOTTY (SELinux's own EACCES in audit); `splice` and a
-  send with `MSG_OOB` EPERM. Audit runs of conformance on both engines, the attack corpus and the hostile-client
-  check logged no refused call and no ioctl off the list but the self-test's own; enforcing: conformance 68/68 on
-  QuickJS and Nova, 133 attacks with none failed on both, the stress ladders canvas-cmds and svg-path at their earlier rates.
-- Needs `SECCOMP_FILTER_FLAG_TSYNC` (ART's threads exist before the service starts). A kernel without seccomp or
+  Audit is the tool for a device the list has not been tried on: `WidgetEngineService.SECCOMP_AUDIT_PRIVATE = true`
+  puts private builds in audit (release builds always enforce); run widgets and the debug runner, then
+  `adb logcat -d | grep -a "TwidgetSeccomp.*audit:"`. One line per syscall number (`audit: name (nr), what enforce
+  would do, xN`; "not on the list: ENOSYS" is a miss of the list) and per ioctl command. Empty but for the
+  self-test's own calls means the list holds there. A call made from a thread with SIGSYS blocked (inside a signal
+  handler) ends the process in audit, so a crash with "seccomp" in its tombstone in an audit build is such a miss
+  too; enforcing, the same call just gets ENOSYS.
+  Private builds run a self-test after the filter (`self-test:` lines): calls off the list (`capset`,
+  `personality`, `uname`, `pipe2`, a socket: "refused (ENOSYS), process alive"), calls on the list made directly
+  ("18 calls on the list work", or the ones that failed), the rules on arguments (a file opened to write and
+  `/proc/self/mem` opened to read and write EPERM, executable memory EPERM from Android 10, `tgkill` to another
+  process, a `prctl` option off the list, `pthread_create` refused where threads are started ahead), the app's
+  places (its data directory, its shared-storage directory, `/sdcard`: none opens), an ioctl off the list, and which
+  of a few vendor nodes open.
+- Needs `SECCOMP_FILTER_FLAG_TSYNC` (ART's threads exist before the filter). A kernel without seccomp or
   TSYNC (ENOSYS, EINVAL: some Android 6/7 devices, the ones with the oldest kernels and no system filter either) gets
   no widgets (since 2026-11-17; before, the engine ran there unfiltered): the process stays up, refuses every session
   (`WidgetEngineService#NO_FILTER`), and the client stops starting engines until the app restarts
@@ -226,23 +272,30 @@ widget full screen on its profile, `userFull.bot_profile_widget`.
   <id>`) shows a pushed test as that bot's profile widget on the real screen over the running app and logs its verdict
   (WidgetConformance); the manifest's taps are made on its targets. The headless run skips these tests.
 
-## The engine: QuickJS
+## The engine: Nova
 
-The widget's code and the validator's run on widget-sandbox's QuickJS (the fork above), compiled into
-`libtwidget.so` for every ABI. The bundles start from their bytecode (`sandbox-bundle.qbc`, `validator-bundle.qbc`
-in the assets and their manifest): the sandbox bundle is evaluated in 6 to 9 ms, against 28 to 55 ms from source.
+The widget's code and the validator's run on Nova, the only JavaScript engine of every ABI since 2026-11-24: nova-safe
+(github.com/TelegramMessenger/nova-safe), a JavaScript engine in Rust with `unsafe` forbidden in every engine crate,
+so a script has no memory corruption in the engine to turn into code execution. widget-sandbox's QuickJS is not
+compiled: `twidget.cmake` builds the core with `TW_NO_QUICKJS` (`6623c34`), so there is nothing a session could fall
+back to, and the bridge runs every widget and validator on `quickjsDefaultBackend()`, which is then Nova.
 
-Nova, the nova-safe JavaScript engine (Rust with `unsafe` forbidden in every engine crate, so a script has no memory
-corruption in the engine to turn into code execution), was tried in its place from 2026-11-15 to 2026-11-19: next to
-QuickJS first, then alone in the 64-bit builds, then alone in all four. It ran every conformance and attack case, and
-went for its speed under the widget CPU limits: a widget that animates by script used up the 300 ms a second quota
-and stood still for the rest of each second, where QuickJS has room to spare; in a 32-bit process three conformance
-tests ran past the limits. `libtwidget.so` was also twice the size with it (arm64: 11.3 MB against 5.5). Its
-libraries, header and build script are out of the client, with the config key, the debug menu's switch and the
-runners' `--es engine`. What stays is in the other repositories: widget-sandbox's `QuickJSBackend::Nova`
-(`android/nova-engine`, not compiled here) and nova-safe's `android-dev` (the 32-bit port and the counted memory
-limit; `203f26fa` has its `main` of 2026-11-18 merged in, whose interpreter is several times faster by its own
-benchmark and was not measured on a device before the engine went).
+- The source is the submodule `jni/twidget/nova`, on nova-safe's branch `tdesktop-perf` (`a680a4f6`): the
+  interpreter's optimisations (its `safe/PERF.md` has Nova at 1.23 times QuickJS's time over its benchmark, on a
+  Mac) on top of the 32-bit port, the memory limit counted by the library's allocator and the embedding changes
+  this client needed.
+- `jni/prebuild/build_nova.sh` builds `prebuild/lib/<abi>/libnova_embed_ffi.a` for the four ABIs and
+  `prebuild/include/nova/nova_engine.h` from the submodule (`NOVA_SOURCE_DIR` for another checkout); the 32-bit
+  libraries with integer overflow checks. The libraries are committed, `prebuild/include/nova/NOVA_COMMIT` names
+  the commit of each. A build without the ABI's library fails at configure.
+- No switch: the Debug Menu's "Widget JS engine: Nova", `widgetNovaEngine`, `WidgetConformanceActivity --es engine`,
+  the sdk JSON's `"engine"` and `warmup`'s and `prepare`'s engine argument are gone.
+- No bytecode: the `.qbc` bundles were QuickJS's and are out of the assets; Nova compiles each bundle once a process.
+
+From 2026-11-22 to 2026-11-24 Nova was linked next to QuickJS, picked by that debug switch, with QuickJS the default.
+Before that it was the only engine once, from 2026-11-17 (64-bit) and 2026-11-18 (all four ABIs) to 2026-11-19, and went then for its
+speed under the widget CPU limits: a widget that animates by script used up the 300 ms a second quota and stood
+still for the rest of each second. That was nova-safe `96aaccec`, before the optimisations.
 
 ## Updating
 
@@ -252,7 +305,7 @@ benchmark and was not measured on a device before the engine went).
    the checkout's own, so no objects go stale (the copies dated by `git archive` once linked old and new code
    together: heap corruption at the first `~WidgetHost`, 2026-10-21 and 2026-10-23).
 2. A change Telegram needs goes into the repository first (a branch or `main`, as its owners take it), then step 1.
-3. Copy the bundles, regenerate `assets/WidgetSandbox/manifest.txt` (`<sha256> <name>` with one space, which
+3. Copy the bundles (the `.js` only, no `.qbc`), regenerate `assets/WidgetSandbox/manifest.txt` (`<sha256> <name>` with one space, which
    `WidgetSandboxResources` splits on: `shasum` writes two), update the table above and the versions in `WidgetStressRunner`.
    New TwidgetCore sources are compiled by name in `twidget.cmake` (widget-sandbox's by a glob). A new or renamed JNI
    callback goes into both backends, `WidgetSandboxBackend` and `WidgetEngineBackend`, and `IWidgetEngineCallback`.
@@ -409,8 +462,8 @@ local clone; the pin moves to the repository's commits once they are there:
 
 - `6623c34` (`android/no-quickjs`, the pin): the core builds without QuickJS (`-DTW_QUICKJS=OFF`, or a client that
   defines `TW_NO_QUICKJS` and leaves the QuickJS sources out); the default build is unchanged.
-- `9ecb718` (`android/nova-engine`): the Nova engine behind `QuickJSContext`; not compiled in the client (`TW_NOVA_ENGINE` is not defined).
-- `4e9a284` (`android/nova-memory-limit`): Nova's memory limit in allocated bytes, the session's plus 3 MB; unused with it.
+- `9ecb718` (`android/nova-engine`): the Nova engine behind `QuickJSContext` ("The engine" above).
+- `4e9a284` (`android/nova-memory-limit`): Nova's memory limit in allocated bytes, the session's plus 3 MB.
 - `ae8e800` (`android/prepared-validator`): `TrustedValidator::prepare(resources, backend)` makes a validator's thread
   and context with the bundle evaluated ahead of the widget, and the next `TrustedValidator` of the same resources
   and engine takes it over; without a prepared one nothing changes. First written as `2f33bb4` on `v0.6.4` (branch

@@ -878,7 +878,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
             uploadingImage = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + bigPhoto.location.volume_id + "_" + bigPhoto.location.local_id + ".jpg";
             if (uploadAfterSelect) {
                 if (avatarObject != null && avatarObject.videoEditedInfo != null) {
-                    if (supportEmojiMarkup && !MessagesController.getInstance(currentAccount).uploadMarkupVideo) {
+                    if (supportEmojiMarkup && !MessagesController.getInstance(currentAccount).config.uploadMarkupVideo.get()) {
                         if (delegate != null) {
                             delegate.didStartUpload(fromAvatarConstructor, true);
                         }

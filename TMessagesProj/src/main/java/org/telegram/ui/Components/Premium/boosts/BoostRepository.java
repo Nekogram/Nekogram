@@ -56,27 +56,27 @@ public class BoostRepository {
     }
 
     public static long giveawayAddPeersMax() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).giveawayAddPeersMax;
+        return MessagesController.getInstance(UserConfig.selectedAccount).config.giveawayAddPeersMax.get();
     }
 
     public static long giveawayPeriodMax() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).giveawayPeriodMax;
+        return MessagesController.getInstance(UserConfig.selectedAccount).config.giveawayPeriodMax.get();
     }
 
     public static long giveawayCountriesMax() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).giveawayCountriesMax;
+        return MessagesController.getInstance(UserConfig.selectedAccount).config.giveawayCountriesMax.get();
     }
 
     public static int giveawayBoostsPerPremium() {
-        return (int) MessagesController.getInstance(UserConfig.selectedAccount).giveawayBoostsPerPremium;
+        return (int) MessagesController.getInstance(UserConfig.selectedAccount).config.giveawayBoostsPerPremium.get();
     }
 
     public static boolean isMultiBoostsAvailable() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).boostsPerSentGift > 0;
+        return MessagesController.getInstance(UserConfig.selectedAccount).config.boostsPerSentGift.get() > 0;
     }
 
     public static int boostsPerSentGift() {
-        return (int) MessagesController.getInstance(UserConfig.selectedAccount).boostsPerSentGift;
+        return (int) MessagesController.getInstance(UserConfig.selectedAccount).config.boostsPerSentGift.get();
     }
 
     public static void loadParticipantsCount(Utilities.Callback<HashMap<Long, Integer>> callback) {

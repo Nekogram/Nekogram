@@ -21,23 +21,15 @@ import org.telegram.utils.glass.source.GlassSourceCrossfade;
 
 /**
  * [VOICE-LIVE-AI] A menu that grows out of a pill, in the screen's {@link SimpleActionBarMenuOverlay} — the chat's ⋮ menu
- * code (glass, morph out of the pill, rows riding the shape, folding back on an outside tap), for any pill: its glass
- * rect / owner come from a {@link PillGlass}, its content (label, chevron) is a view the overlay draws while morphing.
+ * code (glass, morph out of the pill, rows riding the shape, folding back on an outside tap), as
+ * {@link ChannelMembershipMenu} does for the channel pill, but for any pill: its glass rect / owner come from a
+ * {@link ChannelMembershipMenu.PillGlass}, its content (label, chevron) is a view the overlay draws while morphing.
  */
 public class PillMenu implements MenuOverlayHost {
-    /** The glass the pill is drawn on: where it is, hidden while the menu is shown. */
-    public interface PillGlass {
-        View getGlassOwner();
-
-        /** The shape of the pill's glass in {@link #getGlassOwner()}. */
-        void getGlassRect(RectF out);
-
-        void setGlassHidden(boolean hidden);
-    }
 
     private final Context context;
     private final View menuView;
-    private final PillGlass pill;
+    private final ChannelMembershipMenu.PillGlass pill;
     private final SimpleActionBarMenuOverlay overlay;
     private final BlurredBackgroundDrawableViewFactory glassFactory;
     @Nullable
@@ -74,7 +66,7 @@ public class PillMenu implements MenuOverlayHost {
     }
     private Runnable pendingAction, onClosed;
 
-    public PillMenu(Context context, View menuView, PillGlass pill, SimpleActionBarMenuOverlay overlay,
+    public PillMenu(Context context, View menuView, ChannelMembershipMenu.PillGlass pill, SimpleActionBarMenuOverlay overlay,
                     BlurredBackgroundDrawableViewFactory glassFactory, @Nullable GlassSourceCrossfade glassSource,
                     BlurredBackgroundColorProvider menuColors, BlurredBackgroundColorProvider pillColors,
                     Theme.ResourcesProvider resourcesProvider) {

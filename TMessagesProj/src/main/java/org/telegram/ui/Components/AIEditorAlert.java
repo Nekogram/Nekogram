@@ -571,9 +571,31 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         styleHint.show();
 
         updateStyleHintY();
+        // [AI-STYLE-HINT] user 11-25: the tail pointed above the style icons — it was placed once, before the list had
+        // settled (rows still sliding in with the sheet / item animator) and only re-placed on a scroll. It now follows
+        // the style row every frame while it is shown.
+        final HintView2 hint = styleHint;
+        final android.view.ViewTreeObserver.OnPreDrawListener follow = new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (styleHint != hint || hint.getParent() == null) {
+                    if (recyclerListView.getViewTreeObserver().isAlive()) recyclerListView.getViewTreeObserver().removeOnPreDrawListener(this);
+                    return true;
+                }
+                placeStyleHint(false);
+                return true;
+            }
+        };
+        recyclerListView.getViewTreeObserver().addOnPreDrawListener(follow);
     }
 
+    private final int[] hintLocA = new int[2], hintLocB = new int[2];
+
     private void updateStyleHintY() {
+        placeStyleHint(true);
+    }
+
+    private void placeStyleHint(boolean hideIfGone) {
         if (styleHint == null) return;
 
         View styleTabs = null;
@@ -588,7 +610,14 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
         if (styleTabs != null) {
             styleHint.setVisibility(View.VISIBLE);
-            styleHint.setTranslationY(recyclerListView.getY() + styleTabs.getY() + styleTabs.getHeight());
+            // by window positions: the list isn't a direct child of the sheet's container, so its own y missed the offset
+            // of whatever holds it; the row's y here includes its item-animator translation
+            styleTabs.getLocationInWindow(hintLocA);
+            ((View) styleHint.getParent()).getLocationInWindow(hintLocB);
+            final float y = hintLocA[1] - hintLocB[1] + styleTabs.getHeight() * styleTabs.getScaleY();
+            if (Math.abs(styleHint.getTranslationY() - y) > .5f) styleHint.setTranslationY(y);
+        } else if (!hideIfGone) {
+            styleHint.setVisibility(View.INVISIBLE);
         } else {
             styleHint.setVisibility(View.INVISIBLE);
             styleHint.hide();

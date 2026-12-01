@@ -731,7 +731,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     }
                     if (list.togglePinned(userGift, newPinned, true)) {
                         BulletinFactory.of(parent.fragment)
-                            .createSimpleBulletin(R.raw.chats_infotip, LocaleController.formatPluralStringComma("GiftsPinLimit", MessagesController.getInstance(currentAccount).stargiftsPinnedToTopLimit))
+                            .createSimpleBulletin(R.raw.chats_infotip, LocaleController.formatPluralStringComma("GiftsPinLimit", MessagesController.getInstance(currentAccount).config.stargiftsPinnedToTopLimit.get()))
                             .show();
                     }
                     if (newPinned) {

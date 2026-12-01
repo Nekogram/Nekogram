@@ -721,7 +721,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             if (isGeneral) {
                 this.emptyView.title.setVisibility(View.VISIBLE);
                 this.emptyView.title.setText(getString(R.string.ProfileBotPreviewEmptyTitle));
-                this.emptyView.subtitle.setText(formatPluralString("ProfileBotPreviewEmptyText", MessagesController.getInstance(currentAccount).botPreviewMediasMax));
+                this.emptyView.subtitle.setText(formatPluralString("ProfileBotPreviewEmptyText", MessagesController.getInstance(currentAccount).config.botPreviewMediasMax.get()));
                 this.emptyView.button.setText(getString(R.string.ProfileBotPreviewEmptyButton), false);
                 this.emptyViewOr.setVisibility(View.GONE);
                 this.emptyViewButton2.setVisibility(View.GONE);
@@ -734,7 +734,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                 this.emptyViewButton2.setText(getString(R.string.ProfileBotPreviewFooterDeleteTranslation), false);
                 this.emptyViewButton2.setOnClickListener(v -> deleteLang(list.lang_code));
             }
-            this.emptyView.button.setVisibility(adapter.getItemCount() >= MessagesController.getInstance(currentAccount).botPreviewMediasMax ? View.GONE : View.VISIBLE);
+            this.emptyView.button.setVisibility(adapter.getItemCount() >= MessagesController.getInstance(currentAccount).config.botPreviewMediasMax.get() ? View.GONE : View.VISIBLE);
         }
 
         public void setVisibleHeight(int height) {
@@ -1006,7 +1006,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             this.emptyView.showProgress(true, false);
             this.emptyView.stickerView.setVisibility(View.GONE);
             this.emptyView.title.setText(getString(R.string.ProfileBotPreviewEmptyTitle));
-            this.emptyView.subtitle.setText(formatPluralString("ProfileBotPreviewEmptyText", MessagesController.getInstance(currentAccount).botPreviewMediasMax));
+            this.emptyView.subtitle.setText(formatPluralString("ProfileBotPreviewEmptyText", MessagesController.getInstance(currentAccount).config.botPreviewMediasMax.get()));
             this.emptyView.button.setText(getString(R.string.ProfileBotPreviewEmptyButton), false);
             this.emptyView.button.setVisibility(View.VISIBLE);
             this.emptyView.button.setOnClickListener(v -> {

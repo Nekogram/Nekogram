@@ -74,7 +74,7 @@ public class PostSuggestionsEditActivity extends BaseFragment {
 
         final long stars = monoforumChat == null ? 0 : monoforumChat.send_paid_messages_stars;
         initialSuggestionsEnabled = currentChat != null && currentChat.broadcast_messages_allowed;
-        initialSuggestionsStarsCount = Utilities.clamp(initialSuggestionsEnabled ? stars : getMessagesController().config.starsPaidMessagesChannelAmountDefault.get(), getMessagesController().starsPaidMessageAmountMax, 0);
+        initialSuggestionsStarsCount = Utilities.clamp(initialSuggestionsEnabled ? stars : getMessagesController().config.starsPaidMessagesChannelAmountDefault.get(), getMessagesController().config.starsPaidMessageAmountMax.get(), 0);
         isSuggestionsEnabled = initialSuggestionsEnabled;
         suggestionsStarsCount = initialSuggestionsStarsCount;
     }
@@ -131,7 +131,7 @@ public class PostSuggestionsEditActivity extends BaseFragment {
 
         if (isSuggestionsEnabled) {
             items.add(UItem.asHeader(getString(R.string.PriceForEachSuggestion)));
-            final int[] steps = SlideIntChooseView.cut(new int[]{ 0, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().starsPaidMessageAmountMax);
+            final int[] steps = SlideIntChooseView.cut(new int[]{ 0, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().config.starsPaidMessageAmountMax.get());
             final SlideIntChooseView.Options options = SlideIntChooseView.Options.make(1, steps, 20, (type, val) -> {
                 if (type == 0) {
                     return StarsIntroActivity.replaceStarsWithPlain(LocaleController.formatPluralStringComma("Stars", val), 0.66f);
@@ -164,9 +164,9 @@ public class PostSuggestionsEditActivity extends BaseFragment {
     }
 
     private CharSequence getIncomeInfo() {
-        final int percent = getMessagesController().starsPaidMessageCommissionPermille;
+        final int percent = getMessagesController().config.starsPaidMessageCommissionPermille.get();
         final float revenuePercent = percent / 1000.0f;
-        final String income = String.valueOf((int) ((suggestionsStarsCount * revenuePercent / 1000.0 * getMessagesController().starsUsdWithdrawRate1000)) / 100.0);
+        final String income = String.valueOf((int) ((suggestionsStarsCount * revenuePercent / 1000.0 * getMessagesController().config.starsUsdWithdrawRate1000.get())) / 100.0);
         return formatString(R.string.PostSuggestionsPriceInfo2, percents(percent), income);
     }
 

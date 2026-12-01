@@ -439,15 +439,15 @@ public class LinkEditActivity extends BaseFragment {
                         } else {
                             try {
                                 long stars = Long.parseLong(newText.toString());
-                                if (stars > getMessagesController().starsSubscriptionAmountMax) {
+                                if (stars > getMessagesController().config.starsSubscriptionAmountMax.get()) {
                                     ignoreTextChanged = true;
-                                    stars = getMessagesController().starsSubscriptionAmountMax;
+                                    stars = getMessagesController().config.starsSubscriptionAmountMax.get();
                                     setText(Long.toString(stars));
                                     ignoreTextChanged = false;
                                 }
                                 subPriceView.setText(formatString(
                                         getConnectionsManager().isTestBackend() ? R.string.RequireMonthlyFeePriceTest5Minutes : R.string.RequireMonthlyFeePrice,
-                                        BillingController.getInstance().formatCurrency((long) (stars / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000), "USD")
+                                        BillingController.getInstance().formatCurrency((long) (stars / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get()), "USD")
                                 ));
                             } catch (Exception e) {
                                 FileLog.e(e);

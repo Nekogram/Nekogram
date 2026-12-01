@@ -15,6 +15,7 @@ public sealed class TlGen_StarGift : TlGen_Object {
     public val birthday: Boolean,
     public val require_premium: Boolean,
     public val peer_color_available: Boolean,
+    public val new: Boolean,
     public val id: Long,
     public val sticker: TlGen_Document,
     public val stars: Long,
@@ -56,6 +57,7 @@ public sealed class TlGen_StarGift : TlGen_Object {
         if (auction) result = result or 2048U
         if (upgrade_variants != null) result = result or 4096U
         if (background != null) result = result or 8192U
+        if (new) result = result or 16384U
         return result
       }
 

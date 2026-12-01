@@ -1,13 +1,20 @@
 // What the client process needs of the widget engine's code, compiled into the client library (libtmessages) so the
 // client never loads libtwidget.so: that library, the JavaScript engine and the renderer, is mapped only into the isolated engine
 // process (WidgetEngineService) and the debug runners' in-process engine. Two pieces, neither of which reads widget
-// code: widget-sandbox's gesture policy (gesture_policy.cpp) and twidget's CPU filter pass (core/src/filters.cpp).
+// code: widget-sandbox's gesture policy (gesture_policy.cpp) and twidget's CPU filter pass (core/src/filters.cpp);
+// and the file gate's stat (WidgetFileGate), for the engine process, which looks at no path itself.
 // Java: org.telegram.utils.twidget.WidgetClientNative, resolved by name (Java_* is exported, exports.map).
 #include "filters.h"
 #include "twidget/gesture_policy.h"
 
 #include <android/bitmap.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <linux/stat.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <cerrno>
 
 #include <cstdint>
 #include <optional>
@@ -154,4 +161,38 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetClientNa
                               steps, scale);
     });
     AndroidBitmap_unlockPixels(e, bitmap);
+}
+
+// WidgetFileGate: the status of a file it allows, as the engine's call wants it (kind 0: the struct of newfstatat, or
+// fstatat64 on a 32-bit ABI, which is bionic's struct stat; 1: statx's). The engine process is this app's, the same
+// ABI. Null and `error[0]` set when the call fails.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_telegram_utils_twidget_WidgetClientNative_statPath(JNIEnv *env, jclass,
+        jstring path, jint kind, jint flags, jint mask, jintArray error) {
+    const char *chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) return nullptr;
+    // Only the flag that says not to follow the last link; the gate has resolved the path.
+    int at = flags & AT_SYMLINK_NOFOLLOW;
+    union {
+        struct stat st;
+        struct statx sx;
+    } out = {};
+    long result;
+    size_t size;
+    if (kind == 1) {
+        result = syscall(__NR_statx, AT_FDCWD, chars, at, static_cast<unsigned>(mask), &out.sx);
+        size = sizeof(out.sx);
+    } else {
+        result = fstatat(AT_FDCWD, chars, &out.st, at);
+        size = sizeof(out.st);
+    }
+    int failure = result != 0 ? errno : 0;
+    env->ReleaseStringUTFChars(path, chars);
+    if (failure) {
+        jint code = failure;
+        env->SetIntArrayRegion(error, 0, 1, &code);
+        return nullptr;
+    }
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(size));
+    if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(size), reinterpret_cast<const jbyte *>(&out));
+    return bytes;
 }

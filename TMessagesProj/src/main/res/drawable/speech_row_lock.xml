@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [SPEECH-PRIVACY-ICONS] [SPEECH-SETTINGS-COMPACT] informer "100% Private": the sheet lock at the 26 dp rows stroke -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7.5,10.5 L16.5,10.5 C17.88,10.5 19,11.62 19,13 L19,18.5 C19,19.88 17.88,21 16.5,21 L7.5,21 C6.12,21 5,19.88 5,18.5 L5,13 C5,11.62 6.12,10.5 7.5,10.5 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M8,10.5 L8,7.5 C8,5.29 9.79,3.5 12,3.5 C14.21,3.5 16,5.29 16,7.5 L16,10.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.385" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

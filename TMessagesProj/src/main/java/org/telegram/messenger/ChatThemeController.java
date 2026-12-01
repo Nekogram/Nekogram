@@ -3,15 +3,13 @@ package org.telegram.messenger;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.text.TextUtils;
 import android.util.LongSparseArray;
 
 import androidx.annotation.Nullable;
 
-import org.telegram.messenger.wallpaper.WallpaperBitmapHolder;
-import org.telegram.messenger.wallpaper.WallpaperGiftPatternPosition;
-import org.telegram.messenger.wallpaper.pgm.PGMImage;
+import org.telegram.utils.wallpaper.WallpaperBitmapHolder;
+import org.telegram.utils.wallpaper.WallpaperImageStore;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.ResultCallback;
 import org.telegram.tgnet.SerializedData;
@@ -24,19 +22,10 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
 import org.telegram.ui.ChatBackgroundDrawable;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 
 public class ChatThemeController extends BaseController {
 
@@ -398,7 +387,7 @@ public class ChatThemeController extends BaseController {
             if (themeId == 0) {
                 continue;
             }
-            if (getPatternFile(themeId).exists()) {
+            if (chatTheme.isWallpaperCached(isDark ? 1 : 0)) {
                 continue;
             }
             chatTheme.loadWallpaper(isDark ? 1 : 0, null);
@@ -422,164 +411,29 @@ public class ChatThemeController extends BaseController {
         }
     }
 
-    public void clearWallpaperImages() {
-
-    }
 
     public void clearWallpaperThumbImages() {
         themeIdWallpaperThumbMap.clear();
     }
 
-    private void getWallpaperBitmap(long themeId, ResultCallback<Bitmap> callback) {
-        if (themesHash == 0) {
-            callback.onComplete(null);
+    public void saveWallpaperBitmap(WallpaperBitmapHolder wallpaper, long wallpaperId) {
+        if (wallpaper.mode != WallpaperBitmapHolder.MODE_DEFAULT) {
             return;
         }
-        File file = getPatternFile(themeId);
-        chatThemeQueue.postRunnable(() -> {
-            Bitmap bitmap = null;
-            try {
-                if (file.exists()) {
-                    bitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            if (callback != null) {
-                Bitmap finalBitmap = bitmap;
-                AndroidUtilities.runOnUIThread(() -> {
-                    callback.onComplete(finalBitmap);
-                });
-            }
-        });
-    }
-
-    private File getPatternFile(long themeId) {
-        return new File(ApplicationLoader.getFilesDirFixed(), String.format(Locale.US, "%d_%d.jpg", themeId, themesHash));
-    }
-
-    private void saveWallpaperBitmap(Bitmap bitmap, long themeId) {
-        File file = getPatternFile(themeId);
-        chatThemeQueue.postRunnable(() -> {
-            try {
-                FileOutputStream stream = new FileOutputStream(file);
-                bitmap.compress(Bitmap.CompressFormat.PNG, 87, stream);
-                stream.close();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        });
-    }
-
-
-
-
-    public void saveWallpaperBitmap(WallpaperBitmapHolder wallpaper, long wallpaperId) {
         final Bitmap bitmap = wallpaper.bitmap;
-        final int mode = wallpaper.mode;
-
-        if (mode == WallpaperBitmapHolder.MODE_DEFAULT) {
-            saveWallpaperBitmap(bitmap, wallpaperId);
-        } else if (mode == WallpaperBitmapHolder.MODE_PATTERN) {
-            saveWallpaperPatternBitmap(bitmap, wallpaper.giftPatternPositions, wallpaperId);
-        }
+        chatThemeQueue.postRunnable(() -> WallpaperImageStore.save(WallpaperImageStore.photoName(wallpaperId), bitmap));
     }
 
     public void loadWallpaperBitmap(long wallpaperId, int mode, Utilities.Callback<WallpaperBitmapHolder> callback) {
-        if (mode == WallpaperBitmapHolder.MODE_DEFAULT) {
-            getWallpaperBitmap(wallpaperId, bitmap -> {
-                if (bitmap != null) {
-                    callback.run(new WallpaperBitmapHolder(bitmap, WallpaperBitmapHolder.MODE_DEFAULT));
-                } else {
-                    callback.run(null);
-                }
-            });
-        } else if (mode == WallpaperBitmapHolder.MODE_PATTERN) {
-            loadWallpaperPatternBitmap(wallpaperId, callback);
+        if (mode != WallpaperBitmapHolder.MODE_DEFAULT) {
+            callback.run(null);
+            return;
         }
-    }
-
-
-
-    private void loadWallpaperPatternBitmap(long wallpaperId, Utilities.Callback<WallpaperBitmapHolder> callback) {
-        final File file = new File(
-            ApplicationLoader.getFilesDirFixed("rasterized/wallpaper"),
-            String.format(Locale.US, "pattern_%d.pgm.gz", wallpaperId));
-
         chatThemeQueue.postRunnable(() -> {
-            List<WallpaperGiftPatternPosition> positions = null;
-            Bitmap bitmap = null;
-
-            try (
-                InputStream fileStream = new FileInputStream(file);
-                InputStream gzipStream = new GZIPInputStream(fileStream)
-            ) {
-                ArrayList<String> comments = new ArrayList<>(1);
-                bitmap = PGMImage.read(gzipStream, comments);
-
-                for (String comment : comments) {
-                    if (comment.startsWith("patterns = ")) {
-                        final byte[] buffer = Utilities.hexToBytes(comment.substring("patterns = ".length()));
-                        final int count = buffer.length / WallpaperGiftPatternPosition.SERIALIZED_BUFFER_SIZE;
-                        final SerializedData data = new SerializedData(buffer);
-
-                        positions = new ArrayList<>(count);
-                        for (int a = 0; a < count; a++) {
-                            positions.add(WallpaperGiftPatternPosition.deserialize(data));
-                        }
-
-                        data.cleanup();
-                    }
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-
-            final WallpaperBitmapHolder bitmapHolder;
-            if (bitmap != null) {
-                bitmapHolder = new WallpaperBitmapHolder(bitmap, WallpaperBitmapHolder.MODE_PATTERN, positions);
-            } else {
-                bitmapHolder = null;
-            }
-
-            AndroidUtilities.runOnUIThread(() -> callback.run(bitmapHolder));
+            final Bitmap bitmap = WallpaperImageStore.load(WallpaperImageStore.photoName(wallpaperId));
+            AndroidUtilities.runOnUIThread(() -> callback.run(bitmap != null ? new WallpaperBitmapHolder(bitmap, WallpaperBitmapHolder.MODE_DEFAULT) : null));
         });
     }
-
-    private void saveWallpaperPatternBitmap(Bitmap bitmap, List<WallpaperGiftPatternPosition> positions, long wallpaperId) {
-        File file = new File(
-            ApplicationLoader.getFilesDirFixed("rasterized/wallpaper"),
-            String.format(Locale.US, "pattern_%d.pgm.gz", wallpaperId));
-        chatThemeQueue.postRunnable(() -> {
-            try (
-                OutputStream fileStream = new FileOutputStream(file);
-                OutputStream gzipStream = new GZIPOutputStream(fileStream)
-            ) {
-                List<String> comments = null;
-                if (positions != null && !positions.isEmpty()) {
-                    SerializedData data = new SerializedData(WallpaperGiftPatternPosition.SERIALIZED_BUFFER_SIZE * positions.size());
-                    for (WallpaperGiftPatternPosition position: positions) {
-                        position.serialize(data);
-                    }
-
-                    comments = Collections.singletonList("patterns = " + Utilities.bytesToHex(data.toByteArray()));
-                    data.cleanup();
-                }
-
-                if (bitmap.getConfig() == Bitmap.Config.ALPHA_8) {
-                    PGMImage.write(bitmap, gzipStream, comments);
-                } else {
-                    Bitmap tmpBitmap = bitmap.extractAlpha();
-                    PGMImage.write(tmpBitmap, gzipStream, comments);
-                    tmpBitmap.recycle();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        });
-    }
-
-
 
     public Bitmap getWallpaperThumbBitmap(long themeId) {
         return themeIdWallpaperThumbMap.get(themeId);

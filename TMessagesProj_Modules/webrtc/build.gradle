@@ -1,0 +1,33 @@
+// The Java side of the WebRTC Android SDK (org.webrtc) and of jni_zero (org.jni_zero), as the
+// TMessagesProj/jni/voip/webrtc submodule ships them (see src/main/java/org/webrtc/README.telegram.md).
+// Their native side is built into TMessagesProj's libtmessages; JNI binds by class name, so the
+// classes may live in this module.
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'org.webrtc'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 23
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'androidx.annotation:annotation:1.9.1'
+}

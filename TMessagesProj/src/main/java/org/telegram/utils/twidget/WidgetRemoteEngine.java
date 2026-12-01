@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The engine in isolated processes (WidgetEngineService). From Android 10 each widget runs in a process of its own
- * while there are fewer than {@link #maxProcesses}: what breaks out of one widget's engine finds no other widget's
+ * while there are fewer than {@link #maxProcesses}: what breaks out of one widget's JavaScript engine finds no other widget's
  * state, callbacks or wallet, and a widget that crashes or hangs its process takes no other down with it. One more
  * process is kept started and warm (the spare), so a new widget does not wait for a process: the next session takes
  * the spare and a new spare starts behind it; when widget messages come in (a chat that loads, {@link #expect}) a few
@@ -238,6 +238,9 @@ final class WidgetRemoteEngine extends WidgetEngine {
     private final class EngineProcess implements ServiceConnection, IBinder.DeathRecipient {
         final int id;
         final boolean fromZygote;
+        // Bound to run every widget (WidgetEngineService.EXTRA_SHARED): its threads are started as sessions come. One
+        // that is not started them ahead, for at most WidgetEngineService.SESSIONS_PER_PROCESS sessions at a time.
+        final boolean shared;
         // Null until bound and once closed.
         volatile IWidgetEngine engine;
         // Its sessions (`creating` of them still being made), whether it ever had one, and whose: the bot's key (0
@@ -256,9 +259,15 @@ final class WidgetRemoteEngine extends WidgetEngine {
             }
         };
 
-        EngineProcess(int id, boolean fromZygote) {
+        EngineProcess(int id, boolean fromZygote, boolean shared) {
             this.id = id;
             this.fromZygote = fromZygote;
+            this.shared = shared;
+        }
+
+        /** Has no thread for another session (a process of one widget's at its sessions' limit). */
+        boolean full() {
+            return !shared && live >= WidgetEngineService.SESSIONS_PER_PROCESS;
         }
 
         @Override
@@ -271,6 +280,12 @@ final class WidgetRemoteEngine extends WidgetEngine {
                     return; // dead already: onServiceDisconnected follows
                 }
                 IWidgetEngine connected = IWidgetEngine.Stub.asInterface(binder);
+                try {
+                    // Before any other call: the engine's files open through it (Android 10+).
+                    connected.files(WidgetFileGate.instance());
+                } catch (RemoteException error) {
+                    return; // dead already: onServiceDisconnected follows
+                }
                 engine = connected;
                 if (BuildVars.LOGS_ENABLED)
                     android.util.Log.d("WidgetEngine", "process " + id + " up in " + (SystemClock.uptimeMillis() - startedAt) + " ms"
@@ -309,9 +324,11 @@ final class WidgetRemoteEngine extends WidgetEngine {
     // Guarded by `lock`: a new process, bound; it is up when its `engine` is.
     private EngineProcess start(boolean warm) {
         boolean zygote = forked && debugForked;
-        EngineProcess created = new EngineProcess(++nextProcess, zygote);
+        boolean shared = maxProcesses() <= 1;
+        EngineProcess created = new EngineProcess(++nextProcess, zygote, shared);
         created.warm = warm;
         Intent intent = new Intent(context, zygote ? WidgetEngineService.Forked.class : WidgetEngineService.class);
+        intent.putExtra(WidgetEngineService.EXTRA_SHARED, shared);
         if (BuildVars.DEBUG_PRIVATE_VERSION && debugNoFilter) intent.putExtra("noFilter", true);
         // BIND_IMPORTANT: the engine runs at the client's scheduling group (top-app while the chat is shown), not
         // in `foreground`, where a weak phone keeps it on its slow cores and a press's claim comes too late.
@@ -414,7 +431,8 @@ final class WidgetRemoteEngine extends WidgetEngine {
             if (process == null && key != 0) {
                 // The cap: with the bot's other widgets, where the fewest are.
                 for (EngineProcess candidate : processes) {
-                    if (candidate.used && candidate.key == key && (process == null || candidate.live < process.live)) process = candidate;
+                    if (candidate.used && candidate.key == key && !candidate.full() && (process == null || candidate.live < process.live))
+                        process = candidate;
                 }
             }
             if (process == null) {
@@ -435,8 +453,13 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 process = start(false);
             }
         } else {
-            // One process for all.
-            if (!processes.isEmpty()) process = processes.get(0);
+            // One process for all: a shared one, or one bound when there were several that still has room.
+            for (EngineProcess candidate : processes) {
+                if (!candidate.full()) {
+                    process = candidate;
+                    break;
+                }
+            }
             if (process == null) {
                 // On the session's own thread: it may wait (WidgetSandboxSession#start is never on UI).
                 long wait;

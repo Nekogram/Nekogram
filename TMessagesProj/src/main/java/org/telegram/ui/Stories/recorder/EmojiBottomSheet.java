@@ -1327,6 +1327,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     view = new NoEmojiView(getContext(), currentType == PAGE_TYPE_EMOJI);
                 } else if (viewType == VIEW_TYPE_WIDGETS) {
                     StoryWidgetsCell cell = new StoryWidgetsCell(getContext());
+                    widgetsCells.add(cell);
                     cell.setOnButtonClickListener(EmojiBottomSheet.this::onWidgetClick);
                     view = cell;
                 } else {
@@ -1474,7 +1475,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
     }
 
     public boolean canShowWidget(Integer id) {
-        return true;
+        return id != WIDGET_CAPTIONS; // only where a video's speech can be captioned
     }
 
     public boolean canClickWidget(Integer id) {
@@ -2913,6 +2914,16 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
     public static final int WIDGET_REACTION = 3;
     public static final int WIDGET_LINK = 4;
     public static final int WIDGET_WEATHER = 5;
+    public static final int WIDGET_CAPTIONS = 6;
+
+    private final ArrayList<StoryWidgetsCell> widgetsCells = new ArrayList<>();
+
+    /** What {@link #canShowWidget} says has changed while the sheet is open (the video's language was heard). */
+    public void updateWidgets() {
+        for (StoryWidgetsCell cell : widgetsCells) {
+            cell.updateCaptions();
+        }
+    }
 
     private class StoryWidgetsCell extends View {
 
@@ -2938,7 +2949,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 Weather.State weather = Weather.getCached();
                 Button[] btn = new Button[] { null };
                 CharSequence text = Emoji.replaceEmoji((weather == null ? "🌤" : weather.getEmoji()) + " " + (weather == null ? (Weather.isDefaultCelsius() ? "24°C" : "72°F") : weather.getTemperature()), textPaint.getFontMetricsInt(), false);
-                if (MessagesController.getInstance(currentAccount).storyWeatherPreload && PermissionRequest.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) && weather == null) {
+                if (MessagesController.getInstance(currentAccount).config.storyWeatherPreload.get() && PermissionRequest.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) && weather == null) {
                     text = new SpannableStringBuilder("___");
                     ((SpannableStringBuilder) text).setSpan(new LoadingSpan(this, dp(68)), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     btn[0] = new Button(this, WIDGET_WEATHER, text);
@@ -2950,12 +2961,33 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 }
                 widgets.add(btn[0] == null ? new Button(this, WIDGET_WEATHER, text) : btn[0]);
             }
+            if (canShowWidget(WIDGET_CAPTIONS))
+                widgets.add(new Button(WIDGET_CAPTIONS, R.drawable.filled_widget_captions, LocaleController.getString(R.string.StoryWidgetCaptions)));
             if (canShowWidget(WIDGET_AUDIO))
                 widgets.add(new Button(WIDGET_AUDIO, R.drawable.filled_widget_music, LocaleController.getString(R.string.StoryWidgetAudio)));
             if (canShowWidget(WIDGET_PHOTO))
                 widgets.add(new Button(WIDGET_PHOTO, R.drawable.filled_premium_camera, LocaleController.getString(R.string.StoryWidgetPhoto)));
             if (canShowWidget(WIDGET_REACTION))
                 widgets.add(new ReactionWidget());
+        }
+
+        /** Adds or removes the Captions button (before Audio), as {@link #canShowWidget} says now. */
+        public void updateCaptions() {
+            final boolean show = canShowWidget(WIDGET_CAPTIONS);
+            int index = -1, insertAt = widgets.size();
+            for (int i = 0; i < widgets.size(); ++i) {
+                final int id = widgets.get(i).id;
+                if (id == WIDGET_CAPTIONS) index = i;
+                if (insertAt == widgets.size() && (id == WIDGET_AUDIO || id == WIDGET_PHOTO || id == WIDGET_REACTION)) insertAt = i;
+            }
+            if (show == (index >= 0)) return;
+            if (show) {
+                widgets.add(insertAt, new Button(WIDGET_CAPTIONS, R.drawable.filled_widget_captions, LocaleController.getString(R.string.StoryWidgetCaptions)));
+            } else {
+                widgets.remove(index);
+            }
+            requestLayout();
+            invalidate();
         }
 
         private abstract class BaseWidget {

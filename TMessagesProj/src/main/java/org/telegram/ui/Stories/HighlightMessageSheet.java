@@ -248,7 +248,7 @@ public class HighlightMessageSheet {
         commentView.set(message);
 
         int[] steps_arr = new int[] { 1, 50, 100, 500, 1_000, 2_000, 5_000, 7_500, 10_000 };
-        final int max = MessagesController.getInstance(currentAccount).starsGroupcallMessageAmountMax;
+        final int max = MessagesController.getInstance(currentAccount).config.starsGroupcallMessageAmountMax.get();
         ArrayList<Integer> steps = new ArrayList<>();
         for (int i = 0; i < steps_arr.length; ++i) {
             if (steps_arr[i] < minStars) {

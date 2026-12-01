@@ -33,6 +33,7 @@ org.telegram.tgnet.TLRPC.TL_message_secret_old #555555f8
 org.telegram.tgnet.TLRPC.TL_messages_forwardMessage #33963bf9
 org.telegram.tgnet.TLRPC.TL_messages_getAllChats #875f74be
 org.telegram.tgnet.TLRPC.TL_messages_getBotWidgetQueryAnswer_layer233 #d78dba1a
+org.telegram.tgnet.TLRPC.TL_messages_getShareTheme #761b1c73
 org.telegram.tgnet.TLRPC.TL_messages_getStatsURL #812c2ae6
 org.telegram.tgnet.TLRPC.TL_messages_getWebViewResult #22b6c214
 org.telegram.tgnet.TLRPC.TL_messages_messageEmpty #3f4e0648
@@ -52,6 +53,7 @@ org.telegram.tgnet.TLRPC.TL_user_layer185 #4fe9cce0
 org.telegram.tgnet.TLRPC.TL_videoEncrypted #55555553
 org.telegram.tgnet.TLRPC.TL_wallPaper_layer94 #f04f91ec
 org.telegram.tgnet.TLRPC.TL_webPageUrlPending #d41a5167
+org.telegram.tgnet.tl.TL_bots.exportBotToken #0063b089
 org.telegram.tgnet.tl.TL_ephemeral.TL_ephemeralMessage_layer229_old #8ef3e491
 org.telegram.tgnet.tl.TL_keyboard.TL_keyboardInlineButton_legacy #9c1c0c55
 org.telegram.tgnet.tl.TL_stars.TL_savedStarGift_layer221_2 #389bb419
@@ -66,5 +68,14 @@ org.telegram.tgnet.tl.TL_update.TL_updateBotWidgetCopyQuery_layer233 #b3323f58
 org.telegram.tgnet.tl.TL_update.TL_updateBotWidgetQuery_layer233 #26816906
 org.telegram.tgnet.tl.TL_update.TL_updateInlineBotWidgetQuery_layer233 #ab6fb64b
 org.telegram.tgnet.tl.TL_update.TL_updateTranscribeAudio #88617090
+org.telegram.tgnet.tl.TL_wallet.getStakingInfo #a75d90fb
 org.telegram.tgnet.tl.TL_wallet.mnemonic_decryptedKeyPart #8b90dd08
+org.telegram.tgnet.tl.TL_wallet.stake #321d6b4f
+org.telegram.tgnet.tl.TL_wallet.unstake #f46f432c
+org.telegram.tgnet.tl.TL_wallet.walletStakingActionDeposit #55b9ed3b
+org.telegram.tgnet.tl.TL_wallet.walletStakingActionWithdraw #0f18bd73
+org.telegram.tgnet.tl.TL_wallet.walletStakingActionWithdrawPending #34e46ca8
+org.telegram.tgnet.tl.TL_wallet.walletStakingInfo #77f36bf3
+org.telegram.tgnet.tl.TL_wallet.walletStakingPrepared #3ea23faf
+org.telegram.tgnet.tl.TL_wallet.walletTransactionPeerStaking #9f7783f7
 org.telegram.tgnet.tl.legacy.TL_legacy_message.TL_message_layer118 #f52e6b7f

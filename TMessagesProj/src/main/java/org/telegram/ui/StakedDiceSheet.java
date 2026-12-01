@@ -284,14 +284,14 @@ public class StakedDiceSheet extends BottomSheetWithRecyclerListView {
                 double ton = 0;
                 try {
                     ton = TextUtils.isEmpty(s) ? 0 : Double.parseDouble(s.toString());
-                    if (ton > MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMax / 1_000_000_000.0) {
+                    if (ton > MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMax.get() / 1_000_000_000.0) {
                         ignore = true;
-                        editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMax / 1_000_000_000.0));
+                        editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMax.get() / 1_000_000_000.0));
                         editText.setSelection(editText.getText().length());
                         AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp[0] = -shakeDp[0]);
-                    } else if (ton > 0 && ton < MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMin / 1_000_000_000.0) {
+                    } else if (ton > 0 && ton < MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMin.get() / 1_000_000_000.0) {
                         ignore = true;
-                        editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMin / 1_000_000_000.0));
+                        editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMin.get() / 1_000_000_000.0));
                         editText.setSelection(editText.getText().length());
                         AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp[0] = -shakeDp[0]);
                     }
@@ -356,13 +356,13 @@ public class StakedDiceSheet extends BottomSheetWithRecyclerListView {
                 return;
             }
 
-            if (ton > MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMax / 1_000_000_000.0) {
-                editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMax / 1_000_000_000.0));
+            if (ton > MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMax.get() / 1_000_000_000.0) {
+                editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMax.get() / 1_000_000_000.0));
                 editText.setSelection(editText.getText().length());
                 AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp[0] = -shakeDp[0]);
                 return;
-            } else if (!TextUtils.isEmpty(s) && ton < MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMin / 1_000_000_000.0) {
-                editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).tonStakeddiceStakeAmountMin / 1_000_000_000.0));
+            } else if (!TextUtils.isEmpty(s) && ton < MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMin.get() / 1_000_000_000.0) {
+                editText.setText(Double.toString(ton = MessagesController.getInstance(currentAccount).config.tonStakeddiceStakeAmountMin.get() / 1_000_000_000.0));
                 editText.setSelection(editText.getText().length());
                 AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp[0] = -shakeDp[0]);
                 return;
@@ -374,7 +374,6 @@ public class StakedDiceSheet extends BottomSheetWithRecyclerListView {
                     context,
                     resourcesProvider,
                     AmountUtils.Amount.fromNano((long) (ton * 1_000_000_000L), AmountUtils.Currency.TON),
-                    true,
                     () -> {}
                 );
                 return;

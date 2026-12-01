@@ -307,11 +307,16 @@ public final class WidgetSandboxSession {
      * Before {@link #start}: the widget's state and where it is, {"data":{"chatData","publicData"},"context":{"isCopy",
      * "canQuery","backgroundQuery","chatType","viewer","preview"}} (WidgetMedia#sdk). Without it: no state, no requests.
      */
+    /** The widget is on a bot's profile page (the sdk JSON's context.surface), not in a bubble. */
+    private volatile boolean page;
+
     public void setSdk(String json) {
         if (json == null) return;
         sdk = json;
         try {
-            gate = new WidgetGate(new JSONObject(json).optJSONObject("context"));
+            JSONObject context = new JSONObject(json).optJSONObject("context");
+            page = context != null && "profile".equals(context.optString("surface"));
+            gate = new WidgetGate(context);
         } catch (Exception e) {
             gate = new WidgetGate(null);
         }
@@ -421,6 +426,8 @@ public final class WidgetSandboxSession {
 
     private static boolean foregroundWatched;
 
+    private boolean engineReported;
+
     /**
      * The kill switch (AppGlobalConfig#widgetsDisabled): true when the config of any logged-in account turns
      * widgets off. No native session is created then, so no widget code runs in the client. Any thread.
@@ -452,7 +459,19 @@ public final class WidgetSandboxSession {
             if (closed) return;
             final String createdSafeArea = safeArea;
             String sdk = this.sdk;
-            if (createdSafeArea != null) sdk = new JSONObject(sdk).put("contentSafeArea", new JSONObject(createdSafeArea)).toString();
+            if (createdSafeArea != null) {
+                JSONObject area = new JSONObject(createdSafeArea);
+                JSONObject json = new JSONObject(sdk);
+                if (area.has("content")) {
+                    // A profile page (WidgetSandboxMessage#setPageGeometry): both safe-area layers and the viewport at boot.
+                    json.put("contentSafeArea", area.optJSONObject("content"));
+                    json.put("safeArea", area.optJSONObject("device"));
+                    json.put("viewportHeight", area.optDouble("viewportHeight", 0));
+                } else {
+                    json.put("contentSafeArea", area);
+                }
+                sdk = json.toString();
+            }
             id =
                     engine.create(
                             context,
@@ -780,10 +799,18 @@ public final class WidgetSandboxSession {
             try {
                 JSONObject value = new JSONObject(message);
                 if (value.optBoolean("loaded")) loaded = true;
+                // The engine names itself once, at boot (twidget-bridge.cpp).
+                if (!engineReported && value.has("engine")) {
+                    engineReported = true;
+                    if (org.telegram.messenger.BuildVars.LOGS_ENABLED) {
+                        org.telegram.messenger.FileLog.d("widget engine: " + value.optString("engine") + ", " + value.optString("boot"));
+                    }
+                }
                 anchorBottom = "bottom".equals(value.optString("resizeAnchor"));
                 if (value.optBoolean("rendered") && !rendered) {
                     double height = value.optDouble("height", -1);
-                    double last = Math.min(600, Math.max(50, lastFrameHeight / density));
+                    // A bubble is 50-600 high, a profile page at most the page ceiling (docs/sdk-v1.md §2.19).
+                    double last = Math.min(page ? 4000 : 600, Math.max(50, lastFrameHeight / density));
                     if (framed && height > 0 && Math.abs(last - height) <= 1) {
                         renderedHeight = true;
                         // The frame recorded last already shows the loaded widget.

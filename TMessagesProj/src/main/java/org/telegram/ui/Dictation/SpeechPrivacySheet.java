@@ -43,6 +43,11 @@ import org.telegram.ui.Components.LayoutHelper;
 public class SpeechPrivacySheet {
 
     public static void show(Context context, Theme.ResourcesProvider rp) {
+        show(context, rp, Theme.key_featuredStickers_addButton);
+    }
+
+    /** {@code accentKey}: the hero's and the icons' accent (the settings page passes its switch colour) */
+    public static void show(Context context, Theme.ResourcesProvider rp, int accentKey) {
         final BottomSheet[] sheet = new BottomSheet[1];
         final LinearLayout layout = new LinearLayout(context) {
             @Override
@@ -52,7 +57,7 @@ public class SpeechPrivacySheet {
         };
         layout.setOrientation(LinearLayout.VERTICAL);
 
-        layout.addView(new Hero(context, rp), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 10));
+        layout.addView(new Hero(context, rp, accentKey), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 10));
 
         final TextView title = new TextView(context);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -69,19 +74,20 @@ public class SpeechPrivacySheet {
         subtitle.setText(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacySubtitle)); // user 11-14: two balanced lines
         layout.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 25));
 
-        // user 11-14: no "model" (a scary word) and nothing "living" on the phone
-        layout.addView(hint(context, rp, R.drawable.msg2_devices, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyOnPhone),
-            org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyOnPhoneText)),
+        // [SPEECH-PRIVACY-IOS] user 11-25: the iOS sheet's three points, outline icons
+        final int iconColor = Theme.getColor(Theme.key_dialogTextBlack, rp); // user 11-25: black (the text colour), 1.5 strokes
+        layout.addView(hint(context, rp, R.drawable.speech_privacy_lock, iconColor, org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyFully),
+            org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyFullyText)),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 16));
-        layout.addView(hint(context, rp, R.drawable.menu_privacy, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyNothingLeaves),
-            org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyNothingLeavesText)),
+        layout.addView(hint(context, rp, R.drawable.speech_privacy_cube, iconColor, org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyModels),
+            org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyModelsText)),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 16));
-        layout.addView(hint(context, rp, R.drawable.msg2_data, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyCompact),
-            org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyCompactText)),
+        layout.addView(hint(context, rp, R.drawable.speech_privacy_download, iconColor, org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyLanguages),
+            org.telegram.messenger.LocaleController.getString(R.string.SpeechToTextPrivacyLanguagesText)),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 16));
 
         final ButtonWithCounterView button = new ButtonWithCounterView(context, rp).setRound();
-        button.setText(replaceUnderstood("👌 " + getString(R.string.GotIt)), false);
+        button.setText(replaceUnderstood(getString(R.string.Understood)), false); // "👌 Understood" (as iOS)
         button.setOnClickListener(v -> {
             if (sheet[0] != null) sheet[0].dismiss();
         });
@@ -97,7 +103,7 @@ public class SpeechPrivacySheet {
 
     /** "Learn more ›" (the app's link + arrow), to append to a footer; {@code onClick} opens the sheet */
     public static CharSequence learnMore(Runnable onClick) {
-        final SpannableStringBuilder link = AndroidUtilities.replaceSingleTag(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLearnMore), Theme.key_windowBackgroundWhiteBlueText4, 0, onClick);
+        final SpannableStringBuilder link = AndroidUtilities.replaceSingleTag(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLearnMoreLink), Theme.key_windowBackgroundWhiteBlueText4, 0, onClick); // "Learn More ›" (iOS)
         final SpannableString arrow = new SpannableString(">");
         final ColoredImageSpan span = new ColoredImageSpan(R.drawable.msg_arrowright);
         span.setColorKey(Theme.key_windowBackgroundWhiteBlueText4);
@@ -115,10 +121,10 @@ public class SpeechPrivacySheet {
         return out;
     }
 
-    private static FrameLayout hint(Context context, Theme.ResourcesProvider rp, int icon, CharSequence title, CharSequence text) {
+    private static FrameLayout hint(Context context, Theme.ResourcesProvider rp, int icon, int iconColor, CharSequence title, CharSequence text) {
         final FrameLayout hint = new FrameLayout(context);
         final ImageView imageView = new ImageView(context);
-        imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogTextBlack, rp), PorterDuff.Mode.SRC_IN));
+        imageView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         imageView.setImageResource(icon);
         hint.addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.LEFT | Gravity.TOP, 0, 8, 0, 0));
         final LinearLayout col = new LinearLayout(context);
@@ -141,24 +147,39 @@ public class SpeechPrivacySheet {
     /** the mini demo: a smooth speech wave runs into the mic circle (waves ripple out of it), dissolving into particles
      *  that sweep around the circle and gather into words on the right — accent-blue as they form, settling to the text
      *  colour (as the voice field's new words); the ends fade out */
-    private static class Hero extends View {
+    public static class Hero extends View { // [SPEECH-SETTINGS-HERO] also on top of the speech settings page
         private final Paint circle = new Paint(Paint.ANTI_ALIAS_FLAG), wave = new Paint(Paint.ANTI_ALIAS_FLAG), bar = new Paint(Paint.ANTI_ALIAS_FLAG),
             mask = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint words = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path barPath = new android.graphics.Path();
+        private final Paint barStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Drawable mic;
         private final int accent, textColor;
+        private final boolean dayHero; // [HERO-DAY]
+
+        /** [HERO-DAY] the words: Night the accent a touch lighter; Day the accent deepened (it read pale on white) */
+        private int wordsColor() {
+            return dayHero ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFF000000, .18f)
+                : androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .22f);
+        }
         private LinearGradient fade, tint;
         private int fadeW;
         private final String TEXT = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextPrivacyDemo) + " · ";
         private static final int DOTS = 96; // user 11-14: more of them, finer
-        private final org.telegram.ui.Components.BlobDrawable big = new org.telegram.ui.Components.BlobDrawable(12), tiny = new org.telegram.ui.Components.BlobDrawable(11);
+        private final org.telegram.ui.Components.BlobDrawable big = new org.telegram.ui.Components.BlobDrawable(12, -1), tiny = new org.telegram.ui.Components.BlobDrawable(11, -1); // user 11-25: drawn in power saving too (low battery hid the waves)
         private long lastMs;
         // dp / s (user 11-14: from 44 for both — the bars ×0.75, the words ×1.25)
-        private static final float SPEED = 33, WORDS_SPEED = 55;
+        private static final float SPEED = 36.3f, WORDS_SPEED = 55; // user 11-25: the bars 10 % faster (the words read faster)
 
-        Hero(Context context, Theme.ResourcesProvider rp) {
+        public Hero(Context context, Theme.ResourcesProvider rp) {
+            this(context, rp, Theme.key_featuredStickers_addButton);
+        }
+
+        /** [SPEECH-SETTINGS-HERO] tinted with {@code accentKey} (the settings page: the switch's colour) */
+        public Hero(Context context, Theme.ResourcesProvider rp, int accentKey) {
             super(context);
-            accent = Theme.getColor(Theme.key_featuredStickers_addButton, rp);
+            accent = Theme.getColor(accentKey, rp);
+            dayHero = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, rp)) >= .5f;
             textColor = Theme.getColor(Theme.key_dialogTextBlack, rp);
             circle.setColor(accent);
             wave.setStyle(Paint.Style.STROKE);
@@ -192,33 +213,62 @@ public class SpeechPrivacySheet {
             // the voice: a smooth wave of bars gliding into the circle, melting away as it reaches it
             final float step = dp(6);
             final float shift = run % step;
-            for (float x = inEdge - shift; x > -step; x -= step) {
+            // [HERO-FLOW] user 11-25: the bars themselves travel RIGHT into the circle (they slid left while their pattern
+            // ran right — the direction was unreadable)
+            for (float x = inEdge - step + shift; x > -step; x -= step) {
                 final float src = x - run; // where this bar is on the moving wave (continuous: no jumps)
                 final float melt = Math.max(0f, Math.min(1f, (inEdge - x) / dp(34)));
-                final float bh = (dp(6) + dp(30) * envelope(src)) * (.2f + .8f * melt * melt);
+                final float bh = (dp(5) + dp(24) * envelope(src)) * (.5f + .5f * melt); // [HERO-FLOW] still tall when it breaks
                 bar.setAlpha((int) (255 * (.2f + .8f * melt)));
-                // lensing: next to the circle the bars lean / curve along its edge — and break apart into pieces
-                final float lean = (1f - melt) * (1f - melt) * dp(7);
-                if (melt > .75f) {
-                    canvas.drawLine(x - lean, cy - bh / 2f, x + lean * .35f, cy, bar);
-                    canvas.drawLine(x + lean * .35f, cy, x - lean, cy + bh / 2f, bar);
-                } else {
-                    final float split = 1f - melt / .75f; // 0 → 1 towards the rim
-                    final int pieces = 3;
-                    final float seg = bh / pieces;
-                    for (int j = 0; j < pieces; j++) {
-                        final float y0 = cy - bh / 2f + seg * j, y1 = y0 + seg;
-                        final float mid = (y0 + y1) / 2f;
-                        final float spread = (mid - cy) * .6f * split; // the pieces drift apart vertically
-                        final float half = seg * (1f - .7f * split) / 2f;
-                        final float lx = x - lean * Math.abs(mid - cy) / Math.max(1f, bh / 2f);
-                        canvas.drawLine(lx, mid + spread - half, lx, mid + spread + half, bar);
+                // [HERO-FLOW] user 11-25: the bars stay straight up to the rim, then break into particles that split UP and
+                // DOWN along the circle — the same arcs the orbiting particles fly (they used to bend into a ">" and
+                // gather to the centre while the particles flew around: two opposite motions)
+                if (melt > .35f) {
+                    // [HERO-BEND] user 11-25 (as the iOS demo): nearing the waves a bar bends into an arc around the circle
+                    final float q = Math.max(0f, Math.min(1f, 1f - (inEdge - x) / dp(30)));
+                    final float bend = q * q * (3f - 2f * q);
+                    if (bend < .01f) {
+                        canvas.drawLine(x, cy - bh / 2f, x, cy + bh / 2f, bar);
+                    } else {
+                        final float R = Math.max(dp(8), cx - x);
+                        barPath.rewind();
+                        final int n = 8;
+                        for (int i = 0; i <= n; i++) {
+                            final float sv = (i / (float) n - .5f) * bh;
+                            final float a = sv / R;
+                            final float ax = cx - R * (float) Math.cos(a), ay = cy + R * (float) Math.sin(a);
+                            final float px = x + (ax - x) * bend, py = cy + sv + (ay - cy - sv) * bend;
+                            if (i == 0) barPath.moveTo(px, py); else barPath.lineTo(px, py);
+                        }
+                        barStroke.set(bar);
+                        barStroke.setStyle(Paint.Style.STROKE);
+                        barStroke.setStrokeCap(Paint.Cap.ROUND);
+                        barStroke.setStrokeJoin(Paint.Join.ROUND);
+                        canvas.drawPath(barPath, barStroke);
                     }
+                } else {
+                    final float split = 1f - melt / .35f; // 0 → 1 towards the rim
+                    final float e = split * split * (3f - 2f * split);
+                    final int pieces = 5;
+                    final float baseA = bar.getAlpha();
+                    final float dotR = Math.max(dpf2(.8f), bar.getStrokeWidth() / 2f * (1f - .5f * e));
+                    for (int j = 0; j < pieces; j++) {
+                        final float k = (j / (float) (pieces - 1)) * 2f - 1f; // -1 (top) … 1 (bottom)
+                        final float side = Math.signum(k);
+                        final float seedJ = (float) Math.sin((x - run) * .37f + j * 2.1f);
+                        // outward along the circle: up for the top half, down for the bottom one, a little forward
+                        final float py = cy + k * bh / 2f + side * e * (dp(10) + dp(6) * Math.abs(k)) + seedJ * dp(1.5f) * e;
+                        final float px = x + e * dp(4) * (.6f + .4f * Math.abs(k));
+                        final float pa = k == 0 ? (1f - e) : (1f - .6f * e); // the middle one fades first
+                        bar.setAlpha((int) (baseA * pa));
+                        canvas.drawCircle(px, py, dotR, bar);
+                    }
+                    bar.setAlpha((int) baseA);
                 }
             }
             // the words: forming out of the circle on the right, accent first, settling to the text colour
             if (tint == null || fadeW != w) {
-                tint = new LinearGradient(outEdge, 0, outEdge + 1, 0, androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .22f), androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .22f), Shader.TileMode.CLAMP);
+                tint = new LinearGradient(outEdge, 0, outEdge + 1, 0, wordsColor(), wordsColor(), Shader.TileMode.CLAMP);
                 words.setShader(tint);
             }
             canvas.save();
@@ -237,7 +287,7 @@ public class SpeechPrivacySheet {
                 fadeW = w;
                 fade = new LinearGradient(0, 0, w, 0, new int[]{0x00000000, 0xFF000000, 0xFF000000, 0x00000000}, new float[]{0f, .22f, .78f, 1f}, Shader.TileMode.CLAMP);
                 mask.setShader(fade);
-                tint = new LinearGradient(outEdge, 0, outEdge + 1, 0, androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .22f), androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .22f), Shader.TileMode.CLAMP);
+                tint = new LinearGradient(outEdge, 0, outEdge + 1, 0, wordsColor(), wordsColor(), Shader.TileMode.CLAMP);
                 words.setShader(tint);
             }
             canvas.drawRect(0, 0, w, h, mask);
@@ -249,20 +299,23 @@ public class SpeechPrivacySheet {
             if (big.minRadius == 0) {
                 tiny.minRadius = r + dp(1);
                 tiny.maxRadius = r + dp(1) + dp(12) * org.telegram.ui.Components.BlobDrawable.FORM_SMALL_MAX;
-                big.minRadius = r + dp(3);
-                big.maxRadius = r + dp(3) + dp(10) * org.telegram.ui.Components.BlobDrawable.FORM_BIG_MAX;
+                // user 11-25: the outer wave a bit larger, apart from the inner one (they merged into one)
+                big.minRadius = r + dp(7);
+                big.maxRadius = r + dp(7) + dp(12) * org.telegram.ui.Components.BlobDrawable.FORM_BIG_MAX;
                 tiny.generateBlob();
                 big.generateBlob();
-                big.paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 0x30));
-                tiny.paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 0x48));
+                // [HERO-DAY] user 11-25: Day — lighter waves around the circle
+                big.paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, dayHero ? 0x14 : 0x30));
+                tiny.paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, dayHero ? 0x20 : 0x48));
             }
             final float amp = .25f + .6f * envelope(-run); // what the wave brings in right now
             big.setValue(amp, true);
             tiny.setValue(amp, false);
             big.updateAmplitude(dtMs);
             tiny.updateAmplitude(dtMs);
-            big.update(big.amplitude, 1.01f);
-            tiny.update(tiny.amplitude, 1.02f);
+            // user 11-25: calmer — the waves turned / morphed too fast and fussy (half the speed)
+            big.update(big.amplitude, .5f);
+            tiny.update(tiny.amplitude, .5f);
             canvas.save();
             float bs = org.telegram.ui.Components.BlobDrawable.SCALE_BIG_MIN + .5f * big.amplitude;
             canvas.scale(bs, bs, cx, cy);
@@ -290,7 +343,9 @@ public class SpeechPrivacySheet {
                     final float rad = r + dp(4) + (dp(34) + dp(18) * seed) * (1f - e);
                     final float sx = cx + (float) Math.cos(ang) * rad, sy = cy - (float) Math.sin(ang) * rad * (.62f + .2f * seed);
                     // born out of the breaking bars just left of the rim, then caught by the spiral
-                    final float bx = inEdge - dp(6) - dp(26) * seed, by = cy + dir * (dp(3) + dp(13) * seed2);
+                    // [HERO-FLOW] born exactly where the bars break (the last ~12 dp before the rim, at a bar's height), so
+                    // the bars → particles → orbit → words read as one stream
+                    final float bx = inEdge - dp(2) - dp(10) * seed, by = cy + dir * (dp(2) + dp(12) * seed2);
                     final float c = Math.min(1f, q / .35f), cc = c * c * (3f - 2f * c);
                     px = bx + (sx - bx) * cc;
                     py = by + (sy - by) * cc;
@@ -305,15 +360,20 @@ public class SpeechPrivacySheet {
                     px += (outEdge + dp(8) + dp(26) * seed - px) * k;
                     py += (base - dp(6) + dp(4) * (seed2 - .5f) - py) * k;
                 }
-                final float a = (float) Math.sin(Math.PI * p);
+                // [HERO-FLOW] user 11-25: calmer where they pour into the words (down to half on the way to the text)
+                final float a = (float) Math.sin(Math.PI * p) * (p < .55f ? 1f : 1f - .5f * ((p - .55f) / .45f));
                 // user 11-14: blue all the way (a lighter or deeper blue per grain), fine; now and then a glowing star
-                dot.setColor(androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f + .25f * seed2));
+                // [HERO-DAY] Day: crisp grains in the accent (a touch deeper per grain), no lightening / glow
+                dot.setColor(dayHero ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFF000000, .15f * seed2)
+                    : androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f + .25f * seed2));
                 final boolean star = seed > .87f;
                 final float sz = star ? dpf2(1.1f) : dpf2(.5f) + dpf2(.6f) * seed;
                 if (star) {
                     final float twk = .6f + .4f * (float) Math.sin(t * 6f + i);
-                    dot.setAlpha((int) (70 * a * twk));
-                    canvas.drawCircle(px, py, sz * 3.2f, dot);
+                    if (!dayHero) { // [HERO-DAY] no soft halo in Day
+                        dot.setAlpha((int) (70 * a * twk));
+                        canvas.drawCircle(px, py, sz * 3.2f, dot);
+                    }
                     dot.setAlpha((int) (255 * a * twk));
                     dot.setStrokeWidth(dpf2(.6f));
                     final float ray = sz * 3f * twk;

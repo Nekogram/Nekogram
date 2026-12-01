@@ -42,27 +42,27 @@ public class GroupColorActivity extends ChannelColorActivity {
 
     @Override
     protected int getProfileIconLevelMin() {
-        return getMessagesController().groupProfileBgIconLevelMin;
+        return getMessagesController().config.groupProfileBgIconLevelMin.get();
     }
 
     @Override
     protected int getCustomWallpaperLevelMin() {
-        return getMessagesController().groupCustomWallpaperLevelMin;
+        return getMessagesController().config.groupCustomWallpaperLevelMin.get();
     }
 
     @Override
     protected int getWallpaperLevelMin() {
-        return getMessagesController().groupWallpaperLevelMin;
+        return getMessagesController().config.groupWallpaperLevelMin.get();
     }
 
     @Override
     protected int getEmojiStatusLevelMin() {
-        return getMessagesController().groupEmojiStatusLevelMin;
+        return getMessagesController().config.groupEmojiStatusLevelMin.get();
     }
 
     @Override
     protected int getEmojiStickersLevelMin() {
-        return getMessagesController().groupEmojiStickersLevelMin;
+        return getMessagesController().config.groupEmojiStickersLevelMin.get();
     }
 
     @Override
