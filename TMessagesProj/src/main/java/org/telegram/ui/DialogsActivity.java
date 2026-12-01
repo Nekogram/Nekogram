@@ -5172,6 +5172,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         page.listView.requestLayout();
                     }
                 }
+                if (bottomFilterTabs()) {
+                    updateFloatingButtonOffset();
+                    checkUi_chatListViewPaddingsBottom();
+                }
                 updateContextViewPosition();
                 if (fragmentView != null) {
                     fragmentView.invalidate();
@@ -14339,7 +14343,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView == null || filterTabsView.getVisibility() != View.VISIBLE || !bottomFilterTabs()) {
             return 0;
         }
-        float height = dp(FILTER_TABS_HEIGHT + 7);
+        float height = dp(FILTER_TABS_HEIGHT + 7) + filterTabsView.getUnreadOnlyBannerHeight();
         if (!floatingButton && NekoConfig.hideBottomNavigationBar) {
             height += dp(7);
         }

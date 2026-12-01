@@ -1160,7 +1160,7 @@ public class FilterTabsView extends FrameLayout {
             }
         });
         listView.setAdaptiveOverScroll();
-        addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TABS_HEIGHT_DP, Gravity.TOP));
+        addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TABS_HEIGHT_DP, bottomFilterTabs() ? Gravity.BOTTOM : Gravity.TOP));
     }
 
     // "Show All Chats" banner under the tabs, in the same glass pill, while a tab shows only unread chats
@@ -1237,7 +1237,7 @@ public class FilterTabsView extends FrameLayout {
         unreadOnlyBannerVisible = visible;
         if (visible && unreadOnlyBanner == null) {
             unreadOnlyBanner = new UnreadOnlyBanner(getContext());
-            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, Gravity.TOP, 0, TABS_HEIGHT_DP, 0, 0));
+            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, bottomFilterTabs() ? Gravity.BOTTOM : Gravity.TOP, 0, bottomFilterTabs() ? 0 : TABS_HEIGHT_DP, 0, bottomFilterTabs() ? TABS_HEIGHT_DP : 0));
         }
         if (unreadOnlyBannerAnimator != null) {
             unreadOnlyBannerAnimator.cancel();
@@ -1688,11 +1688,15 @@ public class FilterTabsView extends FrameLayout {
         if (unreadOnlyBannerProgress > 0 && unreadOnlyBanner != null) {
             final int wasAlpha = Theme.dividerPaint.getAlpha();
             Theme.dividerPaint.setAlpha((int) (wasAlpha * unreadOnlyBannerProgress));
-            final float y = unreadOnlyBanner.getTop();
+            final float y = bottomFilterTabs() ? listView.getTop() : unreadOnlyBanner.getTop();
             canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
             Theme.dividerPaint.setAlpha(wasAlpha);
         }
         canvas.restore();
+    }
+
+    private boolean bottomFilterTabs() {
+        return NekoConfig.bottomFilterTabs;
     }
 
     public void updateColors() {
