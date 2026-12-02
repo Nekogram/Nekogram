@@ -348,6 +348,8 @@
     <string name="PassQRAbout">Saves your passkey as an encrypted QR code. You can scan it to log in on another device.</string>
     <string name="PassQREncryption">Scan with Nekogram to log in.</string>
     <string name="InvalidPassQr">Invalid Passkey QR</string>
+    <string name="HideNewsFromNav">Hide from bottom navigation</string>
+    <string name="HideNewsForYou">Hide For you</string>
 
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Accessibility settings</string>

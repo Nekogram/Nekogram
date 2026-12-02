@@ -115,6 +115,8 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 
+import tw.nekomimi.nekogram.NekoConfig;
+
 public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFragmentDelegate, NotificationCenter.NotificationCenterDelegate, WindowAnimatedInsetsProvider.Listener {
 
     private GlassSourceColor saveInterestsBlurSource;
@@ -299,6 +301,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (LaunchActivity.instance != null) {
             LaunchActivity.instance.getRootAnimatedInsetsListener().subscribeToWindowInsetsAnimation(this);
         }
+        var noForYou = NekoConfig.hideNewsForYou;
         pager = new ViewPagerFixed(context) {
             @Override public void onTabAnimationUpdate(boolean manual) {
                 super.onTabAnimationUpdate(manual);
@@ -317,7 +320,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return false;
             }
             @Override protected boolean canScrollBackward(MotionEvent e) {
-                return !isRowSwipeCandidate(false) && super.canScrollBackward(e);
+                return !noForYou && !isRowSwipeCandidate(false) && super.canScrollBackward(e);
             }
             // The main tabs' pager gives up a swipe, both ways, over a child that can scroll back: on Added this pager
             // could, and swipes toward Chats went nowhere. Which way the feed pager scrolls is canParentTabsSlide()'s call.
@@ -325,6 +328,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return false;
             }
         };
+        if (noForYou) {
+            pager.setPosition(1);
+        }
         pager.setAllowDisallowInterceptTouch(false);
         pager.setAdapter(new ViewPagerFixed.Adapter() {
             @Override public int getItemCount() { return 2; }
@@ -395,8 +401,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // Under the header's fade, so it fades out as it scrolls beneath the tabs.
         root.addView(searchField, root.indexOfChild(headerFade), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.SEARCH_FIELD_HEIGHT, Gravity.TOP, 7, 0, 7, 0));
         simpleActionBar.setBackground(null);
-        tabs = createTabs(context);
-        simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        if (noForYou) {
+            simpleActionBar.setTitle(getString(R.string.NewsTitle));
+        } else {
+            tabs = createTabs(context);
+            simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        }
         GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
         source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
@@ -1092,7 +1102,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private void updateInterestsButton(boolean animated) {
-        boolean visible = isInterestsButtonVisible();
+        boolean visible = !NekoConfig.hideNewsForYou && isInterestsButtonVisible();
         if (saveInterestsPill != null) {
             if (saveInterestsPillVisible == null || saveInterestsPillVisible != visible) {
                 saveInterestsPillVisible = visible;

@@ -36,6 +36,9 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
     private final int doNotTranslateRow = rowId++;
     private final int autoTranslateRow = rowId++;
 
+    private final int hideNewsFromNavRow = rowId++;
+    private final int hideForYouRow = rowId++;
+
     private final int accentAsNotificationColorRow = rowId++;
     private final int silenceNonContactsRow = rowId++;
 
@@ -148,6 +151,13 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
             items.add(TextSettingsCellFactory.of(translatorExternalAppRow, LocaleController.getString(R.string.TranslationProviderShort), getTranslatorExternalApp()).slug("translatorExternalApp"));
         }
         items.add(UItem.asShadow(LocaleController.getString(R.string.TranslateMessagesInfo1)));
+
+        if (getMessagesController().newsFeedAllowed()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NewsTitle)));
+            items.add(UItem.asCheck(hideNewsFromNavRow, LocaleController.getString(R.string.HideNewsFromNav)).slug("hideNewsFromNav").setChecked(NekoConfig.hideNewsFromNav));
+            items.add(UItem.asCheck(hideForYouRow, LocaleController.getString(R.string.HideNewsForYou)).slug("hideNewsForYou").setChecked(NekoConfig.hideNewsForYou));
+            items.add(UItem.asShadow(null));
+        }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.Notifications)));
         items.add(UItem.asCheck(accentAsNotificationColorRow, LocaleController.getString(R.string.AccentAsNotificationColor)).slug("accentAsNotificationColor").setChecked(NekoConfig.accentAsNotificationColor));
@@ -342,6 +352,17 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
                 NekoConfig.setForceHttpStreaming(i == 1);
                 listView.adapter.notifyItemChanged(position, PARTIAL);
             });
+        } else if (id == hideNewsFromNavRow) {
+            NekoConfig.toggleHideNewsFromNav();
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(NekoConfig.hideNewsFromNav);
+            }
+        } else if (id == hideForYouRow) {
+            NekoConfig.toggleHideNewsForYou();
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(NekoConfig.hideNewsForYou);
+            }
+            parentLayout.rebuildAllFragmentViews(false, false);
         }
     }
 
