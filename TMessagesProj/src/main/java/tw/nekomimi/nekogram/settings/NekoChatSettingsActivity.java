@@ -154,7 +154,8 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
         items.add(TextSettingsCellFactory.of(cameraInVideoMessagesRow, LocaleController.getString(R.string.CameraInVideoMessages), switch (NekoConfig.cameraInVideoMessages) {
             case NekoConfig.CAMERA_ASK -> LocaleController.getString(R.string.AskCamera);
             case NekoConfig.CAMERA_REAR -> LocaleController.getString(R.string.RearCamera);
-            default -> LocaleController.getString(R.string.FrontCamera);
+            case NekoConfig.CAMERA_FRONT -> LocaleController.getString(R.string.FrontCamera);
+            default -> LocaleController.getString(R.string.LastUsedCamera);
         }).slug("cameraInVideoMessages"));
         items.add(UItem.asShadow(null));
 
@@ -190,6 +191,8 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == cameraInVideoMessagesRow) {
             ArrayList<String> arrayList = new ArrayList<>();
             ArrayList<Integer> types = new ArrayList<>();
+            arrayList.add(LocaleController.getString(R.string.LastUsedCamera));
+            types.add(NekoConfig.CAMERA_LAST);
             arrayList.add(LocaleController.getString(R.string.AskCamera));
             types.add(NekoConfig.CAMERA_ASK);
             arrayList.add(LocaleController.getString(R.string.RearCamera));

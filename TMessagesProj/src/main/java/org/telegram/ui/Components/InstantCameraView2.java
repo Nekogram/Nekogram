@@ -56,6 +56,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 
+import tw.nekomimi.nekogram.NekoConfig;
+
 /** Telegram UI adapter for the standalone Camera2 round-video session. */
 public final class InstantCameraView2 extends InstantCameraViewBase {
 
@@ -398,7 +400,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
-                .setInitialFacing(fromPaused ? SharedSettings.roundVideoLastCamera.get() : initialFacing)
+                .setInitialFacing(NekoConfig.cameraInVideoMessages == NekoConfig.CAMERA_LAST || fromPaused ? SharedSettings.roundVideoLastCamera.get() : initialFacing)
                 .setOutputResolution(activeOutputResolution)
                 .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())

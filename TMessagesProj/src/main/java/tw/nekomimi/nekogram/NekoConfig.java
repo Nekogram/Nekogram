@@ -60,10 +60,11 @@ public class NekoConfig {
     public static final int CAMERA_FRONT = 0;
     public static final int CAMERA_REAR = 1;
     public static final int CAMERA_ASK = 2;
+    public static final int CAMERA_LAST = 3;
 
     private static final Object sync = new Object();
 
-    public static int cameraInVideoMessages = CAMERA_FRONT;
+    public static int cameraInVideoMessages = CAMERA_LAST;
     public static int doubleTapInAction = DOUBLE_TAP_ACTION_REACTION;
     public static int doubleTapOutAction = DOUBLE_TAP_ACTION_REACTION;
     public static int downloadSpeedBoost = BOOST_NONE;
@@ -172,7 +173,7 @@ public class NekoConfig {
             }
             userMcc = ApplicationLoader.applicationContext.getResources().getConfiguration().mcc;
 
-            cameraInVideoMessages = preferences.getInt("cameraInVideoMessages", CAMERA_FRONT);
+            cameraInVideoMessages = preferences.getInt("cameraInVideoMessages", CAMERA_LAST);
             doubleTapInAction = preferences.getInt("doubleTapAction", DOUBLE_TAP_ACTION_REACTION);
             doubleTapOutAction = preferences.getInt("doubleTapOutAction", DOUBLE_TAP_ACTION_REACTION);
             downloadSpeedBoost = preferences.getInt("downloadSpeedBoost2", BOOST_NONE);
@@ -265,7 +266,7 @@ public class NekoConfig {
     public static String exportConfigs() {
         var object = new JsonObject();
         if (preferences.contains("cameraInVideoMessages")) {
-            object.addProperty("cameraInVideoMessages", preferences.getInt("cameraInVideoMessages", CAMERA_FRONT));
+            object.addProperty("cameraInVideoMessages", preferences.getInt("cameraInVideoMessages", CAMERA_LAST));
         }
         if (preferences.contains("doubleTapAction")) {
             object.addProperty("doubleTapAction", preferences.getInt("doubleTapAction", DOUBLE_TAP_ACTION_REACTION));

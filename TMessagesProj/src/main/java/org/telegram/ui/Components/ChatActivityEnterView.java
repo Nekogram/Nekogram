@@ -1166,7 +1166,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                     return;
                 }
-                delegate.setFrontface(NekoConfig.cameraInVideoMessages == NekoConfig.CAMERA_FRONT);
+                delegate.setFrontface(NekoConfig.cameraInVideoMessages != NekoConfig.CAMERA_REAR);
                 delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
                 if (!recordingAudioVideo && NekoConfig.cameraInVideoMessages != NekoConfig.CAMERA_ASK) {
                     recordingAudioVideo = true;
