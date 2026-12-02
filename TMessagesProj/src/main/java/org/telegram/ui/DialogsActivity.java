@@ -13743,6 +13743,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         io.add(R.drawable.msg_calls, getString(R.string.Calls), () -> {
             presentFragment(new CallLogActivity());
         });
+        if (NekoConfig.hideBottomNavigationBar && getMessagesController().newsFeedAllowed()) {
+            io.add(R.drawable.msg_news, getString(R.string.NewsTitle), () -> {
+                presentFragment(new NewsActivity());
+            });
+        }
         io.addGap();
         io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> {
             Bundle args = new Bundle();
