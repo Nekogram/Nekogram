@@ -129,7 +129,6 @@ import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1880,7 +1879,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         AndroidUtilities.updateViewVisibilityAnimated(gridView, true, 1f, false);
         AndroidUtilities.updateViewVisibilityAnimated(searchGridView, false, 1f, false);

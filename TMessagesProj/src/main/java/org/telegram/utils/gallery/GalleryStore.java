@@ -1,13 +1,18 @@
 package org.telegram.utils.gallery;
 
+import android.content.Context;
 import android.database.ContentObserver;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Process;
 import android.os.SystemClock;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.provider.MediaStore;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.annotation.WorkerThread;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -18,6 +23,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 
+import java.io.File;
 import java.util.ArrayList;
 
 /**
@@ -131,8 +137,65 @@ public final class GalleryStore {
         return new GallerySnapshot.Names(
             LocaleController.getString(R.string.AllMedia),
             LocaleController.getString(R.string.AllPhotos),
-            LocaleController.getString(R.string.AllVideos)
+            LocaleController.getString(R.string.AllVideos),
+            LocaleController.getString(R.string.InternalStorage),
+            VOLUME_ROOTS
         );
+    }
+
+    /**
+     * The roots of the storage volumes, as the app's external files folders show them: the primary volume is the
+     * internal storage, another one takes its description (the SD card's string below API 24). Read again after
+     * VOLUME_ROOTS_TTL_MS, a volume may be mounted or removed meanwhile.
+     */
+    private static final GallerySnapshot.VolumeRoots VOLUME_ROOTS = new GallerySnapshot.VolumeRoots() {
+        private ArrayList<File> roots;
+        private long rootsTime;
+
+        @Override
+        public synchronized String rootName(String dir) {
+            if ("/sdcard".equals(dir)) {
+                return LocaleController.getString(R.string.InternalStorage);
+            }
+            final long now = SystemClock.elapsedRealtime();
+            if (roots == null || now - rootsTime > VOLUME_ROOTS_TTL_MS) {
+                roots = AndroidUtilities.getRootDirs();
+                rootsTime = now;
+            }
+            for (int i = 0; i < roots.size(); i++) {
+                final File root = roots.get(i);
+                if (!dir.equals(root.getAbsolutePath())) {
+                    continue;
+                }
+                if (i == 0) {
+                    return LocaleController.getString(R.string.InternalStorage);
+                }
+                String description = null;
+                if (Build.VERSION.SDK_INT >= 24) {
+                    description = StorageVolumes.description(root);
+                }
+                return description != null && !description.isEmpty() ? description : LocaleController.getString(R.string.SdCard);
+            }
+            return null;
+        }
+    };
+    private static final long VOLUME_ROOTS_TTL_MS = 10_000;
+
+    /** StorageVolume (API 24): only this class names its type. */
+    @RequiresApi(24)
+    private static final class StorageVolumes {
+
+        @Nullable
+        static String description(File root) {
+            try {
+                final StorageManager manager = (StorageManager) ApplicationLoader.applicationContext.getSystemService(Context.STORAGE_SERVICE);
+                final StorageVolume volume = manager != null ? manager.getStorageVolume(root) : null;
+                return volume != null ? volume.getDescription(ApplicationLoader.applicationContext) : null;
+            } catch (Exception e) {
+                FileLog.e(e);
+                return null;
+            }
+        }
     }
 
     /** The last published snapshot, or null before the first load finished. UI thread. */

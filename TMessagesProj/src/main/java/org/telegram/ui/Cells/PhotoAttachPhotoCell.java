@@ -171,6 +171,16 @@ public class PhotoAttachPhotoCell extends FrameLayout {
                     imageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                     blurImageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                 }
+                // the view's square is covered: by what it draws (the gray while there is no picture, it fades in, it is
+                // hidden or smaller than the square; the sheet's color under a picture with transparency), or by the
+                // gallery's grid, which fills the square with that color itself (see setSquareFilledByGrid)
+                if (!squareFilledByGrid) {
+                    final int color = squareColor();
+                    if (color != 0) {
+                        backgroundPaint.setColor(color);
+                        canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
+                    }
+                }
                 imageReceiver.draw(canvas);
 
                 if (hasSpoiler && spoilerRevealProgress != 1f && (photoEntry == null || !photoEntry.isAttachSpoilerRevealed)) {
@@ -609,8 +619,81 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         setStarsPrice(0, false);
     }
 
+    private int underColor = 0xffffffff;
+
+    /** The color under a picture with transparency: the background the cell lies on. */
+    public void setUnderColor(int color) {
+        if (underColor != color) {
+            underColor = color;
+            imageView.invalidate();
+        }
+    }
+
     public boolean isChecked() {
         return checkBox.isChecked();
+    }
+
+    /**
+     * Its square (itemSize, from its top left) is covered opaquely by what it draws, whatever its picture's state: the
+     * image view always fills its square (see squareColor) while it is shown whole, unscaled and without an alpha. A scale
+     * of the picture redraws the grid (see invalidateGrid), which then fills the frame around it (getGridSquareColor).
+     */
+    public boolean coversOpaquely() {
+        return itemSizeChanged && getVisibility() == VISIBLE && getAlpha() == 1f && getScaleX() == 1f && getScaleY() == 1f
+            && container.getVisibility() == VISIBLE && container.getAlpha() == 1f && container.getScaleX() == 1f && container.getScaleY() == 1f
+            && container.getTranslationX() == 0 && container.getTranslationY() == 0
+            && imageView.getVisibility() == VISIBLE && imageView.getAlpha() == 1f && imageView.getLeft() == 0 && imageView.getTop() == 0
+            && imageView.getWidth() >= getWidth() && imageView.getHeight() >= getWidth();
+    }
+
+    /**
+     * The cell's background (a translucent shade in the themes, made for the sheet's background under it) over that
+     * background: opaque, it covers the square where nothing is under the cell.
+     */
+    private int opaqueBackground() {
+        return ColorUtils.compositeColors(getThemedColor(Theme.key_chat_attachPhotoBackground), underColor);
+    }
+
+    /** The color under the picture in the square, 0 for none: the picture covers it opaquely. */
+    private int squareColor() {
+        final ImageReceiver receiver = imageView.getImageReceiver();
+        if (!receiver.hasNotThumb() || receiver.getCurrentAlpha() != 1.0f || !receiver.getVisible()) {
+            return opaqueBackground();
+        }
+        final Bitmap bitmap = receiver.getBitmap();
+        return bitmap == null || bitmap.hasAlpha() ? underColor : 0;
+    }
+
+    /** The grid fills the square with the cell's background (see setSquareFilledByGrid). */
+    private boolean squareFilledByGrid;
+
+    /**
+     * The color the grid fills the square with when it does (see setSquareFilledByGrid), 0 when it does not: only the
+     * frame around a scaled picture, of an opaque cell that does not clip its square to a rounded outline.
+     */
+    public int getGridSquareColor() {
+        if (!itemSizeChanged || getVisibility() != VISIBLE || getAlpha() != 1f || getScaleX() != 1f || getScaleY() != 1f || getClipToOutline()) {
+            return 0;
+        }
+        return container.getScaleX() != 1f || container.getScaleY() != 1f ? opaqueBackground() : 0;
+    }
+
+    /**
+     * The grid draws the square's background this frame instead of the cell; set by the grid before it draws its cells,
+     * so a change redraws the cell in the same frame.
+     */
+    public void setSquareFilledByGrid(boolean filled) {
+        if (squareFilledByGrid != filled) {
+            squareFilledByGrid = filled;
+            invalidate();
+            imageView.invalidate();
+        }
+    }
+
+    private void invalidateGrid() {
+        if (getParent() instanceof View) {
+            ((View) getParent()).invalidate();
+        }
     }
 
     public void setChecked(int num, boolean checked, boolean animated) {
@@ -622,8 +705,11 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             }
             if (animated) {
                 animator = new AnimatorSet();
+                final ObjectAnimator scaleX = ObjectAnimator.ofFloat(container, View.SCALE_X, checked ? 0.787f : 1.0f);
+                // the grid fills the square while the picture is scaled (see coversOpaquely)
+                scaleX.addUpdateListener(a -> invalidateGrid());
                 animator.playTogether(
-                        ObjectAnimator.ofFloat(container, View.SCALE_X, checked ? 0.787f : 1.0f),
+                        scaleX,
                         ObjectAnimator.ofFloat(container, View.SCALE_Y, checked ? 0.787f : 1.0f));
                 animator.setDuration(200);
                 animator.addListener(new AnimatorListenerAdapter() {
@@ -648,6 +734,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             } else {
                 container.setScaleX(checked ? 0.787f : 1.0f);
                 container.setScaleY(checked ? 0.787f : 1.0f);
+                invalidateGrid();
             }
         }
         setHighQuality(photoEntry != null && photoEntry.isHighQuality() && isChecked());
@@ -707,6 +794,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
             container.setScaleX(checkBox.isChecked() ? 0.787f : 1.0f);
             container.setScaleY(checkBox.isChecked() ? 0.787f : 1.0f);
+            invalidateGrid();
         }
     }
 
@@ -748,7 +836,9 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (checkBox.isChecked() || container.getScaleX() != 1.0f || !imageView.getImageReceiver().hasNotThumb() || imageView.getImageReceiver().getCurrentAlpha() != 1.0f || photoEntry != null && PhotoViewer.isShowingImage(photoEntry.path) || searchEntry != null && PhotoViewer.isShowingImage(searchEntry.getPathToAttach())) {
+        // under a picture still loading or fading in: drawn by the image view itself (see its onDraw), which is redrawn
+        // when the picture arrives; this one is recorded only when the cell itself is redrawn
+        if (!squareFilledByGrid && (checkBox.isChecked() || container.getScaleX() != 1.0f || photoEntry != null && PhotoViewer.isShowingImage(photoEntry.path) || searchEntry != null && PhotoViewer.isShowingImage(searchEntry.getPathToAttach()))) {
             backgroundPaint.setColor(getThemedColor(Theme.key_chat_attachPhotoBackground));
             canvas.drawRect(0, 0, imageView.getMeasuredWidth(), imageView.getMeasuredHeight(), backgroundPaint);
         }

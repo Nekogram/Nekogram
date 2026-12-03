@@ -272,7 +272,6 @@ import org.telegram.ui.community.CommunityPendingRequestsActivity;
 import org.telegram.ui.community.CommunityUtils;
 import org.telegram.ui.community.cells.CommunityRequestsCell;
 import org.telegram.utils.glass.GlassEngine;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -357,11 +356,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean storiesOverscrollCalled;
     private boolean wasDrawn;
     public boolean hasMainTabs;
-
-    /** [NEWS-FIRST] With the News tab, folders switch by a tap only: horizontal swipes walk the main tabs. */
-    private boolean foldersTapOnly() {
-        return hasMainTabs && getMessagesController().newsFeedAllowed();
-    }
 
     public MessagesStorage.TopicKey getOpenedDialogId() {
         return openedDialogId;
@@ -1420,7 +1414,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN) {
                     additionalOffset = 0;
                 }
-                if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && filterTabsView.getVisibility() == VISIBLE && !foldersTapOnly()) {
+                if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && filterTabsView.getVisibility() == VISIBLE) {
                     startedTrackingPointerId = ev.getPointerId(0);
                     maybeStartTracking = true;
                     startedTrackingX = (int) ev.getX();
@@ -5605,7 +5599,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         checkUi_searchFieldStyle();
 
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
         return fragmentView;
@@ -13534,7 +13527,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean canParentTabsSlide(MotionEvent ev, boolean forward) {
-        // [NEWS-FIRST] Folders switch by a tap: a horizontal swipe on Chats goes to the next main tab either way.
         if (searchIsShowed || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
             return false;
         }
@@ -13550,9 +13542,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return true;
         }
 
-        if (foldersTapOnly()) {
-            return true;
-        }
         final boolean isFirstTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getFirstTabId();
         final boolean isLastTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getLastTabId();
         final int chatSwipeAction = SharedConfig.getChatSwipeAction(currentAccount);

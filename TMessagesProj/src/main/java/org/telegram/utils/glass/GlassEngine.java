@@ -67,7 +67,8 @@ public class GlassEngine {
 
     private final ArrayList<ViewPositionState> viewPositionStates = new ArrayList<>();
 
-    private GlassPositionsMerger positionsMerger = GlassPositionsMerger.DEFAULT;
+    /** Glasses side by side share a capture; glasses far apart vertically (a header and the tabs) get one each. */
+    private GlassPositionsMerger positionsMerger = new GlassPositionsMerger(GlassPositionsMerger.Distance.INFINITE, GlassPositionsMerger.Distance.dp(48));
 
     public void setPositionsMerger(GlassPositionsMerger positionsMerger) {
         this.positionsMerger = positionsMerger;
@@ -268,8 +269,46 @@ public class GlassEngine {
         otherGenerationId++;
     }
 
+    /** Writes what the capture's recording depends on (see {@link GlassCaptureSignature}), once per drawn frame. */
+    public interface CaptureSignatureWriter {
+        void write(@NonNull GlassCaptureSignature out);
+    }
+
+    private @Nullable CaptureSignatureWriter captureSignatureWriter;
+    private @Nullable GlassCaptureSignature captureSignature;
+
+    /**
+     * The capture is recorded again in a frame whose signature differs from the previous frame's: a move, transform or
+     * alpha change of what is captured, by whatever animates it. Content changes stay with the scroll hooks and
+     * {@link #invalidate()}. Null for none.
+     */
+    public void setCaptureSignatureWriter(@Nullable CaptureSignatureWriter writer) {
+        captureSignatureWriter = writer;
+        if (writer != null && captureSignature == null) {
+            captureSignature = new GlassCaptureSignature();
+        }
+        if (captureSignature != null) {
+            captureSignature.reset();
+        }
+    }
+
     public void invalidateScroll() {
         scrollGenerationId++;
+    }
+
+    /** Whether a drawable of this engine is on {@code view} or on a view inside it (a check for debug builds). */
+    public boolean hasDrawableInside(@NonNull View view) {
+        for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+            View current = viewPositionStates.get(a).view;
+            while (current != null) {
+                if (current == view) {
+                    return true;
+                }
+                final ViewParent parent = current.getParent();
+                current = parent instanceof View ? (View) parent : null;
+            }
+        }
+        return false;
     }
 
     private long lastScrollGenerationId;
@@ -354,6 +393,14 @@ public class GlassEngine {
                     s.hasLostDisplayLists = false;
                     otherGenerationId++;
                 }
+            }
+        }
+
+        if (captureSignatureWriter != null && captureSignature != null) {
+            captureSignature.begin();
+            captureSignatureWriter.write(captureSignature);
+            if (captureSignature.end()) {
+                otherGenerationId++;
             }
         }
 

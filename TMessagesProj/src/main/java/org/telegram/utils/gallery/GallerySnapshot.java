@@ -13,16 +13,33 @@ import java.util.Map;
  */
 public final class GallerySnapshot {
 
-    /** Localized names of the All albums; supplied by the caller so this class stays free of Android. */
+    /** Names the root folder of a storage volume; null for any other folder. */
+    public interface VolumeRoots {
+        String rootName(String dir);
+    }
+
+    /**
+     * Localized names of the All albums and of the storage root (the album of media in the root of a volume, which
+     * MediaStore names by the root's folder or not at all), and the volumes' roots; supplied by the caller so this
+     * class stays free of Android. Without volumeRoots, /storage/emulated/N and /sdcard are the storage root.
+     */
     public static final class Names {
         public final String allMedia;
         public final String allPhotos;
         public final String allVideos;
+        public final String storageRoot;
+        public final VolumeRoots volumeRoots;
 
         public Names(String allMedia, String allPhotos, String allVideos) {
+            this(allMedia, allPhotos, allVideos, "", null);
+        }
+
+        public Names(String allMedia, String allPhotos, String allVideos, String storageRoot, VolumeRoots volumeRoots) {
             this.allMedia = allMedia;
             this.allPhotos = allPhotos;
             this.allVideos = allVideos;
+            this.storageRoot = storageRoot;
+            this.volumeRoots = volumeRoots;
         }
 
         @Override
@@ -31,7 +48,8 @@ public final class GallerySnapshot {
                 return false;
             }
             final Names n = (Names) o;
-            return allMedia.equals(n.allMedia) && allPhotos.equals(n.allPhotos) && allVideos.equals(n.allVideos);
+            return allMedia.equals(n.allMedia) && allPhotos.equals(n.allPhotos) && allVideos.equals(n.allVideos) && storageRoot.equals(n.storageRoot)
+                && volumeRoots == n.volumeRoots;
         }
 
         @Override
@@ -188,7 +206,7 @@ public final class GallerySnapshot {
 
             AlbumBuilder album = mediaByBucket.get(item.bucketId);
             if (album == null) {
-                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_MEDIA, item.bucketId, bucketNames.get(item.bucketId), item, 16);
+                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_MEDIA, item.bucketId, albumName(bucketNames.get(item.bucketId), item, names), item, 16);
                 mediaByBucket.put(item.bucketId, album);
                 if (mediaCamera == null && isCamera(cameraFolder, item)) {
                     mediaSorted.add(0, album);
@@ -201,7 +219,7 @@ public final class GallerySnapshot {
 
             album = photoByBucket.get(item.bucketId);
             if (album == null) {
-                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_PHOTOS, item.bucketId, bucketNames.get(item.bucketId), item, 16);
+                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_PHOTOS, item.bucketId, albumName(bucketNames.get(item.bucketId), item, names), item, 16);
                 photoByBucket.put(item.bucketId, album);
                 if (photoCamera == null && isCamera(cameraFolder, item)) {
                     photoSorted.add(0, album);
@@ -235,7 +253,7 @@ public final class GallerySnapshot {
 
             AlbumBuilder album = mediaByBucket.get(item.bucketId);
             if (album == null) {
-                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_MEDIA, item.bucketId, bucketNames.get(item.bucketId), item, 16);
+                album = new AlbumBuilder(GalleryAlbum.KIND_BUCKET_MEDIA, item.bucketId, albumName(bucketNames.get(item.bucketId), item, names), item, 16);
                 mediaByBucket.put(item.bucketId, album);
                 if (mediaCamera == null && isCamera(cameraFolder, item)) {
                     mediaSorted.add(0, album);
@@ -286,6 +304,40 @@ public final class GallerySnapshot {
             }
         }
         return old;
+    }
+
+    /**
+     * A folder's album name. Media in the root of a volume (no folder of its own) is named by the volume, whatever
+     * MediaStore gave for it (the root's folder name, or none). Otherwise the bucket name MediaStore gave; without one,
+     * the name of the cover's folder.
+     */
+    static String albumName(String bucketName, GalleryItem cover, Names names) {
+        final String path = cover != null ? cover.path : null;
+        final int slash = path != null ? path.lastIndexOf('/') : -1;
+        final String dir = slash > 0 ? path.substring(0, slash) : null;
+        if (dir != null) {
+            final String root = volumeRootName(dir, names);
+            if (root != null) {
+                return root;
+            }
+        }
+        if (bucketName != null && !bucketName.isEmpty()) {
+            return bucketName;
+        }
+        if (dir != null) {
+            final String folder = dir.substring(dir.lastIndexOf('/') + 1);
+            if (!folder.isEmpty()) {
+                return folder;
+            }
+        }
+        return names.storageRoot;
+    }
+
+    private static String volumeRootName(String dir, Names names) {
+        if (names.volumeRoots != null) {
+            return names.volumeRoots.rootName(dir);
+        }
+        return dir.matches("/storage/emulated/\\d+") || dir.equals("/sdcard") ? names.storageRoot : null;
     }
 
     private static boolean isCamera(String cameraFolder, GalleryItem item) {

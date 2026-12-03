@@ -486,6 +486,13 @@ public final class DictationAsr {
         return false;
     }
 
+    public static boolean anyManualDownloaded() {
+        for (Model m : models()) {
+            if (isDownloaded(m) && isManual(m)) return true;
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- missing files being downloaded
 
     /** Files (a model, the VAD, tinylid) downloading that weren't there yet: name → {read, total} bytes. */
@@ -519,11 +526,12 @@ public final class DictationAsr {
         return !missing.isEmpty();
     }
 
-    /** From the settings: download {@code m} now. */
+    /** From the settings: download {@code m} now (along with Silero VAD and tinylid). */
     public static void download(Model m) {
         if (m == null || isDownloaded(m)) return;
         prefs().edit().putBoolean("tinyasr_manual_" + m.name, true).apply();
         download(m, false);
+        DictationLid.ensureManual(ApplicationLoader.applicationContext);
     }
 
     /** {@code m} was asked for by hand (Download in the settings, a language picked in a dictation's menu), not downloaded
@@ -547,6 +555,7 @@ public final class DictationAsr {
     public static void update(Model m) {
         if (m == null || !isDownloaded(m)) return;
         download(m, true);
+        DictationLid.ensureManual(ApplicationLoader.applicationContext);
     }
 
     /** A downloaded model with the language has an update (see {@link #hasUpdate}); null: none. */

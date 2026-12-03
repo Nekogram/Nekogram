@@ -2,53 +2,59 @@ package org.telegram.utils.glass.positions;
 
 import android.graphics.RectF;
 
+import org.telegram.messenger.AndroidUtilities;
+
 public final class GlassPositionsMerger {
 
-    private static final float EPS = 1e-4f;
+    /** A merge distance in px or in dp; a dp distance is taken in px at the density of the moment it is used. */
+    public static final class Distance {
+
+        /** Any separation merges on this axis. */
+        public static final Distance INFINITE = new Distance(Float.POSITIVE_INFINITY, false);
+
+        private final float value;
+        private final boolean dp;
+
+        private Distance(float value, boolean dp) {
+            if (Float.isNaN(value) || value < 0f) {
+                throw new IllegalArgumentException("distance must be >= 0");
+            }
+            this.value = value;
+            this.dp = dp;
+        }
+
+        public static Distance px(float value) {
+            return new Distance(value, false);
+        }
+
+        public static Distance dp(float value) {
+            return new Distance(value, true);
+        }
+
+        float toPx() {
+            return dp ? value * AndroidUtilities.density : value;
+        }
+    }
 
     /**
      * Merges all rectangles regardless of the distance between them
      * on both axes. A non-empty input therefore produces one bounding box.
      */
     public static final GlassPositionsMerger DEFAULT =
-            new GlassPositionsMerger(
-                    Float.POSITIVE_INFINITY,
-                    Float.POSITIVE_INFINITY
-            );
+            new GlassPositionsMerger(Distance.INFINITE, Distance.INFINITE);
 
-    private final float epsX;
-    private final float epsY;
-
-    /**
-     * Creates a merger using the legacy epsilon on both axes.
-     */
-    public GlassPositionsMerger() {
-        this(EPS, EPS);
-    }
+    private final Distance distanceX;
+    private final Distance distanceY;
+    private float epsX;
+    private float epsY;
 
     /**
-     * Creates a merger using the same epsilon on both axes.
+     * Creates a merger with independent horizontal and vertical merge distances: rectangles separated by up to that
+     * distance on an axis are merged; INFINITE disables separation on that axis.
      */
-    public GlassPositionsMerger(float eps) {
-        this(eps, eps);
-    }
-
-    /**
-     * Creates a merger with independent horizontal and vertical merge distances.
-     * A positive epsilon allows rectangles separated by up to that distance
-     * to be merged.
-     * Positive infinity disables separation on the corresponding axis.
-     */
-    public GlassPositionsMerger(float epsX, float epsY) {
-        if (Float.isNaN(epsX) || epsX < 0f) {
-            throw new IllegalArgumentException("epsX must be >= 0");
-        }
-        if (Float.isNaN(epsY) || epsY < 0f) {
-            throw new IllegalArgumentException("epsY must be >= 0");
-        }
-
-        this.epsX = epsX;
-        this.epsY = epsY;
+    public GlassPositionsMerger(Distance distanceX, Distance distanceY) {
+        this.distanceX = distanceX;
+        this.distanceY = distanceY;
     }
 
     /**
@@ -69,6 +75,8 @@ public final class GlassPositionsMerger {
         }
 
         output.clear();
+        epsX = distanceX.toPx();
+        epsY = distanceY.toPx();
 
         final int count = positions.size();
 

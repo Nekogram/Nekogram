@@ -11963,6 +11963,8 @@
     <string name="NewsCaughtUpSubtitleHeadlines">Your brain deserves a little vacation.</string>
     <string name="NewsAddedEmpty">Posts from channels you add will appear here.</string>
     <string name="NewsSaveInterests">Save Interests</string>
+    <string name="NewsNewPosts">New posts</string>
+    <string name="NewsNewPostsCount">%1$d new</string>
     <string name="NewsInterestsSaved">Interests saved</string>
     <string name="NewsInterestsError">Could not save your interests. Please try again.</string>
     <string name="ChannelAddToNews">Add to News</string>

@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.annotation.SuppressLint;
@@ -51,10 +52,10 @@ public class ChatAttachAlertEmojiLayout extends ChatAttachAlert.AttachAlertLayou
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    int offset = dp(13) + (parentAlert.selectedMenuItem != null ? dp(parentAlert.selectedMenuItem.getAlpha() * 26) : 0);
+                    int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
-                    int top = parentAlert.scrollOffsetY[0] - backgroundPaddingTop - offset;
-                    if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
+                    int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
+                    if (top + backgroundPaddingTop < parentAlert.getHeaderRowHeight()) {
                         RecyclerListView.Holder holder = (RecyclerListView.Holder) gridView.findViewHolderForAdapterPosition(0);
                         if (holder != null && holder.itemView.getTop() > dp(7)) {
                             gridView.smoothScrollBy(0, holder.itemView.getTop() - dp(7));
@@ -64,6 +65,7 @@ public class ChatAttachAlertEmojiLayout extends ChatAttachAlert.AttachAlertLayou
             }
         });
         layoutManager = (LinearLayoutManager) gridView.getLayoutManager();
+        addCaptureScrolledView(gridView);
 
         /*
         layoutManager = new GridLayoutManager(context, itemSize) {
@@ -111,6 +113,12 @@ public class ChatAttachAlertEmojiLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     @Override
+    protected void collectCaptureViews(ArrayList<View> out) {
+        // its glass is of its own engine and capture, not the sheet's
+        out.add(emojiView);
+    }
+
+    @Override
     public int needsActionBar() {
         return 1;
     }
@@ -154,10 +162,10 @@ public class ChatAttachAlertEmojiLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         LayoutParams layoutParams = (LayoutParams) getLayoutParams();
-        layoutParams.topMargin = ActionBar.getCurrentActionBarHeight();
+        layoutParams.topMargin = parentAlert.getHeaderRowHeight();
 
         int paddingTop;
-        if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+        if (parentAlert.isLandscapeSheet()) {
             paddingTop = (int) (availableHeight / 3.5f);
         } else {
             paddingTop = (availableHeight / 5 * 2);
@@ -182,9 +190,9 @@ public class ChatAttachAlertEmojiLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
         try {
-            parentAlert.actionBar.getTitleTextView().setBuildFullLayout(true);
+            parentAlert.simpleActionBar.getTitleTextView().setBuildFullLayout(true);
         } catch (Exception ignore) {}
-        parentAlert.actionBar.setTitle(LocaleController.getString(sticker ?
+        setHeaderTitle(LocaleController.getString(sticker ?
             R.string.SelectSticker : R.string.SelectEmoji));
         layoutManager.scrollToPositionWithOffset(0, 0);
     }

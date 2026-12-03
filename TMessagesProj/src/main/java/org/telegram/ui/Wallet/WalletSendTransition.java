@@ -170,7 +170,7 @@ public final class WalletSendTransition {
             updateSourceBounds(source, outgoing, root, from);
         } else if (source.isAttachedToWindow() && source.getRootView() == root.getRootView()) {
             from.set(bounds(source, root));
-            from.offset(0, sheet.currentPanTranslationY - sheet.getGramSendExitTranslationY());
+            from.offset(0, -sheet.getGramSendExitTranslationY());
         }
     }
 

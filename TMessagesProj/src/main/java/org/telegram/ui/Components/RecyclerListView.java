@@ -1682,18 +1682,20 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         super.onMeasure(widthSpec, heightSpec);
+        measureFastScroll();
+        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    }
+
+    private void measureFastScroll() {
         if (fastScroll != null && fastScroll.getLayoutParams() != null) {
             int topPadding = fastScroll.usePadding ? getPaddingTop() : fastScroll.topOffset;
             int height = getMeasuredHeight() - topPadding - getPaddingBottom();
             fastScroll.getLayoutParams().height = height;
             fastScroll.measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(132), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }
-        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        super.onLayout(changed, l, t, r, b);
+    private void layoutFastScroll(int t) {
         if (fastScroll != null) {
             selfOnLayout = true;
             int topPadding = fastScroll.usePadding ? getPaddingTop() : fastScroll.topOffset;
@@ -1706,6 +1708,25 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             }
             selfOnLayout = false;
         }
+    }
+
+    /**
+     * The fast scroll is measured and laid out again for its {@link FastScroll#topOffset} as it is now, without a layout
+     * of the list (an offset that follows something moving, on every frame).
+     */
+    public void relayoutFastScroll() {
+        if (fastScroll == null || getMeasuredHeight() == 0) {
+            return;
+        }
+        measureFastScroll();
+        layoutFastScroll(getTop());
+        fastScroll.invalidate();
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        layoutFastScroll(t);
         checkSection(false);
         if (pendingHighlightPosition != null) {
             highlightRowInternal(pendingHighlightPosition, 700, false);

@@ -347,7 +347,6 @@ import org.telegram.ui.iv.RichEditorListView;
 import org.telegram.ui.iv.RichHtml;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -3632,7 +3631,6 @@ public class ChatActivity extends BaseFragment implements
         final GlassEngine glassEngine = getGlassEngine();
         if (parentChatActivity == null) {
             glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-            glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
             if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
             }
@@ -3771,12 +3769,9 @@ public class ChatActivity extends BaseFragment implements
         if (chatAttachAlert != null) {
             try {
                 if (chatAttachAlert.isShowing()) {
-                    chatAttachAlert.dismiss();
-                    if (!chatAttachAlert.isDismissed()) {
-                        // dismiss() only closes an opened camera (or asks to discard the selection) and keeps the alert,
-                        // but it is destroyed right below: it would stay on screen ignoring touches (fold / unfold)
-                        chatAttachAlert.dismissInternal();
-                    }
+                    // the view is rebuilt (a fold, a theme change) and the sheet is destroyed right below: it closes at
+                    // once, without a prompt (the selection is lost) and without a close animation
+                    chatAttachAlert.dismissForHostRecreation();
                 }
             } catch (Exception ignore) {
 

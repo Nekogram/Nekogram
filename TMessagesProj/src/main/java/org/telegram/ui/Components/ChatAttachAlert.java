@@ -31,6 +31,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -60,11 +61,10 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MotionEvent;
-import android.view.RoundedCorner;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
-import android.view.WindowManager;
+import android.view.ViewParent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -91,6 +91,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
@@ -120,12 +121,16 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
-import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
+import org.telegram.ui.ActionBar.SimpleActionBar;
+import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -142,7 +147,14 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.utils.glass.source.GlassSourceEmpty;
+import org.telegram.utils.glass.source.GlassSource;
+import org.telegram.utils.glass.GlassCaptureSourceCanvas;
+import org.telegram.utils.glass.GlassCaptureSignature;
+import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceCrossfade;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.Components.chat.layouts.ChatActivityFadeView;
@@ -169,7 +181,6 @@ import org.telegram.ui.bots.BotWebViewMenuContainer;
 import org.telegram.ui.bots.ChatAttachAlertBotWebViewLayout;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -186,7 +197,7 @@ import me.vkryl.android.animator.ListAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import me.vkryl.core.BitwiseUtils;
 
-public class ChatAttachAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate, BottomSheet.BottomSheetDelegateInterface, FactorAnimator.Target {
+public class ChatAttachAlert extends AttachSheetDialog implements NotificationCenter.NotificationCenterDelegate, BottomSheet.BottomSheetDelegateInterface, FactorAnimator.Target {
 
     public static final int LAYOUT_TYPE_PHOTO = 1;
     public static final int LAYOUT_TYPE_MUSIC = 3;
@@ -208,6 +219,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private static final int ANIMATOR_ID_CAPTION_NOT_EMPTY = 3;
     private static final int ANIMATOR_ID_TOGGLE_CAPTION_SUPPORTED = 4;
     private static final int ANIMATOR_ID_EPHEMERAL_MESSAGE_VISIBILITY = 5;
+    private static final int ANIMATOR_ID_HALF_SHOWN = 6;
 
     private final BoolAnimator animatorCaptionAbove = new BoolAnimator(ANIMATOR_ID_CAPTION_ABOVE, this,
         CubicBezierInterpolator.EASE_OUT_QUINT, 380L);
@@ -260,7 +272,36 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private ChatAttachAlertAudioLayout.AudioSelectDelegate audioSelectDelegate;
     public long dialogId;
     private boolean overrideBackgroundColor;
-    private BlurredBackgroundWithFadeDrawable bottomFadeDrawable;
+    /**
+     * The content fading out under the header (and the caption above) and behind the bottom panels. The navigation bar
+     * has no fade of its own: without a bottom panel nothing fades at the bottom.
+     */
+    private GlassFadeBlurredDrawable topFadeDrawable;
+    private GlassFadeBlurredDrawable bottomFadeDrawable;
+    /**
+     * Draws the fades above the layouts and below the panels and the header, inside the sheet's body; never moved,
+     * faded or translated as a view: each fade's place and alpha are its drawable's (see applySheetMetrics).
+     */
+    private View fadeHost;
+    private final Rect fadeBounds = new Rect();
+    /** The top fades of the layouts with their own panels over the list (LayoutTopFadeView). */
+    private final ArrayList<GlassFadeBlurredDrawable> layoutTopFades = new ArrayList<>();
+
+    /** The fades cache the sheet's color: they take it again after it changed. */
+    private void updateFadeColors() {
+        if (bottomFadeDrawable != null) {
+            bottomFadeDrawable.updateColors();
+            bottomFadeDrawable.invalidateSelf();
+        }
+        if (topFadeDrawable != null) {
+            topFadeDrawable.updateColors();
+            topFadeDrawable.invalidateSelf();
+        }
+        for (int i = 0; i < layoutTopFades.size(); i++) {
+            layoutTopFades.get(i).updateColors();
+            layoutTopFades.get(i).invalidateSelf();
+        }
+    }
 
     public boolean captionAbove;
 
@@ -273,7 +314,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
     public void setCanOpenPreview(boolean canOpenPreview) {
         this.canOpenPreview = canOpenPreview;
-        selectedArrowImageView.setVisibility(canOpenPreview && avatarPicker != 2 ? View.VISIBLE : View.GONE);
+        invalidateHeaderSpec();
     }
 
     public float getClipLayoutBottom() {
@@ -289,6 +330,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         if (botAttachLayouts.get(id) == null || !Objects.equals(startCommand, botAttachLayouts.get(id).getStartCommand()) || botAttachLayouts.get(id).needReload()) {
             if (baseFragment instanceof ChatActivity) {
                 ChatAttachAlertBotWebViewLayout webViewLayout = new ChatAttachAlertBotWebViewLayout(this, getContext(), resourcesProvider);
+                retireBotLayout(botAttachLayouts.get(id));
                 botAttachLayouts.put(id, webViewLayout);
                 botAttachLayouts.get(id).setDelegate(new BotWebViewContainer.Delegate() {
                     private ValueAnimator botButtonAnimator;
@@ -309,7 +351,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                             return;
                         }
                         ChatAttachAlert.this.setFocusable(false);
-                        ChatAttachAlert.this.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
 
                         dismiss();
                         AndroidUtilities.runOnUIThread(() -> {
@@ -321,6 +362,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
                     @Override
                     public void onWebAppSetActionBarColor(int colorKey, int color, boolean isOverrideColor) {
+                        webViewLayout.setCustomActionBarColorKey(isOverrideColor ? -1 : colorKey);
+                        if (currentAttachLayout != webViewLayout && nextAttachLayout != webViewLayout) {
+                            // a bot in the background only remembers its color, the shown header is not its
+                            webViewLayout.setCustomActionBarBackground(color);
+                            webViewLayout.setCustomActionBarColorsOverride(isOverrideColor);
+                            return;
+                        }
                         int from = iBlur3SourceColor.getColor();
                         int to = color;
 
@@ -335,6 +383,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         animator.addUpdateListener(animation -> {
                             final float progress = (float) animation.getAnimatedValue();
                             final int bgColor = ColorUtils.blendARGB(from, to, progress);
+                            if (currentAttachLayout != webViewLayout && nextAttachLayout != webViewLayout) {
+                                // the bot was left meanwhile: its color stays with it, the shown header keeps its own
+                                webViewLayout.setCustomActionBarBackground(to);
+                                webViewLayout.setCustomActionBarColorsOverride(isOverrideColor);
+                                animation.cancel();
+                                return;
+                            }
 
                             overridenWebviewBackgroundColor = bgColor;
                             hasOverridenWebviewBackgroundColor = true;
@@ -344,13 +399,22 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                             }
 
                             iBlur3SourceColor.setColor(bgColor);
-                            if (fadeView != null) {
-                                fadeView.invalidate();
+                            updateFadeColors();
+                            if (fadeHost != null) {
+                                fadeHost.invalidate();
                             }
                             webViewLayout.setCustomActionBarBackground(bgColor);
+                            webViewLayout.setCustomActionBarColorsOverride(overrideBackgroundColor);
                             currentAttachLayout.invalidate();
                             sizeNotifierFrameLayout.invalidate();
                             actionBarColorsAnimating.updateActionBar(actionBar, progress);
+                            if (simpleActionBar != null) {
+                                final int textColor = actionBarColorsAnimating.getColor(Theme.key_windowBackgroundWhiteBlackText);
+                                simpleActionBar.setTitleColor(textColor);
+                                simpleActionBar.setItemsColor(textColor, false);
+                                simpleActionBar.setItemsBackgroundColor(actionBarColorsAnimating.getColor(Theme.key_actionBarWhiteSelector), false);
+                                simpleActionBar.updateButtonsGlassColors();
+                            }
                         });
                         animator.start();
                     }
@@ -560,6 +624,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     @Override
                     public void onSetBackButtonVisible(boolean visible) {
                         AndroidUtilities.updateImageViewImageAnimated(actionBar.getBackButton(), visible ? R.drawable.ic_ab_back : R.drawable.ic_close_white);
+                        // the glass header shows it through the bot's spec (written only while the bot owns the header)
+                        webViewLayout.setHeaderBackIcon(visible ? 0 : R.drawable.ic_close_white);
                     }
 
                     @Override
@@ -648,17 +714,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_CAPTION_ABOVE) {
             checkUi_writeButtonContainerY();
-            checkUi_bottomFade();
-        } else if (id == ANIMATOR_ID_ACTIONBAR_VISIBLE) {
-            checkUi_bottomFade();
-            if (pollLayout != null && (nextAttachLayout == pollLayout || currentAttachLayout == pollLayout)) {
-                updateSelectedPosition(nextAttachLayout == pollLayout ? 1 : 0);
-            }
-            if (todoLayout != null && (nextAttachLayout == todoLayout || currentAttachLayout == todoLayout)) {
-                updateSelectedPosition(nextAttachLayout == todoLayout ? 1 : 0);
-            }
-        } else if (id == ANIMATOR_ID_CAPTION_VISIBLE) {
-            checkUi_bottomFade();
         } else if (id == ANIMATOR_ID_CAPTION_NOT_EMPTY) {
             checkUi_moveCaptionButtonVisibility();
         } else if (id == ANIMATOR_ID_TOGGLE_CAPTION_SUPPORTED) {
@@ -669,6 +724,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 writeButton.setEphemeralFactor(factor);
                 writeButton.setSameWidthFactor(factor);
             }
+        } else if (id == ANIMATOR_ID_HALF_SHOWN) {
+            onHalfShownChanged(factor);
+        }
+    }
+
+    @Override
+    public void onFactorChangeFinished(int id, float finalFactor, FactorAnimator callee) {
+        if (id == ANIMATOR_ID_HALF_SHOWN) {
+            onHalfShownFinished(finalFactor);
         }
     }
 
@@ -739,20 +803,16 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     nextAttachLayout.setTranslationX(-width * (1f - value));
                 }
             } else {
+                // one sheet, one background: the layouts cross-fade over it whatever their order, nothing vanishes at once;
+                // their place follows the sheet's edge (see applySheetMetrics)
                 nextAttachLayout.setAlpha(value);
+                currentAttachLayout.setAlpha(1f - value);
                 nextAttachLayout.onHideShowProgress(value);
-                if (nextAttachLayout == pollLayout || currentAttachLayout == pollLayout) {
-                    updateSelectedPosition(nextAttachLayout == pollLayout ? 1 : 0);
-                }
-                if (nextAttachLayout == todoLayout || currentAttachLayout == todoLayout) {
-                    updateSelectedPosition(nextAttachLayout == todoLayout ? 1 : 0);
-                }
-                nextAttachLayout.setTranslationY(dp(78) * value);
                 currentAttachLayout.onHideShowProgress(1.0f - Math.min(1.0f, value / 0.7f));
-                currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-            }
-            if (viewChangeAnimator != null) {
-                updateSelectedPosition(1);
+                if (sheetMetrics.switching) {
+                    sheetMetrics.switchFade = value;
+                    sheetMetrics.switchDip = value;
+                }
             }
             containerView.invalidate();
         }
@@ -764,35 +824,70 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     };
 
     public void updateDoneItemEnabled() {
-        doneItem.setEnabled(currentAttachLayout == null ? false : currentAttachLayout.isDoneItemEnabled());
-        float alpha = 0.0f;
-        if (currentAttachLayout != null) {
-            alpha += (currentAttachLayout.isDoneItemEnabled() ? 1.0f : 0.5f) * (nextAttachLayout == null ? 1.0f : translationProgress);
-        }
-        if (nextAttachLayout != null) {
-            alpha += (nextAttachLayout.isDoneItemEnabled() ? 1.0f : 0.5f) * (1.0f - translationProgress);
-        }
-
-        doneItemAlphaByEnabled = alpha;
-        checkUi_doneItemVisibility();
+        invalidateHeaderSpec();
     }
 
-    private void checkUi_doneItemVisibility() {
-        if (doneItem != null) {
-            final float alpha = doneItemAlphaByEnabled * doneItemAlphaByLayout;
-            doneItem.setAlpha(alpha);
-            doneItem.setVisibility(alpha > 0 ? View.VISIBLE : View.INVISIBLE);
-        }
+    /**
+     * What a layout shows in the sheet's one header, in the pinned state and in the half state. Made anew by the layout
+     * when its state changes (see invalidateHeaderSpec); the header is written only from it (see applyHeaderSpec).
+     */
+    public static final class HeaderSpec {
+        /** The pinned state's title; a tap on it opens the layout's title menu when titleClick is set (the albums). */
+        public CharSequence title;
+        public Runnable titleClick;
+        /** The half state's title (shown in a band above the content), null for none: "N selected", a picker's title. */
+        public CharSequence halfTitle;
+        public Runnable halfTitleClick;
+        /** The half title's arrow while it can be tapped: a plain title with a chevron (SimpleActionBar.TITLE_ARROW_*). */
+        public int halfTitleArrow;
+        /** The back button's icon, 0 for the back arrow. */
+        public int backIcon;
+        /** The gallery's pill buttons, the pickers' search and options. */
+        public boolean more, motion, search, options;
+        /** A done button ("Create" of the poll), shown in both states; doneEnabled: it can be done. */
+        public boolean done, doneEnabled;
+        public CharSequence doneText;
     }
 
     public static class AttachAlertLayout extends FrameLayout {
 
+        /** The pinned state's title and back icon of the default header spec. */
+        private CharSequence headerTitle;
+        private int headerBackIcon;
+
+        protected final void setHeaderTitle(CharSequence title) {
+            headerTitle = title;
+            parentAlert.invalidateHeaderSpec();
+        }
+
+        protected final CharSequence getHeaderTitle() {
+            return headerTitle;
+        }
+
+        protected final void setHeaderBackIcon(int icon) {
+            headerBackIcon = icon;
+            parentAlert.invalidateHeaderSpec();
+        }
+
+        /** What this layout shows in the header now; by default its title, back icon and done button. */
+        @NonNull
+        public HeaderSpec getHeaderSpec() {
+            final HeaderSpec spec = new HeaderSpec();
+            spec.title = headerTitle;
+            spec.backIcon = headerBackIcon;
+            spec.done = hasDoneItem();
+            spec.doneEnabled = isDoneItemEnabled();
+            return spec;
+        }
+
         protected final Theme.ResourcesProvider resourcesProvider;
         protected ChatAttachAlert parentAlert;
 
-        private IBlur3Capture iBlur3Capture;
-        protected View iBlur3CaptureView;
+        /** The list under the sheet's glass, see {@link #setBlur3Capture}. */
+        private RecyclerListView captureList;
         protected int listPaddingBottom;
+        /** The keyboard's room in listPaddingBottom, as it was measured (see getListKeyboardRoom). */
+        protected int listKeyboardRoom;
         protected boolean occupyNavigationBar;
         protected boolean occupyStatusBar;
 
@@ -826,8 +921,14 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return false;
         }
 
+        /** The header has a done button (the poll's "Create"), enabled by {@link #isDoneItemEnabled}. */
         public boolean hasDoneItem() {
             return false;
+        }
+
+        /** The glass header; false keeps the old one (the wallet, the rich editor), switched while the header is hidden. */
+        public boolean usesSimpleHeader() {
+            return true;
         }
 
         public boolean onContainerViewTouchEvent(MotionEvent event) {
@@ -899,12 +1000,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         }
 
-        public void onContainerTranslationUpdated(float currentPanTranslationY) {
+        /** The sheet moved (its translation, the keyboard's shift of its bottom panels): what follows them updates. */
+        public void onContainerTranslationUpdated() {
 
-        }
-
-        public void onContainerTranslationUpdated(float currentPanTranslationY, float progress, boolean keyboardVisible) {
-            onContainerTranslationUpdated(currentPanTranslationY);
         }
 
         public void onHideShowProgress(float progress) {
@@ -939,6 +1037,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         }
 
+        /**
+         * The header shows this layout's spec (true) or another's (false): a layout that adds its own items to the
+         * header's menu shows them only while it owns the header (the owner changes once the header is hidden).
+         */
+        protected void onHeaderOwned(boolean owned) {
+        }
+
         public void onHidden() {
 
         }
@@ -949,6 +1054,14 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         public int getFirstOffset() {
             return 0;
+        }
+
+        /**
+         * How much farther than the sheet's own header offset (see {@link ChatAttachAlert#getSheetHeaderOffset}) the
+         * sheet's top goes up to meet the header as it reaches it.
+         */
+        public int getSheetTopMoveDelta() {
+            return dp(4);
         }
 
         public int getButtonsHideOffset() {
@@ -988,15 +1101,46 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
 
         /**
-         * The top of the sheet's background drawn under the layout, in its coordinates, as it is drawn now; {@code round} is
-         * how round its top corners are, 0 when it is pulled up to the top of the screen.
+         * The sheet's geometry changed (see {@link AttachSheetMetrics}), once per change, while this layout is shown or
+         * being switched to. What the layout places from the sheet follows it here, never by its own computation.
          */
-        public void onSheetBackground(float top, float round) {
+        public void onSheetMetricsChanged(@NonNull AttachSheetMetrics metrics) {
 
         }
 
         public boolean shouldHideBottomButtons() {
             return true;
+        }
+
+        /** The layout has an emoji panel of its own (the poll's) instead of the caption's. */
+        public boolean hasOwnEmojiPanel() {
+            return false;
+        }
+
+        /** That panel's view once created; the sheet measures it and lays it out at its bottom. */
+        @Nullable
+        public View getOwnEmojiPanelView() {
+            return null;
+        }
+
+        /** That panel is shown: the sheet does not animate its height with the keyboard meanwhile. */
+        public boolean isOwnEmojiPanelVisible() {
+            return false;
+        }
+
+        /** The height that panel takes at the bottom of the sheet. */
+        public int getOwnEmojiPadding() {
+            return 0;
+        }
+
+        /** Room kept under the content for that panel's search over the keyboard. */
+        public int getOwnEmojiSearchPadding() {
+            return 0;
+        }
+
+        /** Closes that panel unless it is being opened, shown or closed; called on every measure of the sheet. */
+        public void hideOwnEmojiPanelIfIdle() {
+
         }
 
         public boolean disableTopFade() {
@@ -1007,15 +1151,227 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return false;
         }
 
-        public void onPanTransitionStart(boolean keyboardVisible, int contentHeight) {
+        /** The keyboard covers the layout's bottom; the lists keep room under their content for it (the default). */
+        public static final int IME_OVERLAY = 0;
+        /**
+         * The layout is measured above the keyboard's target as soon as it is known; what sits at its bottom follows the
+         * keyboard through {@link #onKeyboardTransition} (editors whose layout depends on the keyboard).
+         */
+        public static final int IME_RESIZE = 1;
+        /** The layout is measured above the keyboard once it stopped moving (a web view: its viewport changes once). */
+        public static final int IME_RESIZE_ON_SETTLE = 2;
+
+        public int getImeMode() {
+            return IME_OVERLAY;
         }
 
-        public void onPanTransitionEnd() {
+        /**
+         * Below API 30 a hide of the keyboard may be predicted for this layout (it moves before the keyboard's inset
+         * comes); a resized layout opts in only if it moves its content itself from the predicted start.
+         */
+        public boolean allowsImePrediction() {
+            return getImeMode() == IME_OVERLAY;
         }
 
-        protected void setBlur3Capture(RecyclerListView iBlur3Capture) {
-            parentAlert.glassEngine.addScrolledView(iBlur3Capture);
-            this.iBlur3Capture = iBlur3Capture;
+        /** The keyboard's state starts over (a dismissed or reused sheet): a move of the layout's own stops at its end. */
+        public void onKeyboardReset() {
+        }
+
+        /** The window's size changed (a rotation, a fold): what the layout kept of the old geometry is forgotten. */
+        public void onSheetWindowSizeChanged() {
+        }
+
+        /** The keyboard starts to move towards {@code visible}; the layout is already laid out for that target. */
+        public void onKeyboardTransitionStart(boolean visible) {
+        }
+
+        /**
+         * A frame of the keyboard's move: {@code visibility} from 0 (hidden) to 1 (at its height), {@code lag} how far
+         * (px) it still is below its target (negative while it goes down).
+         */
+        public void onKeyboardTransition(float visibility, float lag) {
+        }
+
+        /** The keyboard stopped moving. */
+        public void onKeyboardTransitionEnd() {
+        }
+
+        /** The tabs ride over the keyboard; false keeps them behind it (a search, a form: the keyboard is for them). */
+        public boolean tabsFollowKeyboard() {
+            return true;
+        }
+
+        /** The list a rising keyboard scrolls to pin the sheet (see ChatAttachAlert#updateKeyboardPin); null: none. */
+        @Nullable
+        public RecyclerView getKeyboardList() {
+            return captureList;
+        }
+
+        /** Hides the layout's own emoji panel if it is shown (a drag down with the keyboard up); true if it was. */
+        public boolean hideOwnEmojiPanel() {
+            return false;
+        }
+
+        private final ArrayList<View> captureViews = new ArrayList<>();
+        private final ArrayList<View> captureAncestors = new ArrayList<>();
+        private final RectF captureBounds = new RectF();
+        /** The view {@link #captureView} draws now (by its rows or by its display list) and the next ancestor to apply. */
+        private View captureTarget;
+        private boolean captureTargetRows;
+        private int captureAncestorIndex;
+        // made once: a capture runs on every frame of a move
+        private final Blur3Utils.LocalCapture captureStep = this::captureStep;
+        private final Blur3Utils.LocalCapture captureRows = this::captureRows;
+        final Blur3Utils.LocalCapture contentCapture = this::captureContent;
+
+        /**
+         * Draws what of this layout is under the sheet's glass, in this layout's coordinates ({@code position} is the
+         * captured area there); the sheet applies the layout's own position, transform and alpha and draws its
+         * background under it. By default the views of {@link #collectCaptureViews} in that order.
+         * Never a view with a glass of this sheet inside (a search field, a fast scroll): its glass would be drawn from a
+         * capture that holds it.
+         */
+        protected void captureContent(@NonNull Canvas canvas, @NonNull RectF position) {
+            captureViews.clear();
+            collectCaptureViews(captureViews);
+            for (int a = 0, N = captureViews.size(); a < N; a++) {
+                captureView(canvas, position, captureViews.get(a));
+            }
+            captureViews.clear();
+        }
+
+        /**
+         * The views the capture draws, back to front; the sheet watches their place, transform, alpha and visibility
+         * and captures again on a change (their content: the scroll hooks and {@link #invalidateGlass}). By default the
+         * list of {@link #setBlur3Capture}.
+         */
+        protected void collectCaptureViews(ArrayList<View> out) {
+            if (captureList != null) {
+                out.add(captureList);
+            }
+        }
+
+        /**
+         * Values this layout draws into the capture by hand (a direct draw's edge, a stand-in's state), written after
+         * its views: a change captures again in that frame, as a move of a view does.
+         */
+        protected void writeCaptureSignature(GlassCaptureSignature out) {
+        }
+
+        /**
+         * Draws one view inside this layout with its real place, transform and alpha (and those of the views between
+         * it and this layout). The view is recorded as it is drawn on the screen (its display list), so its later
+         * redraws show in the capture without capturing again.
+         */
+        protected final void captureView(Canvas canvas, RectF position, @Nullable View view) {
+            captureView(canvas, position, view, false);
+        }
+
+        /**
+         * Draws a list that redraws itself while it rests (a live camera cell) by its rows that meet
+         * {@code position}, not by its display list: the screen and the capture would both hold the list's node, and a
+         * node held twice in a frame redraws every glass over it whole on each redraw of anything in it. A row's own
+         * redraw reaches only the glass over that row. Of what the list draws besides its rows only its IBlur3Capture
+         * decorations are in it.
+         */
+        protected final void captureListRows(Canvas canvas, RectF position, @Nullable RecyclerListView list) {
+            captureView(canvas, position, list, true);
+        }
+
+        private void captureView(Canvas canvas, RectF position, @Nullable View view, boolean rows) {
+            if (view == null || view.getVisibility() != VISIBLE || view.getAlpha() <= 0f) {
+                return;
+            }
+            captureAncestors.clear();
+            ViewParent parent = view.getParent();
+            while (parent instanceof View && parent != this) {
+                captureAncestors.add((View) parent);
+                parent = parent.getParent();
+            }
+            if (parent != this) {
+                captureAncestors.clear();
+                return;
+            }
+            if (BuildVars.DEBUG_PRIVATE_VERSION && parentAlert.glassEngine.hasDrawableInside(view)) {
+                // drawn from a capture that holds it: a RenderNode cycle, a RenderThread overflow without a Java trace
+                throw new IllegalStateException("a glass of the sheet inside a captured view: " + view);
+            }
+            captureTarget = view;
+            captureTargetRows = rows;
+            captureAncestorIndex = captureAncestors.size() - 1;
+            try {
+                captureStep(canvas, position);
+            } finally {
+                captureTarget = null;
+                captureAncestors.clear();
+            }
+        }
+
+        /** {@code canvas} in the coordinates of the ancestor after {@link #captureAncestorIndex} (this layout past the last). */
+        private void captureStep(@NonNull Canvas canvas, @NonNull RectF position) {
+            if (captureAncestorIndex >= 0) {
+                final View next = captureAncestors.get(captureAncestorIndex--);
+                Blur3Utils.captureTransformed(canvas, position, next, captureStep);
+                return;
+            }
+            final View view = captureTarget;
+            captureBounds.set(0, 0, view.getWidth(), view.getHeight());
+            final Matrix matrix = view.getMatrix();
+            if (!matrix.isIdentity()) {
+                matrix.mapRect(captureBounds);
+            }
+            captureBounds.offset(view.getLeft(), view.getTop());
+            if (!RectF.intersects(captureBounds, position)) {
+                return;
+            }
+            if (captureTargetRows) {
+                Blur3Utils.captureTransformed(canvas, position, view, captureRows);
+                return;
+            }
+            // the view's own display list, as the screen draws it: it carries the view's place, transform and alpha,
+            // and of a list also what the list draws besides its rows (section backgrounds, decorations, edge effects)
+            drawChild(canvas, view, getDrawingTime());
+        }
+
+        /** The rows of {@link #captureTarget}, in its coordinates, clipped as the screen clips them. */
+        private void captureRows(@NonNull Canvas canvas, @NonNull RectF local) {
+            final RecyclerListView list = (RecyclerListView) captureTarget;
+            final int width = list.getWidth(), height = list.getHeight();
+            if (list.getParent() instanceof ViewGroup && ((ViewGroup) list.getParent()).getClipChildren()) {
+                canvas.clipRect(0, 0, width, height);
+            }
+            if (list.getClipToPadding()) {
+                canvas.clipRect(list.getPaddingLeft(), list.getPaddingTop(), width - list.getPaddingRight(), height - list.getPaddingBottom());
+            }
+            list.capture(canvas, local);
+        }
+
+        /** What this layout draws under the sheet's glass changed without a move of its views (e.g. a direct draw): captured again. */
+        protected void invalidateGlass() {
+            parentAlert.glassEngine.invalidate();
+        }
+
+        protected void setBlur3Capture(RecyclerListView list) {
+            // the scroll hooks only feed the capture
+            if (hasGlassCapture()) {
+                parentAlert.glassEngine.addScrolledView(list);
+            }
+            this.captureList = list;
+        }
+
+        /**
+         * A list drawn into the capture (see {@link #collectCaptureViews}) that is not the layout's main list: its scroll
+         * keeps the capture on the downsample grid and captures again, as the main list's does.
+         */
+        protected void addCaptureScrolledView(@Nullable RecyclerListView list) {
+            if (hasGlassCapture()) {
+                parentAlert.glassEngine.addScrolledView(list);
+            }
+        }
+
+        /** Whether the sheet captures what is under its glass at all (API 31+ with the blur on). */
+        protected boolean hasGlassCapture() {
+            return parentAlert.glassCaptureSourceCanvas != null;
         }
     }
 
@@ -1023,6 +1379,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     public final BaseFragment baseFragment;
     public boolean inBubbleMode;
     private MessageSendPreview messageSendPreview;
+    /** The schedule picker this sheet opened over itself, while it may be shown. */
+    @Nullable
+    private BottomSheet scheduleDatePicker;
     public boolean allowLivePhotos = false;
 
     private ChatAttachAlertPhotoLayout photoLayout;
@@ -1041,7 +1400,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private ChatAttachAlertGramLayout gramLayout;
     private boolean gramSendDismissalInProgress;
     private float gramSendExitTranslationY;
-    private AttachAlertLayout[] layouts = new AttachAlertLayout[12];
+    // one slot per layout: they all get the lifecycle calls (pause, colors, dismiss, destroy)
+    private AttachAlertLayout[] layouts = new AttachAlertLayout[14];
     private LongSparseArray<ChatAttachAlertBotWebViewLayout> botAttachLayouts = new LongSparseArray<>();
     private AttachAlertLayout currentAttachLayout;
     private AttachAlertLayout nextAttachLayout;
@@ -1081,29 +1441,68 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     private long selectedId;
 
-    protected float cornerRadius = 1.0f;
 
     public ActionBar actionBar;
+    /**
+     * The header of all the layouts but the wallet and the rich editor, which keep {@link #actionBar}. The header's
+     * state (alpha, pinned, translation) is in {@link #header}, which shows one of the two bars and hides the other.
+     */
+    public SimpleActionBar simpleActionBar;
+    /** The header's state: how much it is shown, pinned, available; drives {@link #actionBar} and {@link #simpleActionBar}. */
+    private ChatAttachAlertHeader header;
+    private final ChatAttachAlertHeader.Listener headerListener = new ChatAttachAlertHeader.Listener() {
+        @Override
+        public void onHeaderAlphaChanged(float oldAlpha, float alpha) {
+            if (alpha == 0) {
+                // hidden: the next layout's header takes over
+                updateHeaderOwner(nextAttachLayout != null ? nextAttachLayout : currentAttachLayout);
+            }
+            if ((oldAlpha < 0.5f) != (alpha < 0.5f) || alpha == 0) {
+                // the title of the pinned state from the middle of the pin on, the owner's at its end
+                applyHeaderSpec(true);
+            }
+            if (containerView != null) {
+                containerView.invalidate();
+            }
+            if (frameLayout2 != null && buttonsRecyclerViewWrapper != null) {
+                if (frameLayout2.getTag() == null) {
+                    if (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons()) {
+                        buttonsRecyclerViewWrapper.setAlpha(1.0f - alpha);
+                        buttonsRecyclerViewWrapper.setTranslationY(dp(44) * alpha);
+                    }
+                    frameLayout2.setTranslationY(dp(48) * alpha);
+                } else if (currentAttachLayout == null) {
+                    float value = alpha == 0.0f ? 1.0f : 0.0f;
+                    if (buttonsRecyclerViewWrapper.getAlpha() != value) {
+                        buttonsRecyclerViewWrapper.setAlpha(value);
+                    }
+                }
+            }
+            if (gramLayout != null && currentAttachLayout == gramLayout) {
+                // the inline Money menu crossfades with the header, alpha updates alone don't redraw it
+                gramLayout.invalidate();
+            }
+        }
+
+    };
+    private boolean simpleHeader = true;
+    private SimpleActionBarMenuOverlay headerMenuOverlay;
+    /** The ⋮ and the live photos buttons of the gallery in the header's pill, their floating copies are under it. */
+    private SimpleActionBarMenuItem headerMoreItem, headerMotionItem;
+    private SimpleActionBarMenuItem headerSearchItem, headerOptionsItem;
+    private static final int HEADER_MORE = -100, HEADER_MOTION = -101, HEADER_SEARCH = -102, HEADER_OPTIONS = -103, HEADER_DONE = 40;
     // private View actionBarShadow;
     private AnimatorSet actionBarAnimation;
-    private AnimatorSet menuAnimator;
     protected ActionBarMenuItem selectedMenuItem;
-    private MotionPhotoDrawable motionIcon;
+    private MotionPhotoDrawable motionIcon, headerMotionIcon;
     protected ActionBarMenuItem motionItem;
     private HintView2 motionHint;
     @Nullable
     protected ActionBarMenuItem searchItem;
-    protected TextView doneItem;
-    private float doneItemAlphaByEnabled;
-    private float doneItemAlphaByLayout;
-    protected FrameLayout headerView;
+    /** The half state's title of the gallery and the pickers, as text (see getPhotoHalfTitle). */
     protected TextView selectedTextView;
+    /** The picker's options (create a sticker), opened from the header's options button. */
     protected ActionBarMenuItem optionsItem;
-    protected LinearLayout selectedView;
-    protected ImageView selectedArrowImageView;
-    protected LinearLayout mediaPreviewView;
-    protected TextView mediaPreviewTextView;
-    private float baseSelectedTextViewTranslationY;
     private boolean menuShowed;
     public SizeNotifierFrameLayout sizeNotifierFrameLayout;
     private boolean openTransitionFinished;
@@ -1112,9 +1511,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     private boolean enterCommentEventSent;
 
-    private ChatActivityFadeView fadeView;
 
-    private View bottomFadeView;
     protected FrameLayout buttonsRecyclerViewWrapper;
     protected RecyclerListView buttonsRecyclerView;
 
@@ -1159,15 +1556,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     protected ChatAttachViewDelegate delegate;
     private EmojiView.EmojiViewDelegate emojiViewDelegate;
 
-    public int[] scrollOffsetY = new int[2];
-    private int previousScrollOffsetY;
-    private float fromScrollY;
-    private float toScrollY;
+    /** The sheet's geometry of the frame (see computeSheetMetrics); the layouts read it, never compute their own. */
+    private final AttachSheetMetrics sheetMetrics = new AttachSheetMetrics();
+    /** How far a tab switch takes the sheet's edge down before it springs to the next layout's top (upstream's look). */
+    private static final int SWITCH_DIP_DP = 78;
+    private static final float SWITCH_SPRING_DAMPING = 0.75f, SWITCH_SPRING_STIFFNESS = 500f;
 
     protected boolean paused;
 
     private final Paint attachButtonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float bottomPannelTranslation;
     private final boolean forceDarkTheme;
     private final boolean showingFromDialog;
 
@@ -1290,46 +1687,42 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private ArrayList<android.graphics.Rect> exclusionRects = new ArrayList<>();
     private android.graphics.Rect exclustionRect = new Rect();
 
-    public float currentPanTranslationY;
-
     public ChatAttachAlert(Context context, final BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog) {
         this(context, parentFragment, forceDarkTheme, showingFromDialog, true, null);
     }
 
     @SuppressLint("ClickableViewAccessibility")
     public ChatAttachAlert(Context context, final @Nullable BaseFragment parentFragment, boolean forceDarkTheme, boolean showingFromDialog, boolean needCamera, Theme.ResourcesProvider resourcesProvider) {
-        super(context, false, resourcesProvider);
-        occupyNavigationBarWithoutKeyboard = true;
-
-        if (parentFragment instanceof ChatActivity) {
-            // setImageReceiverNumLevel(0, 4);
-        }
+        super(context, resourcesProvider);
 
         iBlur3SourceColor = new GlassSourceColor();
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         glassEngine.addColorSource(iBlur3SourceColor, () -> getThemedColor(Theme.key_windowBackgroundWhite));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled()) {
-            scrollableViewNoiseSuppressor = new DownscaleScrollableNoiseSuppressor();
-            glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
+            // one capture of what is under the glass (the shown layouts' content), as in the simple screens
+            glassCaptureSourceCanvas = new GlassCaptureSourceCanvas();
 
             iBlur3SourceGlass = new GlassSourceRenderNode(iBlur3SourceColor);
             iBlur3SourceGlass.setUnderSource(iBlur3SourceColor);
-            iBlur3SourceGlass.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_GLASS);
+            iBlur3SourceGlass.setGlassCaptureSourceCanvas(glassCaptureSourceCanvas, GlassCaptureSourceCanvas.SourceIndex.GLASS);
 
             iBlur3SourceGlassFrosted = new GlassSourceRenderNode(null);
             iBlur3SourceGlassFrosted.setUnderSource(iBlur3SourceColor);
-            iBlur3SourceGlassFrosted.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_FROSTED_GLASS);
+            iBlur3SourceGlassFrosted.setGlassCaptureSourceCanvas(glassCaptureSourceCanvas, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
 
-            iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass);
+            glassBlurredSource = glassCaptureSourceCanvas.getSource(GlassCaptureSourceCanvas.SourceIndex.BLURRED);
+
+            iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass, iBlur3SourceGlassFrosted, iBlur3SourceColor);
             iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(true);
             iBlur3FactoryLiquidGlass.setOutset(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? dp(8) : dp(48));
 
-            iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
+            iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted, iBlur3SourceGlassFrosted, iBlur3SourceColor);
             iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
             iBlur3FactoryFrostedLiquidGlass.setOutset(dp(48));
         } else {
-            scrollableViewNoiseSuppressor = null;
+            glassCaptureSourceCanvas = null;
+            glassBlurredSource = GlassSourceEmpty.INSTANCE;
             iBlur3SourceGlassFrosted = null;
             iBlur3SourceGlass = null;
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
@@ -1337,29 +1730,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
         iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
 
-        iBlur3Capture = (canvas, position) -> {
-            for (int a = 0; a < 2; a++) {
-                AttachAlertLayout layout = a == 0 ? currentAttachLayout : nextAttachLayout;
-                if (layout != null && layout.iBlur3Capture != null && layout.getVisibility() == View.VISIBLE) {
-                    final float alphaF;
-                    if (a == 0 && nextAttachLayout != null && nextAttachLayout.getVisibility() == View.VISIBLE) {
-                        alphaF =  layout.getAlpha() * (1f - nextAttachLayout.getAlpha());
-                    } else {
-                        alphaF = layout.getAlpha();
-                    }
-                    final int alpha = (int) (alphaF * 255);
-                    Blur3Utils.captureRelativeParent(layout.iBlur3Capture, canvas, position, layout.iBlur3CaptureView, getContainerView(), alpha);
-                }
-            }
-        };
+        iBlur3Capture = this::captureSheetContent;
+        sheetChrome = new AttachSheetChrome(shadowDrawable, backgroundPaddingTop);
+        sheetBackgroundColor = getThemedColor(Theme.key_dialogBackground);
 
         this.forceDarkTheme = forceDarkTheme;
         this.showingFromDialog = showingFromDialog;
-        // drawNavigationBar = true;
         inBubbleMode = parentFragment instanceof ChatActivity && parentFragment.isInBubbleMode();
         openInterpolator = new OvershootInterpolator(0.7f);
         baseFragment = parentFragment;
-        useSmoothKeyboard = true;
         setDelegate(this);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.reloadInlineHints);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.attachMenuBotsDidLoad);
@@ -1380,102 +1759,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             private boolean ignoreLayout;
             private float initialTranslationY;
 
-            AdjustPanLayoutHelper adjustPanLayoutHelper = new AdjustPanLayoutHelper(this) {
-
-                @Override
-                protected void onTransitionStart(boolean keyboardVisible, int contentHeight) {
-                    super.onTransitionStart(keyboardVisible, contentHeight);
-                    if (previousScrollOffsetY > 0 && previousScrollOffsetY != scrollOffsetY[0] && (keyboardVisible || currentAttachLayout == gramLayout)) {
-                        fromScrollY = previousScrollOffsetY;
-                        toScrollY = scrollOffsetY[0];
-                    } else {
-                        fromScrollY = -1;
-                    }
-                    invalidate();
-
-                    if (currentAttachLayout instanceof ChatAttachAlertBotWebViewLayout) {
-                        if (!botButtonWasVisible) {
-                            if (keyboardVisible) {
-                                buttonsRecyclerViewWrapper.setVisibility(GONE);
-                            } else {
-                                buttonsRecyclerViewWrapper.setVisibility(VISIBLE);
-                            }
-                        }
-                    }
-
-                    currentAttachLayout.onPanTransitionStart(keyboardVisible, contentHeight);
-                }
-
-                @Override
-                protected void onTransitionEnd() {
-                    super.onTransitionEnd();
-                    updateLayout(currentAttachLayout, false, 0);
-                    previousScrollOffsetY = scrollOffsetY[0];
-                    currentAttachLayout.onPanTransitionEnd();
-
-                    if (currentAttachLayout instanceof ChatAttachAlertBotWebViewLayout) {
-                        if (!botButtonWasVisible) {
-                            int offsetY = keyboardVisible ? dp(84) : 0;
-                            for (int i = 0; i < botAttachLayouts.size(); i++) {
-                                botAttachLayouts.valueAt(i).setMeasureOffsetY(offsetY);
-                            }
-                        }
-                    }
-                }
-
-                @Override
-                protected void onPanTranslationUpdate(float y, float progress, boolean keyboardVisible) {
-                    currentPanTranslationY = y;
-                    if (fromScrollY > 0) {
-                        final float remaining = currentAttachLayout == gramLayout && !keyboardVisible
-                                ? progress : 1f - progress;
-                        currentPanTranslationY += (fromScrollY - toScrollY) * remaining;
-                    }
-                    actionBar.setTranslationY(currentPanTranslationY);
-                    selectedMenuItem.setTranslationY(currentPanTranslationY);
-                    if (searchItem != null) {
-                        searchItem.setTranslationY(currentPanTranslationY);
-                    }
-                    if (motionItem != null) {
-                        motionItem.setTranslationY(selectedMenuItem.getTranslationY());
-                    }
-                    if (motionHint != null) {
-                        motionHint.setTranslationY(selectedMenuItem.getTranslationY());
-                    }
-                    doneItem.setTranslationY(currentPanTranslationY);
-                    // actionBarShadow.setTranslationY(currentPanTranslationY);
-                    updateSelectedPosition(0);
-
-                    setCurrentPanTranslationY(currentAttachLayout == gramLayout ? 0f : currentPanTranslationY);
-                    invalidate();
-                    frameLayout2.invalidate();
-
-                    updateCommentTextViewPosition();
-
-                    if (currentAttachLayout != null) {
-                        currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY, progress, keyboardVisible);
-                    }
-                }
-
-                @Override
-                protected boolean heightAnimationEnabled() {
-                    if ((isDismissed() && !gramSendDismissalInProgress) || !openTransitionFinished) {
-                        return false;
-                    }
-                    return (
-                        currentAttachLayout != pollLayout && currentAttachLayout != todoLayout && !getCommentView().isPopupVisible() ||
-                        currentAttachLayout == pollLayout && !pollLayout.isPopupVisible() ||
-                        currentAttachLayout == todoLayout && !todoLayout.isPopupVisible()
-                    );
-                }
-            };
-
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
                 if (currentAttachLayout.onContainerViewTouchEvent(ev)) {
                     return true;
                 }
-                if (ev.getAction() == MotionEvent.ACTION_DOWN && scrollOffsetY[0] != 0 && ev.getY() < getCurrentTop() && actionBar.getAlpha() == 0.0f) {
+                // the lists cover the area above the sheet's edge: a tap there is a tap outside (see isTouchOutsideSheet)
+                if (ev.getAction() == MotionEvent.ACTION_DOWN && sheetMetrics.itemTop[0] != 0 && isTouchOutsideSheet(ev.getX() + getX(), ev.getY() + getY())) {
                     onDismissWithTouchOutside();
                     return true;
                 }
@@ -1505,20 +1795,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 }
                 int availableWidth = MeasureSpec.getSize(widthMeasureSpec) - backgroundPaddingLeft * 2;
 
-                if (AndroidUtilities.isTablet()) {
-                    selectedMenuItem.setAdditionalYOffset(-dp(3));
-                } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                    selectedMenuItem.setAdditionalYOffset(0);
-                } else {
-                    selectedMenuItem.setAdditionalYOffset(-dp(3));
-                }
-
-                LayoutParams layoutParams; // = (LayoutParams) actionBarShadow.getLayoutParams();
-                // layoutParams.topMargin = ActionBar.getCurrentActionBarHeight();
-
-                layoutParams = (LayoutParams) doneItem.getLayoutParams();
-                layoutParams.height = ActionBar.getCurrentActionBarHeight();
-
                 ignoreLayout = true;
                 int newSize = (int) (availableWidth / Math.min(4.5f, buttonsAdapter.getItemCount()));
                 if (attachItemSize != newSize) {
@@ -1536,66 +1812,50 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 setMeasuredDimension(widthSize, heightSize);
                 widthSize -= backgroundPaddingLeft * 2;
 
-                int keyboardSize = 0;
-                if (!commentTextView.isWaitingForKeyboardOpen() && keyboardSize <= AndroidUtilities.dp(20) && !commentTextView.isPopupShowing() && !commentTextView.isAnimatePopupClosing()) {
+                // an emoji panel the keyboard replaces stays under it until the keyboard is up
+                final boolean emojiRoomHeld = !isKeyboardIdle();
+                if (!emojiRoomHeld && !commentTextView.isWaitingForKeyboardOpen() && !commentTextView.isPopupShowing() && !commentTextView.isAnimatePopupClosing()) {
                     ignoreLayout = true;
                     commentTextView.hideEmojiView();
                     ignoreLayout = false;
                 }
-                if (!topCommentTextView.isWaitingForKeyboardOpen() && keyboardSize <= AndroidUtilities.dp(20) && !topCommentTextView.isPopupShowing() && !topCommentTextView.isAnimatePopupClosing()) {
+                if (!emojiRoomHeld && !topCommentTextView.isWaitingForKeyboardOpen() && !topCommentTextView.isPopupShowing() && !topCommentTextView.isAnimatePopupClosing()) {
                     ignoreLayout = true;
                     topCommentTextView.hideEmojiView();
                     ignoreLayout = false;
                 }
 
-                if (pollLayout != null && keyboardSize <= dp(20) && !pollLayout.isWaitingForKeyboardOpen() && !pollLayout.isPopupShowing() && !pollLayout.isAnimatePopupClosing() && !pollLayout.isEmojiSearchOpened) {
-                    ignoreLayout = true;
-                    pollLayout.hideEmojiView();
-                    ignoreLayout = false;
+                ignoreLayout = true;
+                for (AttachAlertLayout layout : layouts) {
+                    if (layout != null) {
+                        layout.hideOwnEmojiPanelIfIdle();
+                    }
                 }
+                ignoreLayout = false;
 
-                if (todoLayout != null && keyboardSize <= dp(20) && !todoLayout.isWaitingForKeyboardOpen() && !todoLayout.isPopupShowing() && !todoLayout.isAnimatePopupClosing() && !todoLayout.isEmojiSearchOpened) {
-                    ignoreLayout = true;
-                    todoLayout.hideEmojiView();
-                    ignoreLayout = false;
-                }
+                postInAppKeyboardSync();
 
-                int emojiPadding = 0;
-                if (keyboardSize <= dp(20)) {
-                    if (keyboardVisible) {
-                        emojiPadding = 0;
-                        if (currentAttachLayout == pollLayout && pollLayout.emojiView != null && pollLayout.isEmojiSearchOpened) {
-                            emojiPadding += dp(120);
-                        } else if (currentAttachLayout == todoLayout && todoLayout.emojiView != null && todoLayout.isEmojiSearchOpened) {
-                            emojiPadding += dp(120);
-                        }
+                // the keyboard (or an emoji panel) never shortens the layouts: the lists keep room under their content
+                // for it, an emoji search over the keyboard adds its own
+                final int bottomRoom = Math.max(getSafeInsetBottom(), keyboardMetrics.listObstruction) + (keyboardVisible ? currentAttachLayout.getOwnEmojiSearchPadding() : 0);
+
+                ignoreLayout = true;
+                for (int a = 0; a < 2; a++) {
+                    final AttachAlertLayout layout = a == 0 ? currentAttachLayout : nextAttachLayout;
+                    if (layout == null) {
+                        continue;
+                    }
+                    final int resize = getImeResize(layout);
+                    if (layout.occupyNavigationBar) {
+                        layout.listPaddingBottom = (resize > 0 ? 0 : bottomRoom) + dp(48 + 7 + 7);
+                        layout.listKeyboardRoom = resize > 0 ? 0 : getListKeyboardRoom();
                     } else {
-                        emojiPadding = getEmojiPadding();
+                        layout.listPaddingBottom = getSafeInsetBottom();
+                        layout.listKeyboardRoom = 0;
                     }
-
-                    final int keyboardH = getRootBottomInset(WindowInsetsCompat.Type.ime());
-                    final int bottomInsetWithEmoji = Math.max(getRootBottomInset(WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.systemBars()), emojiPadding);
-                    final int p2 = Math.max(keyboardH > 0 ? 0 : AndroidUtilities.navigationBarHeight, emojiPadding);
-
-                    ignoreLayout = true;
-                    if (currentAttachLayout.occupyNavigationBar) {
-                        currentAttachLayout.listPaddingBottom = p2 + dp(48 + 7 + 7);
-                        currentAttachLayout.onPreMeasure(widthSize, heightSize);
-                    } else {
-                        currentAttachLayout.listPaddingBottom = AndroidUtilities.navigationBarHeight;
-                        currentAttachLayout.onPreMeasure(widthSize, heightSize - emojiPadding);
-                    }
-                    if (nextAttachLayout != null) {
-                        if (nextAttachLayout.occupyNavigationBar) {
-                            nextAttachLayout.listPaddingBottom = p2 + dp(48 + 7 + 7);
-                            nextAttachLayout.onPreMeasure(widthSize, heightSize);
-                        } else {
-                            nextAttachLayout.listPaddingBottom = AndroidUtilities.navigationBarHeight;
-                            nextAttachLayout.onPreMeasure(widthSize, heightSize - emojiPadding);
-                        }
-                    }
-                    ignoreLayout = false;
+                    layout.onPreMeasure(widthSize, heightSize - resize);
                 }
+                ignoreLayout = false;
 
                 int childCount = getChildCount();
                 for (int i = 0; i < childCount; i++) {
@@ -1604,13 +1864,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         continue;
                     }
 
-                    if (child == fadeView) {
+                    if (child == fadeHost || child == headerMenuOverlay) {
                         measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0);
                         continue;
                     }
 
-                    int paddingTop = AndroidUtilities.statusBarHeight;
-                    int paddingBottom = AndroidUtilities.navigationBarHeight;
+                    int paddingTop = getSafeInsetTop();
+                    int paddingBottom = getSafeInsetBottom();
                     if (child instanceof AttachAlertLayout) {
                         AttachAlertLayout alertLayout = (AttachAlertLayout) child;
                         if (alertLayout.occupyStatusBar) {
@@ -1619,16 +1879,24 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         if (alertLayout.occupyNavigationBar) {
                             paddingBottom = 0;
                         }
+                        final int resize = getImeResize(alertLayout);
+                        if (resize > 0) {
+                            paddingBottom = resize;
+                        }
                     }
 
-                    if (commentTextView != null && commentTextView.isPopupView(child) || topCommentTextView != null && topCommentTextView.isPopupView(child) || pollLayout != null && child == pollLayout.emojiView || todoLayout != null && child == todoLayout.emojiView) {
-                        if (inBubbleMode) {
+                    if (commentTextView != null && commentTextView.isPopupView(child) || topCommentTextView != null && topCommentTextView.isPopupView(child) || isLayoutEmojiPanelView(child)) {
+                        final boolean hosted = commentTextView.isPopupView(child) || topCommentTextView.isPopupView(child);
+                        if (hosted) {
+                            // the caption's panel: as high as its in-app keyboard room (see emojiKeyboardHost)
+                            child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.getLayoutParams().height, MeasureSpec.EXACTLY));
+                        } else if (inBubbleMode) {
                             child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightSize + getPaddingTop(), MeasureSpec.EXACTLY));
-                        } else if (AndroidUtilities.isInMultiwindow || AndroidUtilities.isTablet()) {
-                            if (AndroidUtilities.isTablet()) {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.min(dp(AndroidUtilities.isTablet() ? 200 : 320), heightSize - AndroidUtilities.statusBarHeight + getPaddingTop()), MeasureSpec.EXACTLY));
+                        } else if (AndroidUtilities.isInMultiwindow || isLargeScreen()) {
+                            if (isLargeScreen()) {
+                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.min(dp(200), heightSize - getSafeInsetTop() + getPaddingTop()), MeasureSpec.EXACTLY));
                             } else {
-                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightSize - AndroidUtilities.statusBarHeight + getPaddingTop(), MeasureSpec.EXACTLY));
+                                child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightSize - getSafeInsetTop() + getPaddingTop(), MeasureSpec.EXACTLY));
                             }
                         } else {
                             child.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.getLayoutParams().height, MeasureSpec.EXACTLY));
@@ -1639,13 +1907,12 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
 
-            private int getRootKeyboardHeight() {
-                return getRootBottomInset(WindowInsetsCompat.Type.ime());
-            }
-
-            private int getRootBottomInset(int type) {
-                WindowInsetsCompat insetsCompat = ViewCompat.getRootWindowInsets(this);
-                return insetsCompat != null ? insetsCompat.getInsets(type).bottom : 0;
+            @Override
+            public int measureKeyboardHeight() {
+                // the keyboard's settled inset (see SheetInsets), without the navigation bar under it: the emoji
+                // panels add the navigation bar themselves
+                final int keyboard = Math.max(0, getImeInsetBottom() - getSafeInsetBottom());
+                return keyboardHeight = keyboard < dp(20) ? 0 : keyboard;
             }
 
             @Override
@@ -1663,34 +1930,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     setSystemGestureExclusionRects(exclusionRects);
                 }
 
-                int keyboardSize = getRootKeyboardHeight();
-                int paddingBottom = getPaddingBottom();
-                if (!keyboardVisible) {
-                    int emojiPadding = 0;
-                    if (pollLayout != null && currentAttachLayout == pollLayout && pollLayout.emojiView != null) {
-                        if (keyboardSize <= dp(20) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet()) {
-                            emojiPadding = pollLayout.getEmojiPadding();
-                        }
-                    } else if (todoLayout != null && currentAttachLayout == todoLayout && todoLayout.emojiView != null) {
-                        if (keyboardSize <= dp(20) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet()) {
-                            emojiPadding = todoLayout.getEmojiPadding();
-                        }
-                    } else {
-                        emojiPadding = keyboardSize <= dp(20) && !AndroidUtilities.isInMultiwindow && !AndroidUtilities.isTablet() ? getCommentView().getEmojiPadding() : 0;
-                    }
-                    if (emojiPadding > 0) {
-                        paddingBottom += emojiPadding; // + AndroidUtilities.navigationBarHeight;
-                    }
-                }
-                setBottomClip(paddingBottom);
-
                 for (int i = 0; i < count; i++) {
                     final View child = getChildAt(i);
                     if (child.getVisibility() == GONE) {
                         continue;
                     }
-                    int paddingTop = AndroidUtilities.statusBarHeight;
-                    int paddingBottom2 = keyboardSize == 0 ? Math.max(AndroidUtilities.navigationBarHeight, paddingBottom) : 0;
+                    int paddingTop = getSafeInsetTop();
+                    int paddingBottom2 = getSafeInsetBottom();
                     if (child instanceof AttachAlertLayout) {
                         AttachAlertLayout alertLayout = (AttachAlertLayout) child;
                         if (alertLayout.occupyStatusBar) {
@@ -1742,23 +1988,21 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                             childTop = lp.topMargin;
                     }
 
-                    if (child == actionBar || child == fadeView) {
+                    if (child == actionBar || child == simpleActionBar || child == fadeHost || child == headerMenuOverlay) {
                         childTop = 0;
                     }
 
-                    if (commentTextView != null && commentTextView.isPopupView(child) || topCommentTextView != null && topCommentTextView.isPopupView(child) || pollLayout != null && child == pollLayout.emojiView || todoLayout != null && child == todoLayout.emojiView) {
-                        if (AndroidUtilities.isTablet()) {
-                            childTop = getMeasuredHeight() - child.getMeasuredHeight();
-                        } else {
-                            childTop = getMeasuredHeight() + keyboardSize - child.getMeasuredHeight();
-                        }
+                    if (commentTextView != null && commentTextView.isPopupView(child) || topCommentTextView != null && topCommentTextView.isPopupView(child) || isLayoutEmojiPanelView(child)) {
+                        // the emoji panels at the window's bottom, as the keyboard
+                        childTop = getMeasuredHeight() - child.getMeasuredHeight();
                     } else if (child == mentionContainer) {
                         if (captionAbove) {
-                            childTop = AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight();
+                            childTop = getSafeInsetTop() + getHeaderRowHeight();
                         }
-                    } else if (child == bottomFadeView) {
-                        childTop += AndroidUtilities.navigationBarHeight;
-                        childTop += Math.max(keyboardSize, getEmojiPadding());
+                    }
+                    if (isBottomPanel(child)) {
+                        // above the keyboard as it is now, see applyKeyboardShift
+                        childTop -= getBottomPanelShiftOf(child);
                     }
                     child.layout(childLeft, childTop, childLeft + width, childTop + height);
                 }
@@ -1766,14 +2010,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 notifyHeightChanged();
                 updateLayout(currentAttachLayout, false, 0);
                 updateLayout(nextAttachLayout, false, 0);
+                if (keyboardTransitionPending) {
+                    startKeyboardTransition();
+                }
                 if (captionAbove) {
                     updateCommentTextViewPosition();
                 }
-                if (photoLayout != null && photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
-                    photoLayout.gridView.getFastScroll().topOffset = ActionBar.getCurrentActionBarHeight() + photoLayout.listAdditionalH
-                            + (captionAbove ? (int) (topCommentContainer.getMeasuredHeight() * topCommentContainer.getAlpha()) : 0);
-                    photoLayout.gridView.getFastScroll().invalidate();
-                }
+                // the emoji panels are placed from where they are laid out: a layout with no keyboard frame after it
+                // (a new panel height for the same room) places them again
+                updateEmojiPanels(getLastKeyboardObstruction());
             }
 
             @Override
@@ -1784,288 +2029,44 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 super.requestLayout();
             }
 
-            private float getY(View child) {
-                if (child instanceof AttachAlertLayout) {
-                    AttachAlertLayout layout = (AttachAlertLayout) child;
-                    int actionBarType = layout.needsActionBar();
-
-                    int offset = dp(13) + (int) ((headerView != null ? headerView.getAlpha() : 0f) * dp(26)) + (int) (topCommentContainer != null ? topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight() : 0);
-                    int top = getScrollOffsetY(0) - backgroundPaddingTop - offset;
-                    if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
-                        top += child.getTranslationY();
-                    }
-                    int y = top + dp(20);
-                    int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
-                    if (actionBarType != 2 && top + backgroundPaddingTop < h) {
-                        float toMove = offset;
-                        if (layout == locationLayout) {
-                            toMove += dp(11);
-                        } else if (layout == pollLayout) {
-                            toMove -= dp(3);
-                        } else if (layout == todoLayout) {
-                            toMove -= dp(3);
-                        } else {
-                            toMove += dp(4);
-                        }
-                        float availableToMove = h - toMove + AndroidUtilities.statusBarHeight;
-                        y -= (int) (availableToMove * actionBar.getAlpha());
-                    }
-                    if (!inBubbleMode) {
-                        y += AndroidUtilities.statusBarHeight;
-                    }
-                    return y;
-                }
-                return 0;
-            }
-
-            private void drawChildBackground(Canvas canvas, View child) {
-                if (child instanceof AttachAlertLayout) {
-                    canvas.save();
-                    canvas.translate(0, currentPanTranslationY);
-                    int viewAlpha = (int) (255 * child.getAlpha());
-                    AttachAlertLayout layout = (AttachAlertLayout) child;
-                    int actionBarType = layout.needsActionBar();
-
-                    int offset = dp(13) + (int) ((headerView != null ? headerView.getAlpha() : 0f) * dp(26)) + (int) (topCommentContainer != null ? topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight() : 0);
-                    int top = getScrollOffsetY(0) - backgroundPaddingTop - offset;
-                    if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
-                        top += child.getTranslationY();
-                    }
-                    int y = top + dp(20);
-
-                    int height = getMeasuredHeight() + dp(45) + backgroundPaddingTop;
-                    float rad = 1.0f;
-
-                    int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
-                    if (actionBarType == 2) {
-                        if (top < h) {
-                            rad = Math.max(0, 1.0f - (h - top) / (float) backgroundPaddingTop);
-                        }
-                    } else {
-                        float toMove = offset;
-                        if (layout == locationLayout) {
-                            toMove += dp(11);
-                        } else if (layout == pollLayout) {
-                            toMove -= dp(3);
-                        } else if (layout == todoLayout) {
-                            toMove -= dp(3);
-                        } else {
-                            toMove += dp(4);
-                        }
-                        float moveProgress = actionBar.getAlpha();
-                        float availableToMove = h - toMove + AndroidUtilities.statusBarHeight;
-
-                        int diff = (int) (availableToMove * moveProgress);
-                        top -= diff;
-                        y -= diff;
-                        height += diff;
-                        rad = 1.0f - moveProgress;
-                    }
-
-                    if (!inBubbleMode) {
-                        top += AndroidUtilities.statusBarHeight;
-                        y += AndroidUtilities.statusBarHeight;
-                        height -= AndroidUtilities.statusBarHeight;
-                    }
-
-                    final boolean hasCustomBackground = currentAttachLayout.hasCustomBackground();
-                    final int backgroundColor = hasCustomBackground ?
-                        currentAttachLayout.getCustomBackground() :
-                        getActionBarDrawableColor();
-                    shadowDrawable.setAlpha(viewAlpha);
-                    shadowDrawable.setBounds(0, top, getMeasuredWidth(), getMeasuredHeight() + dp(45) + backgroundPaddingTop);
-                    shadowDrawable.draw(canvas);
-                    if (actionBarType == 2) {
-                        Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                        Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                        rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + dp(24));
-                        //canvas.save();
-                        //canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                        //canvas.drawRoundRect(rect, dp(12) * rad, dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                        //canvas.restore();
-                    }
-
-                    if ((rad != 1.0f && actionBarType != 2) || currentAttachLayout.hasCustomActionBarBackground()) {
-                        Theme.dialogs_onlineCirclePaint.setColor(currentAttachLayout.hasCustomActionBarBackground() ? currentAttachLayout.getCustomActionBarBackground() : backgroundColor);
-                        Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                        rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + dp(24));
-                        //canvas.save();
-                        //canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                        //canvas.drawRoundRect(rect, dp(12) * rad, dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                        //canvas.restore();
-                    }
-
-                    if (currentAttachLayout.hasCustomActionBarBackground()) {
-                        Theme.dialogs_onlineCirclePaint.setColor(currentAttachLayout.getCustomActionBarBackground());
-                        Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                        int top2 = getScrollOffsetY(0);
-                        if (!inBubbleMode) {
-                            top2 += AndroidUtilities.statusBarHeight;
-                        }
-                        rect.set(backgroundPaddingLeft, (backgroundPaddingTop + top + dp(12)) * (rad), getMeasuredWidth() - backgroundPaddingLeft, top2 + dp(12));
-                        canvas.save();
-                        canvas.drawRect(rect, Theme.dialogs_onlineCirclePaint);
-                        canvas.restore();
-                    }
-
-                    if ((headerView == null || headerView.getAlpha() != 1.0f) && rad != 0) {
-                        int w = dp(36);
-                        rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + dp(4));
-                        int color;
-                        float alphaProgress;
-                        if (actionBarType == 2) {
-                            color = 0x20000000;
-                            alphaProgress = rad;
-                        } else if (currentAttachLayout.hasCustomActionBarBackground()) {
-                            int actionBarColor = currentAttachLayout.getCustomActionBarBackground();
-                            int blendColor = ColorUtils.calculateLuminance(actionBarColor) < 0.5f ? Color.WHITE : Color.BLACK;
-                            color = ColorUtils.blendARGB(actionBarColor, blendColor, 0.5f);
-                            alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
-                        } else {
-                            color = getThemedColor(Theme.key_sheet_scrollUp);
-                            alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
-                        }
-                        int alpha = Color.alpha(color);
-                        Theme.dialogs_onlineCirclePaint.setColor(color);
-                        Theme.dialogs_onlineCirclePaint.setAlpha((int) (alpha * alphaProgress * rad * child.getAlpha()));
-                        canvas.drawRoundRect(rect, dp(2), dp(2), Theme.dialogs_onlineCirclePaint);
-                    }
-                    canvas.restore();
-                }
+            /** The line the old header is clipped at while it fades: the sheet's handle. */
+            private float getHeaderClipTop() {
+                return sheetMetrics.sheetTop - backgroundPaddingTop + dp(20);
             }
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                if (child instanceof AttachAlertLayout && child.getAlpha() > 0.0f) {
-                    canvas.save();
-                    canvas.translate(0, currentPanTranslationY);
-                    int viewAlpha = (int) (255 * child.getAlpha());
-                    AttachAlertLayout layout = (AttachAlertLayout) child;
-                    int actionBarType = layout.needsActionBar();
-
-                    int offset = dp(13) + (headerView != null ? dp(headerView.getAlpha() * 26) : 0) + (int) (topCommentContainer != null ? topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight() : 0);
-                    int top = getScrollOffsetY(layout == currentAttachLayout ? 0 : 1) - backgroundPaddingTop - offset;
-                    if (currentSheetAnimationType == 1 || viewChangeAnimator != null) {
-                        top += child.getTranslationY();
+                if (child instanceof AttachAlertLayout) {
+                    if (child.getAlpha() <= 0f) {
+                        return false;
                     }
-                    int y = top + dp(20);
-
-                    int height = getMeasuredHeight() + dp(45) + backgroundPaddingTop;
-                    float rad = 1.0f;
-
-                    int h = (actionBarType != 0 ? ActionBar.getCurrentActionBarHeight() : backgroundPaddingTop);
-                    if (actionBarType == 2) {
-                        if (top < h) {
-                            rad = Math.max(0, 1.0f - (h - top) / (float) backgroundPaddingTop);
-                        }
-                    } else if (top + backgroundPaddingTop < h) {
-                        float toMove = offset;
-                        if (layout == locationLayout) {
-                            toMove += dp(11);
-                        } else if (layout == pollLayout) {
-                            toMove -= dp(3);
-                        } else if (layout == todoLayout) {
-                            toMove -= dp(3);
-                        } else {
-                            toMove += dp(4);
-                        }
-                        float moveProgress = Math.min(1.0f, (h - top - backgroundPaddingTop) / toMove);
-                        float availableToMove = h - toMove;
-
-                        int diff = (int) (availableToMove * moveProgress);
-                        top -= diff;
-                        y -= diff;
-                        height += diff;
-                        rad = 1.0f - moveProgress;
-                    }
-
-                    if (!inBubbleMode) {
-                        top += AndroidUtilities.statusBarHeight;
-                        y += AndroidUtilities.statusBarHeight;
-                        height -= AndroidUtilities.statusBarHeight;
-                    }
-
-                    final boolean hasCustomBackground = currentAttachLayout.hasCustomBackground();
-                    final int backgroundColor = hasCustomBackground ?
-                        currentAttachLayout.getCustomBackground() :
-                        getActionBarDrawableColor();
-                    boolean drawBackground = !(currentAttachLayout == photoPreviewLayout || nextAttachLayout == photoPreviewLayout || (currentAttachLayout == photoLayout && nextAttachLayout == null));
-                    if (drawBackground) {
-                        shadowDrawable.setAlpha(viewAlpha);
-                        shadowDrawable.setBounds(0, top, getMeasuredWidth(), height);
-                        shadowDrawable.draw(canvas);
-                        if (actionBarType == 2) {
-                            Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                            Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                            rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + dp(24));
-                            //canvas.save();
-                            //canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                            //canvas.drawRoundRect(rect, dp(12) * rad, dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                            //canvas.restore();
-                        }
-                    }
-
-                    // where the sheet begins over the layout, in its coordinates
-                    layout.onSheetBackground(top + backgroundPaddingTop - child.getTop() - child.getTranslationY(), rad);
-
-                    boolean result;
-                    if (child != contactsLayout && child != quickRepliesLayout && child != audioLayout) {
+                    if (sheetMetrics.switching) {
+                        // switched layouts stay inside the body: an expanded list's rows never above the edge
                         canvas.save();
-                       // canvas.clipRect(backgroundPaddingLeft, actionBar.getY() + actionBar.getMeasuredHeight() - currentPanTranslationY, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
-                        result = super.drawChild(canvas, child, drawingTime);
+                        sheetChrome.clipToBody(canvas, sheetMetrics);
+                        final boolean result = super.drawChild(canvas, child, drawingTime);
                         canvas.restore();
-                    } else {
-                        result = super.drawChild(canvas, child, drawingTime);
+                        return result;
                     }
-
-                    if (drawBackground) {
-                        if (rad != 1.0f && actionBarType != 2) {
-                            Theme.dialogs_onlineCirclePaint.setColor(backgroundColor);
-                            Theme.dialogs_onlineCirclePaint.setAlpha(viewAlpha);
-                            rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + dp(24));
-                            //canvas.save();
-                            //canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() / 2);
-                            //canvas.drawRoundRect(rect, dp(12) * rad, dp(12) * rad, Theme.dialogs_onlineCirclePaint);
-                            //canvas.restore();
-                        }
-
-                        if ((headerView == null || headerView.getAlpha() != 1.0f) && rad != 0) {
-                            int w = dp(36);
-                            rect.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + dp(4));
-                            int color;
-                            float alphaProgress;
-                            if (actionBarType == 2) {
-                                color = 0x20000000;
-                                alphaProgress = rad;
-                            } else {
-                                color = getThemedColor(Theme.key_sheet_scrollUp);
-                                alphaProgress = headerView == null ? 1.0f : 1.0f - headerView.getAlpha();
-                            }
-                            int alpha = Color.alpha(color);
-                            Theme.dialogs_onlineCirclePaint.setColor(color);
-                            Theme.dialogs_onlineCirclePaint.setAlpha((int) (alpha * alphaProgress * rad * child.getAlpha()));
-                            canvas.drawRoundRect(rect, dp(2), dp(2), Theme.dialogs_onlineCirclePaint);
-                        }
-                    }
-                    canvas.restore();
-                    return result;
-                } else if (child == actionBar) {
-                    final float alpha = actionBar.getAlpha();
+                    return super.drawChild(canvas, child, drawingTime);
+                } else if (child == actionBar || child == simpleActionBar) {
+                    final float alpha = child.getAlpha();
                     if (alpha <= 0) {
                         return false;
                     }
-                    if (alpha >= 1) {
+                    // the glass bar rides the sheet's edge, its buttons under it: only the old bar keeps the clip
+                    if (alpha >= 1 || child == simpleActionBar) {
                         return super.drawChild(canvas, child, drawingTime);
                     }
                     canvas.save();
-                    canvas.clipRect(actionBar.getX(), getY(currentAttachLayout), actionBar.getX() + actionBar.getWidth(), actionBar.getY() + actionBar.getHeight());
+                    canvas.clipRect(child.getX(), getHeaderClipTop(), child.getX() + child.getWidth(), child.getY() + child.getHeight());
                     boolean result = super.drawChild(canvas, child, drawingTime);
                     canvas.restore();
                     return result;
                 } else if (child instanceof EmojiView) {
                     if (emojiViewChildBg != null) {
                         canvas.save();
-                        emojiViewChildBg.setBounds(0, child.getTop(), getMeasuredWidth(), getMeasuredHeight());
+                        emojiViewChildBg.setBounds(backgroundPaddingLeft, (int) child.getY(), getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
                         canvas.clipPath(emojiViewChildBg.getPath());
                         emojiViewChildBg.draw(canvas);
                         boolean r = super.drawChild(canvas, child, drawingTime);
@@ -2084,22 +2085,84 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
 
-            private int getCurrentTop() {
-                int y = scrollOffsetY[0] - backgroundPaddingTop * 2 - (dp(13) + (headerView != null ? dp(headerView.getAlpha() * 26) : 0)) - (int) (topCommentContainer != null ? topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight() : 0) + dp(20);
-                if (!inBubbleMode) {
-                    y += AndroidUtilities.statusBarHeight;
-                }
-                return y;
-            }
-
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                canvas.save();
-//                canvas.clipRect(0, getPaddingTop() + currentPanTranslationY, getMeasuredWidth(), getMeasuredHeight() + currentPanTranslationY - getPaddingBottom());
-                if (currentAttachLayout == photoPreviewLayout || nextAttachLayout == photoPreviewLayout || (currentAttachLayout == photoLayout && nextAttachLayout == null)) {
-                    drawChildBackground(canvas, currentAttachLayout);
+                if (currentAttachLayout != null) {
+                    // the dim of the sheet's column above its edge (the root dims the sides), riding the sheet's moves
+                    final AttachSheetMetrics m = sheetMetrics;
+                    if (m.backgroundOpaque) {
+                        // down to the edge (a pixel under it, where the background may start), and under the rounded
+                        // corners as far as they reach: the opaque sheet covers the rest of those squares
+                        final float edge = m.sheetTop + dp(1);
+                        drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, edge);
+                        if (m.round > 0) {
+                            final int extent = dp(AttachSheetChrome.CORNER_EXTENT_DP);
+                            drawDim(canvas, m.columnLeft, edge, m.columnLeft + extent, m.sheetTop + extent);
+                            drawDim(canvas, m.columnRight - extent, edge, m.columnRight, m.sheetTop + extent);
+                        }
+                    } else {
+                        drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
+                    }
+                    final float handle = 1f - halfShown;
+                    sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole());
                 }
                 super.dispatchDraw(canvas);
+                drawEmojiPanelPlaceholder(canvas);
+                drawEmojiPanelNavigationBar(canvas);
+            }
+
+            /**
+             * Under a navigation bar with buttons the caption's emoji panel shows its background, not its emojis: the
+             * buttons are not drawn over content.
+             */
+            private final Paint navigationBarFillPaint = new Paint();
+
+            private void drawEmojiPanelNavigationBar(Canvas canvas) {
+                final int bar = getSafeInsetBottom();
+                if (emojiViewChildBg == null || bar <= 0 || AndroidUtilities.getNavigationBarThirdButtonsFactor(bar) <= 0) {
+                    return;
+                }
+                for (int a = 0; a < 2; a++) {
+                    final EditTextEmoji edit = a == 0 ? commentTextView : topCommentTextView;
+                    final EmojiView view = edit != null ? edit.getEmojiView() : null;
+                    if (view == null || view.getVisibility() != View.VISIBLE) {
+                        continue;
+                    }
+                    final int top = Math.max(getMeasuredHeight() - bar, (int) view.getY());
+                    if (top >= getMeasuredHeight()) {
+                        continue;
+                    }
+                    // the panel's background is see-through: an opaque fill of its color under the buttons
+                    navigationBarFillPaint.setColor(Theme.multAlpha(getThemedColor(Theme.key_chat_emojiPanelBackground), AndroidUtilities.getNavigationBarThirdButtonsFactor(bar)));
+                    canvas.save();
+                    emojiViewChildBg.setBounds(backgroundPaddingLeft, (int) view.getY(), getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
+                    canvas.clipPath(emojiViewChildBg.getPath());
+                    canvas.drawRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight(), navigationBarFillPaint);
+                    canvas.restore();
+                }
+            }
+
+            /**
+             * The caption's emoji panel shown for the first time is laid out a frame or more after its room opened (its
+             * creation is heavy): meanwhile the room has the panel's background, not the content under it.
+             */
+            private void drawEmojiPanelPlaceholder(Canvas canvas) {
+                if (emojiViewChildBg == null || keyboardInsets.getInAppKeyboardHeight() <= 0) {
+                    return;
+                }
+                final EditTextEmoji edit = getCommentView();
+                final EmojiView view = edit != null && edit.isPopupShowing() ? edit.getEmojiView() : null;
+                if (view == null || view.isLaidOut() && view.getHeight() > 0) {
+                    return;
+                }
+                final int top = (int) (getMeasuredHeight() - getLastKeyboardObstruction());
+                if (top >= getMeasuredHeight()) {
+                    return;
+                }
+                canvas.save();
+                emojiViewChildBg.setBounds(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
+                canvas.clipPath(emojiViewChildBg.getPath());
+                emojiViewChildBg.draw(canvas);
                 canvas.restore();
             }
 
@@ -2109,16 +2172,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
             @Override
             public void setTranslationY(float translationY) {
-                translationY += currentPanTranslationY;
                 if (currentSheetAnimationType == 0) {
                     initialTranslationY = translationY;
+                }
+                // the open spring's rise above the rest is the sheet's edge going up, not the sheet: the layout rides it
+                if (currentSheetAnimationType == 1) {
+                    sheetMetrics.openOvershoot = Math.max(0, -translationY);
+                } else if (openOvershootSettle == null) {
+                    sheetMetrics.openOvershoot = 0;
                 }
                 if (currentSheetAnimationType == 1) {
                     if (translationY < 0) {
                         currentAttachLayout.setTranslationY(translationY);
-                        if (avatarPicker != 0 || storyMediaPicker) {
-                            headerView.setTranslationY(baseSelectedTextViewTranslationY + translationY - currentPanTranslationY);
-                        }
                         translationY = 0;
                         buttonsRecyclerViewWrapper.setTranslationY(0);
                     } else {
@@ -2127,47 +2192,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     }
                     containerView.invalidate();
                 }
-                // Keyboard panning and the send exit animate independently.
-                super.setTranslationY(translationY - currentPanTranslationY + gramSendExitTranslationY);
+                // the wallet's send exit moves the sheet on its own
+                super.setTranslationY(translationY + gramSendExitTranslationY);
                 if (currentSheetAnimationType != 1) {
-                    currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
+                    currentAttachLayout.onContainerTranslationUpdated();
                 }
             }
 
-            @Override
-            protected void onAttachedToWindow() {
-                super.onAttachedToWindow();
-                adjustPanLayoutHelper.setResizableView(this);
-                adjustPanLayoutHelper.onAttach();
-                commentTextView.setAdjustPanLayoutHelper(adjustPanLayoutHelper);
-                topCommentTextView.setAdjustPanLayoutHelper(adjustPanLayoutHelper);
-                //   Bulletin.addDelegate(this, bulletinDelegate);
-            }
-
-            @Override
-            protected void onDetachedFromWindow() {
-                super.onDetachedFromWindow();
-                adjustPanLayoutHelper.onDetach();
-                //  Bulletin.removeDelegate(this);
-            }
 
             @Override
             protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                 super.onSizeChanged(w, h, oldw, oldh);
-                int leftBottomRadius = 0;
-                int rightBottomRadius = 0;
-                if (Build.VERSION.SDK_INT >= 31) {
-                    final WindowInsets insets = getRootWindowInsets();
-                    if (insets != null) {
-                        final RoundedCorner bottomLeft = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
-                        final RoundedCorner bottomRight = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
-                        leftBottomRadius = bottomLeft == null ? 0 : bottomLeft.getRadius();
-                        rightBottomRadius = bottomRight == null ? 0 : bottomRight.getRadius();
-                    }
-                }
-                if (emojiViewChildBg != null) {
-                    emojiViewChildBg.setRadius(dp(29), dp(29), rightBottomRadius, leftBottomRadius, true);
-                }
+                updateEmojiBackgroundCorners();
             }
         };
         sizeNotifierFrameLayout.setDelegate(new SizeNotifierFrameLayout.SizeNotifierFrameLayoutDelegate() {
@@ -2179,47 +2215,26 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
         });
         containerView = sizeNotifierFrameLayout;
+        // each window the sheet is shown in has its own tree observer
+        containerView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+                v.getViewTreeObserver().addOnPreDrawListener(sheetMetricsPreDraw);
+                setAnchorHostListened(true);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+                v.getViewTreeObserver().removeOnPreDrawListener(sheetMetricsPreDraw);
+                setAnchorHostListened(false);
+            }
+        });
         containerView.setWillNotDraw(false);
         containerView.setClipChildren(false);
         containerView.setClipToPadding(false);
         containerView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
 
-        actionBar = new ActionBar(context, resourcesProvider) {
-            @Override
-            public void setVisibility(int visibility) {
-                super.setVisibility(visibility);
-                checkUi_fadeTopAlpha();
-            }
-
-            @Override
-            public void setAlpha(float alpha) {
-                float oldAlpha = getAlpha();
-                super.setAlpha(alpha);
-                if (oldAlpha != alpha) {
-                    if (selectedTextView != null) {
-                        selectedTextView.setAlpha(1f - alpha);
-                        selectedTextView.setVisibility(1f - alpha > 0 ? View.VISIBLE : View.GONE);
-                    }
-
-                    checkUi_fadeTopAlpha();
-                    containerView.invalidate();
-                    if (frameLayout2 != null && buttonsRecyclerViewWrapper != null) {
-                        if (frameLayout2.getTag() == null) {
-                            if (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons()) {
-                                buttonsRecyclerViewWrapper.setAlpha(1.0f - alpha);
-                                buttonsRecyclerViewWrapper.setTranslationY(dp(44) * alpha);
-                            }
-                            frameLayout2.setTranslationY(dp(48) * alpha);
-                        } else if (currentAttachLayout == null) {
-                            float value = alpha == 0.0f ? 1.0f : 0.0f;
-                            if (buttonsRecyclerViewWrapper.getAlpha() != value) {
-                                buttonsRecyclerViewWrapper.setAlpha(value);
-                            }
-                        }
-                    }
-                }
-            }
-        };
+        actionBar = new ActionBar(context, resourcesProvider);
         actionBar.alwaysApplyColorFilterToBackButton();
         actionBar.setForcedMenuWidth(dp(46));
         // actionBar.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
@@ -2228,7 +2243,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_dialogButtonSelector, resourcesProvider, false);
         ThemeBind.actionBarTitleColor(actionBar, Theme.key_dialogTextBlack, resourcesProvider);
         actionBar.setOccupyStatusBar(true);
-        actionBar.setAlpha(0.0f);
         // actionBar.setDrawBlurBackground(sizeNotifierFrameLayout);
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -2244,6 +2258,50 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
         });
 
+        simpleActionBar = new SimpleActionBar(context, resourcesProvider);
+        simpleActionBar.setBackButtonDrawable(new BackDrawable(false));
+        // over the photos of the sheet, not under a blur: the title is on glass, as the buttons
+        simpleActionBar.setTitleGlass(true);
+        simpleActionBar.setAlpha(0.0f);
+        simpleActionBar.setVisibility(View.INVISIBLE);
+        simpleActionBar.setMenuOverlayProvider(this::getHeaderMenuOverlay);
+        header = new ChatAttachAlertHeader(actionBar, simpleActionBar, headerListener);
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == HEADER_MORE) {
+                    simpleActionBar.openMenu(headerMoreItem, selectedMenuItem);
+                } else if (id == HEADER_MOTION) {
+                    motionItem.callOnClick();
+                } else if (id == HEADER_SEARCH) {
+                    if (searchItem != null) {
+                        searchItem.callOnClick();
+                    }
+                } else if (id == HEADER_OPTIONS) {
+                    simpleActionBar.openMenu(headerOptionsItem, optionsItem);
+                } else if (id != -1 && appliedSpecOwner != null) {
+                    // the items shown are the header owner's (during a switch the next layout may own it already)
+                    appliedSpecOwner.onMenuItemClick(id);
+                } else {
+                    actionBar.getActionBarMenuOnItemClick().onItemClick(id);
+                }
+            }
+        });
+        headerMoreItem = simpleActionBar.createMenu().addItem(HEADER_MORE, R.drawable.ic_ab_other);
+        headerMoreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        headerMoreItem.setShown(false, false);
+        headerMotionItem = simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());
+        headerMotionItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        headerMotionItem.setShown(false, false);
+        headerSearchItem = simpleActionBar.getMenu().addItem(HEADER_SEARCH, R.drawable.outline_header_search);
+        headerSearchItem.setContentDescription(getString(R.string.Search));
+        headerSearchItem.setShown(false, false);
+        headerOptionsItem = simpleActionBar.getMenu().addItem(HEADER_OPTIONS, R.drawable.ic_ab_other);
+        headerOptionsItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        headerOptionsItem.setShown(false, false);
+        updateSimpleHeaderColors();
+
+        // the ⋮ menu's items (the gallery toggles them); never shown itself, the header's ⋮ opens them as its glass menu
         selectedMenuItem = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_dialogTextBlack), false, resourcesProvider);
         selectedMenuItem.setLongClickEnabled(false);
         selectedMenuItem.setIcon(R.drawable.ic_ab_other);
@@ -2257,8 +2315,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         selectedMenuItem.setAdditionalYOffset(dp(72));
         selectedMenuItem.setTranslationX(dp(1));
         ThemeBind.selectorBackground(selectedMenuItem, Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), 6), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
-        selectedMenuItem.setOnClickListener(v -> selectedMenuItem.toggleSubMenu());
 
+        // the live photos switch's action; the header's button is the one shown
         motionItem = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_dialogTextBlack), false, resourcesProvider);
         motionItem.setLongClickEnabled(false);
         motionItem.setIcon(motionIcon = new MotionPhotoDrawable());
@@ -2280,33 +2338,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             showMotionHint(enable);
         });
 
-        TextView doneItem = new TextView(context) {
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override
-            protected void onDraw(Canvas canvas) {
-                p.setColor(getThemedColor(Theme.key_featuredStickers_addButton));
-                canvas.drawRoundRect(0, getHeight() / 2f - dp(14),
-                    getWidth(), getHeight() / 2f + dp(14), dp(14), dp(14), p);
-                super.onDraw(canvas);
-            }
-        };
-        ThemeBind.textColor(doneItem, Theme.key_featuredStickers_buttonText, resourcesProvider);
-        doneItem.setText(getString(R.string.Create));
-        doneItem.setTypeface(AndroidUtilities.bold());
-        doneItem.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        doneItem.setVisibility(View.INVISIBLE);
-        doneItem.setAlpha(0.0f);
-        doneItem.setGravity(Gravity.CENTER);
-        doneItem.setPadding(dp(12), 0, dp(12), 0);
-        doneItem.setTranslationX(-dp(12));
-        doneItem.setOnClickListener(v -> {
-            if (currentAttachLayout != null) {
-                currentAttachLayout.onMenuItemClick(40);
-            }
-        });
-        ScaleStateListAnimator.apply(doneItem);
-        this.doneItem = doneItem;
-        updateDoneItemEnabled();
 
         if (baseFragment != null) {
             searchItem = new ActionBarMenuItem(context, null, 0, getThemedColor(Theme.key_dialogTextBlack), false, resourcesProvider);
@@ -2394,13 +2425,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         optionsItem.setVisibility(View.GONE);
         ThemeBind.selectorBackground(optionsItem, Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
         optionsItem.addSubItem(1, R.drawable.msg_addbot, getString(R.string.StickerCreateEmpty)).setOnClickListener(v -> {
-            optionsItem.toggleSubMenu();
+            simpleActionBar.closeMenuOverlay(true);
             PhotoViewer.getInstance().setParentActivity(baseFragment, resourcesProvider);
             PhotoViewer.getInstance().setParentAlert(this);
             PhotoViewer.getInstance().setMaxSelectedPhotos(maxSelectedPhotos, allowOrder);
             if (!delegate.needEnterComment()) {
                 AndroidUtilities.hideKeyboard(baseFragment.getFragmentView().findFocus());
-                AndroidUtilities.hideKeyboard(getContainer().findFocus());
+                hideSoftInput(getContainer().findFocus());
             }
             File file = StoryEntry.makeCacheFile(currentAccount, "webp");
             int w = AndroidUtilities.displaySize.x, h = AndroidUtilities.displaySize.y;
@@ -2447,84 +2478,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         });
         optionsItem.setMenuYOffset(dp(-12));
         optionsItem.setAdditionalXOffset(dp(12));
-        optionsItem.setOnClickListener(v -> {
-            optionsItem.toggleSubMenu();
-        });
 
-        headerView = new FrameLayout(context) {
-            @Override
-            public void setAlpha(float alpha) {
-                super.setAlpha(alpha);
-                updateSelectedPosition(0);
-                containerView.invalidate();
-            }
 
+        // the half state's title of the gallery and the pickers ("N selected", "Choose photo"): shown by the header
+        // (see getPhotoHalfTitle), never itself
+        selectedTextView = new TextView(context) {
             @Override
-            public boolean onTouchEvent(MotionEvent event) {
-                if (headerView.getVisibility() != View.VISIBLE) {
-                    return false;
-                }
-                return super.onTouchEvent(event);
-            }
-
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent event) {
-                if (headerView.getVisibility() != View.VISIBLE) {
-                    return false;
-                }
-                return super.onInterceptTouchEvent(event);
+            public void setText(CharSequence text, BufferType type) {
+                super.setText(text, type);
+                invalidateHeaderSpec();
             }
         };
-        headerView.setOnClickListener(e -> {
-            this.updatePhotoPreview(currentAttachLayout != photoPreviewLayout);
-        });
-        headerView.setAlpha(0.0f);
-        headerView.setVisibility(View.INVISIBLE);
-
-        selectedView = new LinearLayout(context);
-        selectedView.setOrientation(LinearLayout.HORIZONTAL);
-        selectedView.setGravity(Gravity.CENTER_VERTICAL);
-
-        selectedTextView = new TextView(context);
-        ThemeBind.textColor(selectedTextView, Theme.key_dialogTextBlack, resourcesProvider);
         selectedTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        selectedTextView.setTypeface(AndroidUtilities.bold());
-        selectedTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        selectedTextView.setMaxLines(1);
-        selectedTextView.setEllipsize(TextUtils.TruncateAt.END);
-        selectedView.addView(selectedTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
-
-        selectedArrowImageView = new ImageView(context);
-        Drawable arrowRight = getContext().getResources().getDrawable(R.drawable.attach_arrow_right).mutate();
-        ThemeBind.drawableColorFilter(selectedArrowImageView, arrowRight, Theme.key_dialogTextBlack, resourcesProvider, PorterDuff.Mode.MULTIPLY);
-        selectedArrowImageView.setImageDrawable(arrowRight);
-        selectedArrowImageView.setVisibility(View.GONE);
-        selectedView.addView(selectedArrowImageView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 4, 1, 0, 0));
-        selectedView.setAlpha(1);
-        headerView.addView(selectedView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
-
-        mediaPreviewView = new LinearLayout(context);
-        mediaPreviewView.setOrientation(LinearLayout.HORIZONTAL);
-        mediaPreviewView.setGravity(Gravity.CENTER_VERTICAL);
-
-        ImageView arrowView = new ImageView(context);
-        Drawable arrowLeft = getContext().getResources().getDrawable(R.drawable.attach_arrow_left).mutate();
-        ThemeBind.drawableColorFilter(arrowView, arrowLeft, Theme.key_dialogTextBlack, resourcesProvider, PorterDuff.Mode.MULTIPLY);
-        arrowView.setImageDrawable(arrowLeft);
-
-        mediaPreviewView.addView(arrowView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 1, 4, 0));
-
-        mediaPreviewTextView = new TextView(context);
-        ThemeBind.textColor(mediaPreviewTextView, Theme.key_dialogTextBlack, resourcesProvider);
-        mediaPreviewTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        mediaPreviewTextView.setTypeface(AndroidUtilities.bold());
-        mediaPreviewTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        mediaPreviewTextView.setText(getString("AttachMediaPreview", R.string.AttachMediaPreview));
-        mediaPreviewView.setAlpha(0);
-
-        mediaPreviewView.addView(mediaPreviewTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
-
-        headerView.addView(mediaPreviewView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
 
         layouts[0] = photoLayout = new ChatAttachAlertPhotoLayout(this, context, forceDarkTheme, needCamera, resourcesProvider);
         photoLayout.setTranslationX(0);
@@ -2533,16 +2498,32 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         containerView.addView(photoLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        fadeView = new ChatActivityFadeView(context);
-        fadeView.setup(iBlur3FactoryFade);
-        fadeView.setFadeTopAlpha(0);
-        fadeView.setFadeHeightTop(dp(48));
-        fadeView.setFadeHeightBottom(dp(48));
-        fadeView.setFadeZoneTop(AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(5));
-        containerView.addView(fadeView, LayoutHelper.createFrameMatchParent());
+        // above the layouts (a next layout is added right after the current one), below the panels and the header
+        fadeHost = new View(context) {
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                super.draw(canvas);
+                if (topFadeDrawable == null) {
+                    return;
+                }
+                // a fade is the sheet's content fading: inside its body, never over the dim
+                canvas.save();
+                canvas.translate(-getLeft(), -getTop());
+                sheetChrome.clipToBody(canvas, sheetMetrics);
+                canvas.translate(getLeft(), getTop());
+                topFadeDrawable.draw(canvas);
+                bottomFadeDrawable.draw(canvas);
+                canvas.restore();
+            }
+
+            @Override
+            public boolean hasOverlappingRendering() {
+                return false;
+            }
+        };
+        containerView.addView(fadeHost, LayoutHelper.createFrameMatchParent());
 
 
-        containerView.addView(headerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 23, 0, 21, 0));
         topCommentContainer = new FrameLayout(context) {
             private final Path path = new Path();
             private final GradientClip clip = new GradientClip();
@@ -2567,15 +2548,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         };
         containerView.addView(topCommentContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL));
         containerView.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        containerView.addView(selectedMenuItem, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.RIGHT));
-        containerView.addView(motionItem, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.RIGHT, 0, 0, 48, 0));
-        if (searchItem != null) {
-            containerView.addView(searchItem, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.RIGHT));
-        }
-        if (optionsItem != null) {
-            headerView.addView(optionsItem, LayoutHelper.createFrame(32, 32, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 0, 8));
-        }
-        containerView.addView(doneItem, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP | Gravity.RIGHT));
+        containerView.addView(simpleActionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         //actionBarShadow = new View(context);
         //actionBarShadow.setAlpha(0.0f);
@@ -2670,25 +2643,16 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
-                final int N = getChildCount();
                 final int targetWidth = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
-
-                float totalWidth = 0;
-                for (int a = 0; a < N; a++) {
-                    final View child = getChildAt(a);
-                    if (child instanceof AttachButtonBase) {
-                        final GlassTabView glassTabView = ((AttachButtonBase) child).glassTabView;
-                        final float width = glassTabView.measureAttachTabWidth();
-                        totalWidth += width;
-                    }
-                }
-
-                final int add = targetWidth > totalWidth && N > 0 ? (int) Math.floor((targetWidth - totalWidth) / N) : 0;
-                for (int a = 0; a < N; a++) {
-                    final View child = getChildAt(a);
-                    if (child instanceof AttachButtonBase) {
-                        final GlassTabView glassTabView = ((AttachButtonBase) child).glassTabView;
-                        glassTabView.setAdditionalWidth(add);
+                if (buttonsAdapter != null) {
+                    // the free width is spread over all the tabs of the adapter, whether laid out now or not: every tab
+                    // has the same width in every pass, and they fill the strip exactly when they fit
+                    buttonsAdapter.spreadWidth(targetWidth);
+                    for (int a = 0, N = getChildCount(); a < N; a++) {
+                        final View child = getChildAt(a);
+                        if (child instanceof AttachButtonBase) {
+                            ((AttachButtonBase) child).glassTabView.setAdditionalWidth(buttonsAdapter.getAdditionalWidth(getChildAdapterPosition(child)));
+                        }
                     }
                 }
                 super.onMeasure(widthSpec, heightSpec);
@@ -2709,27 +2673,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         iBlur3FactoryFrostedLiquidGlass.setGlassEngine(glassEngine);
         iBlur3FactoryFade.setGlassEngine(glassEngine);
 
-        bottomFadeView = new View(context) {
-            @Override
-            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-                super.onSizeChanged(w, h, oldw, oldh);
 
-                bottomFadeDrawable.setBounds(0, h - AndroidUtilities.navigationBarHeight - dp(48), w, h);
-            }
-
-            @Override
-            public void draw(@NonNull Canvas canvas) {
-                super.draw(canvas);
-                bottomFadeDrawable.draw(canvas);
-            }
-        };
-        bottomFadeDrawable = new BlurredBackgroundWithFadeDrawable(
-                iBlur3FactoryFade.create(bottomFadeView, null));
-        if (!SharedConfig.chatBlurEnabled() || LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) || true) {
-            bottomFadeDrawable.setFadeHeight(dp(72), true);
-        }
-
-        containerView.addView(bottomFadeView, LayoutHelper.createFrameMatchParent());
+        topFadeDrawable = (GlassFadeBlurredDrawable) BaseFragmentSimpleGlass.createActionBarFadeDrawable(glassEngine, glassBlurredSource, iBlur3SourceColor, fadeHost);
+        // the content fades out behind the tabs and the caption, blurred more and more towards the bottom
+        bottomFadeDrawable = BaseFragmentSimpleGlass.createBottomFadeDrawable(glassEngine, glassBlurredSource, iBlur3SourceColor,
+            fadeHost, dp(72), dp(96), dp(80));
+        topFadeDrawable.setAlpha(0);
+        bottomFadeDrawable.setAlpha(0);
 
         BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
         tabsViewBackground.setRadius(dp(56 / 2f));
@@ -2859,7 +2809,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         showLayout(restrictedLayout);
                     } else {
                         if (todoLayout == null) {
-                            layouts[1] = todoLayout = new ChatAttachAlertPollLayout(this, getContext(), true, resourcesProvider, null);
+                            layouts[12] = todoLayout = new ChatAttachAlertPollLayout(this, getContext(), true, resourcesProvider, null);
                             todoLayout.setDelegate((poll, caption, media, params, notify, scheduleDate, payStars) ->
                                 ((ChatActivity) baseFragment).sendTodo((TLRPC.TL_messageMediaToDo) poll, notify, scheduleDate, payStars)
                             );
@@ -2982,11 +2932,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 if (captionContainer.getAlpha() <= 0) {
                     return;
                 }
-                if (chatActivityEnterViewAnimateFromTop != 0 && chatActivityEnterViewAnimateFromTop != frameLayout2.getTop() + chatActivityEnterViewAnimateFromTop) {
+                // the panel's top without the keyboard's shift: a line change while the keyboard moves animates the line only
+                final int panelTop = frameLayout2.getTop() + keyboardMetrics.bottomPanelShift;
+                if (chatActivityEnterViewAnimateFromTop != 0 && chatActivityEnterViewAnimateFromTop != panelTop + chatActivityEnterViewAnimateFromTop) {
                     if (topBackgroundAnimator != null) {
                         topBackgroundAnimator.cancel();
                     }
-                    captionEditTextTopOffset = chatActivityEnterViewAnimateFromTop - (frameLayout2.getTop() + captionEditTextTopOffset);
+                    captionEditTextTopOffset = chatActivityEnterViewAnimateFromTop - (panelTop + captionEditTextTopOffset);
                     topBackgroundAnimator = ValueAnimator.ofFloat(captionEditTextTopOffset, 0);
                     topBackgroundAnimator.addUpdateListener(valueAnimator -> {
                         captionEditTextTopOffset = (float) valueAnimator.getAnimatedValue();
@@ -3143,7 +3095,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         editText.setOffsetY((float) animation.getAnimatedValue());
                         updateCommentTextViewPosition();
                         if (currentAttachLayout == photoLayout) {
-                            photoLayout.onContainerTranslationUpdated(currentPanTranslationY);
+                            photoLayout.onContainerTranslationUpdated();
                         }
                     });
                     if (messageEditTextAnimator != null) {
@@ -3173,18 +3125,27 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 if (!captionAbove) {
                     showAiButton(newLineCount > 2 && !TextUtils.isEmpty(getEditText().getText().toString().trim()));
                 }
-                chatActivityEnterViewAnimateFromTop = frameLayout2.getTop() + captionEditTextTopOffset;
+                chatActivityEnterViewAnimateFromTop = frameLayout2.getTop() + keyboardMetrics.bottomPanelShift + captionEditTextTopOffset;
                 frameLayout2.invalidate();
                 updateCommentTextViewPosition();
             }
 
             @Override
             protected void bottomPanelTranslationY(float translation) {
-                bottomPannelTranslation = translation;
-                frameLayout2.setTranslationY(translation);
+                // the panel rides the in-app keyboard's height (see syncInAppKeyboard), not this translation
                 frameLayout2.invalidate();
-                checkUi_writeButtonContainerY();
-                updateLayout(currentAttachLayout, true, 0);
+            }
+
+            @Override
+            protected void onEmojiKeyboardUpdate() {
+                super.onEmojiKeyboardUpdate();
+                syncInAppKeyboard();
+            }
+
+            @Override
+            protected void onWaitingForKeyboard() {
+                super.onWaitingForKeyboard();
+                inAppKeyboardWaitsForIme = true;
             }
 
             @Override
@@ -3214,11 +3175,12 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     emojiView.shouldLightenBackground = false;
                     emojiView.fixBottomTabContainerTranslation = false;
                     emojiView.setShouldDrawBackground(false);
-                    emojiView.setBottomInset(AndroidUtilities.navigationBarHeight);
+                    emojiView.setBottomInset(getSafeInsetBottom());
                 }
             }
         };
         commentTextView.includeNavigationBar = true;
+        commentTextView.setKeyboardHost(emojiKeyboardHost);
         commentTextView.setHint(getString("AddCaption", R.string.AddCaption));
         commentTextView.onResume();
         commentTextView.getEditText().setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 48, 0, 36, 0));
@@ -3331,6 +3293,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
 
             @Override
+            protected void onEmojiKeyboardUpdate() {
+                super.onEmojiKeyboardUpdate();
+                syncInAppKeyboard();
+            }
+
+            @Override
+            protected void onWaitingForKeyboard() {
+                super.onWaitingForKeyboard();
+                inAppKeyboardWaitsForIme = true;
+            }
+
+            @Override
             protected void onLineCountChanged(int oldLineCount, int newLineCount) {
                 super.onLineCountChanged(oldLineCount, newLineCount);
                 updatedTopCaptionHeight();
@@ -3361,11 +3335,12 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     emojiView.shouldLightenBackground = false;
                     emojiView.fixBottomTabContainerTranslation = false;
                     emojiView.setShouldDrawBackground(false);
-                    emojiView.setBottomInset(AndroidUtilities.navigationBarHeight);
+                    emojiView.setBottomInset(getSafeInsetBottom());
                 }
             }
         };
         topCommentTextView.includeNavigationBar = true;
+        topCommentTextView.setKeyboardHost(emojiKeyboardHost);
         topCommentTextView.getEditText().addTextChangedListener(new TextWatcher() {
 
             private boolean processChange;
@@ -3622,7 +3597,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             messageSendPreview.setSendButton(writeButton, false, v -> {
                 final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
                 writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
-                forceKeyboardOnDismiss();
                 if (currentLimit - codepointCount < 0) {
                     AndroidUtilities.shakeView(captionLimitView);
                     AndroidUtilities.shakeView(topCaptionLimitView);
@@ -3639,7 +3613,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     return;
                 }
                 if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
-                    AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
+                    trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                         boolean shownDialog = false;
                         if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
                             shownDialog = sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
@@ -3653,7 +3627,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                             messageSendPreview.dismiss(!shownDialog);
                             messageSendPreview = null;
                         }
-                    }, resourcesProvider);
+                    }, resourcesProvider));
                 } else {
                     boolean shownDialog = false;
                     if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
@@ -3957,7 +3931,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             if (editingMessageObject == null && (chatActivity == null || !ChatObject.isMonoForum(chatActivity.getCurrentChat())) && ((chatActivity != null && chatActivity.canScheduleMessage()) || currentAttachLayout.canScheduleMessages())) {
                 final long finalDialogId = dialogId;
                 options.add(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
-                    AlertsCreator.createScheduleDatePickerDialog(getContext(), finalDialogId, (notify, scheduleDate, scheduleRepeatPeriod) -> {
+                    trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), finalDialogId, (notify, scheduleDate, scheduleRepeatPeriod) -> {
                         final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
                         writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
                         boolean shownDialog = false;
@@ -3972,7 +3946,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                             messageSendPreview.dismiss(!shownDialog);
                             messageSendPreview = null;
                         }
-                    }, resourcesProvider);
+                    }, resourcesProvider));
                 });
             }
             if ((currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) && currentAttachLayout.getSelectedItemsCount() == 1 && chatActivity != null && ChatObject.isMonoForum(chatActivity.getCurrentChat())) {
@@ -4087,11 +4061,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         if (forceDarkTheme) {
             checkColors();
-            navBarColorKey = -1;
-        }
-
-        if (photoLayout != null) {
-            photoLayout.gridView.getFastScroll().applyBlurDrawables(iBlur3FactoryLiquidGlass, BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
         }
 
         passcodeView = new PasscodeView(context);
@@ -4122,26 +4091,43 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             .build();
 
         actionBar.setupGlass(iBlur3FactoryLiquidGlass, colorProvider);
+        simpleActionBar.setupGlass(iBlur3FactoryLiquidGlass, colorProvider);
+        // the buttons' glass is the sheet's, the menus are the simple screens' ones
+        simpleActionBar.setMenuGlassColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider));
+        if (photoLayout != null) {
+            // the gallery's fast scroll on the glass of the header's buttons, with their rim
+            photoLayout.gridView.getFastScroll().applyBlurDrawables(iBlur3FactoryLiquidGlass, colorProvider);
+        }
+        if (iBlur3SourceGlass != null && iBlur3SourceGlassFrosted != null) {
+            // the menus go over from the glass of the buttons to frosted glass, as in the simple screens
+            final GlassSourceCrossfade menuSource = new GlassSourceCrossfade(iBlur3SourceGlass, iBlur3SourceGlassFrosted);
+            final BlurredBackgroundDrawableViewFactory menuFactory = new BlurredBackgroundDrawableViewFactory(menuSource, iBlur3SourceGlassFrosted, iBlur3SourceColor);
+            menuFactory.setLiquidGlassEffectAllowed(true);
+            menuFactory.setOutset(dp(48));
+            menuFactory.setGlassEngine(glassEngine);
+            simpleActionBar.setMenuGlass(menuFactory, menuSource);
+        }
         animatorCurrentVisibleLayout.replace((long) LAYOUT_TYPE_PHOTO, false);
 
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
+        if (glassCaptureSourceCanvas != null) {
+            // what moves under the glass is captured again in the frame it moved, by whatever moved it
+            glassEngine.setCaptureSignatureWriter(this::writeCaptureSignature);
+        }
     }
 
     private boolean hasOverridenWebviewBackgroundColor;
     private int overridenWebviewBackgroundColor;
 
-    private int getEmojiPadding() {
-        if (currentAttachLayout == pollLayout && pollLayout.emojiView != null) {
-            return pollLayout.getEmojiPadding();
-        } else if (currentAttachLayout == todoLayout && todoLayout.emojiView != null) {
-            return todoLayout.getEmojiPadding();
-        } else if (captionAbove) {
-            return topCommentTextView.getEmojiPadding();
-        } else {
-            return commentTextView.getEmojiPadding();
+    /** Whether a layout's own emoji panel (see {@link AttachAlertLayout#getOwnEmojiPanelView}) is this view. */
+    private boolean isLayoutEmojiPanelView(View view) {
+        for (AttachAlertLayout layout : layouts) {
+            if (layout != null && layout.getOwnEmojiPanelView() == view) {
+                return true;
+            }
         }
+        return false;
     }
 
     public boolean hasCaption() {
@@ -4182,7 +4168,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     private void checkUi_writeButtonContainerY() {
         if (topCommentContainer == null || topCommentContainer.getVisibility() != View.VISIBLE || topCommentContainer.getAlpha() == 0) {
-            writeButtonContainer.setTranslationY(bottomPannelTranslation);
+            writeButtonContainer.setTranslationY(0);
             writeButton.setAlpha(1f);
             return;
         }
@@ -4192,39 +4178,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         alpha *= alpha * alpha * alpha;
 
         writeButton.setAlpha(alpha);
-        writeButtonContainer.setTranslationY(lerp(bottomPannelTranslation, (topCommentContainer.getTop() + topCommentContainer.getTranslationY()) - writeButtonContainer.getTop() + dp(8), CubicBezierInterpolator.EASE_BOTH.getInterpolation(topCommentFactor)));
-    }
-
-    private void checkUi_bottomFadeEnabled(AttachAlertLayout layout) {
-        final boolean disableFade = layout.disableBottomFade();
-        if (fadeView != null) {
-            fadeView.setFadeHeightBottom(disableFade ? 0 : dp(48));
-        }
-        if (bottomFadeView != null) {
-            bottomFadeView.setVisibility(disableFade ? View.INVISIBLE : View.VISIBLE);
-        }
-    }
-
-    private void checkUi_bottomFade() {
-        float alphaNeg = 1;
-
-        final float captionVisible = animatorCaptionVisible.getFloatValue();
-        final float captionBottomVisible = captionVisible * (1f - animatorCaptionAbove.getFloatValue());
-        final float buttonsVisible = (1f - animatorActionBarVisible.getFloatValue()) * (1f - captionVisible);
-
-        alphaNeg = Math.min(alphaNeg, 1f - buttonsVisible);
-        alphaNeg = Math.min(alphaNeg, 1f - captionBottomVisible);
-
-        final float alpha = 1f - alphaNeg;
-        // bottomFadeView.setAlpha(alpha);
-        bottomFadeView.setTranslationY(dp(48) * alphaNeg);
-
-        /*final int oldVisibility = bottomFadeView.getVisibility();
-        final int newVisibility = alpha > 0 ? View.VISIBLE : View.GONE;
-        if (oldVisibility != newVisibility) {
-            bottomFadeView.setVisibility(newVisibility);
-            blur3_InvalidateBlur();
-        }*/
+        writeButtonContainer.setTranslationY(lerp(0, (topCommentContainer.getTop() + topCommentContainer.getTranslationY()) - writeButtonContainer.getTop() + dp(8), CubicBezierInterpolator.EASE_BOTH.getInterpolation(topCommentFactor)));
     }
 
     public boolean isCaptionAbove() {
@@ -4285,7 +4239,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return;
         }
         if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
-            AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
+            trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                 if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
                     sendPressed(notify, scheduleDate, 0, effectId, isCaptionAbove());
                 } else {
@@ -4294,7 +4248,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         dismiss();
                     }
                 }
-            }, resourcesProvider);
+            }, resourcesProvider));
         } else {
             if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
                 sendPressed(true, 0, 0, effectId, isCaptionAbove());
@@ -4315,7 +4269,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             if (above) {
                 y = topCommentContainer.getY() - mentionContainer.getTop() + topCommentContainer.getMeasuredHeight() * topCommentContainer.getAlpha();
             } else {
-                y = -commentTextView.getHeight();
+                y = -commentTextView.getHeight() - keyboardMetrics.bottomPanelShift;
             }
             if (Math.abs(mentionContainer.getTranslationY() - y) > 0.5f) {
                 mentionContainer.setTranslationY(y);
@@ -4410,30 +4364,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
     @Override
-    protected boolean shouldOverlayCameraViewOverNavBar() {
-        return currentAttachLayout == photoLayout && photoLayout.cameraExpanded;
-    }
-
-    @Override
     public void show() {
         super.show();
         buttonPressed = false;
-        if (baseFragment instanceof ChatActivity) {
-            ChatActivity chatActivity = (ChatActivity) baseFragment;
-            calcMandatoryInsets = chatActivity.isKeyboardVisible();
-        }
         updateDoneItemEnabled();
         openTransitionFinished = false;
-        if (Build.VERSION.SDK_INT >= 30) {
-            navBarColorKey = -1;
-            navBarColor = ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundGray), 0);
-            AndroidUtilities.setNavigationBarColor(this, navBarColor, false);
-            AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(navBarColor) > 0.721);
-        }
+        applyNavigationBar();
         if (hasOverridenWebviewBackgroundColor) {
             hasOverridenWebviewBackgroundColor = false;
+            overrideBackgroundColor = false;
             actionBar.updateColors();
             actionBar.invalidate();
+            updateSimpleHeaderColors();
             onCurrentLayoutAnimatorChanged();
         }
     }
@@ -4605,8 +4547,21 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         showLayout(layout, newId, true);
     }
 
+    private void updateButtonsCheckedState() {
+        final int count = buttonsRecyclerView.getChildCount();
+        for (int a = 0; a < count; a++) {
+            View child = buttonsRecyclerView.getChildAt(a);
+            if (child instanceof AttachButton) {
+                ((AttachButton) child).updateCheckedState(true);
+            } else if (child instanceof AttachBotButton) {
+                ((AttachBotButton) child).updateCheckedState(true);
+            }
+        }
+    }
+
     private void showLayout(AttachAlertLayout layout, long newId, boolean animated) {
-        if (viewChangeAnimator != null || commentsAnimator != null) {
+        // a switch runs, also before its animator starts (the preview's slide waits for a pre-draw)
+        if (viewChangeAnimator != null || nextAttachLayout != null || commentsAnimator != null) {
             return;
         }
         if (currentAttachLayout == layout) {
@@ -4636,31 +4591,24 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
 
         selectedId = newId;
-        int count = buttonsRecyclerView.getChildCount();
-        for (int a = 0; a < count; a++) {
-            View child = buttonsRecyclerView.getChildAt(a);
-            if (child instanceof AttachButton) {
-                AttachButton attachButton = (AttachButton) child;
-                attachButton.updateCheckedState(true);
-            } else if (child instanceof AttachBotButton) {
-                AttachBotButton attachButton = (AttachBotButton) child;
-                attachButton.updateCheckedState(true);
-            }
-        }
-        int t = currentAttachLayout.getFirstOffset() - dp(11) - scrollOffsetY[0];
+        updateButtonsCheckedState();
         nextAttachLayout = layout;
-        checkUi_bottomFadeEnabled(nextAttachLayout);
-        actionBar.setVisibility(nextAttachLayout.needsActionBar() != 0 ? View.VISIBLE : View.INVISIBLE);
-        // actionBarShadow.setVisibility(actionBar.getVisibility());
-        if (actionBar.isSearchFieldVisible()) {
-            actionBar.closeSearchField();
+        if (simpleActionBar != null) {
+            simpleActionBar.closeMenuOverlay(false);
         }
+        if (header.getAlpha() == 0) {
+            updateHeaderOwner(nextAttachLayout);
+        }
+        header.setAvailable(nextAttachLayout.needsActionBar() != 0);
+        // actionBarShadow.setVisibility(actionBar.getVisibility());
+        closeHeaderSearch();
         currentAttachLayout.onHide();
         if (nextAttachLayout == photoLayout) {
             photoLayout.setCheckCameraWhenShown(true);
         }
         nextAttachLayout.onShow(currentAttachLayout);
         nextAttachLayout.setVisibility(View.VISIBLE);
+        onLayoutSwitchStart();
 
         if (layout.getParent() != null) {
             containerView.removeView(nextAttachLayout);
@@ -4681,50 +4629,70 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             nextAttachLayout.onShown();
             currentAttachLayout = nextAttachLayout;
             nextAttachLayout = null;
-            scrollOffsetY[0] = scrollOffsetY[1];
+            sheetMetrics.itemTop[0] = sheetMetrics.itemTop[1];
+            onLayoutSwitchEnd();
 
+            updateHeaderOwner(currentAttachLayout);
             setCaptionAbove(captionAbove, false);
-            updateDoneItemEnabled();
+            applyHeaderSpec(true);
+            destroyRetiredBotLayouts();
+            // shown now: the layout decides the pin (see updatePinned)
+            pinTestItemTop = Integer.MAX_VALUE;
+            updateLayout(currentAttachLayout, true, 0);
         };
 
         if (!(currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
             if (animated) {
-                AnimatorSet animator = new AnimatorSet();
+                // the sheet's edge goes from where it is down past the next layout's top, then springs to it; the layouts
+                // ride it and cross-fade (see AttachSheetMetrics: switchFade, switchDip)
+                final AttachSheetMetrics m = sheetMetrics;
+                unpinForSwitch();
+                computeSheetMetrics();
+                m.switchFromTop = Math.max(m.restTop[0], 0);
+                m.switchFromEdge = m.sheetTop;
+                m.switchFade = 0;
+                m.switchDip = 0;
+                m.switching = true;
                 nextAttachLayout.setAlpha(0.0f);
-                nextAttachLayout.setTranslationY(dp(78));
+                final AttachAlertLayout fromLayout = currentAttachLayout;
+                AnimatorSet animator = new AnimatorSet();
                 animator.playTogether(
-                        ObjectAnimator.ofFloat(currentAttachLayout, View.TRANSLATION_Y, dp(78) + t),
                         ObjectAnimator.ofFloat(currentAttachLayout, ATTACH_ALERT_LAYOUT_TRANSLATION, 0.0f, 1.0f),
-                        ObjectAnimator.ofFloat(actionBar, View.ALPHA, actionBar.getAlpha(), 0f)
+                        ObjectAnimator.ofFloat(header, ChatAttachAlertHeader.ALPHA, header.getAlpha(), 0f)
                 );
                 animator.setDuration(180);
-//                animator.setStartDelay(20);
                 animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 animator.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        currentAttachLayout.setAlpha(0.0f);
-                        currentAttachLayout.setTranslationY(dp(78) + t);
+                        if (viewChangeAnimator != animation) {
+                            // replaced or reset (see resetForOpen): not this switch's to finish
+                            return;
+                        }
                         ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, 1.0f);
-                        actionBar.setAlpha(0f);
-                        SpringAnimation springAnimation = new SpringAnimation(nextAttachLayout, DynamicAnimation.TRANSLATION_Y, 0);
-                        springAnimation.getSpring().setDampingRatio(0.75f);
-                        springAnimation.getSpring().setStiffness(500.0f);
+                        header.setAlpha(0f);
+                        final float dip = dp(SWITCH_DIP_DP);
+                        SpringAnimation springAnimation = new SpringAnimation(new FloatValueHolder(dip));
+                        springAnimation.setSpring(new SpringForce(0));
+                        springAnimation.getSpring().setDampingRatio(SWITCH_SPRING_DAMPING);
+                        springAnimation.getSpring().setStiffness(SWITCH_SPRING_STIFFNESS);
                         springAnimation.addUpdateListener((animation12, value, velocity) -> {
-                            if (nextAttachLayout == pollLayout || nextAttachLayout == todoLayout || (isPhotoPicker && viewChangeAnimator != null)) {
-                                updateSelectedPosition(1);
-                            }
-                            nextAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-                            glassEngine.invalidate();
+                            m.switchDip = value / dip;
                             containerView.invalidate();
                         });
                         springAnimation.addEndListener((animation1, canceled, value, velocity) -> {
+                            if (viewChangeAnimator != animation1) {
+                                return;
+                            }
+                            m.switching = false;
+                            m.switchDip = 0;
                             nextAttachLayout.setTranslationY(0);
-                            nextAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-                            glassEngine.invalidate();
+                            nextAttachLayout.onContainerTranslationUpdated();
                             containerView.invalidate();
                             onEnd.run();
-                            updateSelectedPosition(0);
+                            // hidden now: shown again it starts from its own place
+                            fromLayout.setTranslationY(0);
+                            updateSelectedPosition();
                         });
                         viewChangeAnimator = springAnimation;
                         springAnimation.start();
@@ -4736,7 +4704,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             } else {
                 currentAttachLayout.setAlpha(0.0f);
                 onEnd.run();
-                updateSelectedPosition(0);
+                updateSelectedPosition();
                 containerView.invalidate();
             }
         } else {
@@ -4762,60 +4730,43 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             currentAttachLayout.setAlpha(1);
             if (animated) {
                 ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, 0.0f);
-                AndroidUtilities.runOnUIThread(() -> {
-                    boolean showActionBar = nextAttachLayout.getCurrentItemTop() <= layout.getButtonsHideOffset();
-                    float fromActionBarAlpha = actionBar.getAlpha();
-                    float toActionBarAlpha = showActionBar ? 1f : 0f;
-                    SpringAnimation springAnimation = new SpringAnimation(new FloatValueHolder(0));
-                    springAnimation.addUpdateListener((animation, value, velocity) -> {
-                        float f = value / 500f;
-                        ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, f);
-                        actionBar.setAlpha(AndroidUtilities.lerp(fromActionBarAlpha, toActionBarAlpha, f));
-                        updateLayout(currentAttachLayout, false, 0);
-                        updateLayout(nextAttachLayout, false, 0);
-                        float mediaPreviewAlpha = nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview && !showActionBar ? f : 1f - f;
-                        mediaPreviewAlpha = Utilities.clamp(mediaPreviewAlpha, 1, 0);
-                        mediaPreviewView.setAlpha(mediaPreviewAlpha);
-                        selectedView.setAlpha(1f - mediaPreviewAlpha);
-                        selectedView.setTranslationX(mediaPreviewAlpha * -dp(16));
-                        mediaPreviewView.setTranslationX((1f - mediaPreviewAlpha) * dp(16));
-                    });
-                    springAnimation.addEndListener((animation, canceled, value, velocity) -> {
-                        currentAttachLayout.onHideShowProgress(1f);
-                        nextAttachLayout.onHideShowProgress(1f);
-                        currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-                        nextAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-                        glassEngine.invalidate();
-                        containerView.invalidate();
-                        actionBar.setTag(showActionBar ? 1 : null);
-                        onEnd.run();
-                    });
-                    springAnimation.setSpring(new SpringForce(500f));
-                    springAnimation.getSpring().setDampingRatio(1f);
-                    springAnimation.getSpring().setStiffness(1000.0f);
-                    springAnimation.start();
-
-                    viewChangeAnimator = springAnimation;
+                // started once the next layout is measured and laid out (the preview at its anchor), before its first
+                // frame: the pin is decided from where it is, and the slide is the only writer of the header's alpha
+                containerView.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                    @Override
+                    public boolean onPreDraw() {
+                        containerView.getViewTreeObserver().removeOnPreDrawListener(this);
+                        if (nextAttachLayout != layout) {
+                            return true;
+                        }
+                        startPreviewSlide(layout, onEnd);
+                        return true;
+                    }
                 });
             } else {
-                boolean showActionBar = nextAttachLayout.getCurrentItemTop() <= layout.getButtonsHideOffset();
                 currentAttachLayout.onHideShowProgress(1f);
                 nextAttachLayout.onHideShowProgress(1f);
-                currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
-                nextAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
+                currentAttachLayout.onContainerTranslationUpdated();
+                nextAttachLayout.onContainerTranslationUpdated();
                 containerView.invalidate();
-                glassEngine.invalidate();
                 ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, 1.0f);
-                actionBar.setTag(showActionBar ? 1 : null);
                 onEnd.run();
             }
         }
 
         if (actionBar != null) {
-            if (hasOverridenWebviewBackgroundColor && !(layout instanceof ChatAttachAlertBotWebViewLayout)) {
+            final ChatAttachAlertBotWebViewLayout bot = layout instanceof ChatAttachAlertBotWebViewLayout ? (ChatAttachAlertBotWebViewLayout) layout : null;
+            if (bot != null && bot.hasCustomActionBarBackground()) {
+                // each bot keeps the header color it set: shown again, the header takes it back
+                final int colorKey = bot.getCustomActionBarColorKey();
+                // a color of the theme is taken again from the theme, it may have changed
+                applyBotHeaderColor(colorKey >= 0 ? getThemedColor(colorKey) : bot.getCustomActionBarBackground(), bot.isCustomActionBarColorsOverride());
+            } else if (hasOverridenWebviewBackgroundColor) {
                 hasOverridenWebviewBackgroundColor = false;
+                overrideBackgroundColor = false;
                 actionBar.updateColors();
                 actionBar.invalidate();
+                updateSimpleHeaderColors();
                 onCurrentLayoutAnimatorChanged();
             }
 
@@ -4832,6 +4783,44 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
 
+    /** The gallery and the preview slide over each other; the header goes to the next layout's pin state meanwhile. */
+    private void startPreviewSlide(AttachAlertLayout layout, Runnable onEnd) {
+        if (actionBarAnimation != null) {
+            final AnimatorSet animator = actionBarAnimation;
+            actionBarAnimation = null;
+            animator.cancel();
+        }
+        final int itemTop = layout.getCurrentItemTop();
+        final boolean showActionBar = itemTop != Integer.MAX_VALUE ? isPinnedAt(layout, itemTop) : header.isPinned();
+        final float fromActionBarAlpha = header.getAlpha();
+        final float toActionBarAlpha = showActionBar ? 1f : 0f;
+        SpringAnimation springAnimation = new SpringAnimation(new FloatValueHolder(0));
+        springAnimation.addUpdateListener((animation, value, velocity) -> {
+            float f = value / 500f;
+            ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, f);
+            header.setAlpha(AndroidUtilities.lerp(fromActionBarAlpha, toActionBarAlpha, f));
+            updateLayout(currentAttachLayout, false, 0);
+            updateLayout(nextAttachLayout, false, 0);
+        });
+        springAnimation.addEndListener((animation, canceled, value, velocity) -> {
+            if (viewChangeAnimator != animation) {
+                return;
+            }
+            currentAttachLayout.onHideShowProgress(1f);
+            nextAttachLayout.onHideShowProgress(1f);
+            currentAttachLayout.onContainerTranslationUpdated();
+            nextAttachLayout.onContainerTranslationUpdated();
+            containerView.invalidate();
+            onEnd.run();
+        });
+        springAnimation.setSpring(new SpringForce(500f));
+        springAnimation.getSpring().setDampingRatio(1f);
+        springAnimation.getSpring().setStiffness(1000.0f);
+        springAnimation.start();
+
+        viewChangeAnimator = springAnimation;
+    }
+
     private void onCurrentLayoutAnimatorChanged(ReplaceAnimator<?> animator) {
         onCurrentLayoutAnimatorChanged();
     }
@@ -4843,20 +4832,50 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         final int color = getShadowDrawableColor();
         Theme.setDrawableColor(shadowDrawable, color);
+        sheetBackgroundColor = color;
         checkColorSourceColor(color);
 
         updateDoneItemEnabled();
         containerView.invalidate();
     }
 
+    private void applyBotHeaderColor(int color, boolean override) {
+        overrideBackgroundColor = override;
+        overridenWebviewBackgroundColor = color;
+        hasOverridenWebviewBackgroundColor = true;
+        final BotWebViewMenuContainer.ActionBarColorsAnimating colors = new BotWebViewMenuContainer.ActionBarColorsAnimating();
+        colors.setFrom(override ? color : 0, resourcesProvider);
+        colors.setTo(override ? color : 0, resourcesProvider);
+        actionBar.updateColors();
+        colors.updateActionBar(actionBar, 1f);
+        actionBar.invalidate();
+        if (simpleActionBar != null) {
+            final int textColor = colors.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            simpleActionBar.setTitleColor(textColor);
+            simpleActionBar.setItemsColor(textColor, false);
+            simpleActionBar.setItemsBackgroundColor(colors.getColor(Theme.key_actionBarWhiteSelector), false);
+            simpleActionBar.updateButtonsGlassColors();
+        }
+        checkColorSourceColor(color);
+    }
+
     private void checkColorSourceColor(int color) {
+        if (hasOverridenWebviewBackgroundColor) {
+            // a bot's header color stays under its header, whatever the sheet's own color; a color of the theme follows it
+            final AttachAlertLayout shown = nextAttachLayout != null ? nextAttachLayout : currentAttachLayout;
+            if (shown instanceof ChatAttachAlertBotWebViewLayout) {
+                final int colorKey = ((ChatAttachAlertBotWebViewLayout) shown).getCustomActionBarColorKey();
+                if (colorKey >= 0) {
+                    overridenWebviewBackgroundColor = getThemedColor(colorKey);
+                }
+            }
+            color = overridenWebviewBackgroundColor;
+        }
         if (iBlur3SourceColor.getColor() != color) {
             iBlur3SourceColor.setColor(color);
-            if (fadeView != null) {
-                fadeView.invalidate();
-            }
-            if (bottomFadeView != null) {
-                bottomFadeView.invalidate();
+            updateFadeColors();
+            if (fadeHost != null) {
+                fadeHost.invalidate();
             }
         }
     }
@@ -4879,8 +4898,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
         }
         isGray = MathUtils.clamp(isGray, 0f, 1f);
-        if (applyActionBar && actionBar != null && actionBar.getVisibility() == View.VISIBLE) {
-            isGray *= (1f - actionBar.getAlpha());
+        if (applyActionBar && header != null && header.isAvailable()) {
+            isGray *= (1f - header.getAlpha());
         }
         return ColorUtils.blendARGB(getThemedColor(Theme.key_dialogBackground), getThemedColor(isDark ? Theme.key_windowBackgroundGray : Theme.key_dialogBackgroundGray), isGray);
     }
@@ -4891,6 +4910,977 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     public AttachAlertLayout getCurrentAttachLayout() {
         return currentAttachLayout;
+    }
+
+    /** Bot layouts replaced or dropped while they may still be on screen; destroyed once neither current nor next. */
+    private final ArrayList<ChatAttachAlertBotWebViewLayout> retiredBotLayouts = new ArrayList<>();
+
+    private void retireBotLayout(@Nullable ChatAttachAlertBotWebViewLayout layout) {
+        if (layout != null && !retiredBotLayouts.contains(layout)) {
+            retiredBotLayouts.add(layout);
+        }
+    }
+
+    private void destroyRetiredBotLayouts() {
+        for (int i = retiredBotLayouts.size() - 1; i >= 0; i--) {
+            final ChatAttachAlertBotWebViewLayout layout = retiredBotLayouts.get(i);
+            if (layout == currentAttachLayout && !isDismissed() || layout == nextAttachLayout) {
+                continue;
+            }
+            retiredBotLayouts.remove(i);
+            layout.onDestroy();
+            if (layout.getParent() == containerView) {
+                containerView.removeView(layout);
+            }
+        }
+    }
+
+    /**
+     * How far above the first item's top the sheet's background starts: the handle's room, the title of the half open
+     * sheet ("N selected") and the caption above the media, as they are shown now.
+     */
+    public int getSheetHeaderOffset() {
+        return (int) getHalfBand()
+            + (topCommentContainer != null ? (int) (topCommentContainer.getAlpha() * topCommentContainer.getMeasuredHeight()) : 0);
+    }
+
+    /** How much the glass header is shown (0 for the layouts with the old header, which has a background of its own). */
+    private float getSimpleHeaderShown() {
+        return header != null ? header.getSimpleAlpha() : 0f;
+    }
+
+    @Override
+    protected void onWindowInsetsChanged(@NonNull SheetInsets old, @NonNull SheetInsets insets) {
+        if (insets.ime - insets.bottom > dp(50)) {
+            if (isWindowLandscape()) {
+                lastKeyboardHeightLandscape = insets.ime - insets.bottom;
+            } else {
+                lastKeyboardHeight = insets.ime - insets.bottom;
+            }
+        }
+        if (old.ime != insets.ime) {
+            // a resized layout already moves with a predicted hide (laid out for it, see onImePredictionChanged)
+            if (!isImeChangePredicted() || currentAttachLayout == null || currentAttachLayout.getImeMode() != AttachAlertLayout.IME_RESIZE) {
+                keyboardTransitionPending = true;
+            }
+            if (insets.ime > 0) {
+                inAppKeyboardWaitsForIme = false;
+            }
+            if (insets.ime < old.ime) {
+                onKeyboardGoingDown();
+            }
+            growListObstruction(getTargetObstruction());
+        }
+        if ((old.ime > 0) != (insets.ime > 0)) {
+            // the caption fields keep no keyboard state of their own (see EditTextEmoji.KeyboardHost)
+            if (commentTextView != null) {
+                commentTextView.onHostKeyboardChanged(insets.ime > 0);
+            }
+            if (topCommentTextView != null) {
+                topCommentTextView.onHostKeyboardChanged(insets.ime > 0);
+            }
+        }
+        if (simpleActionBar != null) {
+            // a bubble has no status bar above it: the same top inset as the metrics (insetTop)
+            simpleActionBar.setStatusBarInset(inBubbleMode ? 0 : insets.top);
+        }
+        if (actionBar != null) {
+            actionBar.setStatusBarInsetOverride(inBubbleMode ? 0 : insets.top);
+        }
+        updateEmojiBackgroundCorners();
+    }
+
+    /* The keyboard. The sheet is always laid out at the window's full height; per frame one obstruction (the animated
+     * IME or the in-app keyboard, an emoji panel, whichever is higher) moves the panels at its bottom up, and a keyboard
+     * that rises pins the sheet with it (see updateKeyboardPin). */
+
+    /** Where the keyboard puts the sheet's parts now; forgotten with the keyboard state (see onKeyboardStateReset). */
+    private static final class KeyboardMetrics {
+        /** How far the bottom panels are moved up (px above the navigation bar), see applyKeyboardShift. */
+        int bottomPanelShift;
+        /** The same for the tabs: none in the layouts whose tabs stay behind the keyboard (see tabsFollowKeyboard). */
+        int tabsShift;
+        /**
+         * The keyboard's room under the lists: grows with the target at once, shrinks once the keyboard settled and
+         * only by what of the list's content is below its viewport (the content never drops).
+         */
+        int listObstruction;
+        /** The keyboard taken from IME_RESIZE_ON_SETTLE layouts: comes once the keyboard settled up, goes as it starts down. */
+        int settledImeResize;
+        /** The keyboard's target over the navigation bar in the last frame: a rise from nothing pins the sheet. */
+        int lastTargetShift;
+
+        void reset() {
+            bottomPanelShift = 0;
+            tabsShift = 0;
+            listObstruction = 0;
+            settledImeResize = 0;
+            lastTargetShift = 0;
+        }
+    }
+
+    private final KeyboardMetrics keyboardMetrics = new KeyboardMetrics();
+    /** The panels at the sheet's bottom that the keyboard moves up (see applyKeyboardShift); set once they all exist. */
+    private View[] bottomPanels;
+    /** The caption's field asked for the keyboard while its emoji panel was shown: the panel's room waits for it. */
+    private boolean inAppKeyboardWaitsForIme;
+    /** The in-app keyboard's room was let go (see syncInAppKeyboard): not again until it is requested anew. */
+    private boolean inAppKeyboardReset;
+    private boolean inAppKeyboardSyncPosted;
+    private final Runnable inAppKeyboardSync = () -> {
+        inAppKeyboardSyncPosted = false;
+        syncInAppKeyboard();
+    };
+    /** The layout told about the keyboard's move (see AttachAlertLayout#onKeyboardTransitionStart), null between moves. */
+    private AttachAlertLayout keyboardTransitionLayout;
+    private boolean keyboardTransitionPending;
+
+    /** The keyboard's target changed and the layout is not told yet (its new layout runs first, see onLayout). */
+    public boolean isKeyboardTransitionPending() {
+        return keyboardTransitionPending;
+    }
+    private int keyboardTransitionExtent;
+    /** Where the panels were as the move started (a show may start with them partly up), and the move's direction. */
+    private int keyboardTransitionFrom;
+    private boolean keyboardTransitionShowing;
+
+    /** How far the panels at the sheet's bottom are moved up for the keyboard now. */
+    public int getBottomPanelShift() {
+        return keyboardMetrics.bottomPanelShift;
+    }
+
+    @Nullable
+    private View[] getBottomPanels() {
+        if (bottomPanels == null && frameLayout2 != null && writeButtonContainer != null && buttonsRecyclerViewWrapper != null
+            && botMainButtonTextView != null && botProgressView != null) {
+            bottomPanels = new View[] {frameLayout2, writeButtonContainer, buttonsRecyclerViewWrapper, botMainButtonTextView, botProgressView};
+        }
+        return bottomPanels;
+    }
+
+    private boolean isBottomPanel(View view) {
+        final View[] panels = getBottomPanels();
+        if (panels != null) {
+            for (View panel : panels) {
+                if (panel == view) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Where the keyboard (or the in-app one) is going, from the window's bottom. */
+    private int getTargetObstruction() {
+        return Math.max(getObstructionImeInset(), keyboardInsets.getInAppKeyboardHeight());
+    }
+
+    /** How much of the window's height {@code layout} gives to the keyboard (its IME mode). */
+    private int getImeResize(AttachAlertLayout layout) {
+        if (layout == null) {
+            return 0;
+        }
+        switch (layout.getImeMode()) {
+            case AttachAlertLayout.IME_RESIZE:
+                // a predicted hide gives the height back at once (the layout then moves with it, see onImePredictionChanged)
+                return isImeTargetVisible() ? getObstructionImeInset() : 0;
+            case AttachAlertLayout.IME_RESIZE_ON_SETTLE:
+                return keyboardMetrics.settledImeResize;
+            default:
+                return 0;
+        }
+    }
+
+    /** The lists' room under their content grows to {@code target} (never shrinks here, see shrinkListObstruction). */
+    private void growListObstruction(int target) {
+        if (target > keyboardMetrics.listObstruction) {
+            keyboardMetrics.listObstruction = target;
+            if (containerView != null) {
+                containerView.requestLayout();
+            }
+        }
+    }
+
+    /** A measure saw the emoji panels: their state goes to the keyboard after it (never a keyboard frame inside a measure). */
+    private void postInAppKeyboardSync() {
+        if (!inAppKeyboardSyncPosted && containerView != null) {
+            inAppKeyboardSyncPosted = true;
+            containerView.post(inAppKeyboardSync);
+        }
+    }
+
+    /**
+     * The emoji panel of the caption (or a layout's own) is the in-app keyboard: its height goes to the keyboard's state
+     * holder, which moves the panels with it as with the IME. Switching to the IME keeps that room until the IME is up.
+     */
+    private void syncInAppKeyboard() {
+        if (commentTextView == null || topCommentTextView == null || currentAttachLayout == null) {
+            return;
+        }
+        final int height;
+        if (currentAttachLayout.getOwnEmojiPanelView() != null) {
+            height = currentAttachLayout.isOwnEmojiPanelVisible() ? currentAttachLayout.getOwnEmojiPadding() : 0;
+        } else {
+            final EditTextEmoji edit = getCommentView();
+            height = edit.isPopupShowing() ? edit.getEmojiPadding() : 0;
+            if (edit.isWaitingForKeyboardOpen()) {
+                inAppKeyboardWaitsForIme = true;
+            }
+        }
+        if (height > 0) {
+            inAppKeyboardWaitsForIme = false;
+            if (keyboardInsets.getInAppKeyboardHeight() != height || !keyboardInsets.inAppViewIsVisible() || inAppKeyboardReset) {
+                inAppKeyboardReset = false;
+                keyboardInsets.requestInAppKeyboardHeight(height);
+                growListObstruction(getTargetObstruction());
+            }
+        } else if (keyboardInsets.getInAppKeyboardHeight() != 0 && !inAppKeyboardReset) {
+            // switching to the IME keeps the panel's room until the IME is up (or a second has passed)
+            inAppKeyboardReset = true;
+            keyboardInsets.resetInAppKeyboardHeight(inAppKeyboardWaitsForIme && !keyboardVisible);
+        }
+    }
+
+    /** Moves the panels at the sheet's bottom {@code shift} px above their place (the layout keeps it, see onLayout). */
+    private void applyKeyboardShift(int shift) {
+        final View[] panels = getBottomPanels();
+        if (panels == null) {
+            return;
+        }
+        if (shift == 0 && tabsFollowAnimator == null) {
+            tabsFollowFraction = tabsFollowOf(currentAttachLayout);
+        }
+        final int tabsShift = Math.round(shift * tabsFollowFraction);
+        if (shift == keyboardMetrics.bottomPanelShift && tabsShift == keyboardMetrics.tabsShift) {
+            return;
+        }
+        for (View panel : panels) {
+            panel.offsetTopAndBottom(getBottomPanelShiftOf(panel) - (panel == buttonsRecyclerViewWrapper ? tabsShift : shift));
+        }
+        keyboardMetrics.bottomPanelShift = shift;
+        keyboardMetrics.tabsShift = tabsShift;
+        containerView.invalidate();
+        glassEngine.invalidate();
+    }
+
+    /** How much the tabs follow the keyboard now: 1 over it, 0 behind it; it goes over with a layout switch. */
+    private float tabsFollowFraction = 1f;
+    @Nullable
+    private ValueAnimator tabsFollowAnimator;
+
+    private static float tabsFollowOf(AttachAlertLayout layout) {
+        return layout == null || layout.tabsFollowKeyboard() ? 1f : 0f;
+    }
+
+    /** The tabs go over to {@code layout}'s place with the keyboard up (the switch's time), at once with it down. */
+    private void animateTabsFollow(AttachAlertLayout layout) {
+        final float to = tabsFollowOf(layout);
+        if (tabsFollowAnimator != null) {
+            final ValueAnimator animator = tabsFollowAnimator;
+            tabsFollowAnimator = null;
+            animator.cancel();
+        }
+        if (tabsFollowFraction == to) {
+            return;
+        }
+        if (keyboardMetrics.bottomPanelShift == 0) {
+            tabsFollowFraction = to;
+            return;
+        }
+        final ValueAnimator animator = ValueAnimator.ofFloat(tabsFollowFraction, to);
+        animator.addUpdateListener(a -> {
+            tabsFollowFraction = (float) a.getAnimatedValue();
+            applyKeyboardShift(keyboardMetrics.bottomPanelShift);
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (tabsFollowAnimator == animation) {
+                    tabsFollowAnimator = null;
+                }
+            }
+        });
+        animator.setDuration(250);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        tabsFollowAnimator = animator;
+        animator.start();
+    }
+
+    /** How far {@code panel} is moved up for the keyboard now (the tabs stay behind it in some layouts). */
+    private int getBottomPanelShiftOf(View panel) {
+        return panel == buttonsRecyclerViewWrapper ? keyboardMetrics.tabsShift : keyboardMetrics.bottomPanelShift;
+    }
+
+    /** The keyboard room the lists keep over the navigation bar now (the location's cards keep off it). */
+    public int getListKeyboardRoom() {
+        return Math.max(0, keyboardMetrics.listObstruction - getSafeInsetBottom());
+    }
+
+    /** No keyboard, in-app or not, is moving or kept: what waited for it (the caption's emoji panel) may go. */
+    private boolean isKeyboardIdle() {
+        return !isKeyboardAnimating() && keyboardInsets.getInAppKeyboardHeight() == 0
+            && Math.abs(getLastKeyboardObstruction() - getTargetObstruction()) < 1;
+    }
+
+    /**
+     * The caption's emoji panels are the in-app keyboard: they slide with its room and stay under a keyboard that
+     * replaces them until it is up; one no longer shown goes once the keyboard is idle.
+     */
+    private void updateEmojiPanels(float obstruction) {
+        for (int a = 0; a < 2; a++) {
+            final EditTextEmoji edit = a == 0 ? commentTextView : topCommentTextView;
+            final EmojiView view = edit != null ? edit.getEmojiView() : null;
+            if (view == null || view.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            // the panel's top at the room's top, from where it is laid out (a new measure of it may not be laid out
+            // yet); a room within the navigation bar is none: the panel's top row would show under the bar
+            final int bottom = containerView.getHeight();
+            final float translation = obstruction <= getSafeInsetBottom() ? bottom - view.getTop() : Math.max(0, bottom - obstruction - view.getTop());
+            if (view.getTranslationY() != translation) {
+                view.setTranslationY(translation);
+                containerView.invalidate();
+            }
+        }
+    }
+
+    private void hideIdleEmojiPanels() {
+        for (int a = 0; a < 2; a++) {
+            final EditTextEmoji edit = a == 0 ? commentTextView : topCommentTextView;
+            if (edit != null && edit.getEmojiView() != null && edit.getEmojiView().getVisibility() != View.GONE
+                && !edit.isPopupShowing() && !edit.isWaitingForKeyboardOpen()) {
+                edit.hideEmojiView();
+                edit.getEmojiView().setTranslationY(0);
+            }
+        }
+    }
+
+    /** The keyboard's height the caption's emoji panel takes: the last one seen in this window, per orientation. */
+    private int lastKeyboardHeight, lastKeyboardHeightLandscape;
+
+    private final EditTextEmoji.KeyboardHost emojiKeyboardHost = new EditTextEmoji.KeyboardHost() {
+        @Override
+        public int getEmojiPanelHeight(boolean expanded) {
+            int keyboard = isWindowLandscape() ? lastKeyboardHeightLandscape : lastKeyboardHeight;
+            if (keyboard <= 0) {
+                // before any keyboard in this window: the height the app saw last
+                keyboard = MessagesController.getGlobalEmojiSettings().getInt(isWindowLandscape() ? "kbd_height_land3" : "kbd_height", dp(200));
+            }
+            int height = keyboard + getSafeInsetBottom();
+            if (expanded) {
+                height += dp(200);
+            }
+            // never over the header and the caption: the panel is the keyboard of a field that stays shown
+            final int windowHeight = getWindowHeight();
+            if (windowHeight > 0) {
+                final EditTextEmoji caption = getCommentView();
+                final int captionHeight = caption != null ? caption.getMeasuredHeight() : 0;
+                height = Math.max(dp(100), Math.min(height, windowHeight - getSafeInsetTop() - getHeaderRowHeight() - captionHeight));
+            }
+            return height;
+        }
+
+        @Override
+        public boolean isKeyboardVisible() {
+            return ChatAttachAlert.this.isKeyboardVisible();
+        }
+
+        @Override
+        public void hideKeyboard(View view) {
+            hideSoftInput(view);
+        }
+
+        @Override
+        public void showKeyboard(View view) {
+            showSoftInput(view);
+        }
+    };
+
+    @Override
+    protected void onKeyboardFrame() {
+        if (containerView == null || getBottomPanels() == null || currentAttachLayout == null) {
+            return;
+        }
+        final float obstruction = getKeyboardObstruction();
+        final int shift = Math.max(0, Math.round(obstruction) - getSafeInsetBottom());
+        applyKeyboardShift(shift);
+        updateEmojiPanels(obstruction);
+        updateCommentTextViewPosition();
+        if (photoLayout != null && currentAttachLayout == photoLayout) {
+            photoLayout.checkCameraViewPosition();
+        }
+        final int targetShift = Math.max(0, getTargetObstruction() - getSafeInsetBottom());
+        updateKeyboardPin(shift, targetShift);
+        if (keyboardTransitionLayout != null) {
+            final float visibility;
+            if (keyboardTransitionShowing && keyboardTransitionExtent > keyboardTransitionFrom) {
+                // a show that starts with the panels partly up goes from there (0) to the keyboard (1)
+                visibility = MathUtils.clamp((shift - keyboardTransitionFrom) / (float) (keyboardTransitionExtent - keyboardTransitionFrom), 0f, 1f);
+            } else {
+                visibility = keyboardTransitionExtent > 0 ? MathUtils.clamp(shift / (float) keyboardTransitionExtent, 0f, 1f) : (isImeTargetVisible() ? 1f : 0f);
+            }
+            // what sits on the keyboard goes with the panels (one number for all of them, see getKeyboardTransitionLag)
+            keyboardTransitionLayout.onKeyboardTransition(visibility, getKeyboardTransitionLag());
+        }
+        checkKeyboardSettled(obstruction);
+    }
+
+    /** The keyboard reached its target: the lists' room and the resized layouts follow, the layout's move ends. */
+    private void checkKeyboardSettled(float obstruction) {
+        final int target = getTargetObstruction();
+        growListObstruction(target);
+        if (keyboardTransitionPending && containerView != null && !containerView.isLayoutRequested()) {
+            // the layout that tells the layout about the keyboard's move is due (see onLayout)
+            containerView.requestLayout();
+        }
+        if (isKeyboardAnimating() || Math.abs(obstruction - target) >= 1) {
+            return;
+        }
+        growListObstruction(target);
+        if (keyboardInsets.getInAppKeyboardHeight() == 0) {
+            if (inAppKeyboardReset) {
+                // the panel's room is let go: a caption field waiting for the keyboard keeps it no longer
+                if (commentTextView != null) {
+                    commentTextView.clearHostKeyboardWait();
+                }
+                if (topCommentTextView != null) {
+                    topCommentTextView.clearHostKeyboardWait();
+                }
+            }
+            hideIdleEmojiPanels();
+        }
+        shrinkListObstruction(target);
+        if (keyboardVisible && keyboardMetrics.settledImeResize != getImeInsetBottom()) {
+            keyboardMetrics.settledImeResize = getImeInsetBottom();
+            containerView.requestLayout();
+            onKeyboardSettledUp();
+        }
+        if (keyboardTransitionLayout != null) {
+            final AttachAlertLayout layout = keyboardTransitionLayout;
+            keyboardTransitionLayout = null;
+            layout.onKeyboardTransitionEnd();
+            // what waited for the keyboard to stop (an emoji panel under it) is laid out again
+            containerView.requestLayout();
+        }
+    }
+
+    /**
+     * After the keyboard went down the lists' room goes, but only by what of the current list's content is below its
+     * viewport: a list scrolled into that room keeps it until it is scrolled back (see onLayoutScrolled).
+     */
+    private void shrinkListObstruction(int target) {
+        final KeyboardMetrics metrics = keyboardMetrics;
+        int shrink = metrics.listObstruction - target;
+        if (shrink <= 0) {
+            return;
+        }
+        final RecyclerView list = currentAttachLayout != null ? currentAttachLayout.getKeyboardList() : null;
+        if (list != null && list.isShown() && list.getLayoutManager() != null) {
+            final int below = list.canScrollVertically(1) ? list.computeVerticalScrollRange() - list.computeVerticalScrollOffset() - list.computeVerticalScrollExtent() : 0;
+            shrink = Math.min(shrink, Math.max(0, below));
+        }
+        if (shrink > 0) {
+            metrics.listObstruction -= shrink;
+            containerView.requestLayout();
+        }
+    }
+
+    /** The IME's target changed: the layout is told after its new layout (see the sheet's onLayout). */
+    private void startKeyboardTransition() {
+        startKeyboardTransition(isImeTargetVisible());
+    }
+
+    /** The keyboard goes up (or stays): its inset, or a predicted hide's, is a keyboard's. */
+    public boolean isImeTargetVisible() {
+        return getObstructionImeInset() > dp(20);
+    }
+
+    /** How far the IME's target is above the panels' place over the navigation bar (where a predicted hide goes). */
+    private int getImeTargetShift() {
+        return Math.max(0, getObstructionImeInset() - getSafeInsetBottom());
+    }
+
+    /**
+     * How far (px) the keyboard still is below its target now, negative while it goes down: what a resized layout puts
+     * on the keyboard goes there by as much as the panels, from where they are (see AttachAlertLayout#onKeyboardTransition).
+     */
+    public int getKeyboardTransitionLag() {
+        return getImeTargetShift() - keyboardMetrics.bottomPanelShift;
+    }
+
+    private void startKeyboardTransition(boolean visible) {
+        keyboardTransitionPending = false;
+        if (keyboardTransitionLayout != null) {
+            // a move started before the last one ended: that one ends first, never two starts in a row
+            final AttachAlertLayout layout = keyboardTransitionLayout;
+            keyboardTransitionLayout = null;
+            layout.onKeyboardTransitionEnd();
+        }
+        if (currentAttachLayout == null) {
+            return;
+        }
+        keyboardTransitionLayout = currentAttachLayout;
+        keyboardTransitionExtent = Math.max(keyboardMetrics.bottomPanelShift, getImeTargetShift());
+        keyboardTransitionFrom = keyboardMetrics.bottomPanelShift;
+        keyboardTransitionShowing = visible;
+        if (currentAttachLayout instanceof ChatAttachAlertBotWebViewLayout && !botButtonWasVisible) {
+            buttonsRecyclerViewWrapper.setVisibility(visible ? View.GONE : View.VISIBLE);
+        }
+        keyboardTransitionLayout.onKeyboardTransitionStart(visible);
+    }
+
+    /** The keyboard stopped at its height: a web view's viewport shrinks now, a focused field comes above the keyboard. */
+    private void onKeyboardSettledUp() {
+        if (currentAttachLayout instanceof ChatAttachAlertBotWebViewLayout && !botButtonWasVisible) {
+            for (int i = 0; i < botAttachLayouts.size(); i++) {
+                botAttachLayouts.valueAt(i).setMeasureOffsetY(dp(84));
+            }
+        }
+        if (currentAttachLayout != null) {
+            // a field of the layout (the poll's options, a search) is brought above the keyboard
+            final View focus = currentAttachLayout.findFocus();
+            if (focus instanceof android.widget.EditText) {
+                focus.requestRectangleOnScreen(new Rect(0, 0, focus.getWidth(), focus.getHeight()), false);
+            }
+        }
+    }
+
+    /** The keyboard starts down: a web view's viewport grows at once, so no empty band shows while it leaves. */
+    private void onKeyboardGoingDown() {
+        if (keyboardMetrics.settledImeResize != 0) {
+            keyboardMetrics.settledImeResize = 0;
+            if (containerView != null) {
+                containerView.requestLayout();
+            }
+        }
+        for (int i = 0; i < botAttachLayouts.size(); i++) {
+            botAttachLayouts.valueAt(i).setMeasureOffsetY(0);
+        }
+    }
+
+    /**
+     * The keyboard pins the sheet: a keyboard (or the in-app one) that rises from nothing while the sheet is not pinned
+     * scrolls the layout's list up with it, frame by frame, to where the sheet is pinned (see getKeyboardPinTop); the
+     * move ends with the keyboard's. A keyboard that comes at once (no motion of its own) is followed by a short scroll,
+     * and one that goes before the move ended leaves the rest to it. The sheet stays pinned when the keyboard goes; a
+     * drag down while it is up hides it first (see onSheetContentPreScroll). Only the layouts laid out over the keyboard
+     * (IME_OVERLAY) with a list: those that resize with it (the article, the wallet, a web view) keep their place.
+     */
+    private void updateKeyboardPin(int shift, int targetShift) {
+        final KeyboardMetrics metrics = keyboardMetrics;
+        final boolean rose = metrics.lastTargetShift == 0 && targetShift > 0;
+        metrics.lastTargetShift = targetShift;
+        final AttachAlertLayout layout = currentAttachLayout;
+        setKeyboardFlingGuard(targetShift > 0 && canKeyboardPin(layout) ? layout.getKeyboardList() : null);
+        if (rose && keyboardPinList == null && !pinnedToTop && nextAttachLayout == null && viewChangeAnimator == null && canKeyboardPin(layout)) {
+            final int top = layout.getCurrentItemTop();
+            final int to = getKeyboardPinTop(layout);
+            if (top != Integer.MAX_VALUE && top > to) {
+                final RecyclerView list = layout.getKeyboardList();
+                list.stopScroll();
+                keyboardPinList = list;
+                keyboardPinFrom = top;
+                keyboardPinTo = to;
+                keyboardPinExtent = Math.max(1, targetShift - shift);
+                keyboardPinStart = shift;
+                keyboardPinSmooth = false;
+                // the header pins as the move starts: its animation runs with the keyboard's (see updatePinned)
+                updatePinned();
+                final boolean keyboardMoving = isKeyboardAnimating() || keyboardInsets.isAnimating();
+                if (!keyboardMoving && Math.abs(getLastKeyboardObstruction() - getTargetObstruction()) < 1) {
+                    // the keyboard is at its place already: the list goes there in a short scroll
+                    finishKeyboardPinSmoothly(list, top);
+                    return;
+                }
+            }
+        }
+        final RecyclerView list = keyboardPinList;
+        if (list == null || keyboardPinSmooth) {
+            return;
+        }
+        if (layout == null || layout.getKeyboardList() != list || nextAttachLayout != null || !list.isAttachedToWindow()) {
+            keyboardPinList = null;
+            return;
+        }
+        final int top = layout.getCurrentItemTop();
+        if (top == Integer.MAX_VALUE) {
+            return;
+        }
+        if (targetShift == 0) {
+            // the keyboard goes before the move ended: the rest goes in a short scroll
+            finishKeyboardPinSmoothly(list, top);
+            return;
+        }
+        final float progress = MathUtils.clamp((shift - keyboardPinStart) / (float) keyboardPinExtent, 0f, 1f);
+        final int want = Math.round(AndroidUtilities.lerp(keyboardPinFrom, keyboardPinTo, progress));
+        if (top > want) {
+            list.scrollBy(0, top - want);
+        }
+        if (progress >= 1f) {
+            keyboardPinList = null;
+        }
+    }
+
+    /** The rest of the pinning move in a short scroll; the move ends where the list gets there (see onKeyboardPinScrolled). */
+    private void finishKeyboardPinSmoothly(@NonNull RecyclerView list, int top) {
+        if (top <= keyboardPinTo) {
+            keyboardPinList = null;
+            return;
+        }
+        keyboardPinSmooth = true;
+        list.smoothScrollBy(0, top - keyboardPinTo, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
+    }
+
+    /** The current layout's item top changed: a pinning move ends once the list is where it pins the sheet. */
+    private void onKeyboardPinScrolled(int itemTop) {
+        if (keyboardPinList != null && (itemTop <= keyboardPinTo || keyboardPinSmooth && keyboardPinList.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
+            keyboardPinList = null;
+            keyboardPinSmooth = false;
+        }
+    }
+
+    /** The pinning move runs as a short scroll (not frame by frame with the keyboard). */
+    private boolean keyboardPinSmooth;
+
+    /** The list a rising keyboard scrolls to pin the sheet, while it does (see updateKeyboardPin). */
+    @Nullable
+    private RecyclerView keyboardPinList;
+    /** The move: the list's item top from where to where, over how much of the keyboard's rise from where it started. */
+    private int keyboardPinFrom, keyboardPinTo, keyboardPinExtent, keyboardPinStart;
+
+    /** Whether a rising keyboard pins the sheet in {@code layout} (see updateKeyboardPin). */
+    private boolean canKeyboardPin(@Nullable AttachAlertLayout layout) {
+        return layout != null && layout.getImeMode() == AttachAlertLayout.IME_OVERLAY && layout.getKeyboardList() != null;
+    }
+
+    /** The item top at which the sheet is pinned (the pin rule, isPinnedAt); the gallery's own rest under the header. */
+    private int getKeyboardPinTop(@NonNull AttachAlertLayout layout) {
+        final int pinned = layout.getButtonsHideOffset() + getSheetHeaderOffset() - dp(13);
+        return layout == photoLayout ? Math.min(pinned, getGalleryRestTop()) : pinned;
+    }
+
+    private void cancelKeyboardPin() {
+        keyboardPinList = null;
+        keyboardPinSmooth = false;
+        setKeyboardFlingGuard(null);
+    }
+
+    /** The list the fling guard watches while a keyboard is up (see keyboardFlingGuard). */
+    @Nullable
+    private RecyclerView keyboardFlingGuardList;
+
+    private void setKeyboardFlingGuard(@Nullable RecyclerView list) {
+        if (keyboardFlingGuardList == list) {
+            return;
+        }
+        if (keyboardFlingGuardList != null) {
+            keyboardFlingGuardList.removeOnScrollListener(keyboardFlingGuard);
+        }
+        keyboardFlingGuardList = list;
+        if (list != null) {
+            list.addOnScrollListener(keyboardFlingGuard);
+        }
+    }
+
+    /** While a keyboard is up, a fling of the list (not the finger) stops where the sheet is still pinned. */
+    private final RecyclerView.OnScrollListener keyboardFlingGuard = new RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+            final AttachAlertLayout layout = currentAttachLayout;
+            if (dy >= 0 || recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_SETTLING || !pinnedToTop
+                || !isKeyboardDragTarget(recyclerView) || keyboardPinList != null) {
+                return;
+            }
+            final int top = layout.getCurrentItemTop();
+            final int to = getKeyboardPinTop(layout);
+            if (top != Integer.MAX_VALUE && top > to) {
+                recyclerView.stopScroll();
+                recyclerView.scrollBy(0, top - to);
+            }
+        }
+    };
+
+    /** A keyboard, the IME or the in-app one, is up or going up. */
+    private boolean isKeyboardUp() {
+        return getTargetObstruction() > getSafeInsetBottom();
+    }
+
+    /** The keyboard moved, or is moving, for {@code target}, the current layout's list: a drag down of it hides the keyboard. */
+    private boolean isKeyboardDragTarget(@NonNull View target) {
+        final AttachAlertLayout layout = currentAttachLayout;
+        return isKeyboardUp() && nextAttachLayout == null && canKeyboardPin(layout) && layout.getKeyboardList() == target;
+    }
+
+    /** A drag of the current gesture hid the keyboard: the rest of its drag down is taken (the sheet stays). */
+    private boolean keyboardDragHid;
+
+    /** Hides the keyboard for a drag down: the IME, the caption's emoji panel, a layout's own. */
+    private void hideKeyboardForDrag() {
+        keyboardDragHid = true;
+        cancelKeyboardPin();
+        final View focus = containerView != null ? containerView.findFocus() : null;
+        if (focus != null && keyboardVisible) {
+            hideSoftInput(focus);
+        }
+        if (currentAttachLayout != null && currentAttachLayout.hideOwnEmojiPanel()) {
+            return;
+        }
+        final EditTextEmoji edit = getCommentView();
+        if (edit != null && edit.isPopupShowing()) {
+            edit.hidePopup(true);
+        }
+    }
+
+    @Override
+    protected void onSheetContentDragStart(@NonNull View target) {
+        keyboardDragHid = false;
+    }
+
+    /**
+     * A drag down of the list while a keyboard is up: the list scrolls as long as the sheet stays pinned; the drag that
+     * would unpin it hides the keyboard instead, and the rest of that gesture's drag down is taken (only a later drag
+     * moves or collapses the sheet).
+     */
+    @Override
+    protected int onSheetContentPreScroll(@NonNull View target, int dy) {
+        if (dy >= 0) {
+            return 0;
+        }
+        if (keyboardDragHid) {
+            return dy;
+        }
+        if (!isKeyboardDragTarget(target)) {
+            return 0;
+        }
+        final AttachAlertLayout layout = currentAttachLayout;
+        final int top = layout.getCurrentItemTop();
+        if (top == Integer.MAX_VALUE) {
+            return 0;
+        }
+        // as far as the sheet is pinned with the keyboard (the gallery: its rest under the header)
+        final int room = Math.max(0, getKeyboardPinTop(layout) - top);
+        if (-dy <= room) {
+            return 0;
+        }
+        hideKeyboardForDrag();
+        return dy + room;
+    }
+
+    /** The gesture that hid the keyboard ends where it took the list: no fling of it unpins the sheet. */
+    @Override
+    protected boolean onSheetContentPreFling(@NonNull View target, float velocityY) {
+        return keyboardDragHid && velocityY < 0;
+    }
+
+    /** A drag down of the list at its top while a keyboard is up neither drags nor dismisses the sheet. */
+    @Override
+    protected boolean canSheetContentTakeDragDown(@NonNull View target) {
+        return keyboardDragHid || isKeyboardDragTarget(target);
+    }
+
+    @Override
+    protected int onSheetContentDraggedDown(@NonNull View target, int distance) {
+        if (!keyboardDragHid && !isKeyboardDragTarget(target)) {
+            return 0;
+        }
+        if (!keyboardDragHid) {
+            hideKeyboardForDrag();
+        }
+        return distance;
+    }
+
+    /**
+     * A layout switch starts: the tabs go over to the next layout's place, a pinning move of the list stops.
+     */
+    private void onLayoutSwitchStart() {
+        animateTabsFollow(nextAttachLayout);
+        cancelKeyboardPin();
+    }
+
+    /** A layout switch ended: the tabs follow the layout shown; a keyboard up pins the sheet there too. */
+    private void onLayoutSwitchEnd() {
+        if (tabsFollowAnimator == null && tabsFollowFraction != tabsFollowOf(currentAttachLayout)) {
+            animateTabsFollow(currentAttachLayout);
+        }
+        pinForKeyboardUp();
+    }
+
+    /** A keyboard is up while the sheet is not pinned (a layout shown, a prompt answered): the list goes there in a short scroll. */
+    private void pinForKeyboardUp() {
+        if (keyboardPinList != null || !isKeyboardUp() || pinnedToTop || nextAttachLayout != null || !canKeyboardPin(currentAttachLayout)) {
+            return;
+        }
+        final int top = currentAttachLayout.getCurrentItemTop();
+        final int to = getKeyboardPinTop(currentAttachLayout);
+        if (top != Integer.MAX_VALUE && top > to) {
+            currentAttachLayout.getKeyboardList().smoothScrollBy(0, top - to, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
+        }
+    }
+
+    /** A dismiss prompt was answered with Cancel and the sheet stays: a keyboard still up keeps it pinned. */
+    void onDismissPromptCancelled() {
+        if (!isDismissed() && containerView != null && currentAttachLayout != null) {
+            pinForKeyboardUp();
+        }
+    }
+
+    private boolean sharesListPosition(AttachAlertLayout a, AttachAlertLayout b) {
+        return photoPreviewLayout != null && (a == photoLayout && b == photoPreviewLayout || a == photoPreviewLayout && b == photoLayout);
+    }
+
+    /** The current layout's list scrolled by {@code dy}. */
+    private void onLayoutScrolled(int dy) {
+        final RecyclerView list = currentAttachLayout != null ? currentAttachLayout.getKeyboardList() : null;
+        final boolean byUser = list != null && list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
+        if (byUser && !isKeyboardAnimating() && keyboardMetrics.listObstruction > getTargetObstruction()) {
+            // the room kept for a list scrolled into it goes as it is scrolled back
+            shrinkListObstruction(getTargetObstruction());
+        }
+    }
+
+    @Override
+    protected boolean allowsImePrediction() {
+        return (currentAttachLayout == null || currentAttachLayout.allowsImePrediction())
+            && (nextAttachLayout == null || nextAttachLayout.allowsImePrediction());
+    }
+
+    @Override
+    protected void onImePredictionChanged(boolean visible) {
+        if (containerView == null) {
+            return;
+        }
+        if (currentAttachLayout != null && currentAttachLayout.getImeMode() == AttachAlertLayout.IME_RESIZE) {
+            // a resized layout is laid out for the predicted keyboard first, then moves with it from where it was seen
+            keyboardTransitionPending = true;
+            containerView.requestLayout();
+        } else {
+            // the layout moves with the predicted keyboard
+            startKeyboardTransition(visible);
+        }
+    }
+
+    @Override
+    protected void onKeyboardStateReset() {
+        resetKeyboardMetrics();
+    }
+
+    /** Everything that follows the keyboard back to its place (a dismissed sheet, a reused one before its next open). */
+    private void resetKeyboardMetrics() {
+        cancelKeyboardPin();
+        keyboardDragHid = false;
+        if (getBottomPanels() != null) {
+            applyKeyboardShift(0);
+        }
+        keyboardMetrics.reset();
+        if (tabsFollowAnimator != null) {
+            final ValueAnimator animator = tabsFollowAnimator;
+            tabsFollowAnimator = null;
+            animator.cancel();
+        }
+        tabsFollowFraction = tabsFollowOf(currentAttachLayout);
+        if (keyboardTransitionLayout != null) {
+            final AttachAlertLayout layout = keyboardTransitionLayout;
+            keyboardTransitionLayout = null;
+            layout.onKeyboardTransitionEnd();
+        }
+        keyboardTransitionPending = false;
+        if (currentAttachLayout != null) {
+            currentAttachLayout.onKeyboardReset();
+        }
+        if (nextAttachLayout != null && nextAttachLayout != currentAttachLayout) {
+            nextAttachLayout.onKeyboardReset();
+        }
+        inAppKeyboardWaitsForIme = false;
+        inAppKeyboardReset = false;
+        if (inAppKeyboardSyncPosted && containerView != null) {
+            containerView.removeCallbacks(inAppKeyboardSync);
+        }
+        inAppKeyboardSyncPosted = false;
+        if (commentTextView != null && mentionContainer != null) {
+            updateCommentTextViewPosition();
+        }
+        // the keyboard's state starts over in the caption fields too (see EditTextEmoji.KeyboardHost)
+        if (commentTextView != null) {
+            commentTextView.onHostKeyboardChanged(false);
+            commentTextView.clearHostKeyboardWait();
+        }
+        if (topCommentTextView != null) {
+            topCommentTextView.onHostKeyboardChanged(false);
+            topCommentTextView.clearHostKeyboardWait();
+        }
+    }
+
+    @Override
+    protected void onWindowSizeChanged() {
+        // the keyboard's heights seen belong to the other size
+        lastKeyboardHeight = 0;
+        lastKeyboardHeightLandscape = 0;
+        if (currentAttachLayout != null) {
+            currentAttachLayout.onSheetWindowSizeChanged();
+        }
+        if (nextAttachLayout != null && nextAttachLayout != currentAttachLayout) {
+            nextAttachLayout.onSheetWindowSizeChanged();
+        }
+        // a rotation or a fold: a pinning move's measure is gone
+        cancelKeyboardPin();
+    }
+
+    /** The emoji panel's background follows the screen's rounded bottom corners. */
+    private void updateEmojiBackgroundCorners() {
+        if (emojiViewChildBg != null) {
+            final SheetInsets insets = getSheetInsets();
+            emojiViewChildBg.setRadius(dp(29), dp(29), insets.cornerBottomRight, insets.cornerBottomLeft, true);
+        }
+    }
+
+    private final int[] anchorLocation = new int[2], rootLocation = new int[2];
+
+    /** The host fragment's view: on a large screen with panes the chat's pane, the sheet stays over it. */
+    @Override
+    protected boolean getSheetAnchor(@NonNull Rect out) {
+        final View host = baseFragment != null ? baseFragment.getFragmentView() : null;
+        if (host == null || !host.isAttachedToWindow() || host.getWidth() <= 0) {
+            return false;
+        }
+        host.getLocationOnScreen(anchorLocation);
+        // the sheet's window before its first layout: the host's window (the first measure already takes the host's width)
+        final View origin = container.getWidth() > 0 ? container : host.getRootView();
+        origin.getLocationOnScreen(rootLocation);
+        final int left = anchorLocation[0] - rootLocation[0];
+        out.set(left, 0, left + host.getWidth(), origin.getHeight());
+        return true;
+    }
+
+    /** The host moved or resized (rotation, a pane's resize): the sheet is laid out over it again. */
+    private final View.OnLayoutChangeListener anchorHostLayoutListener = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+        if (container != null && (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom)) {
+            container.requestLayout();
+        }
+    };
+    @Nullable
+    private View anchorHost;
+
+    private void setAnchorHostListened(boolean listen) {
+        if (anchorHost != null) {
+            anchorHost.removeOnLayoutChangeListener(anchorHostLayoutListener);
+            anchorHost = null;
+        }
+        if (listen && baseFragment != null && baseFragment.getFragmentView() != null) {
+            anchorHost = baseFragment.getFragmentView();
+            anchorHost.addOnLayoutChangeListener(anchorHostLayoutListener);
+        }
+    }
+
+    @Override
+    protected float getSheetVisibleTop() {
+        computeSheetMetrics();
+        return sheetMetrics.sheetTop;
+    }
+
+    /** The layout being switched to, null outside of a switch; set before the current one's {@link AttachAlertLayout#onHide}. */
+    @Nullable
+    public AttachAlertLayout getNextAttachLayout() {
+        return nextAttachLayout;
     }
 
     public ChatAttachAlertPhotoLayoutPreview getPhotoPreviewLayout() {
@@ -4993,7 +5983,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     public void openColorsLayout() {
         if (colorsLayout == null) {
-            colorsLayout = new ChatAttachAlertColorsLayout(this, getContext(), resourcesProvider);
+            layouts[13] = colorsLayout = new ChatAttachAlertColorsLayout(this, getContext(), resourcesProvider);
             colorsLayout.setDelegate((wallpaper -> {
                 if (delegate != null) {
                     delegate.onWallpaperSelected(wallpaper);
@@ -5079,7 +6069,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         frameLayout2.setTag(show ? 1 : null);
         if (show) {
             writeButtonContainer.setVisibility(View.VISIBLE);
-        } else if (typeButtonsAvailable) {
+        } else if (typeButtonsAvailable && !header.isPinned()) {
             buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
         }
         if (animated) {
@@ -5152,7 +6142,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
         frameLayout2.setTag(show ? 1 : null);
         if (commentTextView.getEditText().isFocused()) {
-            AndroidUtilities.hideKeyboard(commentTextView.getEditText());
+            hideSoftInput(commentTextView.getEditText());
         }
         commentTextView.hidePopup(true);
         topCommentTextView.hidePopup(true);
@@ -5161,7 +6151,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 frameLayout2.setVisibility(View.VISIBLE);
             }
             writeButtonContainer.setVisibility(View.VISIBLE);
-        } else if (typeButtonsAvailable) {
+        } else if (typeButtonsAvailable && !header.isPinned()) {
+            // not over a sheet opened up to its header: the tabs are hidden there
             buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
         }
         final boolean allowAbove = (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout);
@@ -5184,7 +6175,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             animators.add(ObjectAnimator.ofFloat(writeButtonContainer, View.ALPHA, show ? 1.0f : 0.0f));
             animators.add(ObjectAnimator.ofFloat(writeButton, View.SCALE_X, show ? 1.0f : 0.2f));
             animators.add(ObjectAnimator.ofFloat(writeButton, View.SCALE_Y, show ? 1.0f : 0.2f));
-            if (actionBar.getTag() != null) {
+            if (header.isPinned()) {
                 animators.add(ObjectAnimator.ofFloat(frameLayout2, View.TRANSLATION_Y, show ? 0.0f : dp(48)));
             } else if (typeButtonsAvailable) {
                 animators.add(ObjectAnimator.ofFloat(buttonsRecyclerViewWrapper, View.TRANSLATION_Y, show ? dp(36) : 0));
@@ -5245,7 +6236,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             topCommentContainer.setAlpha(show && above ? 1.0f : 0.0f);
             writeButton.setScaleX(show ? 1.0f : 0.2f);
             writeButton.setScaleY(show ? 1.0f : 0.2f);
-            if (actionBar.getTag() != null) {
+            if (header.isPinned()) {
                 frameLayout2.setTranslationY(show ? 0.0f : dp(48));
             } else if (typeButtonsAvailable) {
                 if (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons()) {
@@ -5256,7 +6247,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 frameLayout2.setVisibility(View.INVISIBLE);
                 writeButtonContainer.setVisibility(View.INVISIBLE);
             }
-            // actionBarShadow.setTranslationY(currentPanTranslationY);
             if (above) {
                 updatedTopCaptionHeight();
             }
@@ -5329,6 +6319,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     @Override
     protected void cancelSheetAnimation() {
+        // a close during the open: the open ends first (its end runs once, the overshoot settles, see finishOpenAnimationNow)
+        finishOpenAnimationNow();
         if (currentSheetAnimation != null) {
             currentSheetAnimation.cancel();
             if (appearSpringAnimation != null) {
@@ -5344,12 +6336,100 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     private SpringAnimation appearSpringAnimation;
     private AnimatorSet buttonsAnimation;
+    /** The open spring's damping for a nested sheet: about 0.5 % of the travel as overshoot instead of 2.8 % (0.75). */
+    private static final float NESTED_OPEN_DAMPING = 0.86f;
+    /** The open's end (heavy operations, the delegate); run exactly once per open, see runOpenAnimationEnd. */
+    private Runnable openAnimationEnd;
+    /** Takes what is left of the open spring's overshoot to 0 after the open was ended early. */
+    private ValueAnimator openOvershootSettle;
+
+    private void runOpenAnimationEnd() {
+        final Runnable end = openAnimationEnd;
+        openAnimationEnd = null;
+        if (end != null) {
+            end.run();
+        }
+    }
+
+    @Override
+    protected void onSheetDragged() {
+        finishOpenAnimationNow();
+    }
+
+    /**
+     * Ends the open now: the finger (a drag) or a close takes the sheet over. The spring and the tabs' animation stop,
+     * their values go to the end, the dim is ended, the open's end runs once. The overshoot the spring had lifted the
+     * edge by goes back to 0 in a short animation of its own, never at once.
+     */
+    private void finishOpenAnimationNow() {
+        if (currentSheetAnimationType != 1) {
+            return;
+        }
+        final float overshoot = sheetMetrics.openOvershoot;
+        if (appearSpringAnimation != null) {
+            final SpringAnimation animator = appearSpringAnimation;
+            appearSpringAnimation = null;
+            animator.cancel();
+        }
+        if (buttonsAnimation != null) {
+            final AnimatorSet animator = buttonsAnimation;
+            buttonsAnimation = null;
+            animator.cancel();
+        }
+        ATTACH_ALERT_PROGRESS.set(this, 400.0f);
+        currentSheetAnimationType = 0;
+        if (currentSheetAnimation != null) {
+            final AnimatorSet animator = currentSheetAnimation;
+            currentSheetAnimation = null;
+            animator.end();
+        }
+        runOpenAnimationEnd();
+        buttonsRecyclerViewWrapper.setTranslationY(0);
+        if (openOvershootSettle != null) {
+            final ValueAnimator animator = openOvershootSettle;
+            openOvershootSettle = null;
+            animator.cancel();
+        }
+        if (overshoot <= 0 || currentAttachLayout == null) {
+            sheetMetrics.openOvershoot = 0;
+            if (currentAttachLayout != null) {
+                currentAttachLayout.setTranslationY(0);
+            }
+            return;
+        }
+        final AttachAlertLayout layout = currentAttachLayout;
+        final ValueAnimator settle = ValueAnimator.ofFloat(overshoot, 0);
+        settle.addUpdateListener(a -> {
+            if (openOvershootSettle != a) {
+                return;
+            }
+            final float value = (float) a.getAnimatedValue();
+            sheetMetrics.openOvershoot = value;
+            layout.setTranslationY(-value);
+            if (containerView != null) {
+                containerView.invalidate();
+            }
+        });
+        settle.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (openOvershootSettle == animation) {
+                    openOvershootSettle = null;
+                    sheetMetrics.openOvershoot = 0;
+                    layout.setTranslationY(0);
+                    layout.onContainerTranslationUpdated();
+                }
+            }
+        });
+        settle.setDuration(120);
+        settle.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        openOvershootSettle = settle;
+        settle.start();
+    }
 
     @Override
     protected boolean onCustomOpenAnimation() {
         photoLayout.setTranslationX(0);
-        mediaPreviewView.setAlpha(0);
-        selectedView.setAlpha(1);
 
         int fromTranslationY = super.containerView.getMeasuredHeight();
         super.containerView.setTranslationY(fromTranslationY);
@@ -5361,33 +6441,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         ATTACH_ALERT_PROGRESS.set(this, 0.0f);
         buttonsAnimation.start();
 
-        if (navigationBarAnimation != null) {
-            navigationBarAnimation.cancel();
-        }
-        navigationBarAnimation = ValueAnimator.ofFloat(navigationBarAlpha, 1f);
-        navigationBarAnimation.addUpdateListener(a -> {
-            navigationBarAlpha = (float) a.getAnimatedValue();
-            if (container != null) {
-                container.invalidate();
-            }
-        });
-
         if (appearSpringAnimation != null) {
             appearSpringAnimation.cancel();
         }
         appearSpringAnimation = new SpringAnimation(super.containerView, DynamicAnimation.TRANSLATION_Y, 0);
-        if (editingMessageObject != null) {
-            appearSpringAnimation.getSpring().setDampingRatio(0.75f);
-            appearSpringAnimation.getSpring().setStiffness(350.0f);
-        } else {
-            appearSpringAnimation.getSpring().setDampingRatio(0.75f);
-            appearSpringAnimation.getSpring().setStiffness(350.0f);
-        }
+        // a sheet opened over another one (the poll's attach) rises with a smaller overshoot, in about the same time
+        appearSpringAnimation.getSpring().setDampingRatio(isPollAttach ? NESTED_OPEN_DAMPING : 0.75f);
+        appearSpringAnimation.getSpring().setStiffness(350.0f);
         appearSpringAnimation.start();
 
-        if (useHardwareLayer) {
-            container.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        }
         currentSheetAnimationType = 1;
         currentSheetAnimation = new AnimatorSet();
         currentSheetAnimation.playTogether(
@@ -5397,8 +6459,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         currentSheetAnimation.setStartDelay(20);
         currentSheetAnimation.setInterpolator(openInterpolator);
         AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
-        BottomSheetDelegateInterface delegate = super.delegate;
-        final Runnable onAnimationEnd = () -> {
+        BottomSheet.BottomSheetDelegateInterface delegate = super.delegate;
+        openAnimationEnd = () -> {
             currentSheetAnimation = null;
             appearSpringAnimation = null;
             locker.unlock();
@@ -5406,20 +6468,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             if (delegate != null) {
                 delegate.onOpenAnimationEnd();
             }
-            if (useHardwareLayer) {
-                container.setLayerType(View.LAYER_TYPE_NONE, null);
-            }
-
-            if (isFullscreen) {
-                WindowManager.LayoutParams params = getWindow().getAttributes();
-                params.flags &= ~WindowManager.LayoutParams.FLAG_FULLSCREEN;
-                getWindow().setAttributes(params);
-            }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
         };
         appearSpringAnimation.addEndListener((animation, cancelled, value, velocity) -> {
-            if (currentSheetAnimation != null && !currentSheetAnimation.isRunning()) {
-                onAnimationEnd.run();
+            if (appearSpringAnimation == animation && currentSheetAnimation != null && !currentSheetAnimation.isRunning()) {
+                runOpenAnimationEnd();
             }
         });
         currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
@@ -5427,7 +6480,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             public void onAnimationEnd(Animator animation) {
                 if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
                     if (appearSpringAnimation != null && !appearSpringAnimation.isRunning()) {
-                        onAnimationEnd.run();
+                        runOpenAnimationEnd();
                     }
                 }
             }
@@ -5464,10 +6517,17 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
     private void setNavBarAlpha(float alpha) {
-        navBarColor = ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundGray), Math.min(255, Math.max(0, (int) (255 * alpha))));
-        AndroidUtilities.setNavigationBarColor(this, navBarColor, false);
-        AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(navBarColor) > 0.721);
+        applyNavigationBar();
         getContainer().invalidate();
+    }
+
+    /**
+     * Edge to edge: the window's navigation bar stays transparent, the sheet under it protects its buttons itself
+     * (the navigation bar fade); only the buttons follow the sheet's color.
+     */
+    private void applyNavigationBar() {
+        AndroidUtilities.setNavigationBarColor(this, 0, false);
+        AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(getShadowDrawableColor()) > 0.721);
     }
 
     @Override
@@ -5482,20 +6542,34 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         if (!enterCommentEventSent) {
             boolean keyboardVisible = delegate.needEnterComment();
             enterCommentEventSent = true;
+            AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, 10), keyboardVisible ? 200 : 0);
+        }
+    }
+
+    /**
+     * The field may not be shown yet (the header's search field appears with an animation): waits for it a little, and
+     * if it never shows, lets the next {@link #makeFocusable} try again instead of leaving the sheet without a keyboard.
+     */
+    private void focusWhenShown(EditTextBoldCursor editText, boolean showKeyboard, int attempts) {
+        if (isDismissed()) {
+            return;
+        }
+        if (!editText.isFocusable() || !editText.isShown()) {
+            if (attempts > 0) {
+                AndroidUtilities.runOnUIThread(() -> focusWhenShown(editText, showKeyboard, attempts - 1), 50);
+            } else {
+                enterCommentEventSent = false;
+            }
+            return;
+        }
+        setFocusable(true);
+        editText.requestFocus();
+        if (showKeyboard) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (isDismissed() || !editText.isFocusable() || !editText.isShown()) {
-                    return;
+                if (!isDismissed() && editText.isFocusable() && editText.hasFocus() && editText.isShown()) {
+                    showSoftInput(editText);
                 }
-                setFocusable(true);
-                editText.requestFocus();
-                if (showKeyboard) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (!isDismissed() && editText.isFocusable() && editText.hasFocus() && editText.isShown()) {
-                            AndroidUtilities.showKeyboard(editText);
-                        }
-                    });
-                }
-            }, keyboardVisible ? 200 : 0);
+            });
         }
     }
 
@@ -5532,9 +6606,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         super.onThemeColorsChanged();
         try {
             checkColors();
-            if (bottomFadeDrawable != null) {
-                bottomFadeDrawable.updateColors();
-            }
+            updateFadeColors();
             final int optionsColor = getThemedColor(Theme.key_dialogTextBlack);
             if (optionsItem != null && optionsColor != lastOptionsItemColor) {
                 lastOptionsItemColor = optionsColor;
@@ -5577,9 +6649,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             applyAttachButtonColors(buttonsRecyclerView.getChildAt(a));
         }
         ThemeBind.textColor(selectedTextView, forceDarkTheme ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack, resourcesProvider);
-        ThemeBind.textColor(mediaPreviewTextView, forceDarkTheme ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack, resourcesProvider);
-
-        ThemeBind.textColor(doneItem, Theme.key_featuredStickers_buttonText, resourcesProvider);
 
         final int itemsIconColor = forceDarkTheme ? getThemedColor(Theme.key_voipgroup_actionBarItems) : getThemedColor(Theme.key_dialogTextBlack);
         final boolean itemsIconColorChanged = !itemsIconColorApplied || itemsIconColor != lastItemsIconColor;
@@ -5617,9 +6686,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         ThemeBind.actionBarItemsColor(actionBar, forceDarkTheme ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack, resourcesProvider, false);
         ThemeBind.actionBarItemsBackgroundColor(actionBar, forceDarkTheme ? Theme.key_voipgroup_actionBarItemsSelector : Theme.key_dialogButtonSelector, resourcesProvider, false);
         ThemeBind.actionBarTitleColor(actionBar, forceDarkTheme ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack, resourcesProvider);
+        updateSimpleHeaderColors();
 
         final int color = getShadowDrawableColor();
         Theme.setDrawableColor(shadowDrawable, color);
+        sheetBackgroundColor = color;
         checkColorSourceColor(color);
 
         containerView.invalidate();
@@ -5630,14 +6701,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
         }
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            navBarColorKey = -1;
-            navBarColor = getThemedColor(Theme.key_dialogBackgroundGray);
-            AndroidUtilities.setNavigationBarColor(this, getThemedColor(Theme.key_dialogBackground), false);
-            AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(navBarColor) > 0.721);
-        } else {
-            fixNavigationBarKey(Theme.key_dialogBackground);
-        }
+        applyNavigationBar();
     }
 
     @Override
@@ -5695,152 +6759,661 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
     }
 
-    private int getScrollOffsetY(int idx) {
-        if (nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
-            return AndroidUtilities.lerp(scrollOffsetY[0], scrollOffsetY[1], translationProgress);
+    public AttachSheetMetrics getSheetMetrics() {
+        return sheetMetrics;
+    }
+
+    /** The current layout's item top of the last updateLayout, for the pin rule. */
+    private int pinTestItemTop = Integer.MAX_VALUE;
+    /** The sheet's header offset the pin was last decided with. */
+    private int pinTestHeaderOffset = Integer.MIN_VALUE;
+
+    private final ViewTreeObserver.OnPreDrawListener sheetMetricsPreDraw = () -> {
+        computeSheetMetrics();
+        if (currentAttachLayout != null) {
+            if (sheetMetrics.headerOffset != pinTestHeaderOffset) {
+                // the band or the caption above changed the edge's distance to the list: pinned by the same rule
+                updatePinned();
+            }
+            // the bar re-shows its back button when it re-applies its own state (done button, search): placed again
+            // before every frame
+            applyHeaderPlacement(sheetMetrics);
+        }
+        updateSheetBackgroundHole();
+        return true;
+    };
+
+    /** Draws the sheet's background, handle and the layouts' clip from {@link #sheetMetrics}. */
+    private AttachSheetChrome sheetChrome;
+
+    /**
+     * The sheet's geometry of this frame, from its inputs (each written by its one owner) into {@link #sheetMetrics};
+     * it only reads them. Runs before every frame the sheet draws, and before a touch reads the geometry. What follows
+     * the geometry is updated once per change (see applySheetMetrics).
+     */
+    void computeSheetMetrics() {
+        if (containerView == null || currentAttachLayout == null) {
+            return;
+        }
+        if (applyingMetrics) {
+            // what follows the geometry asked for it again: it is the one being applied
+            return;
+        }
+        final AttachSheetMetrics m = sheetMetrics;
+        m.begin();
+        m.headerRowHeight = readHeaderRowHeight();
+        // the window's width: a new frame of the geometry, as its height
+        m.put(container.getWidth());
+        m.windowHeight = container.getHeight();
+        m.containerWidth = containerView.getWidth();
+        m.containerHeight = containerView.getHeight();
+        m.insetTop = inBubbleMode ? 0 : getSafeInsetTop();
+        m.insetBottom = getSafeInsetBottom();
+        m.columnLeft = backgroundPaddingLeft;
+        m.columnRight = containerView.getWidth() - backgroundPaddingLeft;
+        m.headerOffset = getSheetHeaderOffset();
+        for (int i = 0; i < 2; i++) {
+            m.restTop[i] = m.insetTop + m.itemTop[i] - m.headerOffset;
+        }
+        m.sliding = nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
+        m.slide = m.sliding ? translationProgress : 0;
+        m.pin = header != null ? header.getAlpha() : 0;
+        m.put(halfShown);
+        final float base;
+        if (m.switching) {
+            base = AttachSheetMetrics.lerp(m.switchFromTop, m.restTop[1], m.switchFade) + dp(SWITCH_DIP_DP) * m.switchDip;
+        } else if (m.sliding) {
+            base = AttachSheetMetrics.lerp(m.restTop[0], m.restTop[1], m.slide);
         } else {
-            return scrollOffsetY[idx];
+            base = m.restTop[0];
+        }
+        // pinned, the body's edge is at the container's top
+        m.sheetTop = AttachSheetMetrics.lerp(Math.max(base, 0), 0, m.pin) - m.openOvershoot;
+        m.round = 1f - m.pin;
+        m.backgroundColor = sheetBackgroundColor;
+        m.backgroundOpaque = Color.alpha(sheetBackgroundColor) == 255 && !inBubbleMode;
+        computeSheetPanels(m);
+        if (m.commit(currentAttachLayout, nextAttachLayout)) {
+            applyingMetrics = true;
+            try {
+                applySheetMetrics();
+            } finally {
+                applyingMetrics = false;
+            }
         }
     }
 
-    private void updateSelectedPosition(int idx) {
-        float moveProgress = animatorActionBarVisible.getFloatValue();
-        AttachAlertLayout layout = idx == 0 ? currentAttachLayout : nextAttachLayout;
-        if (layout == null || layout.getVisibility() != View.VISIBLE) {
-            return;
+    /** The panels' glass as they are now (translation and alpha applied) and the fades sized from them. */
+    private void computeSheetPanels(AttachSheetMetrics m) {
+        final int glass = dp(7);
+        m.topPanel.setEmpty();
+        m.topPanelAlpha = 0;
+        if (topCommentContainer != null && topCommentContainer.getVisibility() == View.VISIBLE && topCommentContainer.getAlpha() > 0) {
+            final float y = topCommentContainer.getTop() + getTopCommentTranslation(m);
+            m.topPanel.set(topCommentContainer.getX() + glass, y + glass, topCommentContainer.getX() + topCommentContainer.getWidth() - glass, y + topCommentContainer.getHeight() - glass);
+            m.topPanelAlpha = topCommentContainer.getAlpha();
         }
-        int scrollOffset = getScrollOffsetY(idx);
-        int t = scrollOffset - backgroundPaddingTop;
-        float toMove;
-        if (layout == pollLayout || layout == todoLayout) {
-            t -= dp(13);
-            toMove = dp(11);
-        } else {
-            t -= dp(39);
-            toMove = dp(43);
+        m.bottomPanel.setEmpty();
+        m.bottomPanelAlpha = 0;
+        if (buttonsRecyclerViewWrapper != null) {
+            addBottomPanel(m, buttonsRecyclerViewWrapper, glass, glass);
         }
-        if (t + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
-            // moveProgress = Math.min(1.0f, (ActionBar.getCurrentActionBarHeight() - t - backgroundPaddingTop) / toMove);
-
-        } else {
-            // moveProgress = 0.0f;
-            // cornerRadius = 1.0f;
+        if (frameLayout2 != null && captionContainer != null && captionContainer.getAlpha() > 0) {
+            // the caption below fades out when it goes above: its fade with it
+            addBottomPanel(m, frameLayout2, frameLayout2.getY(), captionContainer.getTop() + (int) captionEditTextTopOffset + glass, 0, frameLayout2.getAlpha() * captionContainer.getAlpha());
         }
-        cornerRadius = 1.0f - moveProgress;
-
-        int finalMove;
-        if (AndroidUtilities.isTablet()) {
-            finalMove = 16;
-        } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-            finalMove = 6;
-        } else {
-            finalMove = 12;
-        }
-
-        float offset = actionBar.getAlpha() != 0 ? 0.0f : dp(26 * (1.0f - headerView.getAlpha()));
-        if (menuShowed && avatarPicker == 0 && !storyMediaPicker) {
-            selectedMenuItem.setTranslationY(Math.max(ActionBar.getCurrentActionBarHeight() - dp(3) - dp(37 + finalMove), scrollOffset - dp(37 + finalMove * moveProgress) + offset - topCommentContainer.getMeasuredHeight() * topCommentContainer.getAlpha()) + currentPanTranslationY);
-        } else {
-            selectedMenuItem.setTranslationY(ActionBar.getCurrentActionBarHeight() - dp(3) - dp(37 + finalMove) + currentPanTranslationY);
-        }
-        if (motionItem != null) {
-            motionItem.setTranslationY(selectedMenuItem.getTranslationY());
-        }
-        if (motionHint != null) {
-            motionHint.setTranslationY(selectedMenuItem.getTranslationY());
-        }
-        float swapOffset = 0;
-        if (isPhotoPicker && openTransitionFinished) {
-            if (nextAttachLayout != null && currentAttachLayout != null) {
-                swapOffset = Math.min(nextAttachLayout.getTranslationY(), currentAttachLayout.getTranslationY());
-            } else if (nextAttachLayout != null) {
-                swapOffset = nextAttachLayout.getTranslationY();
+        if (writeButtonContainer != null) {
+            // the send button belongs to the caption: at the bottom with the caption below, at its place there while it
+            // travels to the caption above (weighted out as it goes), never a bottom panel next to the caption above
+            final float above = getSendButtonAboveFactor();
+            if (above < 1f) {
+                addBottomPanel(m, writeButtonContainer, writeButtonContainer.getTop(), 0, 0, writeButtonContainer.getAlpha() * (1f - above));
             }
         }
-        if (searchItem != null) {
-            searchItem.setTranslationY(ActionBar.getCurrentActionBarHeight() - dp(4) - dp(37 + finalMove) + currentPanTranslationY);
+        if (botMainButtonTextView != null) {
+            addBottomPanel(m, botMainButtonTextView, 0, 0);
         }
-        baseSelectedTextViewTranslationY = scrollOffset - dp(25 + finalMove * moveProgress) + offset + currentPanTranslationY + swapOffset - topCommentContainer.getMeasuredHeight() * topCommentContainer.getAlpha();
-        headerView.setTranslationY(Math.max(currentPanTranslationY, baseSelectedTextViewTranslationY));
-        topCommentContainer.setTranslationY(Math.max(ActionBar.getCurrentActionBarHeight() + currentPanTranslationY, baseSelectedTextViewTranslationY + dp(26) * headerView.getAlpha() + dp(8)));
+        // the keyboard's room: what moves with it changes the frame
+        m.put((int) getLastKeyboardObstruction());
+        m.headerRowTop = Math.max(m.insetTop, m.sheetTop - dp(1));
+
+        // the top fade is the header's: its owner's (the same rule as applyHeaderSpec); the bottom one cross-fades with
+        // the layouts
+        final AttachAlertLayout headerOwner = nextAttachLayout != null && header != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
+        float bottomWeight = currentAttachLayout.disableBottomFade() ? 0f : 1f;
+        if (nextAttachLayout != null) {
+            final float t = m.switching ? m.switchFade : m.sliding ? m.slide : 1f;
+            bottomWeight = AttachSheetMetrics.lerp(bottomWeight, nextAttachLayout.disableBottomFade() ? 0f : 1f, t);
+        }
+        final float noPanelBottom = m.insetTop + getHeaderRowHeight() + dp(6);
+        m.topFadeBottom = m.topPanel.isEmpty() ? noPanelBottom : AttachSheetMetrics.lerp(noPanelBottom, m.topPanel.bottom + dp(5.33f), m.topPanelAlpha);
+        m.topFadeAlpha = headerOwner.disableTopFade() ? 0 : getSimpleHeaderShown();
+        m.bottomFadeTop = m.bottomPanel.isEmpty() ? m.containerHeight : m.bottomPanel.top - dp(9);
+        m.bottomFadeAlpha = m.bottomPanelAlpha * bottomWeight;
+    }
+
+    /**
+     * A shown bottom panel's glass, {@code top}/{@code bottom} inside its bounds, joins the union. Which panels are at the
+     * bottom is decided by state (see computeSheetPanels), never by where they are: the keyboard can lift them high.
+     */
+    private static void addBottomPanel(AttachSheetMetrics m, View view, int top, int bottom) {
+        addBottomPanel(m, view, view.getY(), top, bottom, view.getAlpha());
+    }
+
+    private static void addBottomPanel(AttachSheetMetrics m, View view, float y, int top, int bottom, float alpha) {
+        if (view.getVisibility() != View.VISIBLE || alpha <= 0) {
+            return;
+        }
+        final float t = y + top, b = y + view.getHeight() - bottom;
+        if (m.bottomPanel.isEmpty()) {
+            m.bottomPanel.set(view.getX(), t, view.getX() + view.getWidth(), b);
+        } else {
+            m.bottomPanel.union(view.getX(), t, view.getX() + view.getWidth(), b);
+        }
+        m.bottomPanelAlpha = Math.max(m.bottomPanelAlpha, alpha);
+    }
+
+    /** 0..1: how far the send button has gone to the caption above (as checkUi_writeButtonContainerY places it). */
+    private float getSendButtonAboveFactor() {
+        if (topCommentContainer == null || topCommentContainer.getVisibility() != View.VISIBLE || topCommentContainer.getAlpha() == 0) {
+            return 0f;
+        }
+        return animatorCaptionAbove.getFloatValue();
+    }
+
+    /** The fades' bounds and alphas from the metrics, in the fade host's coordinates. */
+    private void applySheetFades(AttachSheetMetrics m) {
+        if (fadeHost == null || topFadeDrawable == null) {
+            return;
+        }
+        final int dx = fadeHost.getLeft(), dy = fadeHost.getTop();
+        fadeBounds.set(m.columnLeft, (int) Math.max(m.sheetTop, 0), m.columnRight, (int) Math.ceil(m.topFadeBottom));
+        fadeBounds.offset(-dx, -dy);
+        topFadeDrawable.setBounds(fadeBounds);
+        topFadeDrawable.setAlpha((int) (255 * m.topFadeAlpha));
+        fadeBounds.set(m.columnLeft, (int) Math.floor(m.bottomFadeTop), m.columnRight, m.containerHeight);
+        fadeBounds.offset(-dx, -dy);
+        bottomFadeDrawable.setBounds(fadeBounds);
+        bottomFadeDrawable.setAlpha((int) (255 * m.bottomFadeAlpha));
+        fadeHost.invalidate();
+        if (photoLayout != null && photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
+            // the gallery's fast scroll starts where the top fade ends (under the header, or the caption above as it is
+            // now): laid out again with it, the list's layout does not follow the fade
+            final int topOffset = (int) (m.topFadeBottom - m.insetTop) + photoLayout.listAdditionalH;
+            if (photoLayout.gridView.getFastScroll().topOffset != topOffset) {
+                photoLayout.gridView.getFastScroll().topOffset = topOffset;
+                photoLayout.gridView.relayoutFastScroll();
+            }
+        }
+    }
+
+    /** applySheetMetrics runs: a computation it causes (a layout reading the geometry) returns at once. */
+    private boolean applyingMetrics;
+
+    /** What follows the sheet's geometry, once per change of it; never writes an input of it. */
+    private void applySheetMetrics() {
+        final AttachSheetMetrics m = sheetMetrics;
+        if (simpleActionBar != null) {
+            simpleActionBar.setRowHeight(m.headerRowHeight);
+        }
+        applySheetFades(m);
+        applyHeaderPlacement(m);
+        if (topCommentContainer != null && topCommentContainer.getVisibility() == View.VISIBLE) {
+            updateSelectedPosition();
+        }
+        if (m.switching && nextAttachLayout != null) {
+            // both layouts ride the one edge: the current one from where it started, the next one from its own rest
+            setLayoutTranslationY(currentAttachLayout, m.sheetTop - m.switchFromEdge);
+            setLayoutTranslationY(nextAttachLayout, m.sheetTop - m.restTop[1]);
+        }
+        for (int a = 0; a < 2; a++) {
+            final AttachAlertLayout layout = a == 0 ? currentAttachLayout : nextAttachLayout;
+            if (layout != null) {
+                layout.onSheetMetricsChanged(m);
+            }
+        }
+        containerView.invalidate();
+    }
+
+    private static void setLayoutTranslationY(AttachAlertLayout layout, float translationY) {
+        if (layout.getTranslationY() != translationY) {
+            layout.setTranslationY(translationY);
+            layout.onContainerTranslationUpdated();
+        }
+    }
+
+    /* Glass capture: the sheet composes what is under its glass as the screen draws it */
+
+    private final Paint captureBackgroundPaint = new Paint();
+    private final ArrayList<View> captureSignatureViews = new ArrayList<>();
+    /** The color of the sheet's background drawable (see onCurrentLayoutAnimatorChanged). */
+    private int sheetBackgroundColor;
+
+    /**
+     * What is under the sheet's glass at {@code position} (container coordinates): the layouts in the container's
+     * order (what is above covers what is below), each with its real position, transform and alpha, over the sheet's
+     * background as it is drawn for it. The header, panels, fades and other chrome are never in it.
+     */
+    private void captureSheetContent(Canvas canvas, RectF position) {
+        if (containerView == null) {
+            return;
+        }
+        final AttachSheetMetrics m = sheetMetrics;
+        // the one background of the sheet, as drawn (see AttachSheetChrome.drawBehind)
+        drawCaptureBackground(canvas, m.columnLeft, m.sheetTop, m.columnRight, Math.max(m.sheetTop, position.bottom), 1f);
+        for (int i = 0, N = containerView.getChildCount(); i < N; i++) {
+            final View child = containerView.getChildAt(i);
+            if (!(child instanceof AttachAlertLayout)) {
+                continue;
+            }
+            final AttachAlertLayout layout = (AttachAlertLayout) child;
+            if (layout.getVisibility() != View.VISIBLE || layout.getAlpha() <= 0f) {
+                continue;
+            }
+            if (m.switching) {
+                // as drawChild: the layouts are clipped to the body while they are switched
+                canvas.save();
+                canvas.clipRect(m.columnLeft, m.sheetTop, m.columnRight, Math.max(m.sheetTop, position.bottom));
+                Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
+                canvas.restore();
+            } else {
+                Blur3Utils.captureTransformed(canvas, position, layout, layout.contentCapture);
+            }
+        }
+    }
+
+    private void drawCaptureBackground(Canvas canvas, float left, float top, float right, float bottom, float alpha) {
+        if (bottom <= top || right <= left || alpha <= 0f) {
+            return;
+        }
+        captureBackgroundPaint.setColor(sheetBackgroundColor);
+        captureBackgroundPaint.setAlpha((int) (Color.alpha(sheetBackgroundColor) * alpha));
+        canvas.drawRect(left, top, right, bottom, captureBackgroundPaint);
+    }
+
+    /** What {@link #captureSheetContent} depends on besides the layouts' content: a change captures again in that frame. */
+    private void writeCaptureSignature(GlassCaptureSignature out) {
+        if (containerView == null) {
+            return;
+        }
+        // the sheet's geometry (its edge, the switch) and the background's color
+        out.add(sheetMetrics.generation);
+        for (int i = 0, N = containerView.getChildCount(); i < N; i++) {
+            final View child = containerView.getChildAt(i);
+            if (!(child instanceof AttachAlertLayout)) {
+                continue;
+            }
+            final AttachAlertLayout layout = (AttachAlertLayout) child;
+            out.add(i);
+            out.add(layout);
+            if (layout.getVisibility() != View.VISIBLE || layout.getAlpha() <= 0f) {
+                continue;
+            }
+            captureSignatureViews.clear();
+            layout.collectCaptureViews(captureSignatureViews);
+            for (int a = 0, M = captureSignatureViews.size(); a < M; a++) {
+                out.add(captureSignatureViews.get(a));
+            }
+            captureSignatureViews.clear();
+            layout.writeCaptureSignature(out);
+        }
+    }
+
+    /**
+     * The caption above follows the sheet's edge under the half state's band and docks under the header's buttons.
+     * Under the band's title it is where it docks under the header (the band's row is the header's row, dp(1) above the
+     * edge): pinning moves the row and the caption together.
+     */
+    private float getTopCommentTranslation(AttachSheetMetrics m) {
+        // docked, its glass is the simple screens' first pill under the header: 7 dp under the buttons (BaseFragmentSimpleGlass.getPillGlassTop)
+        final float docked = getTopCommentDocked();
+        final float underBand = AndroidUtilities.lerp(getHalfBand() + dp(9), docked - dp(1), halfShown);
+        return Math.max(docked, m.sheetTop - topCommentContainer.getTop() + underBand);
+    }
+
+    /** The caption above's top under the header's row, from the row's top. */
+    private float getTopCommentDocked() {
+        final int rowHeight = getHeaderRowHeight();
+        return rowHeight - (rowHeight - dp(46)) / 2f;
+    }
+
+    /**
+     * Where the gallery's first row rests under the pinned header, from the layout's top: dp(7) under the header's row;
+     * with the caption above, as far under the row as in the half state (the band's title, the caption above's height
+     * and the content dp(11) under the band; the band's row starts dp(1) above the edge), so that pinning keeps them
+     * in place to each other.
+     */
+    int getGalleryRestTop() {
+        final int top = dp(7) + getHeaderRowHeight();
+        if (!captionAbove || topCommentContainer == null || topCommentContainer.getVisibility() != View.VISIBLE || topCommentContainer.getAlpha() <= 0) {
+            return top;
+        }
+        final int captionTop = getHalfBandHeight() + dp(1) + dp(11) + topCommentContainer.getMeasuredHeight();
+        return (int) AndroidUtilities.lerp(top, captionTop, topCommentContainer.getAlpha());
+    }
+
+    /** What is placed under the header's band: the caption above, the send button next to it, the mentions. */
+    private void updateSelectedPosition() {
+        if (topCommentContainer == null) {
+            return;
+        }
+        topCommentContainer.setTranslationY(getTopCommentTranslation(sheetMetrics));
         if (captionAbove) {
             updateCommentTextViewPosition();
         }
         checkUi_writeButtonContainerY();
-        float pollTranslationY = 0.0f, todoTranslationY = 0.0f;
-        float pollAlpha = 0, todoAlpha = 0;
-        if (pollLayout != null) {
-            if (AndroidUtilities.isTablet()) {
-                finalMove = 63;
-            } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                finalMove = 53;
-            } else {
-                finalMove = 59;
-            }
-            if (pollLayout == nextAttachLayout) {
-                pollTranslationY = (pollLayout.getTranslationY() + getScrollOffsetY(1) - dp(7 + finalMove * moveProgress - 12 * (1 - moveProgress)));
-                pollAlpha = translationProgress;
-            } else if (pollLayout == currentAttachLayout) {
-                pollTranslationY = (pollLayout.getTranslationY() + getScrollOffsetY(0) - dp(7 + finalMove * moveProgress - 12 * (1 - moveProgress)));
-                pollAlpha = (nextAttachLayout == null ? 1.0f : 1.0f - translationProgress);
-            }
-        }
-        if (todoLayout != null) {
-            if (AndroidUtilities.isTablet()) {
-                finalMove = 63;
-            } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                finalMove = 53;
-            } else {
-                finalMove = 59;
-            }
-            if (todoLayout == nextAttachLayout) {
-                todoTranslationY = (todoLayout.getTranslationY() + getScrollOffsetY(1) - dp(7 + finalMove * moveProgress - 12 * (1 - moveProgress)));
-                todoAlpha = translationProgress;
-            } else if (todoLayout == currentAttachLayout) {
-                todoTranslationY = (todoLayout.getTranslationY() + getScrollOffsetY(0) - dp(7 + finalMove * moveProgress - 12 * (1 - moveProgress)));
-                todoAlpha = (nextAttachLayout == null ? 1.0f : 1.0f - translationProgress);
-            }
-        }
-        if (doneItem != null) {
-            int rtl = LocaleController.isRTL ? containerView.getMeasuredWidth() - doneItem.getMeasuredWidth() - dp(72 - 10) : 0;
+    }
 
-            doneItem.setTranslationY(Math.max(0,
-                pollAlpha > 0 && todoAlpha > 0 ?
-                    lerp(pollTranslationY, todoTranslationY, todoAlpha):
-                    Math.max(pollAlpha > 0 ? pollTranslationY : 0, todoAlpha > 0 ? todoTranslationY : 0)
-            ) + currentPanTranslationY);
-            doneItem.setTranslationX(-(dp(12 + 7 * (1 - moveProgress)) + rtl * (1f - moveProgress)));
+    private void updateSimpleHeaderColors() {
+        if (simpleActionBar == null) {
+            return;
         }
+        final int textColor = getThemedColor(forceDarkTheme ? Theme.key_voipgroup_actionBarItems : Theme.key_dialogTextBlack);
+        simpleActionBar.setTitleColor(textColor);
+        simpleActionBar.setItemsColor(textColor, false);
+        simpleActionBar.setItemsBackgroundColor(getThemedColor(forceDarkTheme ? Theme.key_voipgroup_actionBarItemsSelector : Theme.key_dialogButtonSelector), false);
+        simpleActionBar.updateColors();
+    }
 
-        doneItemAlphaByLayout = Math.max(todoAlpha, pollAlpha);
-        checkUi_doneItemVisibility();
+    private void closeHeaderSearch() {
+        if (actionBar.isSearchFieldVisible()) {
+            actionBar.closeSearchField();
+        }
+        if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) {
+            simpleActionBar.closeSearchField();
+        }
+    }
+
+    /** The wallet and the rich editor keep the old header; it is switched while hidden, between the layouts. */
+    private void updateHeaderOwner(@Nullable AttachAlertLayout layout) {
+        final boolean simple = layout == null || layout.usesSimpleHeader();
+        if (header != null) {
+            header.setSimple(simple);
+        }
+        if (simpleHeader != simple) {
+            simpleHeader = simple;
+            if (!simple && simpleActionBar != null) {
+                simpleActionBar.closeMenuOverlay(false);
+            }
+            actionBar.invalidate();
+        }
+    }
+
+    /** The header's state for the layouts: how much it is shown (whichever bar shows it). */
+    public float getHeaderAlpha() {
+        return header != null ? header.getAlpha() : 0f;
+    }
+
+    /** 0..1: the half state's band shows the owner's half title (see HeaderSpec.halfTitle); animatorHalfShown's value. */
+    private float halfShown;
+    /** The band grows and shrinks by time, as the other animations of the sheet. */
+    private final BoolAnimator animatorHalfShown = new BoolAnimator(ANIMATOR_ID_HALF_SHOWN, this, CubicBezierInterpolator.DEFAULT, 180);
+    private boolean halfShownSilent;
+    /** The layout whose spec the header shows now. */
+    private AttachAlertLayout appliedSpecOwner;
+    private CharSequence appliedTitle;
+    private Runnable appliedTitleClick;
+    private int appliedTitleArrow;
+    private int appliedBackIcon;
+
+    /**
+     * The header row's height, by the rule of the action bars (58 dp on a large screen, 48 dp in landscape, else 56 dp)
+     * applied to the sheet's own window, not to the display: the one source of the row height for the sheet's geometry
+     * (written into the metrics, see AttachSheetMetrics.headerRowHeight) and for the glass header (setRowHeight).
+     * Before the first measure the window's configuration gives its size.
+     */
+    private int readHeaderRowHeight() {
+        int w = getWindowWidth(), h = getWindowHeight();
+        if (w <= 0 || h <= 0) {
+            final android.content.res.Configuration c = getContext().getResources().getConfiguration();
+            w = dp(c.screenWidthDp);
+            h = dp(c.screenHeightDp);
+        }
+        return Math.min(w, h) >= dp(600) ? dp(58) : w > h ? dp(48) : dp(56);
+    }
+
+    /** The header row's height for the layouts' geometry (see readHeaderRowHeight); a function of the window alone. */
+    public int getHeaderRowHeight() {
+        return readHeaderRowHeight();
+    }
+
+    /** Gram and Rich keep the old ActionBar: their header row is that bar's own height, which reads the display. */
+    public int getLegacyHeaderRowHeight() {
+        return ActionBar.getCurrentActionBarHeight();
+    }
+
+    /** The half state's band above the content: the handle's room, or the header's row with the half title. */
+    private float getHalfBand() {
+        return AndroidUtilities.lerp(dp(13), getHalfBandHeight(), halfShown);
+    }
+
+    /**
+     * The height of the half state's band with a title. The header's row starts dp(1) above the edge and its pill
+     * (46 dp, centred in the row) is dp(6) from the column's side (SimpleActionBar); the content starts dp(11) under the
+     * band (see updateLayout). The pill keeps the same gap to the content under it as to the column's side.
+     */
+    private int getHalfBandHeight() {
+        return getHeaderRowHeight() / 2 - dp(1) + dp(23) + dp(6) - dp(11);
+    }
+
+    public SimpleActionBarMenu getHeaderMenu() {
+        return simpleActionBar.createMenu();
+    }
+
+    /** The shown layout's header spec changed: the header follows it. */
+    public void invalidateHeaderSpec() {
+        applyHeaderSpec(true);
+    }
+
+    /**
+     * Writes the header from the owner's spec: the current layout, during a switch the next one once the header is
+     * hidden. The title is the half title while the header is less than half pinned, the pinned title after.
+     */
+    private void applyHeaderSpec(boolean animated) {
+        if (simpleActionBar == null || header == null || currentAttachLayout == null) {
+            return;
+        }
+        final AttachAlertLayout owner = nextAttachLayout != null && header.getAlpha() == 0 ? nextAttachLayout : currentAttachLayout;
+        final HeaderSpec spec = owner.getHeaderSpec();
+        // the gallery and its preview share the list's place and both have a band: it stays, only its title changes
+        final boolean ownerChanged = owner != appliedSpecOwner && !(appliedSpecOwner != null && sharesListPosition(owner, appliedSpecOwner));
+        if (header.getAlpha() == 0 && halfShown > 0 && (spec.halfTitle == null || ownerChanged || !owner.usesSimpleHeader())) {
+            // a band that goes away, or whose owner changes, keeps what it shows until it has faded out; the spec is
+            // written then (see setHalfShown), or as soon as the header starts to show
+            setHalfShown(false, animated);
+            if (halfShown > 0) {
+                return;
+            }
+        }
+        if (appliedSpecOwner != owner) {
+            final AttachAlertLayout old = appliedSpecOwner;
+            appliedSpecOwner = owner;
+            if (old != null) {
+                old.onHeaderOwned(false);
+            }
+            owner.onHeaderOwned(true);
+        }
+        final boolean pinned = header.getAlpha() >= 0.5f;
+        final CharSequence title = !pinned && spec.halfTitle != null ? spec.halfTitle : spec.title;
+        final boolean half = !pinned && spec.halfTitle != null;
+        final Runnable click = half ? spec.halfTitleClick : spec.titleClick;
+        // the drop down (on glass) marks the title's menu (the albums); the half title's way to the preview and back
+        // is plain text with its chevron
+        final int titleArrow = click == null ? SimpleActionBar.TITLE_ARROW_NONE : half ? spec.halfTitleArrow : SimpleActionBar.TITLE_ARROW_MENU;
+        if (!TextUtils.equals(title, appliedTitle)) {
+            appliedTitle = title;
+            if (animated && simpleActionBar.getAlpha() > 0) {
+                // each title fades with its own chevron
+                simpleActionBar.setTitleAnimated(title, titleArrow, !pinned, 150);
+                appliedTitleArrow = titleArrow;
+            } else {
+                simpleActionBar.setTitle(title);
+            }
+        }
+        if (click != appliedTitleClick || titleArrow != appliedTitleArrow) {
+            appliedTitleClick = click;
+            appliedTitleArrow = titleArrow;
+            simpleActionBar.setTitleClickListener(click, titleArrow);
+        }
+        final int backIcon = spec.backIcon != 0 ? spec.backIcon : R.drawable.ic_ab_back;
+        if (backIcon != appliedBackIcon) {
+            if (appliedBackIcon != 0 && animated) {
+                simpleActionBar.setBackButtonImageAnimated(backIcon);
+            } else {
+                simpleActionBar.setBackButtonImage(backIcon);
+            }
+            appliedBackIcon = backIcon;
+        }
+        headerMoreItem.setShown(spec.more, animated);
+        headerMotionItem.setShown(spec.motion, animated);
+        headerSearchItem.setShown(spec.search, animated);
+        headerOptionsItem.setShown(spec.options, animated);
+        if (spec.done) {
+            if (simpleActionBar.getDoneButton() == null) {
+                // the poll's "Create": a blue text button whatever the settings, always shown (dimmer until it can be done)
+                simpleActionBar.createDoneButton(HEADER_DONE, spec.doneText != null ? spec.doneText : getString(R.string.Create), SimpleActionBarDoneButton.Style.ACCENT, SimpleActionBarDoneButton.Shape.TEXT);
+                simpleActionBar.setDoneButtonCompact(1f - sheetMetrics.pin, getHalfBandHeight() - dp(7), dp(7));
+            }
+            simpleActionBar.getDoneButton().setActive(spec.doneEnabled, animated);
+        } else {
+            simpleActionBar.removeDoneButton();
+        }
+        setHalfShown(spec.halfTitle != null && owner.usesSimpleHeader(), animated);
+    }
+
+    private void setHalfShown(boolean show, boolean animated) {
+        if (animatorHalfShown.getValue() == show && (animatorHalfShown.isAnimating() || animatorHalfShown.getFloatValue() == (show ? 1f : 0f))) {
+            return;
+        }
+        final boolean animate = animated && containerView != null && containerView.isAttachedToWindow();
+        // a set without animation is not the band's fade-out finishing: the caller writes the spec itself
+        halfShownSilent = !animate;
+        try {
+            // a reversal goes on from where the band is
+            animatorHalfShown.setValue(show, animate);
+        } finally {
+            halfShownSilent = false;
+        }
+    }
+
+    /** The band's value changed (see animatorHalfShown). */
+    private void onHalfShownChanged(float value) {
+        halfShown = value;
+        if (header != null) {
+            header.setHalfShown(value);
+        }
+        if (containerView != null) {
+            containerView.invalidate();
+        }
+    }
+
+    /** The band's animation has ended. */
+    private void onHalfShownFinished(float value) {
+        if (value == 0 && !halfShownSilent) {
+            // the band has faded out with what it showed: the owner's spec now
+            applyHeaderSpec(true);
+        }
+    }
+
+    /**
+     * The header's place follows the sheet's edge: its row at metrics.headerRowTop, never above the sheet. Only the
+     * simple bar moves; the old bar of the wallet and the rich editor keeps its place and clip.
+     */
+    private void applyHeaderPlacement(AttachSheetMetrics m) {
+        if (simpleActionBar == null) {
+            return;
+        }
+        simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
+        final View back = simpleActionBar.getBackButton();
+        if (back != null) {
+            if (back.getAlpha() != m.pin) {
+                back.setAlpha(m.pin);
+            }
+            final int visibility = m.pin > 0 ? View.VISIBLE : View.INVISIBLE;
+            if (back.getVisibility() != visibility) {
+                back.setVisibility(visibility);
+            }
+        }
+        // the half state's band is part of the sheet: a drag that starts on it (not on its buttons) moves the sheet
+        simpleActionBar.setForceSkipTouches(m.pin < 0.5f);
+        if (simpleActionBar.getDoneButton() != null) {
+            // in the band the done button fits it: as far under the sheet's edge as from the column's side (the bar's
+            // 6 dp), as far above the band's end; it grows to its own size as the header pins
+            simpleActionBar.setDoneButtonCompact(1f - m.pin, getHalfBandHeight() - dp(7), dp(7));
+        }
+    }
+
+    /** The gallery's and the pickers' part of a header spec; {@code preview}: the preview of the selection. */
+    void fillPhotoHeaderSpec(HeaderSpec spec, boolean preview) {
+        final boolean pickerTitle = avatarPicker != 0 || storyMediaPicker || isPhotoPicker || isSoundPicker;
+        // the selection and its preview lead to each other: plain titles with a chevron, as the old header had
+        if (preview) {
+            spec.halfTitle = getString(R.string.AttachMediaPreview);
+            spec.halfTitleClick = () -> updatePhotoPreview(false);
+            spec.halfTitleArrow = SimpleActionBar.TITLE_ARROW_BACK;
+        } else if (menuShowed || pickerTitle) {
+            spec.halfTitle = selectedTextView != null ? selectedTextView.getText() : null;
+            if (canOpenPreview && avatarPicker != 2 && menuShowed && !pickerTitle) {
+                spec.halfTitleClick = () -> updatePhotoPreview(true);
+                spec.halfTitleArrow = SimpleActionBar.TITLE_ARROW_FORWARD;
+            }
+        }
+        final boolean photo = !preview && photoLayout != null;
+        spec.more = (photo || preview) && menuShowed && avatarPicker == 0 && !storyMediaPicker
+            || photo && !isPhotoPicker && !storyMediaPicker && (avatarPicker != 0 || !menuShowed) && (photosEnabled || videosEnabled);
+        spec.motion = photo && menuShowed && allowLivePhotos && photoLayout.hasLivePhotos();
+        // the pickers' web search is not offered in the header (its chat delegate has no search)
+        spec.search = false;
+        spec.options = photo && isStickerMode && optionsItem != null;
+    }
+
+    /** The layer of the simple header's menus, in the sheet. */
+    @Nullable
+    private SimpleActionBarMenuOverlay getHeaderMenuOverlay() {
+        if (containerView == null) {
+            return null;
+        }
+        if (headerMenuOverlay == null) {
+            headerMenuOverlay = new SimpleActionBarMenuOverlay(getContext());
+            containerView.addView(headerMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        return headerMenuOverlay;
+    }
+
+    /**
+     * A switch fades the header out itself: the pin animation stops (one writer of the header's alpha) and the sheet is
+     * not pinned any more, so the next layout pins it again once shown if it reaches the header.
+     */
+    private void unpinForSwitch() {
+        if (actionBarAnimation != null) {
+            actionBarAnimation.cancel();
+            actionBarAnimation = null;
+        }
+        pinnedToTop = false;
+        if (!header.isPinned()) {
+            return;
+        }
+        header.setPinned(false);
+        animatorActionBarVisible.setValue(false, true);
+        if (typeButtonsAvailable && frameLayout2.getTag() == null) {
+            buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
+        }
+        if (baseFragment != null) {
+            AndroidUtilities.setLightStatusBar(this, baseFragment.isLightStatusBar());
+        }
     }
 
     private void updateActionBarVisibility(boolean show, boolean animated) {
         animatorActionBarVisible.setValue(show, animated);
 
-        if (show && actionBar.getTag() == null || !show && actionBar.getTag() != null) {
-            actionBar.setTag(show ? 1 : null);
+        if (show != header.isPinned()) {
+            header.setPinned(show);
             if (actionBarAnimation != null) {
                 actionBarAnimation.cancel();
                 actionBarAnimation = null;
             }
 
-            boolean needsSearchItem = searchItem != null && false && (avatarSearch || currentAttachLayout == photoLayout && !menuShowed && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).allowSendGifs() && ((ChatActivity) baseFragment).allowSendPhotos());
-            boolean needMoreItem = !isPhotoPicker && !storyMediaPicker && (avatarPicker != 0 || !menuShowed) && currentAttachLayout == photoLayout && (photosEnabled || videosEnabled);
-            if (currentAttachLayout == restrictedLayout) {
-                needsSearchItem = false;
-                needMoreItem = false;
-            }
-            if (show) {
-                if (needsSearchItem) {
-                    searchItem.setVisibility(View.VISIBLE);
-                }
-                if (needMoreItem) {
-                    selectedMenuItem.setVisibility(View.VISIBLE);
-                    selectedMenuItem.setClickable(true);
-                }
-            } else if (typeButtonsAvailable && frameLayout2.getTag() == null) {
+            if (!show && typeButtonsAvailable && frameLayout2.getTag() == null) {
                 buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
             }
 
@@ -5853,42 +7426,16 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
             if (animated) {
                 actionBarAnimation = new AnimatorSet();
-                actionBarAnimation.setDuration((long) (180 * Math.abs((show ? 1.0f : 0.0f) - actionBar.getAlpha())));
+                actionBarAnimation.setDuration((long) (180 * Math.abs((show ? 1.0f : 0.0f) - header.getAlpha())));
                 ArrayList<Animator> animators = new ArrayList<>();
-                final ObjectAnimator actionBarAlphaAnimator = ObjectAnimator.ofFloat(actionBar, View.ALPHA, show ? 1.0f : 0.0f);
-                actionBarAlphaAnimator.addUpdateListener(animation -> {
-                    // The inline Money menu crossfades with this sibling view.
-                    // Alpha updates alone do not redraw the layout's display list.
-                    if (currentAttachLayout == gramLayout && gramLayout != null) {
-                        gramLayout.invalidate();
-                    }
-                });
-                animators.add(actionBarAlphaAnimator);
-                // animators.add(ObjectAnimator.ofFloat(actionBarShadow, View.ALPHA, show ? 1.0f : 0.0f));
-                if (needsSearchItem) {
-                    animators.add(ObjectAnimator.ofFloat(searchItem, View.ALPHA, show ? 1.0f : 0.0f));
-                }
-                if (needMoreItem) {
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.ALPHA, show ? 1.0f : 0.0f));
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.SCALE_X, show ? 1.0f : 0.6f));
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.SCALE_Y, show ? 1.0f : 0.6f));
-                }
+                animators.add(ObjectAnimator.ofFloat(header, ChatAttachAlertHeader.ALPHA, show ? 1.0f : 0.0f));
                 actionBarAnimation.playTogether(animators);
                 actionBarAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
                         if (actionBarAnimation != null) {
-                            if (show) {
-                                if (typeButtonsAvailable && (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons())) {
-                                    buttonsRecyclerViewWrapper.setVisibility(View.INVISIBLE);
-                                }
-                            } else {
-                                if (searchItem != null) {
-                                    searchItem.setVisibility(View.INVISIBLE);
-                                }
-                                if (avatarPicker != 0 || !menuShowed) {
-                                    selectedMenuItem.setVisibility(View.INVISIBLE);
-                                }
+                            if (show && typeButtonsAvailable && (currentAttachLayout == null || currentAttachLayout.shouldHideBottomButtons())) {
+                                buttonsRecyclerViewWrapper.setVisibility(View.INVISIBLE);
                             }
                         }
                     }
@@ -5898,8 +7445,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         actionBarAnimation = null;
                     }
                 });
-                actionBarAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                actionBarAnimation.setDuration(380);
+                // the pin moves the sheet's edge all the way to the top: no steep start, it would leap in the first frames
+                actionBarAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                actionBarAnimation.setDuration(220);
                 actionBarAnimation.start();
             } else {
                 if (show) {
@@ -5907,26 +7455,104 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         buttonsRecyclerViewWrapper.setVisibility(View.INVISIBLE);
                     }
                 }
-                actionBar.setAlpha(show ? 1.0f : 0.0f);
-                // actionBarShadow.setAlpha(show ? 1.0f : 0.0f);
-                if (needsSearchItem) {
-                    searchItem.setAlpha(show ? 1.0f : 0.0f);
-                }
-                if (needMoreItem) {
-                    selectedMenuItem.setAlpha(show ? 1.0f : 0.0f);
-                    selectedMenuItem.setScaleX(show ? 1.0f : 0.6f);
-                    selectedMenuItem.setScaleY(show ? 1.0f : 0.6f);
-                }
-                if (!show) {
-                    if (searchItem != null) {
-                        searchItem.setVisibility(View.INVISIBLE);
-                    }
-                    if (avatarPicker != 0 || !menuShowed) {
-                        selectedMenuItem.setVisibility(View.INVISIBLE);
-                    }
-                }
+                header.setAlpha(show ? 1.0f : 0.0f);
             }
         }
+    }
+
+    /**
+     * Pinned once the sheet's edge (above the item by the half state's band and the caption above) reaches the header.
+     * Decided again when the item moves (updateLayout) and when the header offset changes (the pre-draw); not while the
+     * layouts are switched: the switch hides the header and the next layout decides once it is shown.
+     */
+    private void updatePinned() {
+        if (currentAttachLayout == null || header == null || pinTestItemTop == Integer.MAX_VALUE || sheetMetrics.switching || isPreviewSlide()) {
+            return;
+        }
+        pinTestHeaderOffset = getSheetHeaderOffset();
+        // a pinning move of the keyboard pins the sheet from its start (see updateKeyboardPin)
+        final boolean show = keyboardPinList != null || isPinnedAt(currentAttachLayout, pinTestItemTop);
+        pinnedToTop = show;
+        updateActionBarVisibility(show, true);
+    }
+
+    /** The one pin rule: the sheet's edge, {@code itemTop} less the header offset, has reached the header. */
+    private boolean isPinnedAt(AttachAlertLayout layout, int itemTop) {
+        return itemTop - (getSheetHeaderOffset() - dp(13)) <= layout.getButtonsHideOffset();
+    }
+
+    private final RectF sheetBackgroundHole = new RectF();
+    private final RectF sheetBackgroundHoleNext = new RectF();
+    private boolean sheetBackgroundHoleActive;
+    /** The top of what the gallery's grid fills itself, in the grid's coordinates (see getGridBackgroundTop). */
+    private float gridBackgroundTop = Float.NaN;
+
+    /**
+     * Where the sheet's background is not drawn, in the container's coordinates: the gallery's grid from under the
+     * rounded corners down, which fills the background itself between and around its photos (see
+     * ChatAttachAlertPhotoLayout's GridBackgroundDecoration). Decided before each frame (updateSheetBackgroundHole),
+     * the same for the background and the grid; null while the grid is not alone and opaque on the sheet: a switch, the
+     * preview slide, a grid or layout with an alpha, scale or sideways move of its own, the gallery without access.
+     */
+    @Nullable
+    private RectF getSheetBackgroundHole() {
+        return sheetBackgroundHoleActive ? sheetBackgroundHole : null;
+    }
+
+    /** The color of the sheet's background, for what draws it in its place. */
+    int getSheetBackgroundColor() {
+        return sheetBackgroundColor;
+    }
+
+    /** The grid fills its background from this y (its coordinates) down; NaN while the sheet draws it whole. */
+    float getGridBackgroundTop() {
+        return sheetBackgroundHoleActive ? gridBackgroundTop : Float.NaN;
+    }
+
+    /**
+     * Decides the hole for this frame; a change redraws both the background (the container) and the grid in this frame,
+     * so neither draws with the other's previous decision.
+     */
+    private void updateSheetBackgroundHole() {
+        final AttachSheetMetrics m = sheetMetrics;
+        final ChatAttachAlertPhotoLayout layout = photoLayout;
+        final RecyclerListView grid = layout != null ? layout.gridView : null;
+        boolean active = layout != null && grid != null && !inBubbleMode && m.backgroundOpaque && currentAttachLayout == layout
+            && nextAttachLayout == null && !m.switching && layout.canGridDrawBackground()
+            && layout.getVisibility() == View.VISIBLE && layout.getAlpha() == 1f && layout.getTranslationX() == 0
+            && layout.getScaleX() == 1f && layout.getScaleY() == 1f
+            && grid.getVisibility() == View.VISIBLE && grid.getAlpha() == 1f && grid.getTranslationX() == 0
+            && grid.getScaleX() == 1f && grid.getScaleY() == 1f && grid.getWidth() > 0 && grid.getHeight() > 0
+            // an overscroll stretch moves the grid's whole drawing, the unfilled part above its fill too
+            && !grid.hasActiveEdgeEffects();
+        float top = 0;
+        if (active) {
+            final float left = layout.getX() + grid.getX();
+            top = layout.getY() + grid.getY();
+            // one pixel inside the grid on every side: the background and the grid's own fill overlap there
+            sheetBackgroundHoleNext.set(left + 1, m.sheetTop + dp(AttachSheetChrome.CORNER_EXTENT_DP) + 1, left + grid.getWidth() - 1, top + grid.getHeight() - 1);
+            active = !sheetBackgroundHoleNext.isEmpty();
+        }
+        final boolean changed = active != sheetBackgroundHoleActive || active && !sheetBackgroundHoleNext.equals(sheetBackgroundHole);
+        if (!changed) {
+            return;
+        }
+        sheetBackgroundHoleActive = active;
+        if (active) {
+            sheetBackgroundHole.set(sheetBackgroundHoleNext);
+            gridBackgroundTop = sheetBackgroundHole.top - 1 - top - 1;
+        } else {
+            gridBackgroundTop = Float.NaN;
+        }
+        containerView.invalidate();
+        if (grid != null) {
+            grid.invalidate();
+        }
+    }
+
+    /** The gallery and the preview slide over each other (the slide owns the header's alpha meanwhile). */
+    private boolean isPreviewSlide() {
+        return nextAttachLayout != null && (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview);
     }
 
     public void updateLayout(AttachAlertLayout layout, boolean animated, int dy) {
@@ -5934,39 +7560,29 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return;
         }
 
-        if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            scrollableViewNoiseSuppressor.onScrolled(0, dy);
-        }
-
         int newOffset = layout.getCurrentItemTop();
         if (newOffset == Integer.MAX_VALUE) {
             return;
         }
-        boolean show = layout == currentAttachLayout && newOffset <= layout.getButtonsHideOffset();
-        pinnedToTop = show;
         if (currentAttachLayout != photoPreviewLayout && keyboardVisible && animated && !(currentAttachLayout instanceof ChatAttachAlertBotWebViewLayout)) {
             animated = false;
         }
         if (layout == currentAttachLayout) {
-            updateActionBarVisibility(show, true);
+            pinTestItemTop = newOffset;
+            onKeyboardPinScrolled(newOffset);
+            updatePinned();
         }
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) layout.getLayoutParams();
         newOffset += (layoutParams == null ? 0 : layoutParams.topMargin) - dp(11);
         int idx = currentAttachLayout == layout ? 0 : 1;
         boolean previewAnimationIsRunning = (currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview) && (viewChangeAnimator instanceof SpringAnimation && ((SpringAnimation) viewChangeAnimator).isRunning());
-        if (scrollOffsetY[idx] != newOffset || previewAnimationIsRunning) {
-            previousScrollOffsetY = scrollOffsetY[idx];
-            scrollOffsetY[idx] = newOffset;
-            updateSelectedPosition(idx);
+        if (sheetMetrics.itemTop[idx] != newOffset || previewAnimationIsRunning) {
+            sheetMetrics.itemTop[idx] = newOffset;
             containerView.invalidate();
-        } else if (dy != 0) {
-            previousScrollOffsetY = scrollOffsetY[idx];
         }
-    }
-
-    @Override
-    protected boolean canDismissWithSwipe() {
-        return false;
+        if (dy != 0 && layout == currentAttachLayout) {
+            onLayoutScrolled(dy);
+        }
     }
 
     public void updateCountButton(int animated) {
@@ -5990,77 +7606,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         currentAttachLayout.onSelectedItemsCountChanged(count);
         checkIsEphemeralMessage(animated != 0);
 
-//        if (editingMessageObject != null) {
-//            menuShowed = count > 0 && currentAttachLayout == photoLayout;
-//            selectedTextView.setText(LocaleController.getString(R.string.ChoosePhotoOrVideo));
-//            headerView.setAlpha(currentAttachLayout == photoLayout ? 1f : 0f);
-//            headerView.setVisibility(currentAttachLayout == photoLayout ? View.VISIBLE : View.INVISIBLE);
-//            selectedMenuItem.setVisibility(View.VISIBLE);
-//            selectedMenuItem.setClickable(count > 0);
-//            selectedMenuItem.animate().alpha(count > 0 ? 1f : 0f).scaleX(count > 0 ? 1f : .6f).scaleY(count > 0 ? 1f : .6f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
-//        } else
         if (currentAttachLayout == photoLayout && ((baseFragment instanceof ChatActivity) || avatarPicker != 0 || storyMediaPicker) && (count == 0 && menuShowed || (count != 0 || avatarPicker != 0 || storyMediaPicker) && !menuShowed)) {
             menuShowed = count != 0 || avatarPicker != 0 || storyMediaPicker;
-            if (menuAnimator != null) {
-                menuAnimator.cancel();
-                menuAnimator = null;
-            }
-            boolean needsSearchItem = avatarPicker != 0 && searchItem != null && actionBar.getTag() != null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).allowSendGifs();
-            if (menuShowed) {
-                if (avatarPicker == 0 && !storyMediaPicker) {
-                    selectedMenuItem.setVisibility(View.VISIBLE);
-                    selectedMenuItem.setClickable(true);
-                }
-                headerView.setVisibility(View.VISIBLE);
-            } else {
-                if (actionBar.getTag() != null && searchItem != null) {
-                    searchItem.setVisibility(View.VISIBLE);
-                }
-            }
-            if (animated == 0) {
-                if (actionBar.getTag() == null && avatarPicker == 0 && !storyMediaPicker) {
-                    selectedMenuItem.setAlpha(menuShowed ? 1.0f : 0.0f);
-                    selectedMenuItem.setScaleX(menuShowed ? 1.0f : 0.6f);
-                    selectedMenuItem.setScaleY(menuShowed ? 1.0f : 0.6f);
-                }
-                headerView.setAlpha(menuShowed ? 1.0f : 0.0f);
-                if (needsSearchItem) {
-                    searchItem.setAlpha(menuShowed ? 0.0f : 1.0f);
-                }
-                if (menuShowed && searchItem != null) {
-                    searchItem.setVisibility(View.INVISIBLE);
-                }
-            } else {
-                menuAnimator = new AnimatorSet();
-                ArrayList<Animator> animators = new ArrayList<>();
-                if (actionBar.getTag() == null && avatarPicker == 0 && !storyMediaPicker) {
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.ALPHA, menuShowed ? 1.0f : 0.0f));
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.SCALE_X, menuShowed ? 1.0f : 0.6f));
-                    animators.add(ObjectAnimator.ofFloat(selectedMenuItem, View.SCALE_Y, menuShowed ? 1.0f : 0.6f));
-                }
-                animators.add(ObjectAnimator.ofFloat(headerView, View.ALPHA, menuShowed ? 1.0f : 0.0f));
-                if (needsSearchItem) {
-                    animators.add(ObjectAnimator.ofFloat(searchItem, View.ALPHA, menuShowed ? 0.0f : 1.0f));
-                }
-                menuAnimator.playTogether(animators);
-                menuAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        menuAnimator = null;
-                        if (!menuShowed) {
-                            if (actionBar.getTag() == null && avatarPicker == 0 && !storyMediaPicker) {
-                                selectedMenuItem.setVisibility(View.INVISIBLE);
-                            }
-                            headerView.setVisibility(View.INVISIBLE);
-                        } else if (searchItem != null) {
-                            searchItem.setVisibility(View.INVISIBLE);
-                        }
-                    }
-                });
-                menuAnimator.setDuration(180);
-                menuAnimator.start();
-            }
         }
+        invalidateHeaderSpec();
         updateMotionItem(animated != 0);
 
         final long starsPrice = editingMessageObject != null && !editingMessageObject.needResendWhenEdit() ? 0 : MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(getDialogId());
@@ -6077,29 +7626,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
     private void updateMotionItem(boolean animated) {
-        if (photoLayout == null || motionIcon == null) return;
-        final boolean show = menuShowed && allowLivePhotos && currentAttachLayout == photoLayout && photoLayout.hasLivePhotos();
-        motionIcon.setDisabled(!photoLayout.areLivePhotosEnabled(), animated);
-        if (animated && menuShowed) {
-            motionItem.setVisibility(View.VISIBLE);
-            motionItem.animate()
-                .alpha(show ? 1.0f : 0.0f)
-                .scaleX(show ? 1.0f : 0.6f)
-                .scaleY(show ? 1.0f : 0.6f)
-                .setDuration(320)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                .withEndAction(() -> {
-                    if (!show) {
-                        motionItem.setVisibility(View.GONE);
-                    }
-                })
-                .start();
-        } else {
-            motionItem.setVisibility(show ? View.VISIBLE : View.GONE);
-            motionItem.setAlpha(show ? 1.0f : 0.0f);
-            motionItem.setScaleX(show ? 1.0f : 0.6f);
-            motionItem.setScaleY(show ? 1.0f : 0.6f);
-        }
+        if (photoLayout == null || headerMotionIcon == null) return;
+        headerMotionIcon.setDisabled(!photoLayout.areLivePhotosEnabled(), animated);
+        invalidateHeaderSpec();
     }
 
     private void showMotionHint(boolean enable) {
@@ -6110,8 +7639,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         final HintView2 thisHint = motionHint = new HintView2(getContext(), HintView2.DIRECTION_TOP);
         motionHint.setText(AndroidUtilities.replaceTags(getString(enable ? R.string.LivePhotosOn : R.string.LivePhotosOff)));
         motionHint.setPadding(dp(8), 0, dp(8), 0);
-        motionHint.setJointPx(1.0f, -(containerView.getWidth() - (motionItem.getX() + motionItem.getWidth() / 2f) - dp(14)));
-        motionHint.setTranslationY(selectedMenuItem.getTranslationY());
+        // under the button in the header's pill
+        final float motionX = simpleActionBar.getMenu().getX() + simpleActionBar.getMenu().getTranslationX() + headerMotionItem.getX() + headerMotionItem.getWidth() / 2f;
+        motionHint.setJointPx(1.0f, -(containerView.getWidth() - motionX - dp(14)));
+        motionHint.setTranslationY(simpleActionBar.getTranslationY() + sheetMetrics.insetTop + getHeaderRowHeight() - dp(46 + 8));
         motionHint.setOnHiddenListener(() -> containerView.removeView(thisHint));
         containerView.addView(motionHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60, Gravity.TOP, 0, 46, 0, 0));
         motionHint.show();
@@ -6125,7 +7656,159 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         emojiViewDelegate = delegate;
     }
 
+    /** The current layout was set by resetForOpen: init() shows it as it shows a layout it selects itself. */
+    private boolean reshowCurrentOnInit;
+
+    /**
+     * A dismissed sheet is opened again on the same instance: what a dismiss in any state leaves behind (a switch, the
+     * preview, the pin, the half band, a menu, a search, a pinning move) goes back to a fresh sheet's values before init()
+     * sets the new open up. Animators are detached from their fields before they are cancelled, so their end
+     * listeners find nothing of theirs to finish.
+     */
+    private void resetForOpen() {
+        // 1. animators
+        if (viewChangeAnimator != null) {
+            final Object animator = viewChangeAnimator;
+            viewChangeAnimator = null;
+            if (animator instanceof Animator) {
+                ((Animator) animator).cancel();
+            } else if (animator instanceof SpringAnimation) {
+                ((SpringAnimation) animator).cancel();
+            }
+        }
+        if (actionBarAnimation != null) {
+            final AnimatorSet animator = actionBarAnimation;
+            actionBarAnimation = null;
+            animator.cancel();
+        }
+        // the band back at 0 at once, not finishing as a fade-out (this reset writes the spec itself)
+        halfShownSilent = true;
+        try {
+            animatorHalfShown.setValue(false, false);
+        } finally {
+            halfShownSilent = false;
+        }
+        if (tabsFollowAnimator != null) {
+            final ValueAnimator animator = tabsFollowAnimator;
+            tabsFollowAnimator = null;
+            animator.cancel();
+        }
+        cancelKeyboardPin();
+        if (appearSpringAnimation != null) {
+            final SpringAnimation animator = appearSpringAnimation;
+            appearSpringAnimation = null;
+            animator.cancel();
+        }
+        if (buttonsAnimation != null) {
+            final AnimatorSet animator = buttonsAnimation;
+            buttonsAnimation = null;
+            animator.cancel();
+        }
+
+        // 2. layouts: a switch is not finished through the callbacks of a layout that may be destroyed; the gallery,
+        // which is never destroyed, is the only one kept from it. The preview never writes its groups back here.
+        if (nextAttachLayout != null) {
+            final AttachAlertLayout next = nextAttachLayout;
+            nextAttachLayout = null;
+            if (next == photoLayout) {
+                if (currentAttachLayout != null && currentAttachLayout != photoLayout) {
+                    dropLayoutForOpen(currentAttachLayout);
+                }
+                currentAttachLayout = photoLayout;
+                reshowCurrentOnInit = true;
+            } else if (next != currentAttachLayout) {
+                dropLayoutForOpen(next);
+                if (currentAttachLayout == photoLayout) {
+                    // the switch's start hid the gallery (onHide): it is shown again as a new open shows it
+                    reshowCurrentOnInit = true;
+                }
+            }
+        }
+        if (currentAttachLayout == photoPreviewLayout && photoPreviewLayout != null) {
+            dropLayoutForOpen(photoPreviewLayout);
+            currentAttachLayout = photoLayout;
+            reshowCurrentOnInit = true;
+        }
+        translationProgress = 0;
+        for (AttachAlertLayout layout : new AttachAlertLayout[] {photoLayout, photoPreviewLayout}) {
+            if (layout != null) {
+                layout.setTranslationX(0);
+                layout.setTranslationY(0);
+                layout.setAlpha(1f);
+            }
+        }
+
+        // 3. header
+        closeHeaderSearch();
+        if (simpleActionBar != null) {
+            simpleActionBar.closeMenuOverlay(false);
+        }
+        if (header != null) {
+            header.setPinned(false);
+            header.setAlpha(0f);
+            header.setHalfShown(0f);
+        }
+        animatorActionBarVisible.setValue(false, false);
+        halfShown = 0f;
+        releaseHeaderOwner();
+        appliedTitle = null;
+        appliedTitleClick = null;
+        appliedTitleArrow = SimpleActionBar.TITLE_ARROW_NONE;
+        appliedBackIcon = 0;
+        if (typeButtonsAvailable && buttonsRecyclerViewWrapper != null) {
+            buttonsRecyclerViewWrapper.setVisibility(View.VISIBLE);
+        }
+
+        // 4. metrics: an item top of 0 is "not laid out yet", as in a new sheet; the first layout writes it
+        pinnedToTop = false;
+        pinTestItemTop = Integer.MAX_VALUE;
+        pinTestHeaderOffset = Integer.MIN_VALUE;
+        sheetMetrics.switching = false;
+        sheetMetrics.sliding = false;
+        sheetMetrics.switchFade = 0;
+        sheetMetrics.switchDip = 0;
+        sheetMetrics.slide = 0;
+        sheetMetrics.openOvershoot = 0;
+        sheetMetrics.itemTop[0] = 0;
+        sheetMetrics.itemTop[1] = 0;
+
+        // 5. prompts and the rest
+        confirmationAlertShown = false;
+        allowPassConfirmationAlert = false;
+        captionLimitBulletinShown = false;
+
+        if (currentAttachLayout == photoLayout && !reshowCurrentOnInit) {
+            // init() keeps the gallery as it is: the header is written from its spec here, from the values above
+            applyHeaderSpec(false);
+        }
+    }
+
+    /** The header's owner gives its items up (before the layouts are destroyed or the sheet is set up again). */
+    private void releaseHeaderOwner() {
+        final AttachAlertLayout owner = appliedSpecOwner;
+        appliedSpecOwner = null;
+        if (owner != null) {
+            owner.onHeaderOwned(false);
+        }
+    }
+
+    /** Takes a layout out of the sheet without its onHide (which would act on the sheet as if it were still shown). */
+    private void dropLayoutForOpen(@NonNull AttachAlertLayout layout) {
+        if (layout == photoPreviewLayout) {
+            photoPreviewLayout.resetForOpen();
+        }
+        layout.setVisibility(View.GONE);
+        if (layout != photoLayout && layout.getParent() == containerView) {
+            containerView.removeView(layout);
+        }
+        layout.onHidden();
+    }
+
     public void init() {
+        if (!isShowing()) {
+            resetForOpen();
+            resetKeyboardMetrics();
+        }
         writeButton.setEffect(effectId = 0);
         botButtonWasVisible = false;
         botButtonProgressWasVisible = false;
@@ -6245,14 +7928,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             selectedId = 1;
         }
         buttonsRecyclerViewWrapper.setVisibility(typeButtonsAvailable ? View.VISIBLE : View.GONE);
-        if (currentAttachLayout != layoutToSet) {
-            if (actionBar.isSearchFieldVisible()) {
-                actionBar.closeSearchField();
+        if (currentAttachLayout != layoutToSet || reshowCurrentOnInit) {
+            closeHeaderSearch();
+            if (currentAttachLayout != layoutToSet) {
+                containerView.removeView(currentAttachLayout);
+                currentAttachLayout.onHide();
+                currentAttachLayout.setVisibility(View.GONE);
+                currentAttachLayout.onHidden();
             }
-            containerView.removeView(currentAttachLayout);
-            currentAttachLayout.onHide();
-            currentAttachLayout.setVisibility(View.GONE);
-            currentAttachLayout.onHidden();
+            reshowCurrentOnInit = false;
             currentAttachLayout = layoutToSet;
             setAllowNestedScroll(true);
             if (currentAttachLayout.getParent() == null) {
@@ -6263,13 +7947,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             layoutToSet.setVisibility(View.VISIBLE);
             layoutToSet.onShow(null);
             layoutToSet.onShown();
-            checkUi_bottomFadeEnabled(layoutToSet);
-            actionBar.setVisibility(layoutToSet.needsActionBar() != 0 ? View.VISIBLE : View.INVISIBLE);
-            // actionBarShadow.setVisibility(actionBar.getVisibility());
+            updateHeaderOwner(layoutToSet);
+            header.setAvailable(layoutToSet.needsActionBar() != 0);
+            applyHeaderSpec(false);
 
             setCaptionAbove(captionAbove, false);
             updateDoneItemEnabled();
         }
+        // the tabs follow the keyboard as the layout shown now does
+        tabsFollowFraction = tabsFollowOf(currentAttachLayout);
         if (currentAttachLayout != photoLayout) {
             photoLayout.setCheckCameraWhenShown(true);
         }
@@ -6302,6 +7988,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     @Override
     public void onOpenAnimationEnd() {
         currentAttachLayout.onOpenAnimationEnd();
+        if (simpleActionBar != null) {
+            // added now, while nothing moves: adding it on the first menu relayouts the sheet under the menu's first frames
+            getHeaderMenuOverlay();
+        }
         AndroidUtilities.makeAccessibilityAnnouncement(getString("AccDescrAttachButton", R.string.AccDescrAttachButton));
         openTransitionFinished = true;
         if (!videosEnabled && !photosEnabled) {
@@ -6323,7 +8013,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     public boolean sent = false;
 
     public void setAllowDrawContent(boolean value) {
-        currentAttachLayout.onContainerTranslationUpdated(currentPanTranslationY);
+        currentAttachLayout.onContainerTranslationUpdated();
         if (allowDrawContent != value) {
             allowDrawContent = value;
             if (currentAttachLayout == photoLayout && photoLayout != null && !photoLayout.cameraExpanded) {
@@ -6662,6 +8352,77 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             mContext = context;
         }
 
+        /** Each tab's own width (its label by the tab's rule), by position; emptied with the data. */
+        private final android.util.SparseIntArray naturalWidths = new android.util.SparseIntArray();
+        /** Measures labels of tabs that were never laid out; never attached. */
+        private AttachButton scratchButton;
+        private int spreadAdd, spreadRemainder, spreadCount;
+
+        private CharSequence getTabLabel(int position) {
+            if (getItemViewType(position) == VIEW_TYPE_BOT_BUTTON) {
+                if (position >= attachBotsStartRow && position < attachBotsEndRow) {
+                    return attachMenuBots.get(position - attachBotsStartRow).short_name;
+                }
+                final int index = position - buttonsCount;
+                final ArrayList<TLRPC.TL_topPeer> inlineBots = MediaDataController.getInstance(currentAccount).inlineBots;
+                final TLRPC.User user = index >= 0 && index < inlineBots.size() ? MessagesController.getInstance(currentAccount).getUser(inlineBots.get(index).peer.user_id) : null;
+                return user != null ? org.telegram.messenger.ContactsController.formatName(user.first_name, user.last_name) : "";
+            }
+            if (position == galleryButton) return getString(R.string.ChatGallery);
+            if (position == moneyButton) return getString(R.string.WalletAttachMoney);
+            if (position == documentButton) return getString(R.string.ChatDocument);
+            if (position == locationButton) return getString(R.string.ChatLocation);
+            if (position == musicButton) return getString(R.string.AttachMusic);
+            if (position == pollButton) return getString(R.string.Poll);
+            if (position == contactButton) return getString(R.string.AttachContact);
+            if (position == quickRepliesButton) return getString(R.string.AttachQuickReplies);
+            if (position == todoButton) return getString(R.string.Todo);
+            if (position == stickerButton) return getString(R.string.ChatSticker);
+            if (position == linksButton) return getString(R.string.ChatLink);
+            if (position == emojiButton) return getString(R.string.ChatEmoji);
+            if (position == richButton) return getString(R.string.AttachArticle);
+            return "";
+        }
+
+        /** The tab's width without the spread: from its bind, or from its label for a tab not laid out yet. */
+        int getNaturalWidth(int position) {
+            int width = naturalWidths.get(position, -1);
+            if (width < 0) {
+                if (scratchButton == null) {
+                    scratchButton = new AttachButton(mContext);
+                }
+                scratchButton.glassTabView.setText(getTabLabel(position));
+                width = (int) scratchButton.glassTabView.measureAttachTabWidth();
+                naturalWidths.put(position, width);
+            }
+            return width;
+        }
+
+        /** Spreads what is left of {@code targetWidth} over all the tabs; the rest of the division goes to the last. */
+        void spreadWidth(int targetWidth) {
+            final int count = getItemCount();
+            int total = 0;
+            for (int i = 0; i < count; i++) {
+                total += getNaturalWidth(i);
+            }
+            spreadCount = count;
+            if (count > 0 && total < targetWidth) {
+                spreadAdd = (targetWidth - total) / count;
+                spreadRemainder = targetWidth - total - spreadAdd * count;
+            } else {
+                // wider than the strip: the tabs scroll, as they are
+                spreadAdd = 0;
+                spreadRemainder = 0;
+            }
+        }
+
+        int getAdditionalWidth(int position) {
+            if (position < 0 || position >= spreadCount) {
+                return spreadAdd;
+            }
+            return spreadAdd + (position == spreadCount - 1 ? spreadRemainder : 0);
+        }
+
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -6736,8 +8497,12 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         attachButton.setTag(LAYOUT_TYPE_RICH);
                         needPremium = !MessagesController.getInstance(currentAccount).storyEntitiesAllowed();
                     }
+                    naturalWidths.put(position, (int) attachButton.glassTabView.measureAttachTabWidth());
+                    attachButton.glassTabView.setAdditionalWidth(getAdditionalWidth(position));
                     attachButton.glassTabView.setCounter(err ? "!" : null, err, false);
                     attachButton.glassTabView.setPremiumBadge(needPremium && !UserConfig.getInstance(currentAccount).isPremium());
+                    // a recycled button (a rebind of all, e.g. after a permission prompt) takes this tab's selection
+                    attachButton.updateCheckedState(false);
                     break;
                 case VIEW_TYPE_BOT_BUTTON:
                     AttachBotButton child = (AttachBotButton) holder.itemView;
@@ -6747,12 +8512,18 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         child.setTag(position);
                         TLRPC.TL_attachMenuBot bot = attachMenuBots.get(position);
                         child.setAttachBot(MessagesController.getInstance(currentAccount).getUser(bot.bot_id), bot);
+                        naturalWidths.put(position + attachBotsStartRow, (int) child.glassTabView.measureAttachTabWidth());
+                        child.glassTabView.setAdditionalWidth(getAdditionalWidth(position + attachBotsStartRow));
+                        child.updateCheckedState(false);
                         break;
                     }
 
                     position -= buttonsCount;
                     child.setTag(position);
                     child.setUser(MessagesController.getInstance(currentAccount).getUser(MediaDataController.getInstance(currentAccount).inlineBots.get(position).peer.user_id));
+                    naturalWidths.put(position + buttonsCount, (int) child.glassTabView.measureAttachTabWidth());
+                    child.glassTabView.setAdditionalWidth(getAdditionalWidth(position + buttonsCount));
+                    child.updateCheckedState(false);
                     break;
             }
         }
@@ -6886,6 +8657,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     }
                 }
             }
+            naturalWidths.clear();
             super.notifyDataSetChanged();
         }
 
@@ -6936,15 +8708,31 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         containerView.setTranslationY(keyboardTranslation);
         if (gramLayout != null) gramLayout.setSendTransitionProgress(progress);
         backDrawable.setAlpha(dimBehind ? Math.round(dimBehindAlpha * (1f - progress)) : 0);
-        navigationBarAlpha = 1f - progress;
         getContainer().invalidate();
     }
 
+    /** dismissInternal removes the window at once, not on the host's idle (see dismissForHostRecreation). */
+    private boolean removeFromRootNow;
+    /** The window's removal that waits for the host's idle (see dismissInternal). */
+    @Nullable
+    private Runnable pendingRemoveFromRoot;
+
     @Override
     public void dismissInternal() {
-        if (delegate != null) {
-            delegate.doOnIdle(this::removeFromRoot);
+        if (delegate != null && !removeFromRootNow) {
+            final Runnable remove = new Runnable() {
+                @Override
+                public void run() {
+                    if (pendingRemoveFromRoot == this) {
+                        pendingRemoveFromRoot = null;
+                        removeFromRoot();
+                    }
+                }
+            };
+            pendingRemoveFromRoot = remove;
+            delegate.doOnIdle(remove);
         } else {
+            pendingRemoveFromRoot = null;
             removeFromRoot();
         }
     }
@@ -6953,8 +8741,22 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         if (containerView != null) {
             containerView.setVisibility(View.INVISIBLE);
         }
-        if (actionBar.isSearchFieldVisible()) {
-            actionBar.closeSearchField();
+        // a switch that outlives the close does not finish through destroyed layouts: the next open sets it apart
+        // (see resetForOpen)
+        if (viewChangeAnimator != null) {
+            final Object animator = viewChangeAnimator;
+            viewChangeAnimator = null;
+            if (animator instanceof Animator) {
+                ((Animator) animator).cancel();
+            } else if (animator instanceof SpringAnimation) {
+                ((SpringAnimation) animator).cancel();
+            }
+        }
+        cancelKeyboardPin();
+        releaseHeaderOwner();
+        closeHeaderSearch();
+        if (simpleActionBar != null) {
+            simpleActionBar.closeMenuOverlay(false);
         }
         contactsLayout = null;
         quickRepliesLayout = null;
@@ -6964,6 +8766,15 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         locationLayout = null;
         documentLayout = null;
         gramLayout = null;
+        stickersLayout = null;
+        emojiLayout = null;
+        richLayout = null;
+        colorsLayout = null;
+        for (int i = 0; i < botAttachLayouts.size(); i++) {
+            retireBotLayout(botAttachLayouts.valueAt(i));
+        }
+        botAttachLayouts.clear();
+        destroyRetiredBotLayouts();
         for (int a = 1; a < layouts.length; a++) {
             if (layouts[a] == null) {
                 continue;
@@ -6989,6 +8800,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             if (getOwnerActivity() != null) {
                 getOwnerActivity().finish();
             }
+            return;
+        }
+        if (simpleHeader && simpleActionBar != null && simpleActionBar.onBackPressed()) {
             return;
         }
         if (actionBar.isSearchFieldVisible()) {
@@ -7028,6 +8842,81 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
     private boolean confirmationAlertShown = false;
+    /** The "Discard selection?" prompt while it is shown. */
+    private AlertDialog dismissPrompt;
+
+    /**
+     * The host's view is rebuilt (ChatActivity on a fold or unfold) and this sheet is destroyed with it: it closes now,
+     * with no prompt (an open one is dismissed, the selection and the caption are lost), no camera animation, no close
+     * animation, and its window is removed at once (not on the host's idle, which the rebuild may not reach). The
+     * close runs the hooks of a normal one (onDismissAnimationStart, dismissInternal), so the host restores its own
+     * window. The windows this sheet opened over itself close first: the photo viewer opened from the gallery, the send
+     * options and the schedule picker.
+     */
+    public void dismissForHostRecreation() {
+        if (dismissPrompt != null) {
+            final AlertDialog dialog = dismissPrompt;
+            dismissPrompt = null;
+            dialog.dismiss();
+        }
+        if (pollLayout != null) {
+            pollLayout.dismissForHostRecreation();
+        }
+        if (todoLayout != null) {
+            todoLayout.dismissForHostRecreation();
+        }
+        closeWindowsOverSheet();
+        allowPassConfirmationAlert = true;
+        if (photoLayout != null) {
+            photoLayout.closeCamera(false);
+        }
+        if (commentTextView != null) {
+            AndroidUtilities.hideKeyboard(commentTextView.getEditText());
+        }
+        if (topCommentTextView != null) {
+            AndroidUtilities.hideKeyboard(topCommentTextView.getEditText());
+        }
+        finishOpenAnimationNow();
+        if (pendingRemoveFromRoot != null) {
+            // closed already: only the window's removal waits for the host's idle
+            pendingRemoveFromRoot = null;
+            removeFromRoot();
+        } else {
+            beginDismissNow();
+            removeFromRootNow = true;
+            try {
+                dismissInternal();
+            } finally {
+                removeFromRootNow = false;
+            }
+        }
+        if (photoLayout != null) {
+            photoLayout.hideCamera(true);
+        }
+    }
+
+    /** Closes the windows this sheet opened over itself, which act on it (see dismissForHostRecreation). */
+    private void closeWindowsOverSheet() {
+        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible() && PhotoViewer.getInstance().getParentAlert() == this) {
+            PhotoViewer.getInstance().closePhoto(false, true);
+        }
+        if (messageSendPreview != null) {
+            final MessageSendPreview preview = messageSendPreview;
+            messageSendPreview = null;
+            preview.dismiss(false);
+        }
+        if (scheduleDatePicker != null) {
+            final BottomSheet picker = scheduleDatePicker;
+            scheduleDatePicker = null;
+            if (picker.isShowing()) {
+                picker.dismiss();
+            }
+        }
+    }
+
+    private void trackScheduleDatePicker(@Nullable BottomSheet.Builder picker) {
+        scheduleDatePicker = picker != null ? picker.create() : null;
+    }
     protected boolean allowPassConfirmationAlert = false;
 
     public void dismiss(boolean passConfirmationAlert) {
@@ -7044,12 +8933,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
         gramSendDismissalInProgress = currentAttachLayout == gramLayout && gramLayout != null && gramLayout.hasQueuedSend();
         if (!gramSendDismissalInProgress && commentTextView != null) {
-            AndroidUtilities.hideKeyboard(commentTextView.getEditText());
+            hideSoftInput(commentTextView.getEditText());
         }
         if (!gramSendDismissalInProgress && topCommentTextView != null) {
-            AndroidUtilities.hideKeyboard(topCommentTextView.getEditText());
+            hideSoftInput(topCommentTextView.getEditText());
         }
-        botAttachLayouts.clear();
         BaseFragment baseFragment = this.baseFragment;
         if (baseFragment == null) {
             baseFragment = LaunchActivity.getLastFragment();
@@ -7059,7 +8947,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 return;
             }
             confirmationAlertShown = true;
-            AlertDialog dialog =
+            final AlertDialog dialog =
                 new AlertDialog.Builder(baseFragment.getParentActivity(), resourcesProvider)
                     .setTitle(getString(R.string.DiscardSelectionAlertTitle))
                     .setMessage(getString(R.string.DiscardSelectionAlertMessage))
@@ -7067,20 +8955,17 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         allowPassConfirmationAlert = true;
                         dismiss();
                     })
-                    .setNegativeButton(getString(R.string.Cancel), null)
-                    .setOnCancelListener(di -> {
-                        if (appearSpringAnimation != null) {
-                            appearSpringAnimation.cancel();
-                        }
-                        appearSpringAnimation = new SpringAnimation(super.containerView, DynamicAnimation.TRANSLATION_Y, 0);
-                        appearSpringAnimation.getSpring().setDampingRatio(1.5f);
-                        appearSpringAnimation.getSpring().setStiffness(1500.0f);
-                        appearSpringAnimation.start();
-                    })
+                    .setNegativeButton(getString(R.string.Cancel), (di, which) -> onDismissPromptCancelled())
+                    // the sheet is back at rest behind the prompt already (a refused drag-dismiss returns it)
+                    .setOnCancelListener(di -> onDismissPromptCancelled())
                     .setOnPreDismissListener(di -> {
                         confirmationAlertShown = false;
+                        if (dismissPrompt == di) {
+                            dismissPrompt = null;
+                        }
                     })
                     .create();
+            dismissPrompt = dialog;
             dialog.show();
             TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
             if (button != null) {
@@ -7094,8 +8979,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             }
         }
         AndroidUtilities.setNavigationBarColor(this, ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundGray), 0), true, tcolor -> {
-            navBarColorKey = -1;
-            navBarColor = tcolor;
             containerView.invalidate();
         });
         if (baseFragment != null) {
@@ -7210,6 +9093,19 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         mentionContainer.getAdapter().setNeedBotContext(false);
     }
 
+    /**
+     * Closes the header's open menu, animated. Every item of a header menu closes it: a closing menu no longer takes
+     * touches, so nothing under it (the caption above) can be reached through one of its rows.
+     */
+    public void closeHeaderMenu() {
+        if (simpleActionBar != null) {
+            simpleActionBar.closeMenuOverlay(true);
+        }
+        if (selectedMenuItem != null) {
+            selectedMenuItem.closeSubMenu();
+        }
+    }
+
     public void setCaptionAbove(boolean above) {
         setCaptionAbove(above, true);
     }
@@ -7285,17 +9181,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     }
 
     private void updatedTopCaptionHeight() {
-        // actionBarShadow.setTranslationY(currentPanTranslationY);
-        updateSelectedPosition(0);
+        updateSelectedPosition();
         sizeNotifierFrameLayout.invalidate();
         topCommentContainer.invalidate();
         if (photoLayout != null) {
             photoLayout.checkCameraViewPosition();
-            if (photoLayout.gridView != null && photoLayout.gridView.getFastScroll() != null) {
-                photoLayout.gridView.getFastScroll().topOffset = ActionBar.getCurrentActionBarHeight() + photoLayout.listAdditionalH
-                    + (captionAbove ? (int) (topCommentContainer.getMeasuredHeight() * topCommentContainer.getAlpha()) : 0);
-                photoLayout.gridView.getFastScroll().invalidate();
-            }
         }
         updateCommentTextViewPosition();
         checkUi_writeButtonContainerY();
@@ -7329,7 +9219,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     /* Blur */
 
-    private final @Nullable DownscaleScrollableNoiseSuppressor scrollableViewNoiseSuppressor;
+    /** What is under the glass of the sheet, captured once per frame; null before Android 12 or with the blur off. */
+    private final @Nullable GlassCaptureSourceCanvas glassCaptureSourceCanvas;
+    /** The progressive blur of the fades (the header, the bottom): the capture's blurred source, or none. */
+    private final @NonNull GlassSource glassBlurredSource;
+    /** The navigation bar's protection when no bottom panel covers it (the sheet expanded). */
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlass;
     private final @NonNull GlassSourceColor iBlur3SourceColor;
@@ -7346,17 +9240,27 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         private final GradientProtectionDrawable gradientProtectionDrawable = new GradientProtectionDrawable(WindowInsetsCompat.Side.TOP);
         private final GradientProtectionDrawable gradientProtectionDrawable2 = new GradientProtectionDrawable(WindowInsetsCompat.Side.TOP);
 
+        private int boundsWidth = -1, boundsStatusBar = -1;
+
         public SearchFadeView(Context context, int bgKeyColor, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
             this.bgKeyColor = bgKeyColor;
         }
 
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
+        private int getStatusBarInset() {
+            final androidx.core.view.WindowInsetsCompat rootInsets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
+            return rootInsets != null ? AndroidUtilities.getDefaultWindowInsets(rootInsets, false).top : AndroidUtilities.statusBarHeight;
+        }
 
-            final int statusBar = AndroidUtilities.statusBarHeight;
+        private void updateBounds() {
+            final int w = getWidth();
+            final int statusBar = getStatusBarInset();
+            if (w == boundsWidth && statusBar == boundsStatusBar) {
+                return;
+            }
+            boundsWidth = w;
+            boundsStatusBar = statusBar;
             gradientProtectionDrawable.setInsets(0, statusBar + dp(12), 0, 0);
             gradientProtectionDrawable.setBounds(0, 0, w, statusBar + dp(12 + 40));
             gradientProtectionDrawable2.setInsets(0, statusBar / 3, 0, 0);
@@ -7364,11 +9268,75 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
 
         @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            updateBounds();
+        }
+
+        @Override
         protected void onDraw(@NonNull Canvas canvas) {
+            updateBounds();
             gradientProtectionDrawable.setColor(Theme.multAlpha(Theme.getColor(bgKeyColor, resourcesProvider), 0.5f));
             gradientProtectionDrawable.draw(canvas);
             gradientProtectionDrawable2.setColor(Theme.multAlpha(Theme.getColor(bgKeyColor, resourcesProvider), 0.95f));
             gradientProtectionDrawable2.draw(canvas);
+        }
+    }
+
+    /**
+     * The top fade of a layout whose panels float over its list (a search field) instead of the header: the sheet's
+     * progressive blur, from the view's top to 5.33 dp under the panels' glass (as under the caption above). The layout
+     * places it right under the panels and shows it while its list goes under them.
+     */
+    public static class LayoutTopFadeView extends View {
+
+        public interface GlassBottom {
+            /** The lowest bottom of the panels' glass, in this view's coordinates. */
+            float get();
+        }
+
+        private final ChatAttachAlert parentAlert;
+        private final GlassFadeBlurredDrawable drawable;
+        private final GlassBottom glassBottom;
+
+        public LayoutTopFadeView(Context context, @NonNull ChatAttachAlert parentAlert, @NonNull GlassBottom glassBottom) {
+            super(context);
+            this.parentAlert = parentAlert;
+            this.glassBottom = glassBottom;
+            drawable = (GlassFadeBlurredDrawable) BaseFragmentSimpleGlass.createActionBarFadeDrawable(parentAlert.glassEngine, parentAlert.glassBlurredSource, parentAlert.iBlur3SourceColor, this);
+            drawable.setCallback(this);
+            drawable.setAlpha(0);
+            parentAlert.layoutTopFades.add(drawable);
+            setVisibility(INVISIBLE);
+        }
+
+        /** 0..1: how much the fade is shown (the drawable's alpha, not the view's). */
+        public void setFadeAlpha(float alpha) {
+            final int a = (int) (255 * alpha);
+            if (drawable.getAlpha() != a) {
+                drawable.setAlpha(a);
+            }
+            setVisibility(a > 0 ? VISIBLE : INVISIBLE);
+        }
+
+        @Override
+        protected void onDraw(@NonNull Canvas canvas) {
+            final int bottom = Math.min(getHeight(), (int) Math.ceil(glassBottom.get() + dp(5.33f)));
+            final Rect bounds = drawable.getBounds();
+            if (bounds.right != getWidth() || bounds.bottom != bottom || bounds.left != 0 || bounds.top != 0) {
+                drawable.setBounds(0, 0, getWidth(), bottom);
+            }
+            drawable.draw(canvas);
+        }
+
+        @Override
+        protected boolean verifyDrawable(@NonNull Drawable who) {
+            return who == drawable || super.verifyDrawable(who);
+        }
+
+        @Override
+        public boolean hasOverlappingRendering() {
+            return false;
         }
     }
 
@@ -7378,27 +9346,29 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
     }
 
-    private void checkUi_fadeTopAlpha() {
-        if (fadeView != null && actionBar != null) {
-            final AttachAlertLayout layout = nextAttachLayout != null ? nextAttachLayout : currentAttachLayout;
-            final boolean disableFade = layout != null && layout.disableTopFade();
-            final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            fadeView.setFadeTopAlpha(!disableFade && actionBar.getVisibility() == View.VISIBLE ? (int) ((isDark ? 255 : 160) * actionBar.getAlpha()) : 0);
-        }
-    }
-
     private void invalidateBlurCaptures(int flags) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || scrollableViewNoiseSuppressor == null) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || glassCaptureSourceCanvas == null || !GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
             return;
         }
-
-        if (BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS)) {
-            GlassPositionsArray glassPositionsArray = glassEngine.getAllVisibleDrawablesWithDisplayListPositionsMerged();
-            glassPositionsArray.clip(0, containerView.getY(), containerView.getWidth(), containerView.getY() + containerView.getHeight());
-            scrollableViewNoiseSuppressor.setupRenderNodes(glassPositionsArray);
+        if (BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS) || BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_SCROLL_EDGES)) {
+            final GlassPositionsArray glassPositionsArray = glassEngine.getAllVisibleDrawablesWithDisplayListPositionsMerged();
+            // the positions are in the sheet's coordinates (the engine's root)
+            glassPositionsArray.clip(0, 0, containerView.getWidth(), containerView.getHeight());
+            glassCaptureSourceCanvas.setPositions(glassPositionsArray);
         }
+        glassCaptureSourceCanvas.setCapture(iBlur3Capture);
+        glassCaptureSourceCanvas.setRootView(containerView);
+        glassCaptureSourceCanvas.setAllowDownsample(!glassEngine.hasScrollEdges());
+        glassCaptureSourceCanvas.setOffset(glassEngine.getScrollOffsetX(), glassEngine.getScrollOffsetY());
+        glassCaptureGeneration++;
+        glassCaptureSourceCanvas.invalidate();
+    }
 
-        scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, containerView.getWidth(), containerView.getHeight());
+    /** Counts the recordings of the capture: what a layout learns in one (e.g. that a part of it is under a glass) is per recording. */
+    private int glassCaptureGeneration;
+
+    int getGlassCaptureGeneration() {
+        return glassCaptureGeneration;
     }
 
     @SuppressLint("ViewConstructor")
@@ -7414,6 +9384,24 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             parentAlert.makeFocusable(editText, true);
             return super.onInterceptTouchEvent(ev);
+        }
+
+        /**
+         * Back leaves the search first, as the app's other search fields: a query goes (and the keyboard with it), true;
+         * an empty search only loses its focus and Back goes on (false), it closes the sheet.
+         */
+        public boolean leaveSearch() {
+            final boolean keyboard = editText.isFocused() && parentAlert.isKeyboardVisible();
+            if (editText.length() == 0 && !keyboard) {
+                parentAlert.clearInputFocus(editText);
+                return false;
+            }
+            if (editText.length() > 0) {
+                editText.setText("");
+            }
+            parentAlert.hideSoftInput(editText);
+            parentAlert.clearInputFocus(editText);
+            return true;
         }
     }
 }

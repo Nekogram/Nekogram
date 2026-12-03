@@ -21,6 +21,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.SurfaceTexture;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
@@ -31,6 +33,8 @@ import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -42,6 +46,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
@@ -60,8 +65,10 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.utils.glass.GlassEngine;
+import org.telegram.utils.glass.GlassCaptureSignature;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -95,6 +102,18 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private ActionBarMenuItem searchItem;
 
     private boolean doNotDrawMap;
+
+    /** A copy of a GL map's surface for the sheet's glass (null without a capture, or for a map in a texture). */
+    @Nullable
+    private MapGlassSnapshot mapSnapshot;
+    @Nullable
+    private TextureView mapTexture;
+    /** The ready map has neither a texture nor a GL surface: it draws as a plain view, captured as one. */
+    private boolean mapDrawsAsView;
+    /** Shown as the current or the next layout: the map is under the sheet's glass. */
+    private boolean glassShown;
+    private final Paint captureMapPaint = new Paint();
+    private final RectF captureMapRect = new RectF();
     private IMapsProvider.IMap map;
     private IMapsProvider.IMapView mapView;
     private IMapsProvider.ICameraUpdate forceUpdate;
@@ -153,14 +172,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     // the row of the map in the list as the sheet opens; the map itself goes from the top of the sheet down to the
     // bottom of the screen, under the cards and the tabs, and up to the top of the screen as the sheet gets there
     // (see positionMap)
-    private int overScrollHeight = AndroidUtilities.displaySize.x - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.dp(66);
+    /** The first measure writes it (see the list's measure), the least it may be until then. */
+    private int overScrollHeight = AndroidUtilities.dp(120);
     private int mapHeight = overScrollHeight;
     // the cards under the map as laid out, the rows after the map's but the scroll room
     private int cardsHeight = -1;
     // where the cards are in the list now, the map gets the touches above them
     private int cardsTop = Integer.MAX_VALUE;
-    // the sheet's background under the layout, see onSheetBackground
-    private float sheetTop = Float.NaN, sheetRound = 1f;
+    // the sheet's corners over the layout, see onSheetMetricsChanged
+    private float sheetRound = 1f;
     // the strip at the top of the map that pulls the sheet, not the map
     private static final int MAP_GRAB_HEIGHT = 32;
     private final int[] windowLocation = new int[2];
@@ -219,7 +239,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
         locationDenied = Build.VERSION.SDK_INT >= 23 && getParentActivity() != null && getParentActivity().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED;
 
-        ActionBarMenu menu = parentAlert.actionBar.createMenu();
+        SimpleActionBarMenu menu = parentAlert.getHeaderMenu();
 
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
             @Override
@@ -242,6 +262,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 mapViewClip.setVisibility(VISIBLE);
                 searchListView.setVisibility(GONE);
                 emptyView.setVisibility(GONE);
+                updateMapSnapshotRunning();
             }
 
             @Override
@@ -259,6 +280,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     }
                     listView.setVisibility(GONE);
                     mapViewClip.setVisibility(GONE);
+                    updateMapSnapshotRunning();
                     if (searchListView.getAdapter() != searchAdapter) {
                         searchListView.setAdapter(searchAdapter);
                     }
@@ -272,13 +294,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     listView.setVisibility(VISIBLE);
                     mapViewClip.setVisibility(VISIBLE);
                     searchListView.setAdapter(null);
+                    updateMapSnapshotRunning();
                     searchListView.setVisibility(GONE);
                     emptyView.setVisibility(GONE);
                 }
                 searchAdapter.searchDelayed(text);
             }
         });
-        searchItem.setVisibility(parentAlert.isBizLocationPicker ? View.GONE : View.VISIBLE);
+        // shown while this layout owns the header (see onHeaderOwned)
+        searchItem.setVisibility(View.GONE);
         searchItem.setSearchFieldHint(LocaleController.getString(R.string.Search));
         searchItem.setContentDescription(LocaleController.getString(R.string.Search));
         EditTextBoldCursor editText = searchItem.getSearchField();
@@ -385,7 +409,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 locationButton.setTag(Theme.key_location_actionActiveIcon);
                 adapter.setCustomLocation(null);
                 userLocationMoved = false;
-                map.animateCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLng(new IMapsProvider.LatLng(myLocation.getLatitude(), myLocation.getLongitude())));
+                animateMapCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLng(new IMapsProvider.LatLng(myLocation.getLatitude(), myLocation.getLongitude())));
             }
         });
 
@@ -439,7 +463,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         };
         setBlur3Capture(listView);
-        iBlur3CaptureView = listView;
         occupyNavigationBar = true;
         listView.setClipToPadding(false);
         listView.setAdapter(adapter = new LocationActivityAdapter(context, locationType, dialogId, true, resourcesProvider, parentAlert.isStoryLocationPicker, false, parentAlert.isBizLocationPicker));
@@ -487,10 +510,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                     forceUpdate = null;
                 }
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    int offset = AndroidUtilities.dp(13);
+                    int offset = parentAlert.getSheetHeaderOffset();
                     int backgroundPaddingTop = parentAlert.getBackgroundPaddingTop();
-                    int top = parentAlert.scrollOffsetY[0] - backgroundPaddingTop - offset;
-                    if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
+                    int top = parentAlert.getSheetMetrics().itemTop[0] - backgroundPaddingTop - offset;
+                    if (top + backgroundPaddingTop < parentAlert.getHeaderRowHeight()) {
                         // close to the top: pulled up all the way
                         RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForAdapterPosition(0);
                         if (holder != null && holder.itemView.getTop() > 0) {
@@ -570,7 +593,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 });
             } else if (object instanceof LiveLocation) {
                 LiveLocation liveLocation = (LiveLocation) object;
-                map.animateCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(new IMapsProvider.LatLng(liveLocation.marker.getPosition().latitude, liveLocation.marker.getPosition().longitude), map.getMaxZoomLevel() - 4));
+                animateMapCamera(ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(new IMapsProvider.LatLng(liveLocation.marker.getPosition().latitude, liveLocation.marker.getPosition().longitude), map.getMaxZoomLevel() - 4));
             }
         });
         adapter.setOverScrollHeight(overScrollHeight);
@@ -592,6 +615,9 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             return result;
         });
         mapView.setOnInterceptTouchEventInterceptor((ev, origMethod) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) {
+                pokeMapSnapshot();
+            }
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 if (animatorSet != null) {
                     animatorSet.cancel();
@@ -644,6 +670,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                             this.map.setOnMapLoadedCallback(() -> AndroidUtilities.runOnUIThread(() -> {
                                 loadingMapView.setTag(1);
                                 loadingMapView.animate().alpha(0.0f).setDuration(180).start();
+                                pokeMapSnapshot();
                             }));
                             if (isActiveThemeDark()) {
                                 currentMapStyleDark = true;
@@ -690,11 +717,18 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         });
         searchListView.setItemAnimator(null);
         addView(searchListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
+        addCaptureScrolledView(searchListView);
+        if (hasGlassCapture()) {
+            mapSnapshot = new MapGlassSnapshot(() -> {
+                invalidateGlass();
+                invalidate();
+            });
+        }
         searchListView.setOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING && searching && searchWas) {
-                    AndroidUtilities.hideKeyboard(parentAlert.getCurrentFocus());
+                    parentAlert.hideSoftInput(parentAlert.getCurrentFocus());
                 }
             }
         });
@@ -702,7 +736,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             TLRPC.TL_messageMediaVenue object = searchAdapter.getItem(position);
             if (object != null && locationType != LOCATION_TYPE_STORY) {
                 // a found address only moves the pin, it is sent as the selected location
-                parentAlert.actionBar.closeSearchField();
+                parentAlert.simpleActionBar.closeSearchField();
                 resetMapPosition(object.geo.lat, object.geo._long);
                 return;
             }
@@ -728,10 +762,10 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return true;
     }
 
-    /** The cards are at the bottom of the sheet, over the map: the fade is only for the tabs, when there are tabs. */
+    /** The cards are at the bottom of the sheet, over the map: no bottom fade, with the tabs too. */
     @Override
     public boolean disableBottomFade() {
-        return !hasTabs();
+        return true;
     }
 
     /** The tabs stay with the map pulled up: the cards are over them. */
@@ -750,6 +784,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         onResumeCalled = false;
+        updateMapSnapshotRunning();
     }
 
     @Override
@@ -760,6 +795,15 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (mapViewClip != null) {
             mapViewClip.invalidate();
         }
+        if (mapSnapshot != null) {
+            mapSnapshot.release();
+            mapSnapshot = null;
+        }
+        if (mapTexture != null && mapTexture.getSurfaceTextureListener() instanceof MapTextureListener) {
+            mapTexture.setSurfaceTextureListener(((MapTextureListener) mapTexture.getSurfaceTextureListener()).listener);
+        }
+        mapTexture = null;
+        glassShown = false;
         try {
             if (map != null) {
                 map.setMyLocationEnabled(false);
@@ -768,7 +812,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             FileLog.e(e);
         }
         if (mapView != null) {
-            mapView.getView().setTranslationY(-AndroidUtilities.displaySize.y * 3);
+            mapView.getView().setTranslationY(-parentAlert.getContainer().getHeight() * 3);
         }
         try {
             if (mapView != null) {
@@ -791,14 +835,181 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (searchAdapter != null) {
             searchAdapter.destroy();
         }
-        parentAlert.actionBar.closeSearchField();
-        ActionBarMenu menu = parentAlert.actionBar.createMenu();
-        menu.removeView(searchItem);
+        parentAlert.simpleActionBar.closeSearchField();
+        parentAlert.getHeaderMenu().removeView(searchItem);
+    }
+
+    /** The search item is in the header only while this layout owns it. */
+    private boolean headerOwned;
+
+    @Override
+    protected void onHeaderOwned(boolean owned) {
+        headerOwned = owned;
+        searchItem.setVisibility(owned && !parentAlert.isBizLocationPicker ? VISIBLE : GONE);
     }
 
     @Override
-    public void onHide() {
-        searchItem.setVisibility(GONE);
+    public void onHidden() {
+        glassShown = false;
+        updateMapSnapshotRunning();
+    }
+
+    @Override
+    protected void collectCaptureViews(ArrayList<View> out) {
+        out.add(emptyView);
+        out.add(mapViewClip);
+        out.add(mapView != null ? mapView.getView() : null);
+        out.add(loadingMapView);
+        out.add(markerImageView);
+        super.collectCaptureViews(out);
+        out.add(searchListView);
+    }
+
+    @Override
+    protected void writeCaptureSignature(GlassCaptureSignature out) {
+        // the map's part is clipped and chosen by hand (see captureMap)
+        out.add(clipSize);
+        out.add(doNotDrawMap);
+        out.add(mapDrawsAsView);
+        out.add(mapTexture != null && mapTexture.isAttachedToWindow());
+    }
+
+    @Override
+    protected void captureContent(Canvas canvas, RectF position) {
+        // in the order of the children: the map under the list, the search results over both
+        captureView(canvas, position, emptyView);
+        captureMap(canvas, position);
+        captureView(canvas, position, listView);
+        captureView(canvas, position, searchListView);
+    }
+
+    /**
+     * The map's part as mapViewClip draws it: its background, the map (a map in a texture as it is drawn, a GL map by
+     * the copy of its surface: a surface is not in any view's drawing), the loading placeholder and the marker. Not the
+     * map's buttons.
+     */
+    private void captureMap(Canvas canvas, RectF position) {
+        if (mapViewClip == null || mapViewClip.getVisibility() != VISIBLE || mapViewClip.getAlpha() <= 0) {
+            return;
+        }
+        final float x = mapViewClip.getX(), y = mapViewClip.getY();
+        final float right = x + mapViewClip.getMeasuredWidth(), bottom = y + mapViewClip.getMeasuredHeight() - clipSize;
+        if (bottom <= y || !position.intersects(x, y, right, bottom)) {
+            return;
+        }
+        canvas.save();
+        canvas.clipRect(x, y, right, bottom);
+        captureMapPaint.setColor(getThemedColor(Theme.key_dialogBackground));
+        canvas.drawRect(x, y, right, bottom, captureMapPaint);
+        if (!doNotDrawMap) {
+            final View map = mapView != null ? mapView.getView() : null;
+            if (map != null && map.getParent() == mapViewClip && map.getVisibility() == VISIBLE && map.getAlpha() > 0) {
+                if (mapTexture != null && mapTexture.isAttachedToWindow() || mapDrawsAsView) {
+                    captureView(canvas, position, map);
+                } else if (mapSnapshot != null) {
+                    captureMapRect.set(x + map.getX(), y + map.getY(), x + map.getX() + map.getWidth(), y + map.getY() + map.getHeight());
+                    mapSnapshot.draw(canvas, captureMapRect, map.getAlpha());
+                }
+            }
+            captureView(canvas, position, loadingMapView);
+            captureView(canvas, position, markerImageView);
+        }
+        canvas.restore();
+    }
+
+    /** The map changes (a touch, a camera move, tiles loaded): a GL map's surface is copied on every frame for a while. */
+    private void pokeMapSnapshot() {
+        if (mapSnapshot == null || mapView == null || mapDrawsAsView) {
+            return;
+        }
+        if ((mapTexture == null || !mapTexture.isAttachedToWindow()) && !mapSnapshot.hasSurface()) {
+            attachMapSurface();
+        }
+        if (mapTexture == null) {
+            mapSnapshot.poke();
+        } else {
+            listenMapTexture();
+        }
+    }
+
+    /** The view the map draws into, once the map has made it: a texture or a GL surface. */
+    private void attachMapSurface() {
+        if (mapSnapshot == null || mapView == null) {
+            return;
+        }
+        final View mapViewView = mapView.getView();
+        mapTexture = MapGlassSnapshot.findChild(mapViewView, TextureView.class);
+        final SurfaceView surface = mapTexture == null ? MapGlassSnapshot.findChild(mapViewView, SurfaceView.class) : null;
+        mapSnapshot.setSurface(surface);
+        if (mapTexture != null) {
+            listenMapTexture();
+        }
+        // a ready map without either keeps drawing as a view: not looked for again on every move
+        if (mapTexture == null && surface == null && map != null) {
+            mapDrawsAsView = true;
+            invalidateGlass();
+        }
+        updateMapSnapshotRunning();
+    }
+
+    private void updateMapSnapshotRunning() {
+        if (mapSnapshot == null || mapView == null) {
+            return;
+        }
+        final View map = mapView.getView();
+        mapSnapshot.setRunning(mapTexture == null && !mapDrawsAsView && glassShown && onResumeCalled && !doNotDrawMap && mapViewClip != null
+            && GlassEngine.getCurrentGlassSettings().isBlurEnabled
+            && mapViewClip.getVisibility() == View.VISIBLE && map.getParent() != null && map.getVisibility() == View.VISIBLE);
+    }
+
+    /** The map's own listener stays behind this one; the map may set it again later, so it is checked with each change of the map. */
+    private void listenMapTexture() {
+        if (mapTexture == null) {
+            return;
+        }
+        final TextureView.SurfaceTextureListener listener = mapTexture.getSurfaceTextureListener();
+        if (!(listener instanceof MapTextureListener)) {
+            mapTexture.setSurfaceTextureListener(new MapTextureListener(listener));
+        }
+    }
+
+    /** A new frame of the map's texture is a change under the glass. */
+    private class MapTextureListener implements TextureView.SurfaceTextureListener {
+        @Nullable
+        final TextureView.SurfaceTextureListener listener;
+
+        MapTextureListener(@Nullable TextureView.SurfaceTextureListener listener) {
+            this.listener = listener;
+        }
+
+        @Override
+        public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
+            if (listener != null) {
+                listener.onSurfaceTextureAvailable(surface, width, height);
+            }
+        }
+
+        @Override
+        public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surface, int width, int height) {
+            if (listener != null) {
+                listener.onSurfaceTextureSizeChanged(surface, width, height);
+            }
+        }
+
+        @Override
+        public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surface) {
+            return listener == null || listener.onSurfaceTextureDestroyed(surface);
+        }
+
+        @Override
+        public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) {
+            if (listener != null) {
+                listener.onSurfaceTextureUpdated(surface);
+            }
+            if (glassShown && GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
+                invalidateGlass();
+            }
+        }
     }
 
     @Override
@@ -839,6 +1050,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
+    public int getSheetTopMoveDelta() {
+        return dp(11);
+    }
+
+    @Override
     public int getFirstOffset() {
         return getListTopPadding() + AndroidUtilities.dp(56);
     }
@@ -846,11 +1062,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         int padding;
-        if (parentAlert.actionBar.isSearchFieldVisible() || parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
+        if (parentAlert.simpleActionBar.isSearchFieldVisible() || parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
             padding = 0;
             parentAlert.setAllowNestedScroll(false);
         } else {
-            if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+            if (parentAlert.isLandscapeSheet()) {
                 padding = (int) (availableHeight / 3.5f);
             } else {
                 padding = (availableHeight / 5 * 2);
@@ -965,6 +1181,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         map.getUiSettings().setZoomControlsEnabled(false);
         map.getUiSettings().setCompassEnabled(false);
         map.setOnCameraMoveStartedListener(reason -> {
+            pokeMapSnapshot();
             if (reason == IMapsProvider.OnCameraMoveStartedListener.REASON_GESTURE) {
                 if (!scrolling && listView.getChildCount() > 0) {
                     View view = listView.getChildAt(0);
@@ -984,6 +1201,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         });
         map.setOnCameraIdleListener(() -> {
+            pokeMapSnapshot();
             if (ignoreIdleCamera) {
                 ignoreIdleCamera = false;
                 return;
@@ -1129,7 +1347,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     /** Under the cards: the tabs with a gap over them, as long as they are shown (see shouldHideBottomButtons). */
     private int getBottomInset() {
-        final float hidden = hasTabs() && shouldHideBottomButtons() && parentAlert.actionBar != null ? parentAlert.actionBar.getAlpha() : 0;
+        final float hidden = hasTabs() && shouldHideBottomButtons() ? parentAlert.getHeaderAlpha() : 0;
         return (int) AndroidUtilities.lerp(getDefaultBottomInset(), getMinBottomInset(), hidden);
     }
 
@@ -1138,17 +1356,22 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return parentAlert.buttonsRecyclerViewWrapper != null && parentAlert.buttonsRecyclerViewWrapper.getVisibility() != GONE;
     }
 
+    /** The list's bottom room without the keyboard's: the cards stay in place, the keyboard covers them. */
+    private int getBottomRoom() {
+        return listPaddingBottom - listKeyboardRoom;
+    }
+
     private int getDefaultBottomInset() {
-        return hasTabs() ? listPaddingBottom + AndroidUtilities.dp(8) : getMinBottomInset();
+        return hasTabs() ? getBottomRoom() + AndroidUtilities.dp(8) : getMinBottomInset();
     }
 
     private int getMinBottomInset() {
-        return hasTabs() && !shouldHideBottomButtons() ? getDefaultBottomInset() : Math.min(listPaddingBottom, AndroidUtilities.navigationBarHeight);
+        return hasTabs() && !shouldHideBottomButtons() ? getDefaultBottomInset() : Math.min(getBottomRoom(), parentAlert.getSafeInsetBottom());
     }
 
     private float headerAlpha = -1;
     private final ViewTreeObserver.OnPreDrawListener headerAlphaListener = () -> {
-        final float alpha = parentAlert.actionBar != null ? parentAlert.actionBar.getAlpha() : 0;
+        final float alpha = parentAlert.getHeaderAlpha();
         if (alpha != headerAlpha) {
             headerAlpha = alpha;
             updateClipView();
@@ -1178,8 +1401,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             mapViewClip.setLayoutParams(layoutParams);
         }
         layoutParams = (FrameLayout.LayoutParams) mapView.getView().getLayoutParams();
-        if (layoutParams != null && layoutParams.height != getMapContentHeight()) {
-            layoutParams.height = getMapContentHeight();
+        if (layoutParams != null && layoutParams.height != getMapContentHeight() - mapSurfaceCut) {
+            layoutParams.height = getMapContentHeight() - mapSurfaceCut;
             mapView.getView().setLayoutParams(layoutParams);
         }
         adapter.setOverScrollHeight(overScrollHeight);
@@ -1218,16 +1441,13 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     /** How far above the layout the map may go: up to the top of the screen, under the status bar. */
     private int getMapExtraTop() {
-        return AndroidUtilities.statusBarHeight + AndroidUtilities.dp(8);
+        return parentAlert.getSafeInsetTop() + AndroidUtilities.dp(8);
     }
 
     @Override
-    public void onSheetBackground(float top, float round) {
-        if (sheetTop != top || sheetRound != round) {
-            sheetTop = top;
-            sheetRound = round;
-            positionMap();
-        }
+    public void onSheetMetricsChanged(@NonNull AttachSheetMetrics metrics) {
+        sheetRound = metrics.round;
+        positionMap();
     }
 
     /**
@@ -1244,12 +1464,14 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             if (mapView.getView().getVisibility() == View.VISIBLE) {
                 mapView.getView().setVisibility(INVISIBLE);
                 mapViewClip.setVisibility(INVISIBLE);
+                updateMapSnapshotRunning();
             }
             return;
         }
         if (mapView.getView().getVisibility() == View.INVISIBLE) {
             mapView.getView().setVisibility(VISIBLE);
             mapViewClip.setVisibility(VISIBLE);
+            updateMapSnapshotRunning();
         }
         // as the sheet is round, the map starts under its edge; as the sheet squares at the top of the screen, the map
         // goes up to it, under the status bar
@@ -1289,7 +1511,16 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         // the camera's center in the map view, the map view up to the top of the screen at any center
         final int mapCenter = (int) Math.ceil(centerMax) + getMapExtraTop();
         final float mapViewTop = center - mapCenter;
-        mapView.getView().setTranslationY(mapViewTop - mapTop);
+        final int cut = getMapSurfaceCut(mapTop, mapViewTop);
+        if (cut != mapSurfaceCut) {
+            mapSurfaceCut = cut;
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mapView.getView().getLayoutParams();
+            if (lp != null && lp.height != getMapContentHeight() - cut) {
+                lp.height = getMapContentHeight() - cut;
+                mapView.getView().setLayoutParams(lp);
+            }
+        }
+        mapView.getView().setTranslationY(mapViewTop + cut - mapTop);
 
         final int newMarkerTop = (int) (center - mapTop) - AndroidUtilities.dp(48);
         if (newMarkerTop != markerTop) {
@@ -1297,17 +1528,21 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         }
 
         // the padding keeps the camera at mapCenter, its bottom at the cards for the logo: the map doesn't move with it
-        final int viewHeight = mapView.getView().getMeasuredHeight() > 0 ? mapView.getView().getMeasuredHeight() : getMapContentHeight();
-        final int padBottom = Math.max(0, (int) (viewHeight - (bottom - mapViewTop)));
-        final int padTop = 2 * mapCenter - viewHeight + padBottom;
+        // a cut map view (see getMapSurfaceCut) starts that much lower: the same camera center on the screen
+        final int viewHeight = cut > 0 ? getMapContentHeight() - cut : mapView.getView().getMeasuredHeight() > 0 ? mapView.getView().getMeasuredHeight() : getMapContentHeight();
+        final int centerInView = mapCenter - cut;
+        final int padBottom = Math.max(0, (int) (viewHeight - (bottom - mapViewTop - cut)));
+        final int padTop = 2 * centerInView - viewHeight + padBottom;
         if (map != null && (padTop != mapPaddingTop || padBottom != mapPaddingBottom)) {
             final boolean first = mapPaddingTop < 0;
             // the center moved in the map view (the cards measured, the list's padding changed), and the view the other
-            // way: the point at the center of the screen stays there, the camera is kept on it
+            // way: the point at the center of the screen stays there, the camera is kept on it. A change of the cut
+            // alone moves the view's top and the center in it by the same amount: the camera stays as it is. A camera
+            // animation that runs is never stopped for it: it ends at the center the padding gives.
             IMapsProvider.LatLng target = null;
             if (first) {
                 target = getMapTarget();
-            } else if (mapCenter != appliedMapCenter && map.getCameraPosition() != null) {
+            } else if (mapCenter != appliedMapCenter && !mapCameraAnimating && map.getCameraPosition() != null) {
                 target = map.getCameraPosition().target;
             }
             appliedMapCenter = mapCenter;
@@ -1320,7 +1555,58 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         }
     }
 
+    /** The camera's center in the map view without the cut (see getMapSurfaceCut), as last applied. */
     private int appliedMapCenter;
+    /** A camera animation of this layout runs (see animateMapCamera): the one started last, until it ends. */
+    private boolean mapCameraAnimating;
+    private Object mapCameraAnimation;
+
+    private void animateMapCamera(IMapsProvider.ICameraUpdate update) {
+        final Object animation = new Object();
+        mapCameraAnimation = animation;
+        mapCameraAnimating = true;
+        map.animateCamera(update, new IMapsProvider.ICancelableCallback() {
+            @Override
+            public void onFinish() {
+                end();
+            }
+
+            @Override
+            public void onCancel() {
+                end();
+            }
+
+            private void end() {
+                if (mapCameraAnimation == animation) {
+                    mapCameraAnimation = null;
+                    mapCameraAnimating = false;
+                }
+            }
+        });
+    }
+    /** How much of the map view's top is cut off (see getMapSurfaceCut). */
+    private int mapSurfaceCut;
+    private SurfaceView mapSurfaceView;
+
+    /**
+     * Below Android 7 the map draws into a SurfaceView: a surface is a layer of its own under the window, no clip and
+     * no alpha of the sheet applies to it, and it shows wherever the map view is. There the map view starts where the
+     * sheet's body does (under its round corners), not above it: returns how much of its top is cut off for that.
+     * Elsewhere (a TextureView, a map drawn as a view) the clip of mapViewClip does it and nothing is cut.
+     */
+    private int getMapSurfaceCut(int mapTop, float mapViewTop) {
+        if (Build.VERSION.SDK_INT >= 24 || mapTexture != null || mapDrawsAsView || mapView == null) {
+            return 0;
+        }
+        if (mapSurfaceView == null || mapSurfaceView.getParent() == null) {
+            mapSurfaceView = MapGlassSnapshot.findChild(mapView.getView(), SurfaceView.class);
+        }
+        if (mapSurfaceView == null) {
+            return 0;
+        }
+        final float bodyTop = mapTop + AndroidUtilities.dp(12) * sheetRound;
+        return Math.max(0, (int) Math.ceil(bodyTop - mapViewTop));
+    }
 
     /** The map view: over the whole layout, and as much more as the marker travels with the sheet. */
     private int getMapContentHeight() {
@@ -1356,7 +1642,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (viewHeight == 0 || mapView == null) {
             return;
         }
-        int height = ActionBar.getCurrentActionBarHeight();
+        int height = parentAlert.getHeaderRowHeight();
 
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) listView.getLayoutParams();
         layoutParams.topMargin = height;
@@ -1460,7 +1746,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 userLocation = new Location(location);
                 if (firstWas) {
                     IMapsProvider.ICameraUpdate position = ApplicationLoader.getMapsProvider().newCameraUpdateLatLng(latLng);
-                    map.animateCamera(position);
+                    animateMapCamera(position);
                 } else {
                     firstWas = true;
                     IMapsProvider.ICameraUpdate position = ApplicationLoader.getMapsProvider().newCameraUpdateLatLngZoom(latLng, map.getMaxZoomLevel() - 4);
@@ -1500,7 +1786,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         fixLayoutInternal(true);
-        searchItem.setVisibility(parentAlert.isBizLocationPicker ? View.GONE : View.VISIBLE);
+        searchItem.setVisibility(headerOwned && !parentAlert.isBizLocationPicker ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -1513,16 +1799,17 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         onResumeCalled = true;
+        updateMapSnapshotRunning();
     }
 
     @Override
     public void onShow(ChatAttachAlert.AttachAlertLayout previousLayout) {
-        parentAlert.actionBar.setTitle(LocaleController.getString(R.string.ShareLocation));
+        setHeaderTitle(LocaleController.getString(R.string.ShareLocation));
         if (mapView.getView().getParent() == null) {
             mapViewClip.addView(mapView.getView(), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, overScrollHeight + AndroidUtilities.dp(10), Gravity.TOP | Gravity.LEFT));
             mapViewClip.addView(loadingMapView, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
-        searchItem.setVisibility(VISIBLE);
+        glassShown = true;
 
         if (mapView != null && mapsInitialized) {
             try {
@@ -1532,6 +1819,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         }
         onResumeCalled = true;
+        pokeMapSnapshot();
+        updateMapSnapshotRunning();
         if (map != null) {
             try {
                 map.setMyLocationEnabled(true);
@@ -1620,14 +1909,14 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     @Override
-    public void onPanTransitionStart(boolean keyboardVisible, int contentHeight) {
-        if (keyboardVisible) {
+    public void onKeyboardTransitionStart(boolean visible) {
+        if (visible) {
             adapter.animated = false;
         }
     }
 
     @Override
-    public void onPanTransitionEnd() {
+    public void onKeyboardTransitionEnd() {
         adapter.animated = parentAlert != null && !parentAlert.isKeyboardVisible();
     }
 
@@ -1698,5 +1987,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         colors.add(Theme.key_avatar_text);
         colors.add(Theme.key_divider);
         colors.add(Theme.key_listSelector);
+    }
+
+    @Override
+    public boolean tabsFollowKeyboard() {
+        // the keyboard is for the search: the tabs stay behind it
+        return false;
     }
 }

@@ -63,13 +63,31 @@ public final class DictationLid {
         ensure(context);
     }
 
+    /** A language model was downloaded or updated by hand in settings: ensure tinylid is downloaded/updated too, even
+     *  with auto-download disabled. */
+    public static void ensureManual(Context context) {
+        if (context == null) return;
+        ensure(context, true, true);
+    }
+
+    /** App startup: if the user previously downloaded any language model manually, download or update tinylid even if
+     *  auto-download is disabled (without preloading it into memory). */
+    public static void ensureOnStartup(Context context) {
+        if (context == null || !DictationAsr.anyManualDownloaded()) return;
+        ensure(context, true, false);
+    }
+
     private static void ensure(Context context) {
+        ensure(context, DictationAsr.anyManualDownloaded(), true);
+    }
+
+    private static void ensure(Context context, boolean force, boolean preload) {
         final Context app = context.getApplicationContext();
         final File f = file(app);
         final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
         final boolean due = System.currentTimeMillis() - prefs.getLong("tinylid_checked", 0) > UPDATE_CHECK_PERIOD;
-        if (f.exists()) preload(app);
-        if (!f.exists() && !DictationModels.canAutoDownload()) return; // auto-download off: not by itself
+        if (preload && f.exists()) preload(app);
+        if (!f.exists() && !force && !DictationModels.canAutoDownload()) return; // auto-download off: not by itself
         // tinylid is about to be used: the list known so far has another Document for it — the new model now (online: a
         // voice message waits for it, see awaitLoad); else the server is asked about it again (once an hour)
         final boolean updated = DictationModels.hasUpdate(DictationModels.find(DictationModels.cachedList(), DictationModels.LID), f);

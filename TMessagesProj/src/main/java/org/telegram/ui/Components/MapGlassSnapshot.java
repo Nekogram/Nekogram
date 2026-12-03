@@ -12,6 +12,8 @@ import android.view.Choreographer;
 import android.view.PixelCopy;
 import android.view.Surface;
 import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.Nullable;
 
@@ -99,6 +101,24 @@ public class MapGlassSnapshot {
         }
         paint.setAlpha((int) (255 * Math.min(1f, alpha)));
         canvas.drawBitmap(bitmap, null, rect, paint);
+    }
+
+    /** The first view of {@code type} in the map's views (the map draws into a texture or a GL surface it makes later). */
+    @Nullable
+    public static <T extends View> T findChild(@Nullable View view, Class<T> type) {
+        if (type.isInstance(view)) {
+            return type.cast(view);
+        }
+        if (view instanceof ViewGroup) {
+            final ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                final T child = findChild(group.getChildAt(i), type);
+                if (child != null) {
+                    return child;
+                }
+            }
+        }
+        return null;
     }
 
     public void release() {
