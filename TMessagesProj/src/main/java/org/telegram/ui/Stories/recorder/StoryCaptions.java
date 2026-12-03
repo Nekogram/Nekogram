@@ -793,6 +793,19 @@ public class StoryCaptions {
      * {@link #MAX_DURATION_MS} of it) as 16 kHz mono samples, {@code offset[0]}: where they begin (ms); null: no audio.
      */
     private float[] decode(Source file, long startMs, long endMs, long[] offset) throws Exception {
+        return decode(file, startMs, endMs, offset, this);
+    }
+
+    /**
+     * A video's audio (a round video message, say) → 16 kHz mono floats, the first {@link #MAX_DURATION_MS} of it; null
+     * when it has no audio. On a background thread.
+     */
+    public static float[] decodeAudio(File file) throws Exception {
+        return decode(fromFile(file), 0, 0, new long[1], null);
+    }
+
+    /** {@code owner}: its sources are closed when it's destroyed (a read waiting for a download ends then). */
+    private static float[] decode(Source file, long startMs, long endMs, long[] offset, StoryCaptions owner) throws Exception {
         final long startUs = Math.max(0, startMs) * 1000;
         final long endUs = (endMs <= startMs ? startMs + MAX_DURATION_MS : Math.min(endMs, startMs + MAX_DURATION_MS)) * 1000;
         final MediaExtractor extractor = new MediaExtractor();
@@ -800,8 +813,10 @@ public class StoryCaptions {
         java.io.Closeable source = null;
         try {
             source = file.open(extractor);
-            if (source != null) activeSources.add(source);
-            if (destroyed && source != null) source.close();
+            if (owner != null && source != null) {
+                owner.activeSources.add(source);
+                if (owner.destroyed) source.close();
+            }
             MediaFormat format = null;
             for (int i = 0; i < extractor.getTrackCount(); i++) {
                 final MediaFormat f = extractor.getTrackFormat(i);
@@ -885,7 +900,7 @@ public class StoryCaptions {
             } catch (Throwable ignore) {}
             extractor.release();
             if (source != null) {
-                activeSources.remove(source);
+                if (owner != null) owner.activeSources.remove(source);
                 try {
                     source.close();
                 } catch (Throwable ignore) {}

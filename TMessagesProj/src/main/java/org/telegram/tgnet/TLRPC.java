@@ -73,7 +73,7 @@ public class TLRPC {
     public static final int MESSAGE_FLAG_HAS_BOT_ID         = 0x00000800;
     public static final int MESSAGE_FLAG_EDITED             = 0x00008000;
 
-    public static final int LAYER = 235;
+    public static final int LAYER = 236;
 
     public static abstract class EmailVerifyPurpose extends TLObject {
 
@@ -10298,6 +10298,7 @@ public class TLRPC {
         public int posts_between;
         public int start_delay;
         public int between_delay;
+        public int first_after_posts;
         public ArrayList<TL_sponsoredMessage> messages = new ArrayList<>();
         public ArrayList<Chat> chats = new ArrayList<>();
         public ArrayList<User> users = new ArrayList<>();
@@ -10310,6 +10311,9 @@ public class TLRPC {
                     break;
                 case TL_messages_sponsoredMessages.constructor:
                     result = new TL_messages_sponsoredMessages();
+                    break;
+                case TL_messages_sponsoredMessages_layer235.constructor:
+                    result = new TL_messages_sponsoredMessages_layer235();
                     break;
             }
             return TLdeserialize(messages_SponsoredMessages.class, result, stream, constructor, exception);
@@ -10325,6 +10329,50 @@ public class TLRPC {
     }
 
     public static class TL_messages_sponsoredMessages extends messages_SponsoredMessages {
+        public static final int constructor = 0x9aa4ce9f;
+
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                posts_between = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                start_delay = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                between_delay = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                first_after_posts = stream.readInt32(exception);
+            }
+            messages = Vector.deserialize(stream, TL_sponsoredMessage::TLdeserialize, exception);
+            chats = Vector.deserialize(stream, Chat::TLdeserialize, exception);
+            users = Vector.deserialize(stream, User::TLdeserialize, exception);
+        }
+
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt32(posts_between);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt32(start_delay);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeInt32(between_delay);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                stream.writeInt32(first_after_posts);
+            }
+            Vector.serialize(stream, messages);
+            Vector.serialize(stream, chats);
+            Vector.serialize(stream, users);
+        }
+    }
+
+    /** The layer 235 form, without first_after_posts. */
+    public static class TL_messages_sponsoredMessages_layer235 extends TL_messages_sponsoredMessages {
         public static final int constructor = 0xffda656d;
 
         public void readParams(InputSerializedData stream, boolean exception) {

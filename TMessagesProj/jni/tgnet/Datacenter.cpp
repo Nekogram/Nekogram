@@ -533,6 +533,10 @@ void Datacenter::replaceAddresses(std::vector<TcpAddress> &newAddresses, uint32_
             }
         }
     }
+    ConnectionsManager &manager = ConnectionsManager::getInstance(instanceNum);
+    if (manager.engineMode) {
+        manager.engineApplyAddresses(datacenterId);
+    }
 }
 
 void Datacenter::serializeToStream(NativeByteBuffer *stream) {

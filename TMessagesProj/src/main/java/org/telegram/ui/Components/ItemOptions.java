@@ -164,6 +164,55 @@ public class ItemOptions {
         return this;
     }
 
+    // [NEWS-ADS] The menu appears from under the lifted card as the card settles (35%..80% of its move): it no longer
+    // stands at the card's final edge while the card travels across it. (The popup window ignores moves while it shows.)
+    private boolean menuFollowsMovingScrim;
+    public ItemOptions menuFollowsMovingScrim() {
+        this.menuFollowsMovingScrim = true;
+        return this;
+    }
+
+    private void followMovingScrim(float t, RectF scrimViewBounds) {
+        if (!menuFollowsMovingScrim || !allowMoveScrim || actionBarPopupWindow == null) return;
+        final View content = actionBarPopupWindow.getContentView();
+        if (content == null) return;
+        final float appear = Math.max(0f, Math.min(1f, (t - .35f) / .45f));
+        content.setPivotX(0);
+        content.setPivotY(menuAboveScrim ? content.getHeight() : 0);
+        content.setAlpha(appear);
+        final float s = lerp(.94f, 1f, appear);
+        content.setScaleX(s);
+        content.setScaleY(s);
+    }
+
+    private boolean moveScrimNearPlace, menuAboveScrim;
+    public ItemOptions moveScrimNearPlace() {
+        this.moveScrimNearPlace = true;
+        return this;
+    }
+
+    // [NEWS-ADS] Closing after the lifted item went away (an ad hidden): the card fades out where it is instead of
+    // flying back to a row that is leaving the list, quickly, with the blur.
+    private boolean leaveScrimInPlace;
+    public ItemOptions leaveScrimInPlace() {
+        this.leaveScrimInPlace = true;
+        return this;
+    }
+
+    // [NEWS-ADS] The blurred menu's corner radius (12dp by default); News uses the header menu's 22dp.
+    private int menuGlassRadius;
+    public ItemOptions setMenuGlassRadius(int radius) {
+        this.menuGlassRadius = radius;
+        return this;
+    }
+
+    // [NEWS-ADS] A softer shadow under the blurred menu (a share of the glass's own); -1 keeps it.
+    private float menuGlassShadowAlpha = -1;
+    public ItemOptions setMenuGlassShadowAlpha(float alpha) {
+        this.menuGlassShadowAlpha = alpha;
+        return this;
+    }
+
     public ItemOptions setBlur(boolean blur, boolean blurForMenu) {
         this.blur = blur;
         this.blurForMenu = blurForMenu;
@@ -1368,6 +1417,8 @@ public class ItemOptions {
 
     public void setupSelectors() {
         if (layout == null) return;
+        // [NEWS-ADS] The first and last items' ripples round as the menu does (its glass radius when one is set).
+        final int r = menuGlassRadius > 0 ? Math.round(menuGlassRadius / AndroidUtilities.density) : 12;
 
         for (int j = 0; j < layout.getChildCount(); ++j) {
             View child = j == layout.getChildCount() - 1 ? lastLayout : layout.getChildAt(j);
@@ -1378,18 +1429,18 @@ public class ItemOptions {
                 final View first = popupLayout.getItemAt(0);
                 final View last = popupLayout.getItemAt(popupLayout.getItemsCount() - 1);
                 if (first instanceof ActionBarMenuSubItem) {
-                    ((ActionBarMenuSubItem) first).updateSelectorBackground(true, first == last, 12);
+                    ((ActionBarMenuSubItem) first).updateSelectorBackground(true, first == last, r);
                 } else if (first instanceof MessagePreviewView.ToggleButton || first instanceof FrameLayout) {
-                    ThemeBind.selectorBackground(first, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), 12, first == last ? 12 : 0), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
+                    ThemeBind.selectorBackground(first, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), r, first == last ? r : 0), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
                 } else if (first != null && first.getBackground() instanceof RippleDrawable) {
-                    ThemeBind.selectorBackground(first, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), 12, first == last ? 12 : 0), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
+                    ThemeBind.selectorBackground(first, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), r, first == last ? r : 0), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
                 }
                 if (last instanceof ActionBarMenuSubItem) {
-                    ((ActionBarMenuSubItem) last).updateSelectorBackground(last == first, true, 12);
+                    ((ActionBarMenuSubItem) last).updateSelectorBackground(last == first, true, r);
                 } else if (last instanceof MessagePreviewView.ToggleButton || last instanceof FrameLayout) {
-                    ThemeBind.selectorBackground(last, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), first == last ? 12 : 0, 12), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
+                    ThemeBind.selectorBackground(last, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), first == last ? r : 0, r), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
                 } else if (last != null && last.getBackground() instanceof RippleDrawable) {
-                    ThemeBind.selectorBackground(last, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), first == last ? 12 : 0, 12), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
+                    ThemeBind.selectorBackground(last, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), first == last ? r : 0, r), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
                 }
             }
         }
@@ -1503,6 +1554,7 @@ public class ItemOptions {
                 if (dimView != null) {
                     dimView.setProgress(t);
                 }
+                followMovingScrim(t, scrimViewBounds);
             });
             dimAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -1511,6 +1563,7 @@ public class ItemOptions {
                         dimView.setProgress(1);
                         dimView.invalidate();
                     }
+                    followMovingScrim(1f, scrimViewBounds);
                     dimAnimator = null;
                 }
             });
@@ -1566,6 +1619,12 @@ public class ItemOptions {
         actionBarPopupWindow.setFocusable(!dontFocus);
         actionBarPopupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         actionBarPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
+        if (menuFollowsMovingScrim && allowMoveScrim) {
+            // [NEWS-ADS] One motion with the card: no window animation and no unfolding of the menu (it bounced while the
+            // card glided); followMovingScrim fades it in. Its close stays animated (re-enabled once shown).
+            actionBarPopupWindow.setAnimationStyle(0);
+            actionBarPopupWindow.setAnimationEnabled(false);
+        }
         if (allowShowingOnTopOfKeyboard) {
             actionBarPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
             actionBarPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
@@ -1656,7 +1715,27 @@ public class ItemOptions {
             final float scrimBottom = scrimViewBounds.bottom * moveScrimScale;
             final float scrimRight = scrimViewBounds.right * (1f + moveScrimScale) / 2f;
             dimView.moveToY = moveScrimTop + (container.getHeight() - moveScrimTop - moveScrimBottom - (layout.getMeasuredHeight() + scrimBottom)) / 2f;
-            Y = (int) (dimView.moveToY + scrimBottom);
+            menuAboveScrim = false;
+            if (moveScrimNearPlace) {
+                // [NEWS-ADS] The card stays where it is when its menu fits under it, or over it (a card low on the screen);
+                // otherwise it moves only as much as the menu under it needs; centred only when nothing fits.
+                final float menuHeight = layout.getMeasuredHeight();
+                final float limitTop = moveScrimTop, limitBottom = container.getHeight() - moveScrimBottom;
+                final float cardTop = point[1], cardBottom = cardTop + scrimBottom;
+                final boolean cardFits = cardTop >= limitTop && cardBottom <= limitBottom;
+                if (cardFits && cardBottom + menuHeight <= limitBottom) {
+                    dimView.moveToY = cardTop;
+                } else if (cardFits && cardTop - menuHeight >= limitTop) {
+                    dimView.moveToY = cardTop;
+                    menuAboveScrim = true;
+                } else {
+                    final float maxTop = limitBottom - (menuHeight + scrimBottom);
+                    if (maxTop >= limitTop) dimView.moveToY = Math.max(limitTop, Math.min(maxTop, cardTop));
+                }
+            }
+            // [NEWS-ADS] A menu over the card keeps its bottom at the card: a shorter swipeback page shrinks toward it.
+            if (menuAboveScrim && swipeback && !overridenSwipebackGravity && lastLayout != null) lastLayout.swipeBackGravityBottom = true;
+            Y = (int) (menuAboveScrim ? dimView.moveToY - layout.getMeasuredHeight() : dimView.moveToY + scrimBottom);
             X = (int) (dimView.moveToX + scrimRight - layout.getMeasuredWidth() + dp(4));
             if (allowMoveScrimGravity == Gravity.LEFT) {
                 X = (int) (dimView.moveToX - dp(8));
@@ -1680,7 +1759,8 @@ public class ItemOptions {
                 .setColorProvider(BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
                 .setPadding(dp(8))
                 .setHasPadding(true)
-                .setRadius(dp(12));
+                .setRadius(menuGlassRadius > 0 ? menuGlassRadius : dp(12));
+            if (menuGlassShadowAlpha >= 0) bg.setShadowAlpha(menuGlassShadowAlpha);
 
             bg.setSourceOffset(X + this.translateX, Y + this.translateY);
             if (layout != lastLayout && layout instanceof LinearLayout && ((LinearLayout) layout).getChildCount() > 1) {
@@ -1695,7 +1775,8 @@ public class ItemOptions {
                         .setColorProvider(BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
                         .setPadding(dp(8))
                         .setHasPadding(true)
-                        .setRadius(dp(12));
+                        .setRadius(menuGlassRadius > 0 ? menuGlassRadius : dp(12));
+                    if (menuGlassShadowAlpha >= 0) ib.setShadowAlpha(menuGlassShadowAlpha);
                     ib.setSourceOffset(ox + island.getLeft(), oy + island.getTop());
                     island.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, obm) -> ib.setSourceOffset(ox + l, oy + t));
                     island.setBackground(ib);
@@ -1712,6 +1793,12 @@ public class ItemOptions {
             (int) (offsetX = (X + this.translateX)),
             (int) (offsetY = (Y + this.translateY))
         );
+        // [NEWS-ADS] Hidden from its first frame until the card settles.
+        followMovingScrim(dimAnimator != null ? (float) dimAnimator.getAnimatedValue() : 1f, null);
+        if (menuFollowsMovingScrim && allowMoveScrim) {
+            actionBarPopupWindow.setAnimationEnabled(true);
+            actionBarPopupWindow.setDismissAnimationDuration(120);
+        }
 
         if (longPressSelectionEnabled) {
             installHoverReleaseListener();
@@ -1988,6 +2075,7 @@ public class ItemOptions {
         }
         DimView dimViewFinal = dimView;
         dimView = null;
+        dimViewFinal.leaving = leaveScrimInPlace && allowMoveScrim;
         if (dimAnimator != null) {
             dimAnimator.cancel();
         }
@@ -2012,7 +2100,15 @@ public class ItemOptions {
                 }
             }
         });
-        if (allowMoveScrim) {
+        if (dimViewFinal.leaving) {
+            dimAnimator.setDuration(220);
+            dimAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        } else if (allowMoveScrim && menuFollowsMovingScrim) {
+            // [NEWS-ADS] A brisk close: the card flies back and the blur clears in 250ms (the quint's long tail kept the
+            // blur lingering after the card had landed).
+            dimAnimator.setDuration(250);
+            dimAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        } else if (allowMoveScrim) {
             dimAnimator.setDuration(380);
             dimAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         } else {
@@ -2212,6 +2308,8 @@ public class ItemOptions {
     }
 
     public class DimView extends View {
+        /** [NEWS-ADS] Closing with the card fading out in place (see leaveScrimInPlace). */
+        boolean leaving;
 
         private final Bitmap cachedBitmap;
         private final Paint cachedBitmapPaint;
@@ -2397,7 +2495,10 @@ public class ItemOptions {
                         canvas.clipRect(-viewAdditionalOffsets.left, -viewAdditionalOffsets.top + point[1] - clipTop * (blur ? 1.0f - dimProgress : 1.0f) + 1, getMeasuredWidth() + viewAdditionalOffsets.right, getMeasuredHeight() + viewAdditionalOffsets.bottom);
                     }
                 }
-                final float moveProgress = dimProgress;
+                final float moveProgress = leaving ? 1f : dimProgress;
+                if (leaving) {
+                    canvas.saveLayerAlpha(-viewAdditionalOffsets.left, -viewAdditionalOffsets.top, getWidth() + viewAdditionalOffsets.right, getHeight() + viewAdditionalOffsets.bottom, (int) (0xFF * dimProgress));
+                }
                 final float scrimX, scrimY, scrimScale;
                 if (allowMoveScrim) {
                     getPointOnScreen(scrimView, pointContainer, point);
@@ -2440,7 +2541,7 @@ public class ItemOptions {
                             scrimView.getHeight() + viewAdditionalOffsets.bottom
                         );
                     }
-                    scrimViewBackground.setAlpha((int) (0xFF * dimProgress));
+                    scrimViewBackground.setAlpha((int) (0xFF * (leaving ? 1f : dimProgress)));
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && scrimViewBackground instanceof ShapeDrawable) {
                         final Paint paint = ((ShapeDrawable) scrimViewBackground).getPaint();
                         paint.setShadowLayer(
@@ -2465,7 +2566,7 @@ public class ItemOptions {
                         -viewAdditionalOffsets.left + bounds.right - scrimViewPadding * dimProgress,
                         -viewAdditionalOffsets.top + bounds.bottom - scrimViewPadding * dimProgress
                     );
-                    clipPath.addRoundRect(AndroidUtilities.rectTmp, scrimViewRoundRadius * dimProgress, scrimViewRoundRadius * dimProgress, Path.Direction.CW);
+                    clipPath.addRoundRect(AndroidUtilities.rectTmp, scrimViewRoundRadius * (leaving ? 1f : dimProgress), scrimViewRoundRadius * (leaving ? 1f : dimProgress), Path.Direction.CW);
                     canvas.clipPath(clipPath);
                 }
                 if (scrimView instanceof SharedPhotoVideoCell2) {
@@ -2503,6 +2604,7 @@ public class ItemOptions {
                     canvas.restore();
                 }
                 drawOverlays(canvas, scrimX, scrimY, scrimScale);
+                if (leaving) canvas.restore();
                 canvas.restore();
             }
         }

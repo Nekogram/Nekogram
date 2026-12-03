@@ -115,8 +115,39 @@ public class SQLiteDatabase {
         commitTransaction(sqliteHandle);
     }
 
+    /**
+     * Stops the statement currently running on this connection: it fails with an interrupt error and its
+     * changes are rolled back. Safe to call from any thread; does nothing if no statement is running.
+     */
+    public void interrupt() {
+        if (isOpen) {
+            interrupt(sqliteHandle);
+        }
+    }
+
+    /**
+     * While set, a statement of this connection that finds the database locked interrupts {@code other} (the connection
+     * holding the lock) and retries, instead of failing. Pass null to remove. {@code other} must stay open until then.
+     */
+    public void setInterruptOnBusy(SQLiteDatabase other) {
+        if (isOpen) {
+            setInterruptOnBusy(sqliteHandle, other != null ? other.sqliteHandle : 0);
+        }
+    }
+
+    /**
+     * 0 if this connection has no transaction open; 1 for a read transaction, which includes any cursor that is still
+     * open; 2 for a write transaction; -1 if another thread is using the connection right now. Never blocks.
+     */
+    public int tryTransactionState() {
+        return isOpen ? tryTransactionState(sqliteHandle) : 0;
+    }
+
 	native long opendb(String fileName, String tempDir) throws SQLiteException;
 	native void closedb(long sqliteHandle) throws SQLiteException;
     native void beginTransaction(long sqliteHandle);
     native void commitTransaction(long sqliteHandle);
+    native void interrupt(long sqliteHandle);
+    native int tryTransactionState(long sqliteHandle);
+    native void setInterruptOnBusy(long sqliteHandle, long otherHandle);
 }

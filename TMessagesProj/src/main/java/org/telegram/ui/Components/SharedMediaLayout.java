@@ -1017,7 +1017,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             parentFragment.getMediaDataController().loadMedia(did, lastLoadMediaCount[a] == -1 ? 30 : 20, 0, 0, type, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[a].requestIndex, null, null);
                             lastLoadMediaCount[a] = mediaCount[a];
-                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a]) {
+                        } else if (did == mergeDialogId && lastMediaCount[a] != 0 && lastLoadMergeMediaCount[a] != mediaMergeCount[a] && sharedMediaData[a].endReached[0]) {
                             int type = a;
                             if (type == 0) {
                                 if (sharedMediaData[0].filterType == FILTER_PHOTOS_ONLY) {
@@ -1126,6 +1126,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[2];
                     boolean enc = DialogObject.isEncryptedDialog(did);
                     int loadIndex = did == dialogId ? 0 : 1;
+                    int loadType = type;
                     if (type == 0 || type == 6 || type == 7) {
                         if (type != sharedMediaData[0].filterType) {
                             return;
@@ -1139,6 +1140,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     for (int a = 0; a < arr.size(); a++) {
                         MessageObject message = arr.get(a);
                         sharedMediaData[type].addMessage(message, loadIndex, false, enc);
+                    }
+                    if (loadIndex == 0 && sharedMediaData[type].endReached[0] && mergeDialogId != 0 && mediaMergeCount[type] > 0 && lastLoadMergeMediaCount[type] != mediaMergeCount[type]) {
+                        parentFragment.getMediaDataController().loadMedia(mergeDialogId, 30, 0, 0, loadType, topicId, 1, parentFragment.getClassGuid(), sharedMediaData[type].requestIndex, null, null);
+                        lastLoadMergeMediaCount[type] = mediaMergeCount[type];
                     }
                 }
             } else if (id == NotificationCenter.messagesDeleted) {

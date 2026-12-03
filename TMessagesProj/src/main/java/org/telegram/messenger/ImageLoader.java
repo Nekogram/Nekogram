@@ -4309,7 +4309,10 @@ public class ImageLoader {
 
     public static String getHttpUrlExtension(String url, String defaultExt) {
         String ext = null;
-        String last = Uri.parse(url).getLastPathSegment();
+        String last = lastPathSegmentFast(url);
+        if (last == null) {
+            last = Uri.parse(url).getLastPathSegment();
+        }
         if (!TextUtils.isEmpty(last) && last.length() > 1) {
             url = last;
         }
@@ -4321,6 +4324,36 @@ public class ImageLoader {
             ext = defaultExt;
         }
         return ext;
+    }
+
+    /**
+     * Uri.getLastPathSegment() for the plain case, without Uri's per-segment charset decoder:
+     * nothing to decode (no '%'), no query or fragment, and a non-empty path that doesn't end with '/'.
+     * Returns null when the url is not such a case, and the caller falls back to Uri.
+     */
+    private static String lastPathSegmentFast(String url) {
+        if (url == null || url.isEmpty() || url.charAt(url.length() - 1) == '/'
+                || url.indexOf('%') >= 0 || url.indexOf('?') >= 0 || url.indexOf('#') >= 0) {
+            return null;
+        }
+        // Uri takes everything before the first ':' as the scheme, wherever that ':' is
+        final int schemeEnd = url.indexOf(':');
+        final int pathStart;
+        if (schemeEnd >= 0) {
+            if (!url.startsWith("//", schemeEnd + 1)) {
+                return null;
+            }
+            pathStart = url.indexOf('/', schemeEnd + 3);
+        } else if (url.startsWith("//")) {
+            pathStart = url.indexOf('/', 2);
+        } else {
+            pathStart = 0;
+        }
+        if (pathStart < 0) {
+            return null;
+        }
+        final int lastSlash = url.lastIndexOf('/');
+        return lastSlash < pathStart ? url.substring(pathStart) : url.substring(lastSlash + 1);
     }
 
     public static void saveMessageThumbs(TLRPC.Message message) {

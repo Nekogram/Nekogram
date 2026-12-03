@@ -2656,6 +2656,12 @@ public class ChatActivity extends BaseFragment implements
     private boolean newsPreviewNeedScroll;
     private int newsAnchorMessageId;
     private int newsAnchorTop = Integer.MIN_VALUE;
+    // The post opened from News: a reply it has but not loaded yet shows as "Loading..." (as the reply bot's do) instead
+    // of the post moving down when the reply arrives. Kept after the anchor is released, so the header never drops.
+    private int newsReplyMessageId;
+    // The channel opened from News has a pinned post its bar will show (the channel's pinned_msg_id, known before the pins
+    // load): the bar's room is in the list's top padding from the first layout, so nothing moves when the bar arrives.
+    private boolean newsReservePinned;
 
     public void setNewsPreviewMessage(MessageObject message) {
         newsPreviewMessage = message;
@@ -3108,6 +3114,9 @@ public class ChatActivity extends BaseFragment implements
         }
         if (arguments.getBoolean("from_news", false) && chatMode == MODE_DEFAULT && !isThreadChat() && startLoadFromMessageId > 0) {
             newsAnchorMessageId = startLoadFromMessageId;
+            newsReplyMessageId = startLoadFromMessageId;
+            newsReservePinned = currentChat != null && currentChat.pinned_msg_id != 0
+                && MessagesController.getNotificationsSettings(currentAccount).getInt("pin_" + dialog_id, 0) != currentChat.pinned_msg_id;
             setupNewsPreview();
         }
         newsPreviewMessage = null;
@@ -4778,6 +4787,13 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                if (newsPreviewNeedScroll && newsPreviewShown && getMeasuredHeight() > 0 && getPaddingTop() <= 0) {
+                    // [NEWS] The top padding is otherwise first set at the first draw: the post opened from News would show
+                    // its first frames laid out from the list's end (a tall post's bottom), then jump to its top when its
+                    // history replaced it. With the padding now, the post stands where its history keeps it.
+                    invalidateChatListViewTopPadding = true;
+                    updateChatListViewTopPadding();
+                }
                 if (newsPreviewNeedScroll && newsPreviewShown && getMeasuredHeight() > 0 && getPaddingTop() > 0 && chatAdapter != null) {
                     newsPreviewNeedScroll = false;
                     chatLayoutManager.setNeedFixGap(false);
@@ -12589,7 +12605,7 @@ public class ChatActivity extends BaseFragment implements
         if (!invalidateChatListViewTopPadding || chatListView == null || (fixedKeyboardHeight > 0 && searchExpandProgress == 0)) {
             return;
         }
-        float pinnedViewH = getTopPanelHeightWithPadding(dp(7))
+        float pinnedViewH = Math.max(getTopPanelHeightWithPadding(dp(7)), newsReservePinned ? dp(48 + 7) : 0)
             + (actionBarSearchTags != null ? dp((28 + 7) * actionBarSearchTags.shownT) : 0)
             + (dp(36 + 7) * getHashtagTabsShownT());
 
@@ -21909,6 +21925,15 @@ public class ChatActivity extends BaseFragment implements
         } else if (chatMode == MODE_SCHEDULED && isTopic) {
             ForumUtilities.filterMessagesByTopic(threadMessageId, messArr);
         }
+        // [NEWS] The post opened from News: the cache's page around it came back empty (a channel known by its last post
+        // with a hole under it: the storage drops a one-message page around a message, and the controller, having found a
+        // row, doesn't ask the server). The server is asked around the post; the preview stays meanwhile, and nothing pages
+        // in from the chat's end (which showed "No messages here yet", then the history from the bottom).
+        if (newsPreviewShown && firstLoading && isCache && (Integer) args[8] == MessagesController.LOAD_AROUND_MESSAGE && messArr.isEmpty() && startLoadFromMessageIdSaved > 0) {
+            waitingForLoad.add(lastLoadIndex);
+            getMessagesController().loadMessages(dialog_id, mergeDialogId, false, initialMessagesSize, startLoadFromMessageIdSaved, 0, false, 0, classGuid, MessagesController.LOAD_AROUND_MESSAGE, 0, chatMode, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
+            return;
+        }
         boolean createUnreadLoading = false;
         boolean showDateAfter = waitingForReplyMessageLoad;
         SparseArray<MessageObject> oldMessagesDict = null;
@@ -22121,7 +22146,9 @@ public class ChatActivity extends BaseFragment implements
             if (newsPreviewShown) {
                 newsPreviewShown = false;
                 newsPreviewNeedScroll = false;
-                if (chatLayoutManager != null) {
+                // [NEWS] While the opened post is anchored, the space under it stays: the channel's newest post would
+                // otherwise drop to the bottom edge when its history arrives. The gap closes when the anchor goes.
+                if (chatLayoutManager != null && newsAnchorMessageId == 0) {
                     chatLayoutManager.setNeedFixGap(true);
                 }
                 if (highlightMessageId == Integer.MAX_VALUE) {
@@ -27564,10 +27591,18 @@ public class ChatActivity extends BaseFragment implements
 
     // space above the opened post for pinned message + translate panels that appear after opening
     private int getNewsTopPanelsReserve() {
-        return dp(48 + 36 + 7 + 7 + 4);
+        // The pinned bar's room is already in the padding when the channel is known to have a pin (newsReservePinned).
+        return newsReservePinned ? dp(36 + 7 + 4) : dp(48 + 36 + 7 + 7 + 4);
     }
 
     private void releaseNewsAnchor() {
+        if (newsAnchorMessageId != 0 && !newsPreviewShown && chatLayoutManager != null) {
+            chatLayoutManager.setNeedFixGap(true);
+        }
+        if (newsReservePinned) {
+            newsReservePinned = false;
+            invalidateChatListViewTopPadding();
+        }
         newsAnchorMessageId = 0;
         newsAnchorTop = Integer.MIN_VALUE;
     }
@@ -43827,6 +43862,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean doNotShowLoadingReply(MessageObject msg) {
+            if (msg != null && newsReplyMessageId != 0 && msg.getId() == newsReplyMessageId && msg.getDialogId() == dialog_id && chatMode == MODE_DEFAULT) {
+                return true;
+            }
             return (msg != null && msg.getDialogId() == UserObject.REPLY_BOT || (chatAdapter != null && chatAdapter.isFiltered)) && chatMode != MODE_SEARCH;
         }
 

@@ -24,7 +24,6 @@ import org.webrtc.Logging;
 import org.webrtc.ScreenCapturerAndroid;
 import org.webrtc.SurfaceTextureHelper;
 import org.webrtc.VideoCapturer;
-import org.webrtc.voiceengine.WebRtcAudioRecord;
 
 public class VideoCapturerDevice {
 
@@ -170,10 +169,6 @@ public class VideoCapturerDevice {
                         videoCapturer.initialize(videoCapturerSurfaceTextureHelper, ApplicationLoader.applicationContext, nativeCapturerObserver);
                         FileLog.d("VideoCapturerDevice init(" + ptr + "): videoCapturer.startCapture SCREEN");
                         videoCapturer.startCapture(size.x, size.y, CAPTURE_FPS);
-                        WebRtcAudioRecord audioRecord = WebRtcAudioRecord.Instance;
-                        if (audioRecord != null) {
-                            audioRecord.initDeviceAudioRecord(((ScreenCapturerAndroid) videoCapturer).getMediaProjection());
-                        }
                     });
                 }
             } else {
@@ -346,12 +341,6 @@ public class VideoCapturerDevice {
                 }
             }
             handler.post(() -> {
-                if (videoCapturer instanceof ScreenCapturerAndroid) {
-                    WebRtcAudioRecord audioRecord = WebRtcAudioRecord.Instance;
-                    if (audioRecord != null) {
-                        audioRecord.stopDeviceAudioRecord();
-                    }
-                }
                 if (videoCapturer != null) {
                     FileLog.d("VideoCapturerDevice onDestroy: videoCapturer.stopCapture");
                     try {

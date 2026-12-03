@@ -55,6 +55,9 @@ public:
     bool isResending = false;
     int32_t instanceNum = 0;
     uint32_t serverFailureCount = 0;
+    // Engine mode: the engine's id of the request while the engine carries it, and the session it went on.
+    uint64_t engineRequestId = 0;
+    uint64_t engineSession = 0;
     TLObject *rawRequest;
     std::unique_ptr<TLObject> rpcRequest;
     onCompleteFunc onCompleteRequestCallback;

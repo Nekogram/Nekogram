@@ -485,6 +485,134 @@ public class ScrimOptions extends Dialog {
         setScrim(cell, link, replaceText, false);
     }
 
+    /**
+     * The pressed link of a plain text view (the News feed's post text) lifted over the blur, as {@link #setScrim(ChatMessageCell, CharacterStyle, CharSequence)}
+     * lifts a message's: on a plate of the given color, with the rest of the text hidden, or replaced by {@code replaceText}.
+     */
+    public void setScrim(android.widget.TextView textView, CharacterStyle link, CharSequence replaceText, int backgroundColor) {
+        if (textView == null || link == null) return;
+        android.text.Layout layout = textView.getLayout();
+        if (layout == null || !(layout.getText() instanceof Spanned)) return;
+        int start = ((Spanned) layout.getText()).getSpanStart(link);
+        int end = ((Spanned) layout.getText()).getSpanEnd(link);
+        if (start < 0 || end <= start) return;
+
+        float x = textView.getTotalPaddingLeft() - textView.getScrollX();
+        float y = textView.getTotalPaddingTop() - textView.getScrollY();
+
+        RectF realPathBounds = null;
+        if (replaceText != null) {
+            int line = layout.getLineForOffset(start);
+            y += layout.getLineTop(line);
+            float xoffset = layout.getPrimaryHorizontal(start);
+            float xwidth = layout.getLineWidth(line);
+
+            final LinkPath path = new LinkPath(true);
+            path.setCurrentLayout(layout, start, 0);
+            layout.getSelectionPath(start, end, path);
+            realPathBounds = new RectF();
+            path.computeBounds(realPathBounds, true);
+
+            layout = MessageObject.makeStaticLayout(replaceText, layout.getPaint(), layout.getWidth(), 1f, 0f, false);
+            start = 0;
+            end = replaceText.length();
+            float l = layout.getWidth(), r = 0;
+            for (int i = 0; i < layout.getLineCount(); ++i) {
+                l = Math.min(l, layout.getLineLeft(i));
+                r = Math.max(r, layout.getLineRight(i));
+            }
+            x += Math.max(0, Math.min(xoffset, xwidth - Math.max(0, r - l)));
+        }
+
+        final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        backgroundPaint.setColor(backgroundColor);
+        backgroundPaint.setPathEffect(new CornerPathEffect(dp(5)));
+
+        final LinkPath path = new LinkPath(true);
+        path.setUseCornerPathImplementation(true);
+        path.setCurrentLayout(layout, start, 0);
+        layout.getSelectionPath(start, end, path);
+        path.closeRects();
+
+        final RectF pathBounds = new RectF();
+        path.computeBounds(pathBounds, true);
+
+        // The text again, as the view lays it out, with everything but the link transparent.
+        final TextPaint paint = new TextPaint(layout.getPaint());
+        paint.set(layout.getPaint());
+        final SpannableStringBuilder text = new SpannableStringBuilder(AnimatedEmojiSpan.cloneSpans(layout.getText(), -1, paint.getFontMetricsInt()));
+        if (start > 0) {
+            text.setSpan(new ForegroundColorSpan(0), 0, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (end < text.length()) {
+            text.setSpan(new ForegroundColorSpan(0), end, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        final StaticLayout finalLayout;
+        if (replaceText != null) {
+            finalLayout = MessageObject.makeStaticLayout(text, paint, layout.getWidth(), 1f, 0f, false);
+        } else {
+            finalLayout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, Math.max(1, layout.getWidth()))
+                .setAlignment(layout.getAlignment())
+                .setLineSpacing(textView.getLineSpacingExtra(), textView.getLineSpacingMultiplier())
+                .setIncludePad(textView.getIncludeFontPadding())
+                .setBreakStrategy(textView.getBreakStrategy())
+                .setHyphenationFrequency(textView.getHyphenationFrequency())
+                .build();
+        }
+        final int[] pos = new int[2];
+        textView.getLocationOnScreen(pos);
+        final int[] pos2 = new int[2];
+        pos2[0] = pos[0] + (int) x;
+        pos2[1] = pos[1] + (int) y;
+
+        scrimDrawable = new Drawable() {
+            private int alpha = 0xFF;
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                if (alpha <= 0)
+                    return;
+
+                AndroidUtilities.rectTmp.set(getBounds());
+                AndroidUtilities.rectTmp.left -= path.getRadius() / 2f;
+                canvas.save();
+                canvas.saveLayerAlpha(AndroidUtilities.rectTmp, alpha, Canvas.ALL_SAVE_FLAG);
+                canvas.translate(pos2[0], pos2[1]);
+                canvas.drawPath(path, backgroundPaint);
+                canvas.clipPath(path);
+                finalLayout.draw(canvas);
+                canvas.restore();
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                this.alpha = alpha;
+            }
+            @Override
+            public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSPARENT;
+            }
+        };
+
+        int left = (int) (pos[0] + x + pathBounds.left + path.getRadius() / 2f);
+        int top = (int) (pos[1] + y + pathBounds.top);
+        scrimDrawable.setBounds(left, top, left + (int) pathBounds.width(), top + (int) pathBounds.height());
+
+        if (replaceText != null) {
+            if (left + pathBounds.width() > AndroidUtilities.displaySize.x - dp(8)) {
+                scrimDrawableTx2 -= (left + pathBounds.width()) - (AndroidUtilities.displaySize.x - dp(8));
+            }
+            if (top + pathBounds.height() > AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight - AndroidUtilities.navigationBarHeight - dp(8)) {
+                scrimDrawableTy2 -= (top + pathBounds.height()) - (AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight - AndroidUtilities.navigationBarHeight - dp(8));
+            }
+            if (realPathBounds != null) {
+                scrimDrawableSw = realPathBounds.width() / pathBounds.width();
+                scrimDrawableSh = realPathBounds.height() / pathBounds.height();
+            }
+        }
+    }
+
     public void setScrim(ChatMessageCell cell, CharacterStyle link, CharSequence replaceText, boolean explanation) {
         if (cell == null) return;
 

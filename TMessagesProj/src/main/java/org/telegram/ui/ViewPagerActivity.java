@@ -135,6 +135,30 @@ public abstract class ViewPagerActivity extends BaseFragment {
         fragmentsArr.put(position, new FragmentState(fragment));
     }
 
+    /**
+     * Exchanges the pages at two positions, each keeping its fragment and state. The pager goes on showing the page it
+     * shows, now at its new position, with no animation. Call it only while the pager rests (no drag, no scroll).
+     */
+    protected void swapFragmentPositions(int a, int b) {
+        final FragmentState stateA = fragmentsArr.get(a);
+        final FragmentState stateB = fragmentsArr.get(b);
+        fragmentsArr.remove(a);
+        fragmentsArr.remove(b);
+        if (stateA != null) fragmentsArr.put(b, stateA);
+        if (stateB != null) fragmentsArr.put(a, stateB);
+        if (initialFragmentPosition == a) {
+            initialFragmentPosition = b;
+        } else if (initialFragmentPosition == b) {
+            initialFragmentPosition = a;
+        }
+        if (viewPager != null && fragmentView != null) {
+            final int current = viewPager.getCurrentPosition();
+            if (current == a || current == b) {
+                viewPager.setPosition(current == a ? b : a);
+            }
+        }
+    }
+
     protected boolean canScrollBackward(MotionEvent ev) {
         return true;
     }

@@ -134,7 +134,9 @@ add_library(tgnet STATIC
         tgnet/TLObject.cpp
         tgnet/ProxyCheckInfo.cpp
         tgnet/Handshake.cpp
-        tgnet/Config.cpp)
+        tgnet/Config.cpp
+        tgnet/EngineHost.cpp
+        tgnet/ConnectionsManagerEngine.cpp)
 target_compile_options(tgnet PUBLIC
         -Wall -frtti -finline-functions -ffast-math -Oz)
 set_target_properties(tgnet PROPERTIES
@@ -143,30 +145,20 @@ target_compile_definitions(tgnet PUBLIC
         HAVE_PTHREAD)
 target_include_directories(tgnet PUBLIC
         third_party/boringssl/include
-        openssl/include)
+        openssl/include
+        prebuild/include)
+# Every Rust library as one prebuilt static archive (prebuild/build_rust_bundle.sh): tlottie, tinyasr, tinylid,
+# Wallet Engine (gram-wallet) and the MTProto engine over a single copy of the Rust standard library. The engine runs
+# tgnet's sessions in engine mode (tgnet/EngineHost.h), chosen by the debug switch SharedConfig.mtprotoRustEngine.
+add_library(tgrust STATIC IMPORTED)
+set_target_properties(tgrust PROPERTIES
+        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtgrust.a)
 target_link_libraries(tgnet
-        crypto)
+        crypto
+        tgrust)
 
-# tinylid (prebuilt Rust static library, prebuild/build_tinylid.sh)
-add_library(tinylid STATIC IMPORTED)
-set_target_properties(tinylid PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtinylid.a)
-
-# tinyasr (prebuilt Rust static library, prebuild/build_tinyasr.sh)
-add_library(tinyasr STATIC IMPORTED)
-set_target_properties(tinyasr PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtinyasr.a)
-
-# tlottie (prebuilt Rust static library)
-add_library(tlottie STATIC IMPORTED)
-set_target_properties(tlottie PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtlottie.a)
-
-# Wallet Engine: matching Rust archive and generated UniFFI C++20 wrapper.
+# Wallet Engine: the generated UniFFI C++20 wrapper over its scaffolding in tgrust.
 set(WALLET_ENGINE_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/prebuild/include/wallet-engine)
-add_library(wallet_engine STATIC IMPORTED)
-set_target_properties(wallet_engine PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/prebuild/lib/${ANDROID_ABI}/libwallet_engine.a)
 
 add_library(wallet_engine_cpp STATIC
         ${WALLET_ENGINE_INCLUDE_DIR}/wallet_engine.cpp
@@ -177,7 +169,7 @@ target_compile_features(wallet_engine_cpp PRIVATE cxx_std_20)
 # Keep unused bindings discardable even when voip resets CMAKE_CXX_FLAGS below.
 target_compile_options(wallet_engine_cpp PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(wallet_engine_cpp PUBLIC ${WALLET_ENGINE_INCLUDE_DIR})
-target_link_libraries(wallet_engine_cpp PUBLIC wallet_engine dl m)
+target_link_libraries(wallet_engine_cpp PUBLIC tgrust dl m)
 
 # Compile the JNI bridge as C++20 without changing the legacy JNI sources.
 # An object library keeps its JNI entry points in the existing tmessages .so.
@@ -263,9 +255,9 @@ twidget_client_sources(${NATIVE_LIB})
 target_link_options(twidget PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_options(twidget PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/twidget/exports.map")
 
-# [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is prebuilt (tinylid below)
+# [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)
-# [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is prebuilt (tinyasr below)
+# [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinyasr_jni.c)
 
 # Compile JNI directly into the shared library so archive extraction cannot drop its exports.
@@ -333,9 +325,7 @@ target_link_libraries(${NATIVE_LIB}
         tgcalls_tp
         tgnet
         prisma
-        tlottie
-        tinylid
-        tinyasr
+        tgrust
         wallet_engine_jni
         wallet_engine_cpp
         sqlite

@@ -50,6 +50,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.GalleryAlbums;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
@@ -78,6 +79,8 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.FilteredSearchView;
 import org.telegram.ui.PhotoPickerActivity;
+
+import org.telegram.utils.gallery.GalleryStore;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -439,7 +442,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                             chatActivity = null;
                         }
 
-                        PhotoPickerActivity fragment = new PhotoPickerActivity(0, MediaController.allMediaAlbumEntry, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
+                        // the picker's own entries: its edits and selection belong to it
+                        final GalleryAlbums albums = new GalleryAlbums();
+                        albums.update(GalleryStore.peek() != null ? GalleryStore.peek().snapshot() : null, entry -> false);
+                        PhotoPickerActivity fragment = new PhotoPickerActivity(0, albums.allMedia, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
                         fragment.setDocumentsPicker(true);
                         fragment.setDelegate(new PhotoPickerActivity.PhotoPickerActivityDelegate() {
                             @Override

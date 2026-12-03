@@ -17,15 +17,16 @@ typedef struct tinyasr_models tinyasr_models;
 typedef struct tinyasr_session tinyasr_session;
 typedef struct tinyasr_file tinyasr_file;
 
-/* Version of the library (its API and the model files it reads): 6. Reads TZF6 model files (whose languages carry their
- * writing rules: timed units per character for Chinese, its own sentence ends 。？！), TZF5 files (which may give the first
- * token block to the first language alone, for a model without English such as fr-de), TZF4 files (TZF3 plus a
- * per-language decoder vector, so a dialect code shapes the output), TZF3 files, which name their languages, and the
- * TZF1 / TZF2 files of version 2. Language codes are matched case-insensitively. */
+/* Version of the library (its API and the model files it reads): 7. Reads Silero VAD v5 or v6 and TZF7 model files
+ * (which may set per-model VAD thresholds "vad_on" / "vad_off"), TZF6 files (whose languages carry their writing rules:
+ * timed units per character for Chinese, its own sentence ends 。？！), TZF5 files (which may give the first token block
+ * to the first language alone, for a model without English such as fr-de), TZF4 files (TZF3 plus a per-language decoder
+ * vector, so a dialect code shapes the output), TZF3 files, which name their languages, and the TZF1 / TZF2 files of
+ * version 2. Language codes are matched case-insensitively. */
 uint32_t tinyasr_version(void);
 
 /* Model files from memory (copied): the recognizer (.tzf, int4, uncompressed; with its end-of-turn head, else a
- * sentence ends after 1.6 s of silence) and silero_vad.onnx. NULL on failure, with the reason in err. */
+ * sentence ends after 1.6 s of silence) and silero_vad.onnx (v5 or v6). NULL on failure, with the reason in err. */
 tinyasr_models *tinyasr_load(const uint8_t *asr, size_t asr_len, const uint8_t *vad, size_t vad_len, char *err,
                              size_t err_len);
 void tinyasr_free(tinyasr_models *m);

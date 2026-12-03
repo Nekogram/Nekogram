@@ -1,3 +1,4 @@
+#include <mutex>
 #include <cstring>
 #include <jni.h>
 #include "prebuild/include/sqlite/sqlite3.h"
@@ -10,12 +11,41 @@ void throw_sqlite3_exception(JNIEnv *env, sqlite3 *handle, int errcode) {
     env->ThrowNew(exClass, errmsg);
 }
 
+// The background index build (MessagesStorage.buildDeferredIndexes) runs on a second connection to the same file.
+// buildMain is the app's connection, buildOther the build's, both 0 when no build is running. At most one at a time.
+static std::mutex buildMutex;
+static sqlite3 *buildMain = 0;
+static sqlite3 *buildOther = 0;
+
+// If db is the app's connection of a running build, stops the build and returns true.
+static bool interrupt_build_for(sqlite3 *db) {
+    std::lock_guard<std::mutex> lock(buildMutex);
+    if (buildOther != 0 && buildMain == db) {
+        sqlite3_interrupt(buildOther);
+        return true;
+    }
+    return false;
+}
+
 extern "C" {
 
 JNIEXPORT jint Java_org_telegram_SQLite_SQLitePreparedStatement_step(JNIEnv *env, jobject object, jlong statementHandle) {
     sqlite3_stmt *handle = (sqlite3_stmt *) (intptr_t) statementHandle;
 
     int errcode = sqlite3_step(handle);
+    if (errcode == SQLITE_BUSY) {
+        // Only possible while a background index build holds the write lock on its own connection. SQLite's busy
+        // handler is not called when this connection already reads inside a transaction, so that case is handled
+        // here: stop the build and run the statement again (a statement that failed is restarted by the next step).
+        // In WAL mode plain SQLITE_BUSY means exactly "another connection is writing", and once that writer has
+        // rolled back the statement can go ahead. SQLITE_BUSY_SNAPSHOT (the other writer committed, this
+        // transaction's view is stale) cannot be retried and is not. Ends at once when the build is over.
+        sqlite3 *db = sqlite3_db_handle(handle);
+        for (int i = 0; i < 2000 && errcode == SQLITE_BUSY && sqlite3_extended_errcode(db) == SQLITE_BUSY && interrupt_build_for(db); i++) {
+            sqlite3_sleep(5);
+            errcode = sqlite3_step(handle);
+        }
+    }
     if (errcode == SQLITE_ROW) {
         return 0;
     } else if (errcode == SQLITE_DONE) {
@@ -137,6 +167,53 @@ JNIEXPORT void Java_org_telegram_SQLite_SQLiteDatabase_beginTransaction(JNIEnv *
 JNIEXPORT void Java_org_telegram_SQLite_SQLiteDatabase_commitTransaction(JNIEnv *env, jobject object, jlong sqliteHandle) {
     sqlite3 *handle = (sqlite3 *) (intptr_t) sqliteHandle;
     sqlite3_exec(handle, "COMMIT", 0, 0, 0);
+}
+
+// May be called from any thread: makes the statement currently running on this connection stop with
+// SQLITE_INTERRUPT. Does nothing when no statement is running.
+JNIEXPORT void Java_org_telegram_SQLite_SQLiteDatabase_interrupt(JNIEnv *env, jobject object, jlong sqliteHandle) {
+    sqlite3 *handle = (sqlite3 *) (intptr_t) sqliteHandle;
+    sqlite3_interrupt(handle);
+}
+
+// 0: this connection has no transaction open; 1: a read transaction (which includes any cursor that is still open);
+// 2: a write transaction; -1: another thread is using the connection right now. Never waits for the connection.
+JNIEXPORT jint Java_org_telegram_SQLite_SQLiteDatabase_tryTransactionState(JNIEnv *env, jobject object, jlong sqliteHandle) {
+    sqlite3 *handle = (sqlite3 *) (intptr_t) sqliteHandle;
+    sqlite3_mutex *mutex = sqlite3_db_mutex(handle);
+    if (sqlite3_mutex_try(mutex) != SQLITE_OK) {
+        return -1;
+    }
+    int state = sqlite3_txn_state(handle, 0);
+    sqlite3_mutex_leave(mutex);
+    return state;
+}
+
+// Busy handler of the app's connection while a background index build runs on another connection. If a statement
+// of the app's connection finds the database locked, the build is what holds the lock: stop it and retry.
+static int interrupt_other_on_busy(void *other, int count) {
+    sqlite3_interrupt((sqlite3 *) other);
+    if (count >= 4000) {
+        return 0;
+    }
+    sqlite3_sleep(5);
+    return 1;
+}
+
+// otherHandle != 0 installs the handler above; 0 removes it. The other connection must stay open until it is removed.
+JNIEXPORT void Java_org_telegram_SQLite_SQLiteDatabase_setInterruptOnBusy(JNIEnv *env, jobject object, jlong sqliteHandle, jlong otherHandle) {
+    sqlite3 *handle = (sqlite3 *) (intptr_t) sqliteHandle;
+    {
+        // After this returns with otherHandle == 0 no thread uses the other connection any more.
+        std::lock_guard<std::mutex> lock(buildMutex);
+        buildMain = otherHandle != 0 ? handle : 0;
+        buildOther = (sqlite3 *) (intptr_t) otherHandle;
+    }
+    if (otherHandle != 0) {
+        sqlite3_busy_handler(handle, interrupt_other_on_busy, (void *) (intptr_t) otherHandle);
+    } else {
+        sqlite3_busy_handler(handle, 0, 0);
+    }
 }
 
 JNIEXPORT jlong Java_org_telegram_SQLite_SQLiteDatabase_opendb(JNIEnv *env, jobject object, jstring fileName, jstring tempDir) {

@@ -69,6 +69,7 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
@@ -84,6 +85,8 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.GalleryPhotoList;
+import org.telegram.messenger.GalleryPhotoPool;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
@@ -116,11 +119,17 @@ import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.AlbumButton;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.gallery.GalleryAlbum;
+import org.telegram.utils.gallery.GalleryDiff;
+import org.telegram.utils.gallery.GalleryItem;
+import org.telegram.utils.gallery.GallerySnapshot;
+import org.telegram.utils.gallery.GalleryStore;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -225,9 +234,16 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean ignoreLayout;
     private int lastNotifyWidth;
 
-    private MediaController.AlbumEntry selectedAlbumEntry;
-    private MediaController.AlbumEntry galleryAlbumEntry;
-    private ArrayList<MediaController.AlbumEntry> dropDownAlbums;
+    private GalleryAlbum selectedAlbumEntry;
+    private GalleryAlbum galleryAlbumEntry;
+    private ArrayList<GalleryAlbum> dropDownAlbums;
+    /** The gallery the grid shows; a newer one waits in {@link #pendingGallery} while the viewer is open. */
+    private GallerySnapshot gallery;
+    private GallerySnapshot pendingGallery;
+    private final Runnable pendingGalleryRunnable = this::applyPendingGallery;
+    private final GalleryListener galleryListener = new GalleryListener(this);
+    /** Entries of gallery rows of the current picking session: static, as {@link #selectedPhotos} that holds them is. */
+    private static final GalleryPhotoPool photoPool = new GalleryPhotoPool();
     private float currentPanTranslationY;
 
     private boolean loading = true;
@@ -706,36 +722,30 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return (MediaController.PhotoEntry) cameraPhotos.get(position);
         }
         position -= cameraCount;
-        if (selectedAlbumEntry != null && position < selectedAlbumEntry.photos.size()) {
-            return selectedAlbumEntry.photos.get(position);
+        if (selectedAlbumEntry != null && position < selectedAlbumEntry.items.length) {
+            return photoPool.get(selectedAlbumEntry.items[position]);
         }
         return null;
     }
 
-    @SuppressWarnings("unchecked")
-    protected ArrayList<Object> getAllPhotosArray() {
-        ArrayList<Object> arrayList;
+    private RecyclerListView.OnItemClickListenerExtended gridItemClickListener;
+    private MediaController.PhotoEntry pendingClickEntry;
+
+    /** Photos the viewer swipes through: entries of album rows are created only when it reaches them. */
+    protected List<Object> getAllPhotosArray() {
         if (selectedAlbumEntry != null) {
-            if (!cameraPhotos.isEmpty()) {
-                arrayList = new ArrayList<>(selectedAlbumEntry.photos.size() + cameraPhotos.size());
-                arrayList.addAll(cameraPhotos);
-                arrayList.addAll(selectedAlbumEntry.photos);
-            } else {
-                arrayList = (ArrayList) selectedAlbumEntry.photos;
-            }
+            return new GalleryPhotoList(cameraPhotos, selectedAlbumEntry.items, photoPool);
         } else if (!cameraPhotos.isEmpty()) {
-            arrayList = cameraPhotos;
-        } else {
-            arrayList = new ArrayList<>(0);
+            return cameraPhotos;
         }
-        return arrayList;
+        return new ArrayList<>(0);
     }
 
     public ChatAttachAlertPhotoLayout(ChatAttachAlert alert, Context context, boolean forceDarkTheme, boolean needCamera, Theme.ResourcesProvider resourcesProvider) {
         super(alert, context, resourcesProvider);
         this.forceDarkTheme = forceDarkTheme;
         this.needCamera = needCamera;
-        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.albumsDidLoad);
+        GalleryStore.getInstance().addListener(galleryListener);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.cameraInitied);
         FrameLayout container = alert.getContainer();
         showAvatarConstructor = parentAlert.avatarPicker != 0;
@@ -822,6 +832,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.getFastScroll().usePadding = false;
         gridView.getFastScroll().topOffset = ActionBar.getCurrentActionBarHeight(); // + AndroidUtilities.statusBarHeight;
         gridView.setAdapter(adapter = new PhotoAttachAdapter(context, needCamera));
+        // a fast-scroll jump replaces every visible cell in one layout: the pool has to hold a screenful,
+        // otherwise the default 5 make the rest be created anew on each frame of the drag
+        gridView.getRecycledViewPool().setMaxRecycledViews(0, 64);
         gridView.addItemDecoration(cameraViewItemDecoration = new CameraViewItemDecoration(gridView));
         adapter.createCache();
         gridView.setClipToPadding(false);
@@ -905,7 +918,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         });
         gridView.setLayoutManager(layoutManager);
-        gridView.setOnItemClickListener((view, position, x, y) -> {
+        gridView.setOnItemClickListener(gridItemClickListener = (view, position, x, y) -> {
+            final int originalPosition = position;
             if (!mediaEnabled || parentAlert.destroyed) {
                 return;
             }
@@ -962,12 +976,32 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     }
                     position--;
                 }
-                ArrayList<Object> arrayList = getAllPhotosArray();
+                List<Object> arrayList = getAllPhotosArray();
                 if (position < 0 || position >= arrayList.size()) {
                     return;
                 }
-                if (arrayList.get(position) instanceof MediaController.PhotoEntry && !((MediaController.PhotoEntry) arrayList.get(position)).loadLivePhoto(null)) {
-                    return;
+                if (arrayList.get(position) instanceof MediaController.PhotoEntry) {
+                    final MediaController.PhotoEntry clickedEntry = (MediaController.PhotoEntry) arrayList.get(position);
+                    if (!clickedEntry.isLivePhotoLoaded()) {
+                        // the viewer needs to know whether it is a live photo: open it when the parse ends, unless the alert changed meanwhile
+                        final int clickedIndex = position;
+                        pendingClickEntry = clickedEntry;
+                        clickedEntry.loadLivePhoto(() -> {
+                            if (pendingClickEntry != clickedEntry) {
+                                return;
+                            }
+                            pendingClickEntry = null;
+                            if (parentAlert.destroyed || !parentAlert.isShowing() || parentAlert.getCurrentAttachLayout() != this || PhotoViewer.getInstance().isVisible()) {
+                                return;
+                            }
+                            final List<Object> photos = getAllPhotosArray();
+                            if (clickedIndex >= photos.size() || photos.get(clickedIndex) != clickedEntry) {
+                                return;
+                            }
+                            gridItemClickListener.onItemClick(view, originalPosition, x, y);
+                        }, true);
+                        return;
+                    }
                 }
                 if (parentAlert.delegate != null && parentAlert.delegate.selectItemOnClicking() && arrayList.get(position) instanceof MediaController.PhotoEntry) {
                     MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) arrayList.get(position);
@@ -1884,11 +1918,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private void updateAlbumsDropDown() {
         dropDownContainer.removeAllSubItems();
         if (mediaEnabled) {
-            ArrayList<MediaController.AlbumEntry> albums;
-            if (shouldLoadAllMedia()) {
-                albums = MediaController.allMediaAlbums;
+            final List<GalleryAlbum> albums;
+            if (gallery == null) {
+                albums = Collections.emptyList();
+            } else if (shouldLoadAllMedia()) {
+                albums = gallery.mediaAlbums;
             } else {
-                albums = MediaController.allPhotoAlbums;
+                albums = gallery.photoAlbums;
             }
             dropDownAlbums = new ArrayList<>(albums);
             Collections.sort(dropDownAlbums, (o1, o2) -> {
@@ -1916,8 +1952,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             dropDown.setCompoundDrawablesWithIntrinsicBounds(null, null, dropDownDrawable, null);
             for (int a = 0, N = dropDownAlbums.size(); a < N; a++) {
-                MediaController.AlbumEntry album = dropDownAlbums.get(a);
-                AlbumButton btn = new AlbumButton(getContext(), album.coverPhoto, album.bucketName, album.photos.size(), resourcesProvider);
+                GalleryAlbum album = dropDownAlbums.get(a);
+                AlbumButton btn = new AlbumButton(getContext(), photoPool.get(album.cover), album.name, album.size(), resourcesProvider);
                 dropDownContainer.getPopupLayout().addView(btn);
                 final int i = a + 10;
                 btn.setOnClickListener(v -> {
@@ -2116,7 +2152,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             chatActivity = null;
         }
 
-        ArrayList<Object> arrayList;
+        List<Object> arrayList;
         int index;
         if (parentAlert.avatarPicker != 0 || parentAlert.isPollAttach) {
             arrayList = new ArrayList<>();
@@ -2555,14 +2591,158 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
-    public void loadGalleryPhotos() {
-        MediaController.AlbumEntry albumEntry;
-        if (shouldLoadAllMedia()) {
-            albumEntry = MediaController.allMediaAlbumEntry;
-        } else {
-            albumEntry = MediaController.allPhotosAlbumEntry;
+    private GalleryAlbum galleryAlbum(GallerySnapshot snapshot) {
+        if (snapshot == null) {
+            return null;
         }
-        if (albumEntry == null) {
+        return shouldLoadAllMedia() ? snapshot.allMedia : snapshot.allPhotos;
+    }
+
+    /** Holds the layout weakly, as the NotificationCenter observer it replaces did: the store outlives alerts. */
+    private static final class GalleryListener implements GalleryStore.Listener {
+        private final WeakReference<ChatAttachAlertPhotoLayout> layout;
+
+        GalleryListener(ChatAttachAlertPhotoLayout layout) {
+            this.layout = new WeakReference<>(layout);
+        }
+
+        @Override
+        public void onGalleryUpdate(GallerySnapshot previous, GallerySnapshot current, Object prepared, int[] guids) {
+            final ChatAttachAlertPhotoLayout l = layout.get();
+            if (l == null) {
+                GalleryStore.getInstance().removeListener(this);
+                return;
+            }
+            l.onGalleryUpdate(current);
+        }
+    }
+
+    private void onGalleryUpdate(GallerySnapshot current) {
+        if (adapter == null) {
+            return;
+        }
+        if (current == gallery && pendingGallery == null) {
+            return;
+        }
+        pendingGallery = current;
+        AndroidUtilities.cancelRunOnUIThread(pendingGalleryRunnable);
+        applyPendingGallery();
+    }
+
+    private void applyPendingGallery() {
+        if (pendingGallery == null) {
+            return;
+        }
+        if (PhotoViewer.getInstance().isVisible() && !MediaController.forceBroadcastNewPhotos) {
+            // the open viewer indexes the photo list it was given: the grid follows once it closes
+            AndroidUtilities.runOnUIThread(pendingGalleryRunnable, 500);
+            return;
+        }
+        final GallerySnapshot current = pendingGallery;
+        pendingGallery = null;
+        applyGallery(current);
+    }
+
+    /** More inserted and removed rows than this: the grid is rebound as a whole instead of animating each change. */
+    private static final int GALLERY_DIFF_LIMIT = 300;
+
+    private void applyGallery(GallerySnapshot current) {
+        final GalleryAlbum oldSelected = selectedAlbumEntry;
+        final boolean selectedWasGallery = selectedAlbumEntry == galleryAlbumEntry;
+        final Object[] oldKeys = adapter.itemKeys();
+        // The grid's scroll is also the height of the sheet: nothing on screen may move when rows change.
+        // The first visible cell stays at its offset. Scrolled into the album, that is the same photo; at
+        // the top (camera, first row) it is the same position, so the sheet stays and a new photo shows first.
+        int anchorPosition = RecyclerView.NO_POSITION;
+        GalleryItem anchorItem = null;
+        int anchorOffset = 0;
+        final int firstVisible = layoutManager.findFirstVisibleItemPosition();
+        final View firstView = firstVisible != RecyclerView.NO_POSITION ? layoutManager.findViewByPosition(firstVisible) : null;
+        if (firstView != null) {
+            anchorPosition = firstVisible;
+            anchorOffset = layoutManager.getDecoratedTop(firstView) - gridView.getPaddingTop();
+            if (firstVisible < oldKeys.length && oldKeys[firstVisible] instanceof GalleryItem
+                && selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0 && oldKeys[firstVisible] != selectedAlbumEntry.items[0]) {
+                anchorItem = (GalleryItem) oldKeys[firstVisible];
+            }
+        }
+
+        gallery = current;
+        // selected rows that were deleted stay selected, as they always did; entries of changed rows follow them
+        photoPool.sync(current, entry -> selectedPhotos.containsValue(entry));
+        galleryAlbumEntry = galleryAlbum(current);
+        if (selectedAlbumEntry == null || selectedWasGallery || parentAlert != null && parentAlert.isStickerMode) {
+            selectedAlbumEntry = galleryAlbumEntry;
+        } else {
+            final GalleryAlbum same = current.findAlbum(selectedAlbumEntry);
+            selectedAlbumEntry = same != null ? same : galleryAlbumEntry;
+            if (same == null) {
+                dropDown.setText(LocaleController.getString(R.string.ChatGallery));
+            }
+        }
+        loading = false;
+        progressView.showTextView();
+
+        final boolean sameAlbum = oldSelected != null && selectedAlbumEntry != null && oldSelected.sameAlbum(selectedAlbumEntry);
+        // the diff keeps cells in place on screen; a layout that is not shown is simply rebound, as its
+        // RecyclerView may not have seen the last state the keys come from
+        final boolean shown = gridView.isAttachedToWindow() && parentAlert.isShowing() && parentAlert.getCurrentAttachLayout() == this;
+        final GalleryDiff albumDiff = sameAlbum && shown ? GalleryDiff.compute(oldSelected.items, selectedAlbumEntry.items) : null;
+        final Object[] newKeys = adapter.itemKeys();
+        if (albumDiff != null && albumDiff.removed + albumDiff.inserted <= GALLERY_DIFF_LIMIT) {
+            DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                @Override
+                public int getOldListSize() {
+                    return oldKeys.length;
+                }
+
+                @Override
+                public int getNewListSize() {
+                    return newKeys.length;
+                }
+
+                @Override
+                public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                    final Object a = oldKeys[oldItemPosition], b = newKeys[newItemPosition];
+                    if (a instanceof GalleryItem && b instanceof GalleryItem) {
+                        return ((GalleryItem) a).sameRow((GalleryItem) b);
+                    }
+                    return a == b || a instanceof Integer && a.equals(b);
+                }
+
+                @Override
+                public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                    final Object a = oldKeys[oldItemPosition], b = newKeys[newItemPosition];
+                    return a == b || a instanceof Integer && a.equals(b);
+                }
+            }, false).dispatchUpdatesTo(adapter);
+            // cells keep their place but not their bindings: each cell holds its index in its tags (the viewer,
+            // checks and order numbers look cells up by it) and the last-cell flag; the grid has no item
+            // animator, so this rebind of the visible cells does not flash
+            adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        } else {
+            adapter.notifyDataSetChanged();
+        }
+        if (anchorPosition != RecyclerView.NO_POSITION && sameAlbum && shown) {
+            int position = anchorPosition;
+            if (anchorItem != null) {
+                for (int p = 0; p < newKeys.length; p++) {
+                    if (newKeys[p] instanceof GalleryItem && ((GalleryItem) newKeys[p]).sameRow(anchorItem)) {
+                        position = p;
+                        break;
+                    }
+                }
+            }
+            if (position < newKeys.length) {
+                layoutManager.scrollToPositionWithOffset(position, anchorOffset);
+            }
+        }
+        cameraAttachAdapter.notifyDataSetChanged();
+        updateAlbumsDropDown();
+    }
+
+    public void loadGalleryPhotos() {
+        if (GalleryStore.getInstance().snapshot() == null) {
             MediaController.loadGalleryPhotosAlbums(0);
         }
     }
@@ -3440,7 +3620,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (selectedAlbumEntry == galleryAlbumEntry) {
                 dropDown.setText(LocaleController.getString(R.string.ChatGallery));
             } else {
-                dropDown.setText(selectedAlbumEntry.bucketName);
+                dropDown.setText(selectedAlbumEntry.name);
             }
             adapter.notifyDataSetChanged();
             cameraAttachAdapter.notifyDataSetChanged();
@@ -3634,7 +3814,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     public void onDestroy() {
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cameraInitied);
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.albumsDidLoad);
+        GalleryStore.getInstance().removeListener(galleryListener);
+        // a gallery waiting for the viewer to close must not reach the shared pool from a closed layout
+        AndroidUtilities.cancelRunOnUIThread(pendingGalleryRunnable);
+        pendingGallery = null;
     }
 
     @Override
@@ -3727,8 +3910,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             cameraView.setAlpha(mediaEnabled ? 1.0f : 0.2f);
             cameraView.setEnabled(mediaEnabled);
         }
+        gallery = GalleryStore.getInstance().snapshot();
+        pendingGallery = null;
+        AndroidUtilities.cancelRunOnUIThread(pendingGalleryRunnable);
         if ((parentAlert.baseFragment instanceof ChatActivity || parentAlert.getChat() != null) && parentAlert.avatarPicker == 0) {
-            galleryAlbumEntry = MediaController.allMediaAlbumEntry;
+            galleryAlbumEntry = gallery != null ? gallery.allMedia : null;
             if (mediaEnabled) {
                 progressView.setText(LocaleController.getString(R.string.NoPhotos));
                 progressView.setLottie(0, 0, 0);
@@ -3744,22 +3930,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             }
         } else {
-            if (shouldLoadAllMedia()) {
-                galleryAlbumEntry = MediaController.allMediaAlbumEntry;
-            } else {
-                galleryAlbumEntry = MediaController.allPhotosAlbumEntry;
-            }
+            galleryAlbumEntry = galleryAlbum(gallery);
         }
         if (Build.VERSION.SDK_INT >= 23) {
             noGalleryPermissions = isNoGalleryPermissions();
         }
-        if (galleryAlbumEntry != null) {
-            for (int a = 0; a < Math.min(100, galleryAlbumEntry.photos.size()); a++) {
-                MediaController.PhotoEntry photoEntry = galleryAlbumEntry.photos.get(a);
-                photoEntry.reset();
-            }
-        }
         clearSelectedPhotos();
+        // a new picking session: edits of the previous one (also of photos left unselected) are gone with their
+        // entries. Not while a viewer is open: an alert opened from it (paint "add image") is a nested session,
+        // and the viewer of the outer one still edits these entries
+        if (!PhotoViewer.getInstance().isVisible()) {
+            photoPool.clear();
+        }
         updatePhotosCounter(false);
         cameraPhotoLayoutManager.scrollToPositionWithOffset(0, 1000000);
         layoutManager.scrollToPositionWithOffset(0, 1000000);
@@ -3767,7 +3949,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         dropDown.setText(LocaleController.getString(R.string.ChatGallery));
 
         selectedAlbumEntry = galleryAlbumEntry;
-        if (selectedAlbumEntry != null) {
+        if (selectedAlbumEntry != null || gallery != null) {
+            // a loaded gallery without this album (no photos at all, a photo picker with videos only) shows "no photos"
             loading = false;
             if (progressView != null) {
                 progressView.showTextView();
@@ -4251,45 +4434,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.albumsDidLoad) {
-            if (adapter != null) {
-                if (shouldLoadAllMedia()) {
-                    galleryAlbumEntry = MediaController.allMediaAlbumEntry;
-                } else {
-                    galleryAlbumEntry = MediaController.allPhotosAlbumEntry;
-                }
-                if (selectedAlbumEntry == null || parentAlert != null && parentAlert.isStickerMode) {
-                    selectedAlbumEntry = galleryAlbumEntry;
-                } else if (shouldLoadAllMedia()) {
-                    for (int a = 0; a < MediaController.allMediaAlbums.size(); a++) {
-                        MediaController.AlbumEntry entry = MediaController.allMediaAlbums.get(a);
-                        if (entry.bucketId == selectedAlbumEntry.bucketId && entry.videoOnly == selectedAlbumEntry.videoOnly) {
-                            selectedAlbumEntry = entry;
-                            break;
-                        }
-                    }
-                }
-                loading = false;
-                progressView.showTextView();
-                adapter.notifyDataSetChanged();
-                cameraAttachAdapter.notifyDataSetChanged();
-                if (!selectedPhotosOrder.isEmpty() && galleryAlbumEntry != null) {
-                    for (int a = 0, N = selectedPhotosOrder.size(); a < N; a++) {
-                        Integer imageId = (Integer) selectedPhotosOrder.get(a);
-                        Object currentEntry = selectedPhotos.get(imageId);
-                        MediaController.PhotoEntry entry = galleryAlbumEntry.photosByIds.get(imageId);
-                        if (entry != null) {
-                            if (currentEntry instanceof MediaController.PhotoEntry) {
-                                MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) currentEntry;
-                                entry.copyFrom(photoEntry);
-                            }
-                            selectedPhotos.put(imageId, entry);
-                        }
-                    }
-                }
-                updateAlbumsDropDown();
-            }
-        } else if (id == NotificationCenter.cameraInitied) {
+        if (id == NotificationCenter.cameraInitied) {
             checkCamera(false);
         }
     }
@@ -4333,7 +4478,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             isInFastScroll = false;
             if (listView != null) {
                 for (int a = 0, N = listView.getChildCount(); a < N; a++) {
-                    listView.getChildAt(a).invalidate();
+                    final View child = listView.getChildAt(a);
+                    if (child instanceof PhotoAttachPhotoCell) {
+                        ((PhotoAttachPhotoCell) child).onParentFastScrollFinished();
+                    }
+                    child.invalidate();
                 }
             }
         }
@@ -4427,6 +4576,38 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 cell.setStarsPrice(photoEntry.starsAmount, selectedPhotos.size() > 1);
             });
             return new RecyclerListView.Holder(cell);
+        }
+
+        /**
+         * What sits at each position, for diffing two states of the grid: the row key for gallery photos,
+         * the object for photos just taken, the view type for everything else. Creates no entries.
+         */
+        Object[] itemKeys() {
+            final int count = getItemCount();
+            final Object[] keys = new Object[count];
+            for (int position = 0; position < count; position++) {
+                final int type = getItemViewType(position);
+                Object key = null;
+                if (type == 0) {
+                    int index = position;
+                    if (hasCameraSpaceRow && index > itemsPerRow) {
+                        index--;
+                    }
+                    if (needCamera && selectedAlbumEntry == galleryAlbumEntry) {
+                        index--;
+                    }
+                    if (showAvatarConstructor) {
+                        index--;
+                    }
+                    if (index >= 0 && index < cameraPhotos.size()) {
+                        key = cameraPhotos.get(index);
+                    } else if (selectedAlbumEntry != null && index >= cameraPhotos.size() && index - cameraPhotos.size() < selectedAlbumEntry.items.length) {
+                        key = selectedAlbumEntry.items[index - cameraPhotos.size()];
+                    }
+                }
+                keys[position] = key != null ? key : Integer.valueOf(-1 - type);
+            }
+            return keys;
         }
 
         private MediaController.PhotoEntry getPhoto(int position) {
@@ -4614,7 +4795,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (!noGalleryPermissions) {
                 count += cameraPhotos.size();
                 if (selectedAlbumEntry != null) {
-                    count += selectedAlbumEntry.photos.size();
+                    count += selectedAlbumEntry.items.length;
                 }
             }
             photosEndRow = count;
@@ -4702,11 +4883,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (position <= photosStartRow) {
                     if (!cameraPhotos.isEmpty()) {
                         entry = (MediaController.PhotoEntry) cameraPhotos.get(0);
-                    } else if (selectedAlbumEntry != null && selectedAlbumEntry.photos != null) {
-                        entry = selectedAlbumEntry.photos.get(0);
+                    } else if (selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0) {
+                        entry = photoPool.get(selectedAlbumEntry.items[0]);
                     }
-                } else if (!selectedAlbumEntry.photos.isEmpty()){
-                    entry = selectedAlbumEntry.photos.get(selectedAlbumEntry.photos.size() - 1);
+                } else if (selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0) {
+                    entry = photoPool.get(selectedAlbumEntry.items[selectedAlbumEntry.items.length - 1]);
                 }
             }
             if (entry != null) {
@@ -4721,7 +4902,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         @Override
         public boolean fastScrollIsVisible(RecyclerListView listView) {
-            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && !selectedAlbumEntry.photos.isEmpty()) && parentAlert.pinnedToTop && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT;
+            return (!cameraPhotos.isEmpty() || selectedAlbumEntry != null && selectedAlbumEntry.items.length > 0) && parentAlert.pinnedToTop && getTotalItemsCount() > SHOW_FAST_SCROLL_MIN_COUNT;
         }
 
         @Override
@@ -4846,7 +5027,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             c.restore();
 
-            gridView.invalidate();
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                // no onDescendantInvalidated below O: a new preview frame can't be noticed, so redraw every frame
+                gridView.invalidate();
+            }
         }
 
 
@@ -4926,6 +5110,16 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         public void showTexture(boolean show, boolean animated) {
             super.showTexture(show, animated);
             gridView.invalidate();
+        }
+
+        @Override
+        public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
+            super.onDescendantInvalidated(child, target);
+            // while the camera is a grid cell, CameraViewItemDecoration draws it: a new preview frame
+            // or a texture animation has to redraw the grid
+            if (!cameraOpened && !cameraAnimationInProgress) {
+                gridView.invalidate();
+            }
         }
 
         @Override

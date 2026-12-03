@@ -245,17 +245,6 @@ add_library(voipandroid STATIC
         tgcalls/tgcalls/platform/android/VideoCameraCapturer.cpp
         tgcalls/tgcalls/platform/android/AndroidContext.cpp
         tgcalls/tgcalls/platform/android/VideoCapturerInterfaceImpl.cpp
-        voip/legacy_adm/audio_manager.cc
-        voip/legacy_adm/audio_record_jni.cc
-        voip/legacy_adm/audio_screen_record_jni.cc
-        voip/legacy_adm/audio_merged_screen_record_jni.cc
-        voip/legacy_adm/audio_track_jni.cc
-        voip/legacy_adm/build_info.cc
-        voip/legacy_adm/opensles_common.cc
-        voip/legacy_adm/opensles_player.cc
-        voip/legacy_adm/opensles_recorder.cc
-        voip/legacy_adm/legacy_jvm_android.cc
-        voip/legacy_adm/legacy_audio_device_module.cc
         voip/org_telegram_messenger_voip_Instance.cpp
         voip/GroupBroadcastCoordinator.cpp
         voip/broadcast/BroadcastAudioClock.cpp

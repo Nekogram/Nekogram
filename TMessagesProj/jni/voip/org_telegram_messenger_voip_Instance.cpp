@@ -37,7 +37,6 @@
 
 #include "e2e_api.h"
 #include "CallAudioDeviceModule.h"
-#include "legacy_adm/legacy_audio_device_module.h"
 
 using namespace tgcalls;
 
@@ -534,7 +533,6 @@ void initWebRTC(JNIEnv *env) {
     env->GetJavaVM(&vm);
     webrtc::InitAndroid(vm);
     webrtc::JVM::Initialize(vm);
-    webrtc::legacy_adm::InitializeLegacyAudioDevice(vm);
     webrtc::InitializeSSL();
     tgvoip::InitCallAudioDevice(env);
     webrtcLoaded = true;

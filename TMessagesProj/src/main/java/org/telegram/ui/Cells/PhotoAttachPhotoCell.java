@@ -299,6 +299,12 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         return fastScrollDelegate != null && fastScrollDelegate.isInFastScroll();
     }
 
+    public void onParentFastScrollFinished() {
+        if (allowLivePhotos && photoEntry != null) {
+            photoEntry.loadLivePhoto(onLivePhotoLoaded);
+        }
+    }
+
     public boolean canRevealSpoiler() {
         return hasSpoiler && spoilerRevealProgress == 0f && (photoEntry == null || !photoEntry.isAttachSpoilerRevealed);
     }
@@ -513,10 +519,14 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     public void setPhotoEntry(MediaController.PhotoEntry entry, boolean selectedMultiple, boolean needCheckShow, boolean last, boolean allowLivePhotos) {
         pressed = false;
+        if (photoEntry != null && photoEntry != entry) {
+            photoEntry.cancelLoadLivePhoto(onLivePhotoLoaded);
+        }
         photoEntry = entry;
         isLast = last;
         this.allowLivePhotos = allowLivePhotos;
-        if (allowLivePhotos) {
+        // during a fast-scroll drag the cell shows this photo for a frame or two: the parse waits for the drag to end
+        if (allowLivePhotos && !isParentDoFastScroll()) {
             photoEntry.loadLivePhoto(onLivePhotoLoaded);
         }
         if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {

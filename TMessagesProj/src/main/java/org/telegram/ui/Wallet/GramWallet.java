@@ -411,6 +411,10 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     private void applyConfirmedTransaction(TL_wallet.walletTransaction pending, TL_wallet.walletTransaction remote) {
+        // a staking send confirmed as a plain transfer to the pool (the stream, an index that hasn't classified it yet)
+        // stays the staking operation with its net amount until the server lists it as one
+        final boolean keepStaking = pending.peer instanceof TL_wallet.walletTransactionPeerStaking
+                && !(remote.peer instanceof TL_wallet.walletTransactionPeerStaking);
         pending.id = remote.id;
         pending.incoming = remote.incoming;
         pending.gasless = remote.gasless;
@@ -418,14 +422,14 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         pending.key_change = remote.key_change;
         pending.comment_encrypted = remote.comment_encrypted;
         pending.comment_encrypted_preparing = false;
-        pending.amount = remote.amount;
+        if (!keepStaking) pending.amount = remote.amount;
         pending.fee = remote.fee;
         pending.date = remote.date;
         // the gift put on a pending gift operation's row (PreparedMessage.withPending) stays only while the confirmed
         // row is a gift operation too: on a plain transfer it would read as the gift sent to that address
         final boolean dropPendingGift = pending.peer instanceof TL_wallet.walletTransactionPeerOnchainGift
                 && !(remote.peer instanceof TL_wallet.walletTransactionPeerOnchainGift);
-        pending.peer = mergeRecipientPeer(pending.peer, remote.peer);
+        if (!keepStaking) pending.peer = mergeRecipientPeer(pending.peer, remote.peer);
         pending.comment = remote.comment;
         pending.tx_hash = remote.tx_hash;
         if (remote.nft != null) pending.nft = remote.nft;
@@ -441,6 +445,22 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             nfts.onTransferUpdated(pending);
             nfts.invalidate();
         }
+    }
+
+    /** A staking operation sent from this device that the server hasn't confirmed yet. */
+    public boolean hasPendingStaking() {
+        for (TL_wallet.walletTransaction t : pendingTransactions) {
+            if (t.pending && t.peer instanceof TL_wallet.walletTransactionPeerStaking) return true;
+        }
+        return false;
+    }
+
+    /** A send from this device that the server hasn't confirmed yet: the balance it reports doesn't include it. */
+    public boolean hasPendingOutgoing() {
+        for (TL_wallet.walletTransaction t : pendingTransactions) {
+            if (t.pending && !t.incoming) return true;
+        }
+        return false;
     }
 
     public void invalidateState() {
@@ -1729,6 +1749,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         private TL_stars.StarGift pendingGift;
         /** See {@link #asTopUp}. */
         private boolean topUp;
+        /** See {@link #withPendingStaking}. */
+        private TL_wallet.WalletStakingAction pendingStaking;
+        private long pendingStakingAmount;
         /**
          * wallet.sendTransfer with this message went to the server: from then on a failed send may still have been
          * broadcast, so it is not "nothing sent" any more.
@@ -1769,6 +1792,16 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public PreparedMessage withPending(TL_wallet.WalletOnchainGiftAction action, TL_stars.StarGift gift) {
             this.pendingAction = action;
             this.pendingGift = gift;
+            return this;
+        }
+
+        /**
+         * A staking operation: the pending row is drawn like the server's walletTransactionPeerStaking one with this
+         * action and amount (net: the pool's gas reserve isn't shown), not as a transfer to the pool or the jetton wallet.
+         */
+        public PreparedMessage withPendingStaking(TL_wallet.WalletStakingAction action, long amount) {
+            this.pendingStaking = action;
+            this.pendingStakingAmount = amount;
             return this;
         }
 
@@ -2048,6 +2081,12 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         transaction.peer = peer;
                         transaction.nft = pendingGiftItem(prepared.pendingGift);
                         transaction.amount = pendingGiftAmount(peer.action, amount);
+                    } else if (prepared != null && prepared.pendingStaking != null) {
+                        final TL_wallet.walletTransactionPeerStaking peer = new TL_wallet.walletTransactionPeerStaking();
+                        peer.action = prepared.pendingStaking;
+                        peer.address = address;
+                        transaction.peer = peer;
+                        transaction.amount = prepared.pendingStakingAmount;
                     } else if (raw != null && collectible != null) {
                         // Server-prepared deposit: the destination is the gift contract, show it like server's gift transfer.
                         final TL_wallet.walletTransactionPeerTelegramGift peer = new TL_wallet.walletTransactionPeerTelegramGift();
@@ -3247,6 +3286,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         private final HashMap<String, String> streamTraces = new HashMap<>(); // transaction id -> trace, until finalized
         // stream id -> row that represents it; a signed send keeps its own object, whose id becomes the server id later
         private final HashMap<String, TL_wallet.walletTransaction> streamRows = new HashMap<>();
+        // trace -> this device's staking send in it: the pool's refunds and payouts in that trace are part of its row
+        private final HashMap<String, TL_wallet.walletTransaction> stakingTraces = new HashMap<>();
 
         private void onStreamEvent(JSONObject event) {
             final String type = event.optString("type");
@@ -3263,6 +3304,17 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             boolean updated = false;
             final ArrayList<String> skippedIds = new ArrayList<>();
             TL_wallet.walletTransaction signedRow = null;
+            final String trace = event.optString("trace_external_hash_norm");
+            for (int i = 0; i < array.length(); ++i) {
+                // the stream describes a staking trace as plain transfers: the send keeps its staking row (see
+                // reconcileSignedTransaction), so find it before the pool's messages back to the wallet come
+                final JSONObject transaction = array.optJSONObject(i);
+                if (transaction == null || TextUtils.isEmpty(trace) || stakingTraces.containsKey(trace)) continue;
+                final TL_wallet.walletTransaction converted = fromStreamTransaction(transaction, event);
+                final TL_wallet.walletTransaction staking = converted != null ? pendingStakingSend(converted) : null;
+                if (staking != null) stakingTraces.put(trace, staking);
+            }
+            final TL_wallet.walletTransaction stakingSend = TextUtils.isEmpty(trace) ? null : stakingTraces.get(trace);
             for (int i = 0; i < array.length(); ++i) {
                 final JSONObject transaction = array.optJSONObject(i);
                 if (transaction == null || transaction.optBoolean("emulated")
@@ -3272,6 +3324,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final TL_wallet.walletTransaction converted = fromStreamTransaction(transaction, event);
                 if (converted == null) {
                     skippedIds.add(id);
+                    continue;
+                }
+                if (stakingSend != null && converted.incoming) {
+                    // one trace, one row: the server may list the trace under this transaction
+                    if (!streamRows.containsKey(id)) streamRows.put(id, stakingSend);
                     continue;
                 }
                 final TL_wallet.walletTransaction signed = reconcileSignedTransaction(converted);
@@ -3459,6 +3516,19 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             return false;
         }
 
+        /** This device's staking send that {@code remote} is, without confirming it. */
+        private TL_wallet.walletTransaction pendingStakingSend(TL_wallet.walletTransaction remote) {
+            if (remote.incoming) return null;
+            for (TL_wallet.walletTransaction pending : pendingTransactions) {
+                if (pending.incoming || !(pending.peer instanceof TL_wallet.walletTransactionPeerStaking)) continue;
+                if (sameTransactionHash(pending.gaslessMessageBodyHash, remote.gaslessMessageBodyHash)
+                        || sameTransactionHash(pending.normalMessageBodyHash, remote.normalMessageBodyHash)) {
+                    return pending;
+                }
+            }
+            return null;
+        }
+
         private TL_wallet.walletTransaction reconcileSignedTransaction(TL_wallet.walletTransaction remote) {
             if (remote.incoming) return null;
             for (TL_wallet.walletTransaction pending : new ArrayList<>(pendingTransactions)) {
@@ -3466,7 +3536,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final boolean normal = sameTransactionHash(pending.normalMessageBodyHash, remote.normalMessageBodyHash);
                 if (pending.incoming || !(gasless || normal)) continue;
                 remote.gasless = gasless;
-                if (remote.nft == null && pending.nft != null) {
+                if (remote.nft == null && pending.nft != null && !(pending.peer instanceof TL_wallet.walletTransactionPeerStaking)) {
                     // The stream describes the TON message to the NFT contract, not the
                     // collectible transfer. Retain the signed send's display metadata.
                     remote.nft = pending.nft;

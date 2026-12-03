@@ -20,6 +20,7 @@ public sealed class TlGen_messages_SponsoredMessages : TlGen_Object {
     public val posts_between: Int?,
     public val start_delay: Int?,
     public val between_delay: Int?,
+    public val first_after_posts: Int?,
     public val messages: List<TlGen_SponsoredMessage>,
     public val chats: List<TlGen_Chat>,
     public val users: List<TlGen_User>,
@@ -30,6 +31,7 @@ public sealed class TlGen_messages_SponsoredMessages : TlGen_Object {
         if (posts_between != null) result = result or 1U
         if (start_delay != null) result = result or 2U
         if (between_delay != null) result = result or 4U
+        if (first_after_posts != null) result = result or 8U
         return result
       }
 
@@ -39,13 +41,14 @@ public sealed class TlGen_messages_SponsoredMessages : TlGen_Object {
       posts_between?.let { stream.writeInt32(it) }
       start_delay?.let { stream.writeInt32(it) }
       between_delay?.let { stream.writeInt32(it) }
+      first_after_posts?.let { stream.writeInt32(it) }
       TlGen_Vector.serialize(stream, messages)
       TlGen_Vector.serialize(stream, chats)
       TlGen_Vector.serialize(stream, users)
     }
 
     public companion object {
-      public const val MAGIC: UInt = 0xFFDA656DU
+      public const val MAGIC: UInt = 0x9AA4CE9FU
     }
   }
 }

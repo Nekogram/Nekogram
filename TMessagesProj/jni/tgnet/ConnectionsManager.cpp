@@ -20,6 +20,7 @@
 #include <string>
 #include <cinttypes>
 #include "ConnectionsManager.h"
+#include "EngineHost.h"
 #include "DownloadRequestBudget.h"
 #include "FileLog.h"
 #include "EventObject.h"
@@ -44,7 +45,6 @@ jmethodID jclass_ByteBuffer_allocateDirect = nullptr;
 #endif
 
 static bool done = false;
-static constexpr int32_t MAX_CAPTCHA_CHECKS = 5;
 
 ConnectionsManager::ConnectionsManager(int32_t instance) {
     instanceNum = instance;
@@ -204,6 +204,9 @@ void ConnectionsManager::checkPendingTasks() {
 
 void ConnectionsManager::select() {
     checkPendingTasks();
+    if (engineMode && !engine->proxyChecks.empty()) {
+        engineCheckProxyTimeouts();
+    }
     int eventsCount = epoll_wait(epolFd, epollEvents, 128, callEvents(getCurrentTimeMonotonicMillis()));
     checkPendingTasks();
     int64_t now = getCurrentTimeMonotonicMillis();
@@ -219,7 +222,7 @@ void ConnectionsManager::select() {
     }
 
     Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
-    if (pushConnectionEnabled) {
+    if (pushConnectionEnabled && !engineMode) {
         if ((sendingPushPing && llabs(now - lastPushPingTime) >= 30000) || llabs(now - lastPushPingTime) >= nextPingTimeOffset + 10000) {
             lastPushPingTime = 0;
             sendingPushPing = false;
@@ -245,6 +248,18 @@ void ConnectionsManager::select() {
 
     if (lastPauseTime != 0 && llabs(now - lastPauseTime) >= nextSleepTimeout) {
         bool dontSleep = !requestingSaltsForDc.empty();
+        if (!dontSleep && engineMode) {
+            // A request sent in the last 30 s keeps the engine's sessions awake: pausing one closes its connection,
+            // unlike tgnet's sleep, which leaves sockets opened during it alone. An older one does not, so a network
+            // that carries nothing (Doze, a captive portal) lets tgnet sleep; the engine keeps the request and sends
+            // it again when its session is resumed.
+            for (auto &runningRequest : runningRequests) {
+                if (runningRequest->engineRequestId != 0 && now - runningRequest->startTimeMillis < 30000) {
+                    dontSleep = true;
+                    break;
+                }
+            }
+        }
         if (!dontSleep) {
             for (auto & runningRequest : runningRequests) {
                 Request *request = runningRequest.get();
@@ -269,6 +284,9 @@ void ConnectionsManager::select() {
                 for (auto & dc : datacenters) {
                     dc.second->suspendConnections(false);
                 }
+                if (engineMode) {
+                    engineSetPaused(true);
+                }
             }
             networkPaused = true;
             return;
@@ -279,6 +297,9 @@ void ConnectionsManager::select() {
     }
     if (networkPaused) {
         networkPaused = false;
+        if (engineMode) {
+            engineSetPaused(false);
+        }
         for (auto & dc : datacenters) {
             if (dc.second->isHandshaking(false)) {
                 dc.second->createGenericConnection()->connect();
@@ -292,7 +313,20 @@ void ConnectionsManager::select() {
     if (delegate != nullptr) {
         delegate->onUpdate(instanceNum);
     }
-    if (datacenter != nullptr) {
+    if (engineMode) {
+        engineCheckReachability();
+    }
+    if (datacenter != nullptr && engineMode) {
+        // The engine pings and makes temporary keys itself.
+        if (datacenter->hasPermanentAuthKey()) {
+            if (abs((int32_t) (now / 1000) - lastDcUpdateTime) >= DC_UPDATE_TIME) {
+                updateDcSettings(0, false, false);
+            }
+            processRequestQueue(0, 0);
+        } else {
+            engineMakeAuthKey(datacenter);
+        }
+    } else if (datacenter != nullptr) {
         if (datacenter->hasAuthKey(ConnectionTypeGeneric, 1)) {
             if (llabs(now - lastPingTime) >= (testBackend ? 2000 : 19000)) {
                 lastPingTime = now;
@@ -350,7 +384,14 @@ void *ConnectionsManager::ThreadProc(void *data) {
 #ifdef ANDROID
     javaVm->AttachCurrentThread(&jniEnv[networkManager->instanceNum], nullptr);
 #endif
-    if (networkManager->currentUserId != 0 && networkManager->pushConnectionEnabled) {
+    if (networkManager->engineMode && networkManager->delegate != nullptr) {
+        // tgnet adds these to its own initConnection (wrapInLayer); the engine writes initConnection itself. Device
+        // facts, the same for every account: the last account to start sets them for the process.
+        int32_t initFlags = networkManager->delegate->getInitFlags(networkManager->instanceNum);
+        mt_set_init_connection_flags(initFlags);
+        if (LOGS_ENABLED) DEBUG_D("account%d: engine initConnection flags 0x%x", networkManager->instanceNum, initFlags);
+    }
+    if (networkManager->currentUserId != 0 && networkManager->pushConnectionEnabled && !networkManager->engineMode) {
         Datacenter *datacenter = networkManager->getDatacenterWithId(networkManager->currentDatacenterId);
         if (datacenter != nullptr) {
             datacenter->createPushConnection()->setSessionId(networkManager->pushSessionId);
@@ -662,6 +703,9 @@ void ConnectionsManager::cleanUp(bool resetKeys, int32_t datacenterId) {
                 request->onComplete(nullptr, error, 0, 0, request->messageId, dcId);
                 delete error;
             }
+            if (engineMode) {
+                engineCancelRequest(request);
+            }
             DEBUG_D("1) erase request %d 0x%" PRIx64, request->requestToken, request->messageId);
             iter = runningRequests.erase(iter);
         }
@@ -676,6 +720,20 @@ void ConnectionsManager::cleanUp(bool resetKeys, int32_t datacenterId) {
             }
             datacenter.second->recreateSessions(HandshakeTypeAll);
             datacenter.second->authorized = false;
+        }
+        if (engineMode) {
+            engineDestroySessions(datacenterId);
+            if (resetKeys) {
+                // Shared temporary keys are bound to the permanent keys just dropped.
+                for (auto iter = engine->temporaryKeys.begin(); iter != engine->temporaryKeys.end();) {
+                    if (datacenterId == -1 || (uint32_t) (iter->first >> 1) == (uint32_t) datacenterId) {
+                        iter = engine->temporaryKeys.erase(iter);
+                    } else {
+                        iter++;
+                    }
+                }
+                engineSaveTemporaryKeys();
+            }
         }
         if (datacenterId == -1) {
             sessionsToDestroy.clear();
@@ -1105,6 +1163,289 @@ TLObject *ConnectionsManager::TLdeserializeInternal(TLObject *request, uint32_t 
     return object;
 }
 
+bool ConnectionsManager::processRequestResult(Request *request, std::unique_ptr<TLObject> &responseResult, Datacenter *datacenter, bool mediaConnection, int32_t networkType, int64_t timeMessage, uint32_t &retryRequestsFromDatacenter, uint32_t &retryRequestsConnections) {
+    bool hasResult = responseResult != nullptr;
+    RpcError *error = nullptr;
+    bool discardResponse = false;
+    bool isError = false;
+    bool allowInitConnection = true;
+
+    if (request->onCompleteRequestCallback != nullptr) {
+        TL_error *implicitError = nullptr;
+        NativeByteBuffer *unpacked_data = nullptr;
+        TLObject *result = responseResult.get();
+        if (typeid(*result) == typeid(TL_gzip_packed)) {
+            auto innerResponse = (TL_gzip_packed *) result;
+            unpacked_data = decompressGZip(innerResponse->packed_data.get());
+            TLObject *object = TLdeserialize(request->rawRequest, unpacked_data->limit(), unpacked_data);
+            if (object != nullptr) {
+                responseResult = std::unique_ptr<TLObject>(object);
+            } else {
+                responseResult = std::unique_ptr<TLObject>(nullptr);
+            }
+        }
+
+        hasResult = responseResult != nullptr;
+        error = hasResult ? dynamic_cast<RpcError *>(responseResult.get()) : nullptr;
+        TL_error *error2 = hasResult ? dynamic_cast<TL_error *>(responseResult.get()) : nullptr;
+        if (error != nullptr) {
+            allowInitConnection = false;
+            static std::string authRestart = "AUTH_RESTART";
+            static std::string authKeyPermEmpty = "AUTH_KEY_PERM_EMPTY";
+            static std::string workerBusy = "WORKER_BUSY_TOO_LONG_RETRY";
+            static std::string integrityCheckClassic = "INTEGRITY_CHECK_CLASSIC_";
+            static std::string captchaCheck = "RECAPTCHA_CHECK_";
+            bool processEvenFailed = error->error_code == 500 && error->error_message.find(authRestart) != std::string::npos;
+            bool isWorkerBusy = error->error_code == 500 && error->error_message.find(workerBusy) != std::string::npos;
+            if (LOGS_ENABLED) DEBUG_E("request %p rpc error %d: %s", request, error->error_code, error->error_message.c_str());
+
+            if (error->error_code == 401 && error->error_message.find(authKeyPermEmpty) != std::string::npos) {
+                discardResponse = true;
+                request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + 1);
+                request->startTime = 0;
+
+                // The engine rebinds or makes a temporary key itself (it surfaces this only for a CDN session).
+                if (!engineMode && !datacenter->isHandshaking(mediaConnection)) {
+                    datacenter->clearAuthKey(mediaConnection ? HandshakeTypeMediaTemp : HandshakeTypeTemp);
+                    saveConfig();
+                    datacenter->beginHandshake(mediaConnection ? HandshakeTypeMediaTemp : HandshakeTypeTemp, false);
+                }
+            } else if (error->error_code == 403 && error->error_message.find(integrityCheckClassic) != std::string::npos) {
+                discardResponse = true;
+                std::string err = error->error_message;
+                int index = err.find('_', integrityCheckClassic.size());
+                std::string project = err.substr(integrityCheckClassic.size(), index - integrityCheckClassic.size());
+                std::string nonce = err.substr(integrityCheckClassic.size() + project.size() + 1, err.size() - (integrityCheckClassic.size() + project.size() + 1));
+                request->awaitingIntegrityCheck = true;
+                request->awaitingCaptchaCheck = false;
+                request->startTime = 0;
+                request->startTimeMillis = 0;
+                if (delegate != nullptr) {
+                    delegate->onIntegrityCheckClassic(instanceNum, request->requestToken, project, nonce);
+                }
+            } else if (error->error_code == 403 && error->error_message.find(captchaCheck) != std::string::npos && request->captchaCheckGeneration < MAX_CAPTCHA_CHECKS && delegate != nullptr) {
+                discardResponse = true;
+                std::string err = error->error_message;
+                int index = err.find('_', captchaCheck.size());
+                std::string action = err.substr(captchaCheck.size(), index - captchaCheck.size());
+                std::string key_id = err.substr(captchaCheck.size() + action.size() + 2, err.size() - (captchaCheck.size() + action.size() + 1));
+                request->awaitingIntegrityCheck = false;
+                request->awaitingCaptchaCheck = true;
+                request->captchaCheckGeneration++;
+                request->startTime = 0;
+                request->startTimeMillis = 0;
+                if (delegate != nullptr) {
+                    delegate->onCaptchaCheck(instanceNum, request->requestToken, request->captchaCheckGeneration, action, key_id);
+                }
+            } else {
+                bool failServerErrors = (request->requestFlags & RequestFlagFailOnServerErrors) == 0 || processEvenFailed;
+                bool exceptFloodWait = (request->requestFlags & RequestFlagFailOnServerErrorsExceptFloodWait) != 0;
+                if (failServerErrors && (error->error_code == 500 || error->error_code < 0)) {
+                    static std::string waitFailed = "MSG_WAIT_FAILED";
+                    static std::string waitTimeout = "MSG_WAIT_TIMEOUT";
+                    if (error->error_message.find(waitFailed) != std::string::npos) {
+                        request->startTime = 0;
+                        request->startTimeMillis = 0;
+                        request->requestFlags |= RequestFlagResendAfter;
+                    } else {
+                        if (isWorkerBusy) {
+                            request->minStartTime = 0;
+                        } else {
+                            request->minStartTime = request->startTime + (request->serverFailureCount > 10 ? 10 : request->serverFailureCount);
+                        }
+                        request->serverFailureCount++;
+                    }
+                    discardResponse = true;
+                } else if (failServerErrors && error->error_code == -504) {
+                    discardResponse = (request->requestFlags & RequestFlagIgnoreFloodWait) == 0;
+                    request->failedByFloodWait = 2;
+                    request->startTime = 0;
+                    request->startTimeMillis = 0;
+                    request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + 2);
+                } else if (
+                    (failServerErrors || exceptFloodWait) &&
+                    error->error_code == 420 && (request->requestFlags & RequestFlagIgnoreFloodWait) == 0 &&
+                    error->error_message.find("STORY_SEND_FLOOD") == std::string::npos
+                ) {
+                    int32_t waitTime = 2;
+                    static std::string floodWait = "FLOOD_WAIT_";
+                    static std::string premiumFloodWait = "FLOOD_PREMIUM_WAIT_";
+                    static std::string slowmodeWait = "SLOWMODE_WAIT_";
+                    bool isPremiumFloodWait = false;
+                    discardResponse = true;
+                    if (error->error_message.find(premiumFloodWait) != std::string::npos) {
+                        isPremiumFloodWait = true;
+                        std::string num = error->error_message.substr(premiumFloodWait.size(), error->error_message.size() - premiumFloodWait.size());
+                        waitTime = atoi(num.c_str());
+                        if (waitTime <= 0) {
+                            waitTime = 2;
+                        }
+                    } else if (error->error_message.find(floodWait) != std::string::npos) {
+                        std::string num = error->error_message.substr(floodWait.size(), error->error_message.size() - floodWait.size());
+                        waitTime = atoi(num.c_str());
+                        if (waitTime <= 0) {
+                            waitTime = 2;
+                        }
+                    } else if (error->error_message.find(slowmodeWait) != std::string::npos) {
+                        std::string num = error->error_message.substr(slowmodeWait.size(), error->error_message.size() - slowmodeWait.size());
+                        waitTime = atoi(num.c_str());
+                        if (waitTime <= 0) {
+                            waitTime = 2;
+                        }
+                        discardResponse = false;
+                    }
+                    request->premiumFloodWait = isPremiumFloodWait;
+                    request->failedByFloodWait = waitTime;
+                    request->startTime = 0;
+                    request->startTimeMillis = 0;
+                    request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + waitTime);
+                    if (isPremiumFloodWait && delegate != nullptr) {
+                        delegate->onPremiumFloodWait(instanceNum, request->requestToken, (request->connectionType & ConnectionTypeUpload) != 0);
+                    }
+                } else if (failServerErrors && error->error_code == 400) {
+                    static std::string waitFailed = "MSG_WAIT_FAILED";
+                    static std::string bindFailed = "ENCRYPTED_MESSAGE_INVALID";
+                    static std::string waitTimeout = "MSG_WAIT_TIMEOUT";
+                    if (error->error_message.find(waitTimeout) != std::string::npos || error->error_message.find(waitFailed) != std::string::npos) {
+                        discardResponse = true;
+                        request->startTime = 0;
+                        request->startTimeMillis = 0;
+                        request->requestFlags |= RequestFlagResendAfter;
+                    } else if (error->error_message.find(bindFailed) != std::string::npos && typeid(*request->rawRequest) == typeid(TL_auth_bindTempAuthKey)) {
+                        int datacenterId;
+                        if (delegate != nullptr && getDatacenterWithId(DEFAULT_DATACENTER_ID) == datacenter) {
+                            delegate->onLogout(instanceNum);
+                            datacenterId = -1;
+                        } else {
+                            datacenterId = datacenter->getDatacenterId();
+                        }
+                        cleanUp(true, datacenterId);
+                    }
+                }
+            }
+            if (!discardResponse) {
+                implicitError = new TL_error();
+                implicitError->code = error->error_code;
+                implicitError->text = error->error_message;
+            }
+        } else if (error2 == nullptr) {
+            if (request->rawRequest == nullptr || responseResult == nullptr) {
+                allowInitConnection = false;
+                if (LOGS_ENABLED) DEBUG_E("rawRequest is null");
+                implicitError = new TL_error();
+                implicitError->code = -1000;
+                implicitError->text = "";
+            }
+
+            if (hasResult) {
+                // when receiving TL_rpc_answer_dropped_running, we want to still listen for a little for the response, as it may come
+                TL_rpc_answer_dropped_running* droppedRunning = dynamic_cast<TL_rpc_answer_dropped_running*>(responseResult.get());
+                if (droppedRunning != nullptr) {
+                    TL_rpc_drop_answer* dropAnswer = dynamic_cast<TL_rpc_drop_answer*>(request->rawRequest);
+                    if (dropAnswer != nullptr) {
+                        int64_t originalMessageId = dropAnswer->req_msg_id;
+                        Request* originalRequest = nullptr;
+                        for (auto iter2 = runningRequests.begin(); iter2 != runningRequests.end(); iter2++) {
+                            Request *request2 = iter2->get();
+                            if (request2->messageId == originalMessageId) {
+                                originalRequest = request2;
+                                break;
+                            }
+                        }
+                        if (originalRequest != nullptr && (originalRequest->requestFlags & RequestFlagListenAfterCancel) != 0) {
+                            if (LOGS_ENABLED) DEBUG_D("doNotClearOnDrop = true; msgid=0x%" PRIx64, originalMessageId);
+                            originalRequest->disableClearCallback = false;
+                            originalRequest->doNotClearOnDrop = true;
+                            originalRequest->clearAfter = (int32_t) (getCurrentTimeMonotonicMillis() / 1000) + 25;
+                            originalRequest->onRequestClearCallback = request->onRequestClearCallback;
+                            request->onRequestClearCallback = nullptr;
+                        } else {
+                            if (LOGS_ENABLED) DEBUG_D("not found request; msgid=0x%" PRIx64, originalMessageId);
+                        }
+                    } else {
+                        if (LOGS_ENABLED) DEBUG_D("not found dropAnswer; msgid=0x%" PRIx64, request->messageId);
+                    }
+                }
+            }
+        }
+
+        if (!discardResponse) {
+            int32_t dcId = request->datacenterId != DEFAULT_DATACENTER_ID ? request->datacenterId : currentDatacenterId;
+            if (implicitError != nullptr || error2 != nullptr) {
+                isError = true;
+                request->onComplete(nullptr, implicitError != nullptr ? implicitError : error2, networkType, timeMessage, request->messageId, dcId);
+                delete error2;
+            } else {
+                request->onComplete(responseResult.get(), nullptr, networkType, timeMessage, request->messageId, dcId);
+            }
+        }
+
+        if (implicitError != nullptr) {
+            if (implicitError->code == 401) {
+                allowInitConnection = false;
+                isError = true;
+                static std::string sessionPasswordNeeded = "SESSION_PASSWORD_NEEDED";
+
+                if (implicitError->text.find(sessionPasswordNeeded) != std::string::npos) {
+                    //ignore this error
+                } else if (datacenter->getDatacenterId() == currentDatacenterId || datacenter->getDatacenterId() == movingToDatacenterId) {
+                    if (request->connectionType & ConnectionTypeGeneric && currentUserId) {
+                        currentUserId = 0;
+                        currentUserPremium = false;
+                        if (delegate != nullptr) {
+                            delegate->onLogout(instanceNum);
+                        }
+                        cleanUp(false, -1);
+                    }
+                } else {
+                    datacenter->authorized = false;
+                    saveConfig();
+                    discardResponse = true;
+                    if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload) {
+                        retryRequestsFromDatacenter = datacenter->getDatacenterId();
+                        retryRequestsConnections = request->connectionType;
+                    }
+                }
+            } else if (currentUserId == 0 && implicitError->code == 406) {
+                static std::string authKeyDuplicated = "AUTH_KEY_DUPLICATED";
+                if (implicitError->text.find(authKeyDuplicated) != std::string::npos) {
+                    cleanUp(true, datacenter->getDatacenterId());
+                }
+            }
+        }
+
+        if (unpacked_data != nullptr) {
+            unpacked_data->reuse();
+        }
+        delete implicitError;
+    }
+
+    if (!discardResponse) {
+        if (allowInitConnection && !isError) {
+            bool save = false;
+            if (request->isInitRequest && datacenter->lastInitVersion != currentVersion) {
+                datacenter->lastInitVersion = currentVersion;
+                save = true;
+            } else if (request->isInitMediaRequest && datacenter->lastInitMediaVersion != currentVersion) {
+                datacenter->lastInitMediaVersion = currentVersion;
+                save = true;
+            }
+            if (save) {
+                saveConfig();
+                if (LOGS_ENABLED) DEBUG_D("dc%d init connection completed", datacenter->getDatacenterId());
+            }
+        }
+        request->completed = true;
+        removeRequestFromGuid(request->requestToken);
+        if (LOGS_ENABLED) DEBUG_D("5) erase request %d 0x%" PRIx64, request->requestToken, request->messageId);
+    } else {
+        request->messageId = 0;
+        request->messageSeqNo = 0;
+        request->connectionToken = 0;
+    }
+    return !discardResponse;
+}
+
 void ConnectionsManager::processServerResponse(TLObject *message, int64_t messageId, int32_t messageSeqNo, int64_t messageSalt, Connection *connection, int64_t innerMsgId, int64_t containerMessageId) {
     const std::type_info &typeInfo = typeid(*message);
 
@@ -1298,282 +1639,8 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                     continue;
                 }
                 if (LOGS_ENABLED) DEBUG_D("got response for request %p, req_id = %d - %s (messageId = 0x%" PRIx64 ")", request->rawRequest, request->requestToken, typeid(*request->rawRequest).name(), request->messageId);
-                bool discardResponse = false;
-                bool isError = false;
-                bool allowInitConnection = true;
-
-                if (request->onCompleteRequestCallback != nullptr) {
-                    TL_error *implicitError = nullptr;
-                    NativeByteBuffer *unpacked_data = nullptr;
-                    TLObject *result = response->result.get();
-                    if (typeid(*result) == typeid(TL_gzip_packed)) {
-                        auto innerResponse = (TL_gzip_packed *) result;
-                        unpacked_data = decompressGZip(innerResponse->packed_data.get());
-                        TLObject *object = TLdeserialize(request->rawRequest, unpacked_data->limit(), unpacked_data);
-                        if (object != nullptr) {
-                            response->result = std::unique_ptr<TLObject>(object);
-                        } else {
-                            response->result = std::unique_ptr<TLObject>(nullptr);
-                        }
-                    }
-
-                    hasResult = response->result != nullptr;
-                    error = hasResult ? dynamic_cast<RpcError *>(response->result.get()) : nullptr;
-                    TL_error *error2 = hasResult ? dynamic_cast<TL_error *>(response->result.get()) : nullptr;
-                    if (error != nullptr) {
-                        allowInitConnection = false;
-                        static std::string authRestart = "AUTH_RESTART";
-                        static std::string authKeyPermEmpty = "AUTH_KEY_PERM_EMPTY";
-                        static std::string workerBusy = "WORKER_BUSY_TOO_LONG_RETRY";
-                        static std::string integrityCheckClassic = "INTEGRITY_CHECK_CLASSIC_";
-                        static std::string captchaCheck = "RECAPTCHA_CHECK_";
-                        bool processEvenFailed = error->error_code == 500 && error->error_message.find(authRestart) != std::string::npos;
-                        bool isWorkerBusy = error->error_code == 500 && error->error_message.find(workerBusy) != std::string::npos;
-                        if (LOGS_ENABLED) DEBUG_E("request %p rpc error %d: %s", request, error->error_code, error->error_message.c_str());
-
-                        if (error->error_code == 401 && error->error_message.find(authKeyPermEmpty) != std::string::npos) {
-                            discardResponse = true;
-                            request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + 1);
-                            request->startTime = 0;
-
-                            if (!datacenter->isHandshaking(connection->isMediaConnection)) {
-                                datacenter->clearAuthKey(connection->isMediaConnection ? HandshakeTypeMediaTemp : HandshakeTypeTemp);
-                                saveConfig();
-                                datacenter->beginHandshake(connection->isMediaConnection ? HandshakeTypeMediaTemp : HandshakeTypeTemp, false);
-                            }
-                        } else if (error->error_code == 403 && error->error_message.find(integrityCheckClassic) != std::string::npos) {
-                            discardResponse = true;
-                            std::string err = error->error_message;
-                            int index = err.find('_', integrityCheckClassic.size());
-                            std::string project = err.substr(integrityCheckClassic.size(), index - integrityCheckClassic.size());
-                            std::string nonce = err.substr(integrityCheckClassic.size() + project.size() + 1, err.size() - (integrityCheckClassic.size() + project.size() + 1));
-                            request->awaitingIntegrityCheck = true;
-                            request->awaitingCaptchaCheck = false;
-                            request->startTime = 0;
-                            request->startTimeMillis = 0;
-                            if (delegate != nullptr) {
-                                delegate->onIntegrityCheckClassic(instanceNum, request->requestToken, project, nonce);
-                            }
-                        } else if (error->error_code == 403 && error->error_message.find(captchaCheck) != std::string::npos && request->captchaCheckGeneration < MAX_CAPTCHA_CHECKS && delegate != nullptr) {
-                            discardResponse = true;
-                            std::string err = error->error_message;
-                            int index = err.find('_', captchaCheck.size());
-                            std::string action = err.substr(captchaCheck.size(), index - captchaCheck.size());
-                            std::string key_id = err.substr(captchaCheck.size() + action.size() + 2, err.size() - (captchaCheck.size() + action.size() + 1));
-                            request->awaitingIntegrityCheck = false;
-                            request->awaitingCaptchaCheck = true;
-                            request->captchaCheckGeneration++;
-                            request->startTime = 0;
-                            request->startTimeMillis = 0;
-                            if (delegate != nullptr) {
-                                delegate->onCaptchaCheck(instanceNum, request->requestToken, request->captchaCheckGeneration, action, key_id);
-                            }
-                        } else {
-                            bool failServerErrors = (request->requestFlags & RequestFlagFailOnServerErrors) == 0 || processEvenFailed;
-                            bool exceptFloodWait = (request->requestFlags & RequestFlagFailOnServerErrorsExceptFloodWait) != 0;
-                            if (failServerErrors && (error->error_code == 500 || error->error_code < 0)) {
-                                static std::string waitFailed = "MSG_WAIT_FAILED";
-                                static std::string waitTimeout = "MSG_WAIT_TIMEOUT";
-                                if (error->error_message.find(waitFailed) != std::string::npos) {
-                                    request->startTime = 0;
-                                    request->startTimeMillis = 0;
-                                    request->requestFlags |= RequestFlagResendAfter;
-                                } else {
-                                    if (isWorkerBusy) {
-                                        request->minStartTime = 0;
-                                    } else {
-                                        request->minStartTime = request->startTime + (request->serverFailureCount > 10 ? 10 : request->serverFailureCount);
-                                    }
-                                    request->serverFailureCount++;
-                                }
-                                discardResponse = true;
-                            } else if (failServerErrors && error->error_code == -504) {
-                                discardResponse = (request->requestFlags & RequestFlagIgnoreFloodWait) == 0;
-                                request->failedByFloodWait = 2;
-                                request->startTime = 0;
-                                request->startTimeMillis = 0;
-                                request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + 2);
-                            } else if (
-                                (failServerErrors || exceptFloodWait) &&
-                                error->error_code == 420 && (request->requestFlags & RequestFlagIgnoreFloodWait) == 0 &&
-                                error->error_message.find("STORY_SEND_FLOOD") == std::string::npos
-                            ) {
-                                int32_t waitTime = 2;
-                                static std::string floodWait = "FLOOD_WAIT_";
-                                static std::string premiumFloodWait = "FLOOD_PREMIUM_WAIT_";
-                                static std::string slowmodeWait = "SLOWMODE_WAIT_";
-                                bool isPremiumFloodWait = false;
-                                discardResponse = true;
-                                if (error->error_message.find(premiumFloodWait) != std::string::npos) {
-                                    isPremiumFloodWait = true;
-                                    std::string num = error->error_message.substr(premiumFloodWait.size(), error->error_message.size() - premiumFloodWait.size());
-                                    waitTime = atoi(num.c_str());
-                                    if (waitTime <= 0) {
-                                        waitTime = 2;
-                                    }
-                                } else if (error->error_message.find(floodWait) != std::string::npos) {
-                                    std::string num = error->error_message.substr(floodWait.size(), error->error_message.size() - floodWait.size());
-                                    waitTime = atoi(num.c_str());
-                                    if (waitTime <= 0) {
-                                        waitTime = 2;
-                                    }
-                                } else if (error->error_message.find(slowmodeWait) != std::string::npos) {
-                                    std::string num = error->error_message.substr(slowmodeWait.size(), error->error_message.size() - slowmodeWait.size());
-                                    waitTime = atoi(num.c_str());
-                                    if (waitTime <= 0) {
-                                        waitTime = 2;
-                                    }
-                                    discardResponse = false;
-                                }
-                                request->premiumFloodWait = isPremiumFloodWait;
-                                request->failedByFloodWait = waitTime;
-                                request->startTime = 0;
-                                request->startTimeMillis = 0;
-                                request->minStartTime = (int32_t) (getCurrentTimeMonotonicMillis() / 1000 + waitTime);
-                                if (isPremiumFloodWait && delegate != nullptr) {
-                                    delegate->onPremiumFloodWait(instanceNum, request->requestToken, (request->connectionType & ConnectionTypeUpload) != 0);
-                                }
-                            } else if (failServerErrors && error->error_code == 400) {
-                                static std::string waitFailed = "MSG_WAIT_FAILED";
-                                static std::string bindFailed = "ENCRYPTED_MESSAGE_INVALID";
-                                static std::string waitTimeout = "MSG_WAIT_TIMEOUT";
-                                if (error->error_message.find(waitTimeout) != std::string::npos || error->error_message.find(waitFailed) != std::string::npos) {
-                                    discardResponse = true;
-                                    request->startTime = 0;
-                                    request->startTimeMillis = 0;
-                                    request->requestFlags |= RequestFlagResendAfter;
-                                } else if (error->error_message.find(bindFailed) != std::string::npos && typeid(*request->rawRequest) == typeid(TL_auth_bindTempAuthKey)) {
-                                    int datacenterId;
-                                    if (delegate != nullptr && getDatacenterWithId(DEFAULT_DATACENTER_ID) == datacenter) {
-                                        delegate->onLogout(instanceNum);
-                                        datacenterId = -1;
-                                    } else {
-                                        datacenterId = datacenter->getDatacenterId();
-                                    }
-                                    cleanUp(true, datacenterId);
-                                }
-                            }
-                        }
-                        if (!discardResponse) {
-                            implicitError = new TL_error();
-                            implicitError->code = error->error_code;
-                            implicitError->text = error->error_message;
-                        }
-                    } else if (error2 == nullptr) {
-                        if (request->rawRequest == nullptr || response->result == nullptr) {
-                            allowInitConnection = false;
-                            if (LOGS_ENABLED) DEBUG_E("rawRequest is null");
-                            implicitError = new TL_error();
-                            implicitError->code = -1000;
-                            implicitError->text = "";
-                        }
-
-                        if (hasResult) {
-                            // when receiving TL_rpc_answer_dropped_running, we want to still listen for a little for the response, as it may come
-                            TL_rpc_answer_dropped_running* droppedRunning = dynamic_cast<TL_rpc_answer_dropped_running*>(response->result.get());
-                            if (droppedRunning != nullptr) {
-                                TL_rpc_drop_answer* dropAnswer = dynamic_cast<TL_rpc_drop_answer*>(request->rawRequest);
-                                if (dropAnswer != nullptr) {
-                                    int64_t originalMessageId = dropAnswer->req_msg_id;
-                                    Request* originalRequest = nullptr;
-                                    for (auto iter2 = runningRequests.begin(); iter2 != runningRequests.end(); iter2++) {
-                                        Request *request2 = iter2->get();
-                                        if (request2->messageId == originalMessageId) {
-                                            originalRequest = request2;
-                                            break;
-                                        }
-                                    }
-                                    if (originalRequest != nullptr && (originalRequest->requestFlags & RequestFlagListenAfterCancel) != 0) {
-                                        if (LOGS_ENABLED) DEBUG_D("doNotClearOnDrop = true; msgid=0x%" PRIx64, originalMessageId);
-                                        originalRequest->disableClearCallback = false;
-                                        originalRequest->doNotClearOnDrop = true;
-                                        originalRequest->clearAfter = (int32_t) (getCurrentTimeMonotonicMillis() / 1000) + 25;
-                                        originalRequest->onRequestClearCallback = request->onRequestClearCallback;
-                                        request->onRequestClearCallback = nullptr;
-                                    } else {
-                                        if (LOGS_ENABLED) DEBUG_D("not found request; msgid=0x%" PRIx64, originalMessageId);
-                                    }
-                                } else {
-                                    if (LOGS_ENABLED) DEBUG_D("not found dropAnswer; msgid=0x%" PRIx64, request->messageId);
-                                }
-                            }
-                        }
-                    }
-
-                    if (!discardResponse) {
-                        int32_t dcId = request->datacenterId != DEFAULT_DATACENTER_ID ? request->datacenterId : currentDatacenterId;
-                        if (implicitError != nullptr || error2 != nullptr) {
-                            isError = true;
-                            request->onComplete(nullptr, implicitError != nullptr ? implicitError : error2, connection->currentNetworkType, timeMessage, request->messageId, dcId);
-                            delete error2;
-                        } else {
-                            request->onComplete(response->result.get(), nullptr, connection->currentNetworkType, timeMessage, request->messageId, dcId);
-                        }
-                    }
-
-                    if (implicitError != nullptr) {
-                        if (implicitError->code == 401) {
-                            allowInitConnection = false;
-                            isError = true;
-                            static std::string sessionPasswordNeeded = "SESSION_PASSWORD_NEEDED";
-
-                            if (implicitError->text.find(sessionPasswordNeeded) != std::string::npos) {
-                                //ignore this error
-                            } else if (datacenter->getDatacenterId() == currentDatacenterId || datacenter->getDatacenterId() == movingToDatacenterId) {
-                                if (request->connectionType & ConnectionTypeGeneric && currentUserId) {
-                                    currentUserId = 0;
-                                    currentUserPremium = false;
-                                    if (delegate != nullptr) {
-                                        delegate->onLogout(instanceNum);
-                                    }
-                                    cleanUp(false, -1);
-                                }
-                            } else {
-                                datacenter->authorized = false;
-                                saveConfig();
-                                discardResponse = true;
-                                if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload) {
-                                    retryRequestsFromDatacenter = datacenter->getDatacenterId();
-                                    retryRequestsConnections = request->connectionType;
-                                }
-                            }
-                        } else if (currentUserId == 0 && implicitError->code == 406) {
-                            static std::string authKeyDuplicated = "AUTH_KEY_DUPLICATED";
-                            if (implicitError->text.find(authKeyDuplicated) != std::string::npos) {
-                                cleanUp(true, datacenter->getDatacenterId());
-                            }
-                        }
-                    }
-
-                    if (unpacked_data != nullptr) {
-                        unpacked_data->reuse();
-                    }
-                    delete implicitError;
-                }
-
-                if (!discardResponse) {
-                    if (allowInitConnection && !isError) {
-                        bool save = false;
-                        if (request->isInitRequest && datacenter->lastInitVersion != currentVersion) {
-                            datacenter->lastInitVersion = currentVersion;
-                            save = true;
-                        } else if (request->isInitMediaRequest && datacenter->lastInitMediaVersion != currentVersion) {
-                            datacenter->lastInitMediaVersion = currentVersion;
-                            save = true;
-                        }
-                        if (save) {
-                            saveConfig();
-                            if (LOGS_ENABLED) DEBUG_D("dc%d init connection completed", datacenter->getDatacenterId());
-                        }
-                    }
-                    request->completed = true;
-                    removeRequestFromGuid(request->requestToken);
-                    if (LOGS_ENABLED) DEBUG_D("5) erase request %d 0x%" PRIx64, request->requestToken, request->messageId);
+                if (processRequestResult(request, response->result, datacenter, connection->isMediaConnection, connection->currentNetworkType, timeMessage, retryRequestsFromDatacenter, retryRequestsConnections)) {
                     runningRequests.erase(iter);
-                } else {
-                    request->messageId = 0;
-                    request->messageSeqNo = 0;
-                    request->connectionToken = 0;
                 }
                 break;
             }
@@ -1787,6 +1854,10 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
 }
 
 void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection) {
+    if (engineMode) {
+        // The engine pings its own sessions; tgnet's connections are never made in engine mode.
+        return;
+    }
     if (usePushConnection && (currentUserId == 0 || !usePushConnection)) {
         return;
     }
@@ -2040,12 +2111,16 @@ void ConnectionsManager::setUserId(int64_t userId) {
         if (currentUserId != userId && userId != 0) {
             updateDcSettings(0, false, false);
         }
-        if (currentUserId != 0 && pushConnectionEnabled) {
+        if (currentUserId != 0 && pushConnectionEnabled && !engineMode) {
             Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
             if (datacenter != nullptr) {
                 datacenter->createPushConnection()->setSessionId(pushSessionId);
                 sendPing(datacenter, true);
             }
+        }
+        if (engineMode) {
+            // The push stand-in follows the user (engineSessionSleeps).
+            engineApplyPause();
         }
         if (LOGS_ENABLED) DEBUG_D("set user %lld", userId);
         if (currentUserId != 0 && !waitingLoginRequests.empty()) {
@@ -2066,6 +2141,10 @@ void ConnectionsManager::switchBackend(bool restart) {
         testBackend = !testBackend;
         if (!restart) {
             Handshake::cleanupServerKeys();
+        }
+        if (engineMode) {
+            // Sessions of the other backend's datacenters go; the requests on them start again on the new ones.
+            engineDestroySessions(-1);
         }
         datacenters.clear();
         initDatacenters();
@@ -2131,6 +2210,19 @@ bool ConnectionsManager::cancelRequestInternal(int32_t token, int64_t messageId,
         if (request == nullptr) continue;
         if ((token != 0 && request->requestToken == token) || (messageId != 0 && request->respondsToMessageId(messageId))) {
             request->cancelled = true;
+            if (engineMode) {
+                // The engine sends rpc_drop_answer itself when the answer may still come.
+                engineCancelRequest(request);
+                if (onCancelled != nullptr) {
+                    onCancelled();
+                }
+                if (LOGS_ENABLED) DEBUG_D("cancelled engine rpc request %d", request->requestToken);
+                runningRequests.erase(iter);
+                if (removeFromClass) {
+                    removeRequestFromGuid(token);
+                }
+                return true;
+            }
             bool erase = true;
             if ((request->requestFlags & RequestFlagListenAfterCancel) != 0) {
                 int32_t token = request->requestToken;
@@ -2283,6 +2375,11 @@ static void removeCaptchaWrappers(std::unique_ptr<TLObject> &rpcRequest) {
 
 void ConnectionsManager::receivedCaptchaResult(int32_t requestToken, int32_t generation, std::string token) {
     scheduleTask([this, requestToken, generation, token] {
+        if (engineMode) {
+            std::string value = token;
+            engineResolveCaptcha(requestToken, generation, value);
+            return;
+        }
         for (auto &runningRequest : runningRequests) {
             Request *request = runningRequest.get();
             if (requestToken == 0 || request->requestToken != requestToken) {
@@ -2441,7 +2538,8 @@ void ConnectionsManager::clearRequestsForDatacenter(Datacenter *datacenter, Hand
 }
 
 void ConnectionsManager::registerForInternalPushUpdates() {
-    if (registeringForPush || !currentUserId) {
+    // No push connection in engine mode yet: the session would never be kept alive.
+    if (registeringForPush || !currentUserId || engineMode) {
         return;
     }
     registeredForInternalPush = false;
@@ -2474,19 +2572,16 @@ inline void addMessageToDatacenter(uint32_t datacenterId, NetworkMessage *networ
     }
 }
 
-// since we no longer save 3 global refs per request, can we make request count limits higher?
-#define MAX_GENERAL_REQUESTS 60 * 8
-#define MAX_DOWNLOAD_REQUESTS_CANCELS 24 * 2
-#define MAX_DOWNLOAD_REQUESTS_PREMIUM 32 * 2
-#define MAX_DOWNLOAD_REQUESTS 16 * 2
-#define MAX_UPLOAD_REQUESTS 10 * 3
-
 static uint32_t getDownloadSize(Request *request) {
     auto apiRequest = dynamic_cast<TL_api_request *>(request->rawRequest);
     return apiRequest != nullptr ? apiRequest->downloadSize : 0;
 }
 
 void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t dc, Connection *connectedDownload) {
+    if (engineMode) {
+        processRequestQueueEngine();
+        return;
+    }
     genericMessagesToDatacenters.clear();
     genericMediaMessagesToDatacenters.clear();
     tempMessagesToDatacenters.clear();
@@ -3196,7 +3291,68 @@ Datacenter *ConnectionsManager::getDatacenterWithId(uint32_t datacenterId) {
     return iter != datacenters.end() ? iter->second : nullptr;
 }
 
+// initConnection.params: what tgnet and the engine (ConnectionsManagerEngine.cpp) send with initConnection.
+JSONValue *ConnectionsManager::createInitParams() {
+    auto jsonObject = new TL_jsonObject();
+
+    if (!currentRegId.empty()) {
+        auto objectValue = new TL_jsonObjectValue();
+        jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+
+        auto jsonString = new TL_jsonString();
+        jsonString->value = currentRegId;
+        objectValue->key = "device_token";
+        objectValue->value = std::unique_ptr<JSONValue>(jsonString);
+    }
+    if (!certFingerprint.empty()) {
+        auto objectValue = new TL_jsonObjectValue();
+        jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+
+        auto jsonString = new TL_jsonString();
+        jsonString->value = certFingerprint;
+        objectValue->key = "data";
+        objectValue->value = std::unique_ptr<JSONValue>(jsonString);
+    }
+
+    auto objectValue = new TL_jsonObjectValue();
+    jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+    auto jsonString = new TL_jsonString();
+    jsonString->value = installer;
+    objectValue->key = "installer";
+    objectValue->value = std::unique_ptr<JSONValue>(jsonString);
+
+    objectValue = new TL_jsonObjectValue();
+    jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+    jsonString = new TL_jsonString();
+    jsonString->value = package;
+    objectValue->key = "package_id";
+    objectValue->value = std::unique_ptr<JSONValue>(jsonString);
+
+    objectValue = new TL_jsonObjectValue();
+    jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+
+    auto jsonNumber = new TL_jsonNumber();
+    jsonNumber->value = currentDeviceTimezone;
+    objectValue->key = "tz_offset";
+    objectValue->value = std::unique_ptr<JSONValue>(jsonNumber);
+
+    if (currentPerformanceClass != -1) {
+        objectValue = new TL_jsonObjectValue();
+        jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
+
+        auto jsonNumber = new TL_jsonNumber();
+        jsonNumber->value = currentPerformanceClass + 1;
+        objectValue->key = "perf_cat";
+        objectValue->value = std::unique_ptr<JSONValue>(jsonNumber);
+    }
+    return jsonObject;
+}
+
 std::unique_ptr<TLObject> ConnectionsManager::wrapInLayer(TLObject *object, Datacenter *datacenter, Request *baseRequest) {
+    if (engineMode) {
+        // The engine wraps a request in invokeWithLayer and initConnection itself.
+        return std::unique_ptr<TLObject>(object);
+    }
     if (object->isNeedLayer()) {
         bool media = PFS_ENABLED && datacenter != nullptr && baseRequest->isMediaRequest() && datacenter->hasMediaAddress();
         if (datacenter == nullptr || baseRequest->needInitRequest(datacenter, currentVersion)) {
@@ -3222,59 +3378,7 @@ std::unique_ptr<TLObject> ConnectionsManager::wrapInLayer(TLObject *object, Data
             request->system_lang_code = currentSystemLangCode;
 
 
-            auto jsonObject = new TL_jsonObject();
-            request->params = std::unique_ptr<JSONValue>(jsonObject);
-
-            if (!currentRegId.empty()) {
-                auto objectValue = new TL_jsonObjectValue();
-                jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-
-                auto jsonString = new TL_jsonString();
-                jsonString->value = currentRegId;
-                objectValue->key = "device_token";
-                objectValue->value = std::unique_ptr<JSONValue>(jsonString);
-            }
-            if (!certFingerprint.empty()) {
-                auto objectValue = new TL_jsonObjectValue();
-                jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-
-                auto jsonString = new TL_jsonString();
-                jsonString->value = certFingerprint;
-                objectValue->key = "data";
-                objectValue->value = std::unique_ptr<JSONValue>(jsonString);
-            }
-
-            auto objectValue = new TL_jsonObjectValue();
-            jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-            auto jsonString = new TL_jsonString();
-            jsonString->value = installer;
-            objectValue->key = "installer";
-            objectValue->value = std::unique_ptr<JSONValue>(jsonString);
-
-            objectValue = new TL_jsonObjectValue();
-            jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-            jsonString = new TL_jsonString();
-            jsonString->value = package;
-            objectValue->key = "package_id";
-            objectValue->value = std::unique_ptr<JSONValue>(jsonString);
-
-            objectValue = new TL_jsonObjectValue();
-            jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-
-            auto jsonNumber = new TL_jsonNumber();
-            jsonNumber->value = currentDeviceTimezone;
-            objectValue->key = "tz_offset";
-            objectValue->value = std::unique_ptr<JSONValue>(jsonNumber);
-
-            if (currentPerformanceClass != -1) {
-                objectValue = new TL_jsonObjectValue();
-                jsonObject->value.push_back(std::unique_ptr<TL_jsonObjectValue>(objectValue));
-
-                auto jsonNumber = new TL_jsonNumber();
-                jsonNumber->value = currentPerformanceClass + 1;
-                objectValue->key = "perf_cat";
-                objectValue->value = std::unique_ptr<JSONValue>(jsonNumber);
-            }
+            request->params = std::unique_ptr<JSONValue>(createInitParams());
 
             request->flags |= 2;
 
@@ -3553,7 +3657,11 @@ void ConnectionsManager::authorizeOnMovingDatacenter() {
     datacenter->recreateSessions(HandshakeTypeAll);
     clearRequestsForDatacenter(datacenter, HandshakeTypeAll);
 
-    if (!datacenter->hasAuthKey(ConnectionTypeGeneric, 0) && !datacenter->isHandshakingAny()) {
+    if (engineMode) {
+        if (!datacenter->hasPermanentAuthKey()) {
+            engineMakeAuthKey(datacenter);
+        }
+    } else if (!datacenter->hasAuthKey(ConnectionTypeGeneric, 0) && !datacenter->isHandshakingAny()) {
         datacenter->clearServerSalts(false);
         datacenter->clearServerSalts(true);
         datacenter->beginHandshake(HandshakeTypeAll, true);
@@ -3579,6 +3687,9 @@ void ConnectionsManager::authorizedOnMovingDatacenter() {
     movingAuthorization.reset();
     currentDatacenterId = movingToDatacenterId;
     movingToDatacenterId = DEFAULT_DATACENTER_ID;
+    if (engineMode) {
+        engineDestroyMainSessions();
+    }
     saveConfig();
     scheduleTask([&] {
         processRequestQueue(0, 0);
@@ -3614,6 +3725,13 @@ void ConnectionsManager::setDelegate(ConnectiosManagerDelegate *connectiosManage
 void ConnectionsManager::setPushConnectionEnabled(bool value) {
     pushConnectionEnabled = value;
     Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+    if (engineMode) {
+        // The main session stands for the push connection in tgnet's sleep (engineSessionSleeps).
+        scheduleTask([&] {
+            engineApplyPause();
+        });
+        return;
+    }
     if (datacenter != nullptr) {
         if (!pushConnectionEnabled) {
             Connection *connection = datacenter->getPushConnection(false);
@@ -3754,6 +3872,7 @@ void ConnectionsManager::init(uint32_t version, int32_t layer, int32_t apiId, st
         FileLog::getInstance().init(logPath);
     }
 
+    initEngine();
     loadConfig();
 
     bool needLoadConfig = false;
@@ -3806,7 +3925,10 @@ void ConnectionsManager::setProxySettings(std::string address, uint16_t port, st
                 datacenter->resetInitVersion();
             }
         }
-        if (reconnect) {
+        if (reconnect && engineMode) {
+            engineApplyProxy();
+            processRequestQueue(0, 0);
+        } else if (reconnect) {
             for (auto & datacenter : datacenters) {
                 datacenter.second->suspendConnections(true);
             }
@@ -3828,6 +3950,9 @@ void ConnectionsManager::setLangCode(std::string langCode) {
         for (auto & datacenter : datacenters) {
             datacenter.second->resetInitVersion();
         }
+        if (engineMode) {
+            engineApplyEnvironment();
+        }
         saveConfig();
     });
 }
@@ -3840,6 +3965,9 @@ void ConnectionsManager::setRegId(std::string regId) {
         currentRegId = regId;
         for (auto & datacenter : datacenters) {
             datacenter.second->resetInitVersion();
+        }
+        if (engineMode) {
+            engineApplyEnvironment();
         }
         updateDcSettings(0, false, true);
         saveConfig();
@@ -3854,6 +3982,9 @@ void ConnectionsManager::setSystemLangCode(std::string langCode) {
         lastInitSystemLangcode = currentSystemLangCode = langCode;
         for (auto & datacenter : datacenters) {
             datacenter.second->resetInitVersion();
+        }
+        if (engineMode) {
+            engineApplyEnvironment();
         }
         saveConfig();
         updateDcSettings(0, false, false);
@@ -3888,6 +4019,12 @@ void ConnectionsManager::resumeNetwork(bool partial) {
             networkPaused = false;
             if (LOGS_ENABLED) DEBUG_D("wakeup network account%u", instanceNum);
         }
+        if (engineMode) {
+            engineSetOnline(lastPauseTime == 0);
+            if (!networkPaused) {
+                engineSetPaused(false);
+            }
+        }
         if (!networkPaused) {
             for (auto & datacenter : datacenters) {
                 if (datacenter.second->isHandshaking(false)) {
@@ -3906,11 +4043,19 @@ void ConnectionsManager::pauseNetwork() {
     }
     lastMonotonicPauseTime = lastPauseTime = getCurrentTimeMonotonicMillis();
     lastSystemPauseTime = getCurrentTime();
+    if (engineMode) {
+        scheduleTask([&] {
+            engineSetOnline(false);
+        });
+    }
     saveConfig();
 }
 
 void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow) {
     scheduleTask([&, value, type, slow] {
+        if (engineMode) {
+            engineNetworkChanged(value, type);
+        }
         networkAvailable = value;
         currentNetworkType = type;
         networkSlow = slow;
@@ -3934,7 +4079,11 @@ void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow
 void ConnectionsManager::setIpStrategy(uint8_t value) {
     scheduleTask([&, value] {
         lastProtocolUsefullData = false;
+        bool changed = ipStrategy != value;
         ipStrategy = value;
+        if (engineMode && changed) {
+            engineApplyAddresses(DEFAULT_DATACENTER_ID);
+        }
     });
 }
 
@@ -3962,6 +4111,10 @@ void ConnectionsManager::scheduleCheckProxyInternal(ProxyCheckInfo *proxyCheckIn
 }
 
 void ConnectionsManager::checkProxyInternal(ProxyCheckInfo *proxyCheckInfo) {
+    if (engineMode) {
+        engineCheckProxy(proxyCheckInfo);
+        return;
+    }
     int32_t freeConnectionNum = -1;
     if (proxyActiveChecks.size() != PROXY_CONNECTIONS_COUNT) {
         for (int32_t a = 0; a < PROXY_CONNECTIONS_COUNT; a++) {
@@ -4026,6 +4179,10 @@ void ConnectionsManager::useJavaVM(JavaVM *vm, bool useJavaByteBuffers) {
 }
 
 void ConnectionsManager::reconnect(int32_t dcId, int32_t connectionType) {
+    if (engineMode) {
+        // The engine detects a dead connection and keeps the requests on it.
+        return;
+    }
     scheduleTask([&, dcId, connectionType] {
         scheduleTask([&, dcId, connectionType] {
             Datacenter *datacenter = getDatacenterWithId(dcId);

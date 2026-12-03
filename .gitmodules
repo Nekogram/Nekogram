@@ -81,3 +81,6 @@
 [submodule "TMessagesProj/jni/third_party/sqlite"]
 	path = TMessagesProj/jni/third_party/sqlite
 	url = https://github.com/sqlite/sqlite.git
+[submodule "TMessagesProj/jni/mtproto-engine"]
+	path = TMessagesProj/jni/mtproto-engine
+	url = https://github.com/TelegramMessenger/mtproto-engine.git

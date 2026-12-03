@@ -44,6 +44,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.GalleryAlbums;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -71,6 +72,9 @@ import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 
+import org.telegram.utils.gallery.GallerySnapshot;
+import org.telegram.utils.gallery.GalleryStore;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -87,6 +91,9 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
     private ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
 
     private ArrayList<MediaController.AlbumEntry> albumsSorted = null;
+    /** This picker's albums and photo entries; the gallery itself is in GalleryStore. */
+    private final GalleryAlbums galleryAlbums = new GalleryAlbums();
+    private final GalleryStore.Listener galleryListener = GalleryStore.weakListener(this, PhotoAlbumPickerActivity::onGalleryUpdate);
 
     private boolean loading = false;
 
@@ -138,14 +145,12 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
 
     @Override
     public boolean onFragmentCreate() {
-        if (selectPhotoType == SELECT_TYPE_AVATAR || selectPhotoType == SELECT_TYPE_WALLPAPER || selectPhotoType == SELECT_TYPE_QR || !allowSearchImages) {
-            albumsSorted = MediaController.allPhotoAlbums;
-        } else {
-            albumsSorted = MediaController.allMediaAlbums;
-        }
+        final GalleryStore store = GalleryStore.getInstance();
+        store.addListener(galleryListener);
+        galleryAlbums.update(store.snapshot(), entry -> selectedPhotos.containsValue(entry));
+        albumsSorted = galleryAlbums.isLoaded() ? pickAlbums() : null;
         loading = albumsSorted == null;
-        MediaController.loadGalleryPhotosAlbums(classGuid);
-        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.albumsDidLoad);
+        store.load(classGuid);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.closeChats);
         return super.onFragmentCreate();
     }
@@ -155,7 +160,7 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
         if (commentTextView != null) {
             commentTextView.onDestroy();
         }
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.albumsDidLoad);
+        GalleryStore.getInstance().removeListener(galleryListener);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
         super.onFragmentDestroy();
     }
@@ -595,28 +600,34 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.albumsDidLoad) {
-            int guid = (Integer) args[0];
-            if (classGuid == guid) {
-                if (selectPhotoType == SELECT_TYPE_AVATAR || selectPhotoType == SELECT_TYPE_WALLPAPER || selectPhotoType == SELECT_TYPE_QR || !allowSearchImages) {
-                    albumsSorted = (ArrayList<MediaController.AlbumEntry>) args[2];
-                } else {
-                    albumsSorted = (ArrayList<MediaController.AlbumEntry>) args[1];
-                }
-                if (progressView != null) {
-                    progressView.setVisibility(View.GONE);
-                }
-                if (listView != null && listView.getEmptyView() == null) {
-                    listView.setEmptyView(emptyView);
-                }
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
-                loading = false;
-            }
-        } else if (id == NotificationCenter.closeChats) {
+        if (id == NotificationCenter.closeChats) {
             removeSelfFromStack(true);
         }
+    }
+
+    private ArrayList<MediaController.AlbumEntry> pickAlbums() {
+        if (selectPhotoType == SELECT_TYPE_AVATAR || selectPhotoType == SELECT_TYPE_WALLPAPER || selectPhotoType == SELECT_TYPE_QR || !allowSearchImages) {
+            return galleryAlbums.photoAlbums;
+        }
+        return galleryAlbums.mediaAlbums;
+    }
+
+    /** Every gallery update, not only the answer to this picker's own load: the albums follow MediaStore changes. */
+    private static void onGalleryUpdate(PhotoAlbumPickerActivity picker, GallerySnapshot current, int[] guids) {
+        if (!picker.galleryAlbums.update(current, entry -> picker.selectedPhotos.containsValue(entry)) && picker.albumsSorted != null) {
+            return;
+        }
+        picker.albumsSorted = picker.pickAlbums();
+        if (picker.progressView != null) {
+            picker.progressView.setVisibility(View.GONE);
+        }
+        if (picker.listView != null && picker.listView.getEmptyView() == null) {
+            picker.listView.setEmptyView(picker.emptyView);
+        }
+        if (picker.listAdapter != null) {
+            picker.listAdapter.notifyDataSetChanged();
+        }
+        picker.loading = false;
     }
 
     @Override

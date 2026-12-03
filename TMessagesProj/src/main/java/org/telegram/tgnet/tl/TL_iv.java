@@ -1268,6 +1268,38 @@ public class TL_iv {
             }
             Vector.serialize(stream, blocks);
         }
+
+        /**
+         * The blocks as shown: a group does not change how its blocks look, so each group is replaced by its blocks
+         * (a group inside a group too, though the server never sends one). Returns {@code blocks} itself when there
+         * is no group in it.
+         */
+        public static ArrayList<PageBlock> unwrap(ArrayList<PageBlock> blocks) {
+            if (blocks == null) return null;
+            boolean hasGroup = false;
+            for (int i = 0; i < blocks.size(); ++i) {
+                if (blocks.get(i) instanceof pageBlockGroup) {
+                    hasGroup = true;
+                    break;
+                }
+            }
+            if (!hasGroup) return blocks;
+            final ArrayList<PageBlock> out = new ArrayList<>(blocks.size());
+            unwrap(blocks, out);
+            return out;
+        }
+
+        private static void unwrap(ArrayList<PageBlock> blocks, ArrayList<PageBlock> out) {
+            if (blocks == null) return;
+            for (int i = 0; i < blocks.size(); ++i) {
+                final PageBlock block = blocks.get(i);
+                if (block instanceof pageBlockGroup) {
+                    unwrap(((pageBlockGroup) block).blocks, out);
+                } else if (block != null) {
+                    out.add(block);
+                }
+            }
+        }
     }
     public static class pageBlockPullquote extends PageBlock {
         public static final int constructor = 0x4f4456d3;
