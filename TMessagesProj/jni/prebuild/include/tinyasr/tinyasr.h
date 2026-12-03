@@ -118,7 +118,7 @@ void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_f
  */
 /* NULL if m is NULL. */
 tinyasr_session *tinyasr_session_new(const tinyasr_models *m, const char *langs, const char *start_lang,
-                                     double (*clock)(void), uint32_t beam);
+                                     double (*clock)(void), uint32_t beam, int low_cpu);
 const char *tinyasr_session_push(tinyasr_session *s, const float *pcm, size_t n);
 const char *tinyasr_session_finish(tinyasr_session *s);
 const char *tinyasr_session_lang(const tinyasr_session *s); /* the current language's code (valid while the models are loaded) */

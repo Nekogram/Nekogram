@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatPluralStringComma;
@@ -18393,10 +18394,6 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public void onUpdateBackgroundDrawable(Drawable drawable) {
             super.onUpdateBackgroundDrawable(drawable);
-            if (drawable instanceof MotionBackgroundDrawable) {
-                ((MotionBackgroundDrawable) drawable).setFastRenderAllowed();
-            }
-
             final GlassSource source = wallpaperBitmapProvider.updateSourceFromBackgroundViewDrawable(drawable);
             final int statusBarColor = wallpaperBitmapProvider.getStatusBarColor(source);
             final float statusBarBrightness = AndroidUtilities.computePerceivedBrightness(statusBarColor);
@@ -18736,7 +18733,7 @@ public class ChatActivity extends BaseFragment implements
             // the topics panel pushes the chat to the left
             // the wallpaper and its top and bottom fades stay: they show behind the panel's rounded corners;
             // the chat's menu stays too: it is opened over the panel, from its button
-            final float push = child != topicsPanel && child != backgroundView && child != chatActivityFadeView && !(child instanceof SimpleActionBarMenuOverlay) ? getTopicsPanelPush() : 0;
+            final float push = child != topicsPanel && !isBackgroundChild(child) && child != chatActivityFadeView && !(child instanceof SimpleActionBarMenuOverlay) ? getTopicsPanelPush() : 0;
             if (push <= 0) {
                 return drawChildUnpushed(canvas, child, drawingTime);
             }

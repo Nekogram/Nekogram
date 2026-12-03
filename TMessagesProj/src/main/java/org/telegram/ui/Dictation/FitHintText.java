@@ -24,15 +24,21 @@ public class FitHintText {
     private boolean visible;
 
     public FitHintText(View view) {
-        // startEndDiff: the common prefix and suffix stay, only the middle (the counter's digits) is swapped
-        text = new AnimatedTextView.AnimatedTextDrawable(false, false, false, false, true) {
+        this(view, dp(16));
+    }
+
+    public FitHintText(View view, float textSize) {
+        // startEndDiff + enforceByLetter: the common prefix and suffix stay, only the middle (the counter's digits) cascades
+        text = new AnimatedTextView.AnimatedTextDrawable(false, false, false, true, true) {
             @Override
             public void invalidateSelf() {
                 view.invalidate();
             }
         };
-        // the download reports up to 10 times a second: a running change plays out, then the latest text goes in
-        text.setAllowCancel(false);
+        text.setTextSize(textSize);
+        text.setAnimationProperties(.3f, 0, 420, 6f, CubicBezierInterpolator.EASE_OUT_QUINT);
+        text.setScaleProperty(.2f);
+        text.setAllowCancel(true);
         text.setOverrideFullWidth(dp(4000)); // its parts are never ellipsized: the whole line is scaled instead
         text.ignoreRTL = true; // placed by draw()
         shown = new AnimatedFloat(view, 0, 220, CubicBezierInterpolator.EASE_OUT_QUINT);

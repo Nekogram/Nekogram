@@ -6,13 +6,12 @@ import android.annotation.SuppressLint;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
-import android.util.Log;
+import org.telegram.messenger.FileLog;
 
 import java.util.Arrays;
 
 public class DictationAudio {
 
-    private static final String TAG = "Dictation";
     public static final int SAMPLE_RATE = 16000;
     private static final int CHUNK = 3200; // 100 ms
     private static final int MAX_BYTES = SAMPLE_RATE * 2 * 60 * 10; // 10 min
@@ -42,7 +41,7 @@ public class DictationAudio {
             }
             record.startRecording();
         } catch (Exception e) {
-            Log.e(TAG, "audio capture", e);
+            FileLog.e("Dictation: audio capture", e);
             if (record != null) record.release();
             record = null;
             return false;
@@ -52,7 +51,7 @@ public class DictationAudio {
             while (!stopped) {
                 final int n = record.read(buf, 0, buf.length);
                 if (n <= 0) {
-                    if (n < 0) Log.d(TAG, "audio read " + n);
+                    if (n < 0) FileLog.d("Dictation: audio read " + n);
                     break;
                 }
                 append(buf, n);

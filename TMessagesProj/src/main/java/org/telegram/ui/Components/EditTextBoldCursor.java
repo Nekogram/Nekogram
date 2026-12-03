@@ -821,26 +821,27 @@ public class EditTextBoldCursor extends EditTextEffects {
     public void setFitHint(CharSequence text, boolean animated) {
         if (fitHint == null) {
             if (TextUtils.isEmpty(text)) return;
-            fitHint = new org.telegram.ui.Dictation.FitHintText(this);
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this, getPaint().getTextSize());
         }
         fitHint.setText(text, animated);
     }
 
-    private void drawFitHint(Canvas canvas) {
-        if (fitHint == null) return;
+    private float drawFitHint(Canvas canvas) {
+        if (fitHint == null) return 0f;
         final float k = fitHint.shown();
-        if (k <= 0f || !hintVisible && hintAlpha == 0) return;
+        if (k <= 0f || !hintVisible && hintAlpha == 0) return k;
         // where the field's own hint is: the padding box, centred vertically; its colour, alpha and shader
         fitHint.draw(canvas, getPaddingLeft(), getMeasuredWidth() - getPaddingRight(),
             (getPaddingTop() + getMeasuredHeight() - getPaddingBottom()) / 2f,
             getPaint().getTextSize(), hintColor, hintShaderOverride, (int) (Color.alpha(hintColor) * hintAlpha));
+        return k;
     }
 
     private void drawHint(Canvas canvas) {
         if (length() != 0 && !transformHintToHeader) {
             return;
         }
-        drawFitHint(canvas);
+        final float fitK = drawFitHint(canvas);
         if (hintVisible && hintAlpha != 1.0f || !hintVisible && hintAlpha != 0.0f) {
             long newTime = System.currentTimeMillis();
             long dt = newTime - hintLastUpdateTime;
@@ -861,19 +862,23 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
             invalidate();
         }
+        final float regularAlpha = hintAlpha * (1f - fitK);
+        if (regularAlpha <= 0f) {
+            return;
+        }
         if (hintAnimatedDrawable != null && !TextUtils.isEmpty(hintAnimatedDrawable.getText()) && (hintVisible || hintAlpha != 0)) {
             if (hintAnimatedDrawable2 != null) {
                 if (hintAnimatedDrawable.getCurrentWidth() + hintAnimatedDrawable2.getCurrentWidth() < getMeasuredWidth()) {
                     canvas.save();
                     canvas.translate(hintAnimatedDrawable2.getCurrentWidth() - getMeasuredWidth() + hintAnimatedDrawable.getCurrentWidth(), 0);
-                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
                     hintAnimatedDrawable2.draw(canvas);
                     canvas.restore();
                     hintAnimatedDrawable.setRightPadding(0);
                 } else {
                     canvas.save();
                     canvas.translate(rightHintOffset, 0);
-                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
                     hintAnimatedDrawable2.draw(canvas);
                     canvas.restore();
                     hintAnimatedDrawable.setRightPadding(hintAnimatedDrawable2.getCurrentWidth() + dp(2) - rightHintOffset);
@@ -881,7 +886,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             } else {
                 hintAnimatedDrawable.setRightPadding(0);
             }
-            hintAnimatedDrawable.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+            hintAnimatedDrawable.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
             final android.graphics.Shader prevShader = hintAnimatedDrawable.getPaint().getShader();
             if (hintShaderOverride != null) hintAnimatedDrawable.getPaint().setShader(hintShaderOverride); // [DICTATION]
             hintAnimatedDrawable.draw(canvas);
@@ -915,7 +920,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                 getPaint().setColor(ColorUtils.blendARGB(hintColor, headerHintColor, headerAnimationProgress));
             } else {
                 getPaint().setColor(hintColor);
-                getPaint().setAlpha((int) (255 * hintAlpha * (Color.alpha(hintColor) / 255.0f)));
+                getPaint().setAlpha((int) (255 * regularAlpha * (Color.alpha(hintColor) / 255.0f)));
             }
             final android.graphics.Shader prevPaintShader = getPaint().getShader();
             if (hintShaderOverride != null && !transformHintToHeader) getPaint().setShader(hintShaderOverride); // [DICTATION]

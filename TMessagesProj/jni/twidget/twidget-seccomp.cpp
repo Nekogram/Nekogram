@@ -593,8 +593,10 @@ const Rule RULES[] = {
     // start threads, and the calls whose arguments are looked at are not here (build()): ioctl, mmap, mprotect,
     // openat, kill, tgkill, clone, userfaultfd, recvmsg, futex, madvise.
     // Memory (mmap, mprotect and madvise: build()).
-    // mremap: ART's compacting GC moves its spaces with it.
-    R(munmap, ALLOW), R(membarrier, ALLOW), R(mremap, ALLOW),
+    // mremap: ART's compacting GC moves its spaces with it. brk: some vendors' malloc grows its heap with it (Android 6
+    // on a 3.10 kernel, the validator's first allocations), and refused it ends the process with SIGSEGV; the break
+    // only moves the process's own heap, readable and writable, as mmap's anonymous memory does.
+    R(munmap, ALLOW), R(membarrier, ALLOW), R(mremap, ALLOW), R(brk, ALLOW),
     // Descriptors the process has: what it reads and maps of a file it was given (openat: build()).
     R(close, ALLOW), R(read, ALLOW), R(write, ALLOW),
     R(lseek, ALLOW), R(fstat, ALLOW), R(pread64, ALLOW),
@@ -647,7 +649,7 @@ const Rule RULES[] = {
     // A thread's start (set_robust_list, set_tid_address, the thread pointer of 32-bit ARM and x86) is allowed in
     // build() for a process that may start threads.
     R(msync, REFUSE), R(mlock, REFUSE), R(munlock, REFUSE), R(mlock2, REFUSE), R(mlockall, REFUSE),
-    R(munlockall, REFUSE), R(mincore, REFUSE), R(brk, REFUSE), R(memfd_create, REFUSE),
+    R(munlockall, REFUSE), R(mincore, REFUSE), R(memfd_create, REFUSE),
     {TW_NR_mseal, "mseal", REFUSE}, R(close_range, REFUSE), R(readv, REFUSE), R(pwrite64, REFUSE), R(preadv, REFUSE),
     R(pwritev, REFUSE), R(preadv2, REFUSE), R(pwritev2, REFUSE), R(sendfile, REFUSE),
     R(statfs, REFUSE), R(fstatfs, REFUSE), R(truncate, REFUSE), R(ftruncate, REFUSE), R(fallocate, REFUSE),
@@ -1808,7 +1810,12 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
         timespec zero = {};
         expect("nanosleep", syscall(__NR_nanosleep, &zero, nullptr) == 0);
         uint8_t random[16];
-        expect("getrandom", syscall(__NR_getrandom, random, sizeof(random), 0) == static_cast<long>(sizeof(random)));
+        // getrandom is Linux 3.17: an older kernel (some Android 6-8 devices) answers ENOSYS itself, and the libraries
+        // read /dev/urandom there.
+        long got = syscall(__NR_getrandom, random, sizeof(random), 0);
+        if (got < 0 && errno == ENOSYS && oldAndroid) works++;
+        else expect("getrandom", got == static_cast<long>(sizeof(random)));
+        expect("brk", syscall(__NR_brk, 0) != -1);
         {
             // Before Android 10 a file opens to read; from 10 a font, through the file broker, and its status by its path.
             const char *path = oldAndroid ? "/proc/self/stat" : FONT_PROBE;

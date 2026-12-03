@@ -12,10 +12,10 @@
 package org.telegram.ui.Dictation;
 
 import android.content.Context;
-import android.util.Log;
 import android.util.SparseArray;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.voip.NativeInstance;
 
@@ -26,7 +26,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 public final class LiveCaptions {
 
-    private static final String TAG = "Dictation";
     private static final int SAMPLE_RATE = 16000;
     private static final int POLL_MS = 60;
     private static final int MAX_STREAMS = 4;            // speakers recognized at once
@@ -87,7 +86,7 @@ public final class LiveCaptions {
         final DictationAsr.Route route = DictationAsr.route(DictationLanguages.collect(context, currentAccount, dialogId));
         autoDetect = DictationAsr.isAutoDetect();
         if (autoDetect) DictationLid.ensureForAsr(context);
-        Log.d(TAG, "live captions: " + route + (autoDetect ? ", tinylid" : ""));
+        FileLog.d("Dictation: live captions: " + route + (autoDetect ? ", tinylid" : ""));
         listener.onState(STATE_LOADING);
         DictationAsr.whenReady(route.model, ok -> {
             if (!running) return;
@@ -243,7 +242,7 @@ public final class LiveCaptions {
 
         private void onLanguage(DictationLid.Verdict v, int speechMs, long ms) {
             final DictationAsr.Route current = stream.route();
-            Log.d(TAG, "live captions " + ssrc + ": tinylid " + speechMs + " ms speech in " + ms + " ms: " + v + " (" + current + ")");
+            FileLog.d("Dictation: live captions " + ssrc + ": tinylid " + speechMs + " ms speech in " + ms + " ms: " + v + " (" + current + ")");
             if (v == null || !v.sure) return;
             final DictationAsr.Route r = DictationAsr.routeForCaptions(v.lang, current);
             if (r == null) return; // a language no model knows: stay
@@ -267,7 +266,7 @@ public final class LiveCaptions {
             }
             rivalRating = Math.min(RATING_MAX, rivalRating + heard);
             if (rivalRating < rating / RATING_SWITCH_SHARE) {
-                Log.d(TAG, "live captions " + ssrc + ": staying in " + lang + " (" + rating + " ms), " + rival + " has " + rivalRating + " ms");
+                FileLog.d("Dictation: live captions " + ssrc + ": staying in " + lang + " (" + rating + " ms), " + rival + " has " + rivalRating + " ms");
                 return;
             }
             if (!DictationAsr.isLoaded(r.model)) {
@@ -281,7 +280,7 @@ public final class LiveCaptions {
             rating = rivalRating;
             rival = null;
             rivalRating = 0;
-            Log.d(TAG, "live captions " + ssrc + ": replaying " + (sentence.size() / 32) + " ms in " + r);
+            FileLog.d("Dictation: live captions " + ssrc + ": replaying " + (sentence.size() / 32) + " ms in " + r);
             stream.discard();
             stream = replay;
             from = committedLength = 0;
@@ -377,7 +376,7 @@ public final class LiveCaptions {
             }
         } catch (InterruptedException ignore) {
         } catch (Throwable e) {
-            Log.e(TAG, "live captions", e);
+            FileLog.e("Dictation: live captions", e);
         } finally {
             for (int i = 0; i < speakers.size(); i++) {
                 final Speaker s = speakers.valueAt(i);

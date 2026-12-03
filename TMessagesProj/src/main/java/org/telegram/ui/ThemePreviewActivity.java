@@ -139,7 +139,7 @@ import org.telegram.ui.Components.FragmentFloatingButton;
 import org.telegram.ui.Components.GestureDetector2;
 import org.telegram.ui.Components.HintView;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -4377,7 +4377,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             }
             motionBackgroundDrawable.setColors(backgroundColor, backgroundGradientColor1, backgroundGradientColor2, backgroundGradientColor3);
             backgroundImage.setBackground(motionBackgroundDrawable);
-            patternColor = motionBackgroundDrawable.getPatternColor();
+            patternColor = MotionBackgroundDrawable.getPreviewPatternColor(backgroundColor, backgroundGradientColor1, backgroundGradientColor2, backgroundGradientColor3);
             checkColor = 0x2D000000;
         } else if (backgroundGradientColor1 != 0) {
             GradientDrawable gradientDrawable = new GradientDrawable(BackgroundGradientDrawable.getGradientOrientation(backgroundRotation), new int[]{backgroundColor, backgroundGradientColor1});
@@ -4465,7 +4465,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     if (Build.VERSION.SDK_INT >= 29) {
                         patternColor = 0x57000000;
                     } else {
-                        patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
                     }
                     backgroundImage.setImageBitmap(SvgHelper.getBitmap(R.raw.default_pattern, w, h, patternColor));
                 }
@@ -4589,7 +4589,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 patternColor = checkColor = AndroidUtilities.getPatternColor(backgroundColor);
             } else {
                 if (color2 != 0) {
-                    patternColor = MotionBackgroundDrawable.getPatternColor(backgroundColor, color1, color2, color3);
+                    patternColor = MotionBackgroundDrawable.getPreviewPatternColor(backgroundColor, color1, color2, color3);
                     checkColor = 0x2D000000;
                 } else {
                     patternColor = checkColor = AndroidUtilities.getPatternColor(AndroidUtilities.getAverageColor(backgroundColor, color1));

@@ -54,7 +54,7 @@ import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.MediaActionDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.ReplyMessageLine;
 import org.telegram.ui.Components.URLSpanBotCommand;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;

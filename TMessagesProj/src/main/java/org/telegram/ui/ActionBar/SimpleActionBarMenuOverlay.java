@@ -745,12 +745,18 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         // icon) has no glass of its own at all
         final boolean keepsUnder = pillGlass && bar.hasButtonGlass() && bar.keepsButtonGlassUnderMenu();
         float glassAlpha = pillGlass && bar.hasButtonGlass() && !keepsUnder ? 1f : Utilities.clamp01(m / 0.25f);
-        if (keepsUnder && glass != null && !glass.hasDisplayList()) {
+        final float wasGlassAlpha = this.glassAlpha;
+        final boolean waitsForGlass = keepsUnder && glass != null && !glass.hasDisplayList();
+        if (waitsForGlass) {
             // not recorded yet (it would draw flat): barely there, so that the engine records it, the button's glass shows
             glassAlpha = glassAlpha > 0 ? 1.5f / 255f : 0f; // an alpha of 1
             this.glassAlpha = 0f;
         } else {
             this.glassAlpha = glassAlpha;
+        }
+        if (this.glassAlpha != wasGlassAlpha) {
+            // the host draws the button's glass under the menu's until it is shown (see getGlassAlpha)
+            bar.getMenuHostView().invalidate();
         }
         if (glass != null) {
             // from the color of the button's glass (a tinted header) to the menu's
@@ -846,7 +852,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         canvas.restore();
 
-        if (animating) {
+        // the glass is recorded by this frame: with no animation (system animations off) nothing else draws the next one
+        if (animating || waitsForGlass && opened) {
             invalidate();
         }
     }

@@ -86,6 +86,7 @@ public class Utilities {
     public static native void generateQrBackdrop(Bitmap bitmap, Bitmap ringBitmap, float cell, int count, float[] geom, int[] colors, float[] wave);
     public static native boolean applySoftLight(Bitmap inputBitmap, Bitmap outputBitmap, int color);
     public static native boolean applyAlphaInvert(Bitmap inputBitmap, Bitmap outputBitmap, int intensity);
+    public static native boolean applyMultiply(Bitmap inputBitmap, Bitmap outputBitmap, float factor);
     public static native boolean expandAlphaToBlack(Bitmap inputBitmap, Bitmap outputBitmap);
     public static native boolean extractAlpha(Bitmap inputBitmap, Bitmap outputBitmap);
     public static native boolean copyBitmaps(Bitmap src, Bitmap dst);

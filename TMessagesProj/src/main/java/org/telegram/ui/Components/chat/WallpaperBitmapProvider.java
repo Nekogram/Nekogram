@@ -10,7 +10,7 @@ import android.graphics.drawable.Drawable;
 
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ChatBackgroundDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.utils.glass.source.GlassSourceColor;

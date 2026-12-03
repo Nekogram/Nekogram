@@ -135,7 +135,7 @@ import org.telegram.ui.Components.EmbedBottomSheet;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.InviteLinkBottomSheet;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.PhonebookShareAlert;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
@@ -1043,9 +1043,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             public void onUpdateBackgroundDrawable(Drawable drawable) {
                 super.onUpdateBackgroundDrawable(drawable);
 
-                if (drawable instanceof MotionBackgroundDrawable) {
-                    ((MotionBackgroundDrawable) drawable).setFastRenderAllowed();
-                }
 
                 final GlassSource source = wallpaperBitmapProvider.updateSourceFromBackgroundViewDrawable(drawable);
                 final int navigationBarColor = wallpaperBitmapProvider.getNavigationBarColor(source);

@@ -1852,6 +1852,40 @@ static void process_alpha8(
     }
 }
 
+// ALPHA_8 output: one byte per pixel, the alpha byte of the RGBA LUT entry.
+static void process_rgba8888_to_a8(
+        const uint8_t * __restrict__ inPx,
+        uint8_t * __restrict__ outPx,
+        uint32_t width, uint32_t height,
+        uint32_t inStride, uint32_t outStride,
+        const uint8_t * __restrict__ lut)
+{
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t * __restrict__ src = inPx  + y * inStride;
+        uint8_t       * __restrict__ dst = outPx + y * outStride;
+        for (uint32_t x = 0; x < width; ++x) {
+            dst[x] = lut[src[3]];
+            src += 4;
+        }
+    }
+}
+
+static void process_alpha8_to_a8(
+        const uint8_t * __restrict__ inPx,
+        uint8_t * __restrict__ outPx,
+        uint32_t width, uint32_t height,
+        uint32_t inStride, uint32_t outStride,
+        const uint8_t * __restrict__ lut)
+{
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t * __restrict__ src = inPx  + y * inStride;
+        uint8_t       * __restrict__ dst = outPx + y * outStride;
+        for (uint32_t x = 0; x < width; ++x) {
+            dst[x] = lut[src[x]];
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // JNI entry point
 //
@@ -1860,7 +1894,7 @@ static void process_alpha8(
 //         [org.telegram.messenger.Utilities]
 //
 // input     — RGBA_8888 or ALPHA_8
-// output    — RGBA_8888, same dimensions as input
+// output    — RGBA_8888 (black, inverted alpha) or ALPHA_8, same dimensions as input
 // intensity — alpha scaling factor in [0, 255]; 255 means "use alpha as-is"
 //
 // Returns true on success, false on error (size mismatch, unsupported format,
@@ -1894,15 +1928,20 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
     const bool inIsA8    = (inInfo.format == ANDROID_BITMAP_FORMAT_A_8);
     const uint32_t inBpp = inIsRgba ? 4u : 1u;
 
+    // Output may be RGBA_8888 (alpha only, black) or ALPHA_8.
+    const bool outIsRgba  = (outInfo.format == ANDROID_BITMAP_FORMAT_RGBA_8888);
+    const bool outIsA8    = (outInfo.format == ANDROID_BITMAP_FORMAT_A_8);
+    const uint32_t outBpp = outIsRgba ? 4u : 1u;
+
     if (__builtin_expect(
             (!inIsRgba && !inIsA8)                            ||
-            outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+            (!outIsRgba && !outIsA8)                          ||
             inInfo.width   != outInfo.width                   ||
             inInfo.height  != outInfo.height                  ||
             inInfo.width   == 0                               ||
             inInfo.height  == 0                               ||
             inInfo.stride  < inInfo.width * inBpp             ||
-            outInfo.stride < outInfo.width * 4u,
+            outInfo.stride < outInfo.width * outBpp,
             0)) {
         return JNI_FALSE;
     }
@@ -1934,10 +1973,91 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
     const uint32_t so = outInfo.stride;
 
     // Dispatch before the loop so no format branching occurs inside it.
-    if (inIsRgba) {
+    if (outIsA8) {
+        uint8_t lut8[256];
+        for (int i = 0; i < 256; ++i) {
+            lut8[i] = static_cast<uint8_t>(lut[i] >> 24);
+        }
+        if (inIsRgba) {
+            process_rgba8888_to_a8(src, dst, w, h, si, so, lut8);
+        } else {
+            process_alpha8_to_a8(src, dst, w, h, si, so, lut8);
+        }
+    } else if (inIsRgba) {
         process_rgba8888(src, dst, w, h, si, so, lut);
     } else {
         process_alpha8(src, dst, w, h, si, so, lut);
+    }
+
+    AndroidBitmap_unlockPixels(env, outputBitmap);
+    AndroidBitmap_unlockPixels(env, inputBitmap);
+    return JNI_TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// Kotlin: external fun applyMultiply(input: Bitmap, output: Bitmap, factor: Float): Boolean
+//         [org.telegram.messenger.Utilities]
+//
+// output.rgb = round(input.rgb * factor), output.a = 255. Both RGBA_8888, same size.
+// The dark wallpaper's gradient multiplied by the pattern strength.
+// ---------------------------------------------------------------------------
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_org_telegram_messenger_Utilities_applyMultiply(
+        JNIEnv *env,
+        jclass  /*clazz*/,
+        jobject inputBitmap,
+        jobject outputBitmap,
+        jfloat  factor)
+{
+    if (__builtin_expect(env->IsSameObject(inputBitmap, outputBitmap), 0)) {
+        return JNI_FALSE;
+    }
+    AndroidBitmapInfo inInfo{};
+    AndroidBitmapInfo outInfo{};
+    if (AndroidBitmap_getInfo(env, inputBitmap,  &inInfo)  != ANDROID_BITMAP_RESULT_SUCCESS ||
+        AndroidBitmap_getInfo(env, outputBitmap, &outInfo) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return JNI_FALSE;
+    }
+    if (inInfo.width   != outInfo.width                   ||
+        inInfo.height  != outInfo.height                  ||
+        inInfo.format  != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        inInfo.width   == 0                               ||
+        inInfo.height  == 0                               ||
+        inInfo.stride  < inInfo.width  * 4u               ||
+        outInfo.stride < outInfo.width * 4u) {
+        return JNI_FALSE;
+    }
+    void *inPixels  = nullptr;
+    void *outPixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, inputBitmap, &inPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return JNI_FALSE;
+    }
+    if (AndroidBitmap_lockPixels(env, outputBitmap, &outPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
+
+    const float f = std::max(0.0f, std::min(1.0f, factor));
+    uint8_t lut[256];
+    for (int i = 0; i < 256; ++i) {
+        lut[i] = static_cast<uint8_t>(std::min(255.0f, i * f + 0.5f));
+    }
+
+    const auto *src = static_cast<const uint8_t *>(inPixels);
+    auto       *dst = static_cast<uint8_t *>(outPixels);
+    for (uint32_t y = 0; y < inInfo.height; ++y) {
+        const uint8_t * __restrict__ s = src + y * inInfo.stride;
+        uint8_t       * __restrict__ d = dst + y * outInfo.stride;
+        for (uint32_t x = 0; x < inInfo.width; ++x) {
+            d[0] = lut[s[0]];
+            d[1] = lut[s[1]];
+            d[2] = lut[s[2]];
+            d[3] = 0xFF;
+            s += 4;
+            d += 4;
+        }
     }
 
     AndroidBitmap_unlockPixels(env, outputBitmap);

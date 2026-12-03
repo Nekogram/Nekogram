@@ -59,6 +59,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_feed;
@@ -154,6 +155,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private final HashSet<Integer> selectedCategories = new HashSet<>();
     private final HashSet<Integer> savedCategories = new HashSet<>();
     private boolean savingCategories, destroyed, categoriesLoading, categoriesError, categoriesSaved;
+    private int lastFontSize = SharedConfig.fontSize;
     private ViewPagerFixed pager;
     private FilterTabsView tabs;
     // The chat list's search pill under the header; it scrolls away with the feed and opens the search mode.
@@ -356,6 +358,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     maybeRefreshOnOpen(current);
                     trackNewPostsSeen(current);
                     updateNewPostsPill(current, true);
+                    updateInterestsButton(true);
                 }
             }
             @Override public void onStartTracking() {
@@ -661,6 +664,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         animateSearchField(value);
         updateNewPostsPill(0, true);
         updateNewPostsPill(1, true);
+        updateInterestsButton(true);
     }
 
     /** As on the chat list: the pill itself becomes the field, rises into the header row and the keyboard opens. */
@@ -1006,6 +1010,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (cascade) cascade(state.list);
             if (refresh && state.refreshLayout != null) state.refreshLayout.setRefreshing(false);
             if (page == 1 && state.list != null) state.list.post(() -> markVisibleRead(state));
+            if (page == 0) {
+                if (refresh && !savingCategories && !hasCategories(state)) {
+                    selectedCategories.clear();
+                    selectedCategories.addAll(savedCategories);
+                }
+                updateInterestsButton(true);
+            }
             if (page == 0 || page == 1) updateNewPostsPill(page, true);
             if (refresh) cancelStalePrefetches(page);
             if (state.list != null) state.list.post(() -> {
@@ -1039,6 +1050,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     @Override public void onParentTabAppear() {
+        checkFontSize();
         // [NEWS-FIRST] News and Chats are swiped between: the feed stays exactly where it was (no cascade of its rows, no
         // interests block coming back) unless it loads something new.
         if (pager != null) {
@@ -1048,8 +1060,23 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public void onResume() {
         super.onResume();
+        if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
+        checkFontSize();
         if (wasSelected && pager != null) {
             maybeRefreshOnOpen(pager.getCurrentPosition());
+        }
+    }
+
+    private void checkFontSize() {
+        if (lastFontSize == SharedConfig.fontSize) return;
+        lastFontSize = SharedConfig.fontSize;
+        for (FeedState state : feeds) {
+            if (state.list == null) continue;
+            state.list.getRecycledViewPool().clear();
+            for (int i = 0; i < state.list.getChildCount(); i++) {
+                View child = state.list.getChildAt(i);
+                if (child instanceof FeedItemCell) ((FeedItemCell) child).checkFontSize();
+            }
         }
     }
 
@@ -1180,6 +1207,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private void toggleCategory(int id) {
+        if (savingCategories) return;
         if (!selectedCategories.remove(id)) selectedCategories.add(id);
         update(feeds[0]);
         updateInterestsButton(true);
@@ -1191,16 +1219,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private boolean isInterestsButtonVisible() {
-        return savingCategories || !selectedCategories.isEmpty() && !selectedCategories.equals(savedCategories);
+        if (searching || pager != null && pager.getCurrentPosition() != 0) return false;
+        return savingCategories || hasCategories(feeds[0]) && !categories.isEmpty() && !selectedCategories.isEmpty() && !selectedCategories.equals(savedCategories);
     }
 
     private void updateInterestsButton(boolean animated) {
         boolean visible = isInterestsButtonVisible();
         if (saveInterestsPill != null) {
-            if (saveInterestsPillVisible == null || saveInterestsPillVisible != visible) {
+            boolean stateChanged = saveInterestsPillVisible == null || saveInterestsPillVisible != visible;
+            if (stateChanged || !animated && saveInterestsPill.getVisibility() != (visible ? View.VISIBLE : View.GONE)) {
                 saveInterestsPillVisible = visible;
                 saveInterestsPill.animate().cancel();
-                if (animated) {
+                if (animated && stateChanged) {
                     if (visible) {
                         if (saveInterestsPill.getVisibility() != View.VISIBLE) {
                             saveInterestsPill.setAlpha(0f);
@@ -1224,7 +1254,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     saveInterestsPill.setVisibility(visible ? View.VISIBLE : View.GONE);
                 }
             }
-            saveInterestsPill.setEnabled(!savingCategories);
+            saveInterestsPill.setEnabled(visible && !savingCategories);
             saveInterestsButton.setLoading(savingCategories);
             saveInterestsButton.setCount(selectedCategories.size(), animated);
             saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
@@ -2043,6 +2073,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (isOpen) hidePreviewBlur();
     }
 
+    @Override public void onBecomeFullyHidden() {
+        super.onBecomeFullyHidden();
+        if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
+    }
+
     private ActionBarMenuSubItem previewItem(ActionBarPopupWindow.ActionBarPopupWindowLayout menu, boolean top, boolean bottom, int icon, CharSequence text, Runnable action) {
         ActionBarMenuSubItem item = new ActionBarMenuSubItem(getParentActivity(), top, bottom, resourceProvider);
         item.setTextAndIcon(text, icon);
@@ -2567,9 +2602,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
         @Override public void onChildAttachedToWindow(View child) {
             super.onChildAttachedToWindow(child);
-            // A cached row comes back without a rebind; it may have missed a morph meanwhile.
-            if (child instanceof FeedItemCell) ((FeedItemCell) child).syncProgress();
-            else if (child instanceof FeedAdCell) ((FeedAdCell) child).syncProgress();
+            // A cached row comes back without a rebind; it may have missed a morph or font size change meanwhile.
+            if (child instanceof FeedItemCell) {
+                ((FeedItemCell) child).checkFontSize();
+                ((FeedItemCell) child).syncProgress();
+            } else if (child instanceof FeedAdCell) ((FeedAdCell) child).syncProgress();
         }
 
         @Override public float getAdProgress() {
@@ -2587,6 +2624,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
             applyFractions();
+            // A pressed row that expands (Show more, Expand) grows under its selector: keep it the row's size.
+            if (!selectorRect.isEmpty() && selectorView != null && selectorView.getParent() == this) {
+                selectorRect.set(selectorView.getLeft(), selectorView.getTop(), selectorView.getRight(), selectorView.getBottom());
+                if (selectorDrawable != null) selectorDrawable.setBounds(selectorRect);
+            }
         }
 
         /**

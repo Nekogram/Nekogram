@@ -659,9 +659,11 @@ public class ChatMessageTransitionParams {
             String oldCaption = lastDrawingCaptionLayout == null ? null : lastDrawingCaptionLayout.text.toString();
             String currentCaption = cell.captionLayout == null ? null : cell.captionLayout.text.toString();
             if (
-                (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
-                (currentCaption == null) != (oldCaption == null) ||
-                (oldCaption != null && !oldCaption.equals(currentCaption))
+                !cell.isTranscriptionAnimating() && (
+                    (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
+                    (currentCaption == null) != (oldCaption == null) ||
+                    (oldCaption != null && !oldCaption.equals(currentCaption))
+                )
             ) {
                 animateReplaceCaptionLayout = true;
                 animateOutCaptionLayout = lastDrawingCaptionLayout;
@@ -675,7 +677,7 @@ public class ChatMessageTransitionParams {
                 changed = true;
             } else {
                 cell.updateCaptionLayout();
-                if (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY) {
+                if (!cell.isTranscriptionAnimating() && lastDrawingCaptionLayout != null && (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY)) {
                     moveCaption = true;
                     captionFromX = lastDrawingCaptionX;
                     captionFromY = lastDrawingCaptionY;

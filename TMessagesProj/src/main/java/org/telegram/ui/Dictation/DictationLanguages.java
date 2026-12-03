@@ -48,10 +48,10 @@ public final class DictationLanguages {
                     add(byLanguage, Locale.forLanguageTag(code.replace('_', '-')));
                 }
                 serverLanguages.put(dialogId, new ArrayList<>(byLanguage.values()));
-                android.util.Log.d("Dictation", "server languages for " + dialogId + ": " + ((Vector.Strings) res).values + " → " + byLanguage.values());
+                FileLog.d("Dictation: server languages for " + dialogId + ": " + ((Vector.Strings) res).values + " → " + byLanguage.values());
             } else {
                 requested.remove(currentAccount + "_" + dialogId);
-                android.util.Log.d("Dictation", "server languages for " + dialogId + " failed: " + (err != null ? err.text : null));
+                FileLog.d("Dictation: server languages for " + dialogId + " failed: " + (err != null ? err.text : null));
             }
         }));
     }
@@ -67,17 +67,83 @@ public final class DictationLanguages {
         if (server != null && !server.isEmpty()) {
             return new ArrayList<>(server);
         }
-        // only the keyboard's: the app's, the device's and the phone number's languages aren't necessarily spoken
         final LinkedHashMap<String, String> byLanguage = new LinkedHashMap<>();
         addKeyboard(byLanguage, context);
+        if (byLanguage.isEmpty()) {
+            addFallbacks(byLanguage, currentAccount);
+        }
         return new ArrayList<>(byLanguage.values());
     }
 
-    /** [DICT-HOLD] only the keyboard's languages (current subtype first), never the server's for the chat */
+    /** [DICT-HOLD] only the keyboard's languages (current subtype first), never the server's for the chat;
+     *  falls back to system, app, and account phone-country locales when keyboard subtypes are unavailable. */
     public static ArrayList<String> keyboard(Context context) {
         final LinkedHashMap<String, String> byLanguage = new LinkedHashMap<>();
         addKeyboard(byLanguage, context);
+        if (byLanguage.isEmpty()) {
+            addFallbacks(byLanguage, UserConfig.selectedAccount);
+        }
         return new ArrayList<>(byLanguage.values());
+    }
+
+    private static void addFallbacks(LinkedHashMap<String, String> out, int currentAccount) {
+        addSystemLocales(out);
+        addAppLocale(out);
+        addPhoneCountry(out, currentAccount);
+    }
+
+    private static void addSystemLocales(LinkedHashMap<String, String> out) {
+        try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                final LocaleList list = Resources.getSystem().getConfiguration().getLocales();
+                for (int i = 0; i < list.size(); i++) {
+                    add(out, list.get(i));
+                }
+            }
+            add(out, Locale.getDefault());
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static void addAppLocale(LinkedHashMap<String, String> out) {
+        try {
+            final LocaleController.LocaleInfo info = LocaleController.getInstance().getCurrentLocaleInfo();
+            if (info != null && !TextUtils.isEmpty(info.shortName)) {
+                add(out, Locale.forLanguageTag(info.shortName.replace('_', '-')));
+            }
+            add(out, LocaleController.getInstance().getCurrentLocale());
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static void addPhoneCountry(LinkedHashMap<String, String> out, int currentAccount) {
+        try {
+            if (!UserConfig.isValidAccount(currentAccount)) return;
+            final TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            if (user == null || TextUtils.isEmpty(user.phone)) return;
+            final CallingCodeInfo info = PhoneFormat.getInstance().findCallingCodeInfo(user.phone);
+            if (info == null || info.countries == null) return;
+            for (String country : info.countries) {
+                if (TextUtils.isEmpty(country)) continue;
+                if (Build.VERSION.SDK_INT >= 24) {
+                    final android.icu.util.ULocale full = android.icu.util.ULocale.addLikelySubtags(new android.icu.util.ULocale("und-" + country));
+                    if (!TextUtils.isEmpty(full.getLanguage()) && !"und".equals(full.getLanguage())) {
+                        add(out, new Locale(full.getLanguage(), country));
+                    }
+                } else {
+                    for (Locale loc : Locale.getAvailableLocales()) {
+                        if (country.equalsIgnoreCase(loc.getCountry())) {
+                            add(out, loc);
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private static void addKeyboard(LinkedHashMap<String, String> out, Context context) {

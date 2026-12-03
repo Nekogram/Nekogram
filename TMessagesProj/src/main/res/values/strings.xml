@@ -12076,6 +12076,7 @@
     <string name="SpeechToTextTranscriptionsDeleted_one">%1$d local transcription deleted</string>
     <string name="SpeechToTextTranscriptionsDeleted_other">%1$d local transcriptions deleted</string>
     <string name="SpeechToTextDownload">Download</string>
+    <string name="SpeechToTextSelect">Select</string>
     <string name="SpeechToTextUpdate">Update</string>
     <string name="SpeechToTextAccNotDownloaded">Not downloaded</string>
     <string name="SpeechToTextAccDownloading">Downloading, %1$d%%</string>
@@ -12119,6 +12120,9 @@
     <string name="VideoPlayerLiveCaptions">Live Captions</string>
     <string name="VideoPlayerLiveCaptionsOn">Enabled</string>
     <string name="VideoPlayerLiveCaptionsOff">Disabled</string>
+    <string name="LanguageUzLatinRussian">Mixed</string>
+    <string name="LanguageHiDeva">All Devanagari</string>
+    <string name="LanguageMrDeva">All Devanagari</string>
     <!-- [ADS-SHEET-COMPACT] -->
     <string name="AdsInfoCompactTitle">Telegram Ads</string>
     <string name="AdsInfoCompactPrivateTitle">Private</string>
