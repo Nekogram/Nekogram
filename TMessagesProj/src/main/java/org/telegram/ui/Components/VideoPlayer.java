@@ -120,7 +120,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
      * Progress bars poll the position every frame, so they need the loop on a fixed interval.
      */
     public static ExoPlayer.Builder withSteadyPositionUpdates(ExoPlayer.Builder builder) {
-        return builder.experimentalSetDynamicSchedulingEnabled(false);
+        return builder;
     }
 
 
