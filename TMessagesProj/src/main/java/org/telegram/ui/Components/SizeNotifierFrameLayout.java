@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
@@ -37,7 +38,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.text.MeasuredText;
 import android.os.Build;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -90,6 +93,8 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     private boolean skipBackgroundDrawing;
     SnowflakesEffect snowflakesEffect;
     public View backgroundView;
+    private GiftContainer giftContainer;
+    private GiftView giftView;
     boolean attached;
 
 
@@ -169,8 +174,19 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
 
         @Override
+        public void setVisibility(int visibility) {
+            super.setVisibility(visibility);
+            if (giftContainer != null) {
+                giftContainer.updateVisibility();
+            }
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
             if (backgroundDrawable == null || skipBackgroundDrawing) {
+                if (giftContainer != null) {
+                    giftContainer.hide();
+                }
                 return;
             }
             Drawable newDrawable = getNewDrawable();
@@ -180,9 +196,18 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     oldBackgroundDrawable = backgroundDrawable;
                     oldBackgroundMotion = backgroundMotion;
                 }
+                if (backgroundDrawable instanceof MotionBackgroundDrawable) {
+                    // the gift view draws the gift of the new wallpaper; the old one fades out without its gift
+                    ((MotionBackgroundDrawable) backgroundDrawable).setGiftView(null);
+                }
                 if (newDrawable instanceof MotionBackgroundDrawable) {
                     MotionBackgroundDrawable motionBackgroundDrawable = (MotionBackgroundDrawable) newDrawable;
                     motionBackgroundDrawable.setParentView(backgroundView);
+                    motionBackgroundDrawable.setOnStaticChangedListener(staticChangedListener);
+                    motionBackgroundDrawable.setGiftView(giftView);
+                }
+                if (backgroundDrawable instanceof MotionBackgroundDrawable && oldBackgroundDrawable != backgroundDrawable) {
+                    ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(null);
                 }
                 backgroundDrawable = newDrawable;
                 if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
@@ -233,7 +258,8 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         float scale = Math.max(scaleX, scaleY);
                         int width = (int) Math.ceil(drawable.getIntrinsicWidth() * scale * parallaxScale);
                         int height = (int) Math.ceil(drawable.getIntrinsicHeight() * scale * parallaxScale);
-                        int x = (getMeasuredWidth() - width) / 2 + (int) translationX;
+                        // the pattern starts at the left edge, where the wallpaper has always drawn it
+                        int x = (int) translationX;
                         int y = backgroundTranslationY + (viewHeight - height) / 2 + actionBarHeight + (int) translationY;
                         canvas.save();
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
@@ -241,14 +267,20 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         drawable.draw(canvas);
                         checkSnowflake(canvas);
                         canvas.restore();
+                        if (a == 1) {
+                            placeGift(motionBackgroundDrawable);
+                        }
                     } else {
+                        if (a == 1 && giftContainer != null) {
+                            giftContainer.hide();
+                        }
                         if (bottomClip != 0) {
                             canvas.save();
                             canvas.clipRect(0, 0, getMeasuredWidth(), getRootView().getMeasuredHeight() - bottomClip);
                         }
-                        motionBackgroundDrawable.setTranslationY(backgroundTranslationY);
+                        // the background is moved by its bounds: the drawable never draws outside them
                         int bottom = (int) (getRootView().getMeasuredHeight() - backgroundTranslationY + translationY);
-                        drawable.setBounds(0, 0, getMeasuredWidth(), bottom);
+                        drawable.setBounds(0, backgroundTranslationY, getMeasuredWidth(), backgroundTranslationY + bottom);
                         drawable.draw(canvas);
                         if (bottomClip != 0) {
                             canvas.restore();
@@ -326,6 +358,12 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.restore();
                     }
                 }
+                if (a == 1 && giftContainer != null) {
+                    if (!(drawable instanceof MotionBackgroundDrawable)) {
+                        giftContainer.hide();
+                    }
+                    giftContainer.setAlpha(oldBackgroundDrawable != null && parentLayout != null ? themeAnimationValue : 1f);
+                }
                 if (a == 0 && oldBackgroundDrawable != null && themeAnimationValue >= 1.0f) {
                     if (attached && oldBackgroundDrawable instanceof ChatBackgroundDrawable) {
                         ((ChatBackgroundDrawable) oldBackgroundDrawable).onDetachedFromWindow(backgroundView);
@@ -337,6 +375,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     oldBackgroundMotion = false;
                     checkMotion();
                     backgroundView.invalidate();
+                    AndroidUtilities.runOnUIThread(staticChangedListener);
                 }
             }
             if (themeAnimationValue != 1f) {
@@ -355,6 +394,122 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     }
 
+    private final MotionBackgroundDrawable.GiftPlacement giftPlacement = new MotionBackgroundDrawable.GiftPlacement();
+
+    /** Moves the gift view to the gift of the current wallpaper, whose bounds are set. */
+    private void placeGift(MotionBackgroundDrawable drawable) {
+        if (giftContainer == null) {
+            return;
+        }
+        if (!drawable.getGiftPlacement(giftPlacement)) {
+            giftContainer.hide();
+            return;
+        }
+        giftContainer.place(giftPlacement);
+    }
+
+    /** The views that draw the wallpaper: they stay in place when the content moves. */
+    public boolean isBackgroundChild(View child) {
+        return child != null && (child == backgroundView || child == giftContainer);
+    }
+
+    /**
+     * The animated gift of a gift wallpaper, over the background view but not in it: the gift invalidates only
+     * its own area, and the wallpaper under it can be kept in a layer. The container is the gift's bounding box
+     * and clips to it: the chat's content view does not clip its children, so without it an invalidated gift
+     * would damage the whole window. It is moved to the gift with translation, in the background view's
+     * coordinates whatever the parent's layout does; the gift inside is rotated around the container's center.
+     */
+    private final class GiftContainer extends FrameLayout {
+        final GiftView gift;
+        private float centerX, centerY;
+        private boolean placed;
+
+        GiftContainer(Context context) {
+            super(context);
+            setVisibility(INVISIBLE);
+            gift = new GiftView(context);
+            addView(gift, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            applyPosition();
+        }
+
+        void place(MotionBackgroundDrawable.GiftPlacement p) {
+            final int w = Math.max(1, (int) Math.ceil(p.width));
+            final int h = Math.max(1, (int) Math.ceil(p.height));
+            final double angle = Math.toRadians(p.rotation);
+            final float cos = (float) Math.abs(Math.cos(angle)), sin = (float) Math.abs(Math.sin(angle));
+            // the rotated gift's bounding box, one pixel wider on each side for the antialiased edges
+            final int cw = (int) Math.ceil(p.width * cos + p.height * sin) + 2;
+            final int ch = (int) Math.ceil(p.width * sin + p.height * cos) + 2;
+            resize(this, cw, ch);
+            resize(gift, w, h);
+            gift.setScaleX(p.width / w);
+            gift.setScaleY((p.mirrored ? -1 : 1) * p.height / h);
+            gift.setRotation(p.rotation);
+            gift.setTranslationX((cw - w) / 2f);
+            gift.setTranslationY((ch - h) / 2f);
+            centerX = p.centerX;
+            centerY = p.centerY;
+            applyPosition();
+            placed = true;
+            updateVisibility();
+        }
+
+        void hide() {
+            placed = false;
+            updateVisibility();
+        }
+
+        void updateVisibility() {
+            final int visibility = placed && backgroundView != null ? backgroundView.getVisibility() : INVISIBLE;
+            setVisibility(visibility == VISIBLE ? VISIBLE : INVISIBLE);
+        }
+
+        private void applyPosition() {
+            if (backgroundView == null) {
+                return;
+            }
+            setTranslationX(backgroundView.getLeft() + centerX - (getLeft() + getWidth() / 2f));
+            setTranslationY(backgroundView.getTop() + centerY - (getTop() + getHeight() / 2f));
+        }
+    }
+
+    /**
+     * Sets a view's size at once, without waiting for a layout pass. The parent's next pass measures the same
+     * size: the layout params say it, and requestLayout drops the sizes the view cached for earlier measure specs.
+     */
+    private static void resize(View view, int width, int height) {
+        final ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp.width == width && lp.height == height && view.getWidth() == width && view.getHeight() == height) {
+            return;
+        }
+        lp.width = width;
+        lp.height = height;
+        view.requestLayout();
+        view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        view.layout(view.getLeft(), view.getTop(), view.getLeft() + width, view.getTop() + height);
+    }
+
+    /** Draws the gift of the current wallpaper into its own bounds. */
+    private final class GiftView extends View {
+        GiftView(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (!(backgroundDrawable instanceof MotionBackgroundDrawable) || backgroundView == null) {
+                return;
+            }
+            ((MotionBackgroundDrawable) backgroundDrawable).drawGift(canvas, getWidth(), getHeight());
+        }
+    }
+
     public void onUpdateBackgroundDrawable(Drawable drawable) {
 
     }
@@ -366,11 +521,19 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
         if (backgroundView == null) {
             addView(backgroundView = new BackgroundView(getContext()), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            addView(giftContainer = new GiftContainer(getContext()), 1, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
+            giftView = giftContainer.gift;
             checkLayerType();
+        }
+        if (backgroundDrawable instanceof MotionBackgroundDrawable) {
+            ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(null);
+            ((MotionBackgroundDrawable) backgroundDrawable).setGiftView(null);
         }
         if (bitmap instanceof MotionBackgroundDrawable) {
             MotionBackgroundDrawable motionBackgroundDrawable = (MotionBackgroundDrawable) bitmap;
             motionBackgroundDrawable.setParentView(backgroundView);
+            motionBackgroundDrawable.setOnStaticChangedListener(staticChangedListener);
+            motionBackgroundDrawable.setGiftView(giftView);
         }
         if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
             ((ChatBackgroundDrawable) backgroundDrawable).onDetachedFromWindow(backgroundView);
@@ -418,14 +581,29 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             translationX = 0;
             translationY = 0;
         }
+        AndroidUtilities.runOnUIThread(staticChangedListener);
     }
 
+    private final Runnable staticChangedListener = this::checkLayerType;
+
+    /**
+     * A static wallpaper drawn in two passes is kept in a hardware layer: the passes run once, every frame of
+     * the window then draws the layer. Not while the wallpaper animates, moves with the parallax, cross-fades
+     * between themes or the holiday effect draws over it. An animated gift is drawn by its own view, over the layer.
+     */
     private void checkLayerType() {
-//        if (parallaxEffect == null && backgroundDrawable instanceof MotionBackgroundDrawable && SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) {
-//            backgroundView.setLayerType(LAYER_TYPE_HARDWARE, null);
-//        } else {
-//            backgroundView.setLayerType(LAYER_TYPE_NONE, null);
-//        }
+        if (backgroundView == null) {
+            return;
+        }
+        final boolean cache = backgroundDrawable instanceof MotionBackgroundDrawable
+            && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
+            && parallaxEffect == null
+            && oldBackgroundDrawable == null
+            && snowflakesEffect == null;
+        final int type = cache ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
+        if (backgroundView.getLayerType() != type) {
+            backgroundView.setLayerType(type, null);
+        }
     }
 
     public Drawable getBackgroundImage() {
@@ -844,6 +1022,10 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attached = true;
+        if (backgroundDrawable instanceof MotionBackgroundDrawable) {
+            ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(staticChangedListener);
+            checkLayerType();
+        }
         if (needBlur && !blurIsRunning) {
             blurIsRunning = true;
             invalidateBlur = true;
@@ -866,6 +1048,9 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attached = false;
+        if (backgroundDrawable instanceof MotionBackgroundDrawable) {
+            ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(null);
+        }
         blurPaintTop.setShader(null);
         blurPaintTop2.setShader(null);
         blurPaintBottom.setShader(null);

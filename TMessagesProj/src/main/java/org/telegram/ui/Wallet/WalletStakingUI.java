@@ -37,6 +37,7 @@ import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.TableView;
+import org.telegram.ui.Stars.StarGiftSheet;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.math.BigDecimal;
@@ -122,7 +123,7 @@ public class WalletStakingUI {
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 8));
 
         final ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider).setRound();
-        button.setText(getString(onStake != null ? R.string.WalletStakingIntroButton : R.string.Understood), false);
+        button.setText(onStake != null ? getString(R.string.WalletStakingIntroButton) : StarGiftSheet.replaceUnderstood(getString(R.string.Understood)), false);
         button.setOnClickListener(v -> {
             sheet.dismiss();
             if (onStake != null) onStake.run();
@@ -227,16 +228,19 @@ public class WalletStakingUI {
 
     /** A white circle with a plus or a minus cut in the button's color, before the label. */
     private static CharSequence withSign(boolean plus, CharSequence text, int buttonColor) {
-        final SpannableStringBuilder sb = new SpannableStringBuilder("S  ");
+        final SpannableStringBuilder sb = new SpannableStringBuilder("S");
         final ColoredImageSpan icon = new ColoredImageSpan(new SignDrawable(plus, buttonColor), ColoredImageSpan.ALIGN_CENTER);
         icon.recolorDrawable = false;
-        icon.setSize(dp(20));
+        icon.setSize(dp(SignDrawable.SIZE));
+        // the icon and a 7 dp gap to the label's ink (its first glyph brings ~1.3 dp of side bearing)
+        icon.setWidth(dp(SignDrawable.SIZE + 5.67f));
         sb.setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append(text);
         return sb;
     }
 
     private static class SignDrawable extends Drawable {
+        static final int SIZE = 18;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean plus;
         private final int signColor;
@@ -253,7 +257,8 @@ public class WalletStakingUI {
             paint.setColor(0xFFFFFFFF);
             canvas.drawCircle(cx, cy, r, paint);
             paint.setColor(signColor);
-            final float half = r * .5f, thick = Math.max(dp(1), r * .22f) / 2f;
+            // an 18 dp circle with a 10.67 x 2.67 dp bar, as in the design
+            final float half = r * (10.67f / SIZE), thick = r * (2.67f / SIZE);
             canvas.drawRoundRect(cx - half, cy - thick, cx + half, cy + thick, thick, thick, paint);
             if (plus) {
                 canvas.drawRoundRect(cx - thick, cy - half, cx + thick, cy + half, thick, thick, paint);
@@ -262,12 +267,12 @@ public class WalletStakingUI {
 
         @Override
         public int getIntrinsicWidth() {
-            return dp(20);
+            return dp(SIZE);
         }
 
         @Override
         public int getIntrinsicHeight() {
-            return dp(20);
+            return dp(SIZE);
         }
 
         @Override

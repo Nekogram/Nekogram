@@ -43,7 +43,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.WallpapersListActivity;
 
 public class WallpaperCell extends FrameLayout implements Theme.Colorable {
@@ -145,7 +145,7 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
                         } else {
                             imageView.getImageReceiver().setGradientBitmap(motionBackgroundDrawable.getBitmap());
                         }
-                        patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.settings.background_color, wallPaper.settings.second_background_color, wallPaper.settings.third_background_color, wallPaper.settings.fourth_background_color);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(wallPaper.settings.background_color, wallPaper.settings.second_background_color, wallPaper.settings.third_background_color, wallPaper.settings.fourth_background_color);
                     } else {
                         imageView.setBackgroundColor(Theme.getWallpaperColor(wallPaper.settings.background_color));
                         patternColor = AndroidUtilities.getPatternColor(wallPaper.settings.background_color);
@@ -180,7 +180,7 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
                         } else {
                             imageView.getImageReceiver().setGradientBitmap(motionBackgroundDrawable.getBitmap());
                         }
-                        patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
                     } else {
                         if (wallPaper.path == null) {
                             imageView.setBackground(new MotionBackgroundDrawable(wallPaper.color, wallPaper.gradientColor1, 0, 0, true));

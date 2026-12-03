@@ -1193,6 +1193,11 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 thanosEffect.cancel(item.itemView);
             }
         }
+        // a thanos removal reports its end asynchronously: finish it now, or the view is never removed from the list
+        if (mRemoveAnimations.remove(item)) {
+            item.itemView.setVisibility(View.VISIBLE);
+            dispatchRemoveFinished(item);
+        }
         super.endAnimation(item);
         restoreTransitionParams(item.itemView);
     }
@@ -1317,6 +1322,14 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     mChangesList.remove(changes);
                 }
             }
+        }
+        // thanos removals left after cancelAnimators() end asynchronously, maybe after the listener is gone: finish them now
+        count = mRemoveAnimations.size();
+        for (int i = count - 1; i >= 0; i--) {
+            RecyclerView.ViewHolder item = mRemoveAnimations.remove(i);
+            item.itemView.setVisibility(View.VISIBLE);
+            restoreTransitionParams(item.itemView);
+            dispatchRemoveFinished(item);
         }
         cancelAll(mRemoveAnimations);
         cancelAll(mMoveAnimations);
@@ -1603,10 +1616,14 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             for (int i = 0; i < views.size(); ++i) {
                 views.get(i).setVisibility(View.VISIBLE);
             }
-            if (mRemoveAnimations.removeAll(holders)) {
-                for (int i = 0; i < holders.size(); ++i) {
+            boolean removed = false;
+            for (int i = 0; i < holders.size(); ++i) {
+                if (mRemoveAnimations.remove(holders.get(i))) {
                     dispatchRemoveFinished(holders.get(i));
+                    removed = true;
                 }
+            }
+            if (removed) {
                 dispatchFinishedWhenDone();
             }
             thanosViews.removeAll(views);

@@ -214,8 +214,8 @@ public final class WalletChatSendTransition {
             WalletSendTransition.updateSourceBounds(source, outgoing, root, from);
         } else {
             from.set(WalletSendTransition.bounds(source, root));
-            // Include the keyboard's View/canvas pan, excluding only our sheet exit.
-            from.offset(0, sheet.currentPanTranslationY - sheet.getGramSendExitTranslationY());
+            // Excludes our sheet's exit.
+            from.offset(0, -sheet.getGramSendExitTranslationY());
         }
     }
 

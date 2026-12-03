@@ -97,7 +97,6 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_RELOAD_APP_CONFIG = 35;
     private static final int ID_FORCE_FORUM_TABS = 36;
     private static final int ID_MEMORY_DUMP = 37;
-    private static final int ID_WALLPAPER_SHADER = 38;
     private static final int ID_FRAME_METRICS = 39;
     private static final int ID_VIEW_METRICS = 41;
     private static final int ID_EXPERIMENTAL = 42;
@@ -205,7 +204,6 @@ public class DebugSettingsActivity extends UniversalFragment {
         }
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_PHOTOVIEWER_BLUR, "Blur in photoviewer").setChecked(SharedConfig.photoViewerBlur));
-            items.add(UItem.asCheck(ID_WALLPAPER_SHADER, "Wallpaper shader").setChecked(!SharedConfig.fastWallpaperDisabled));
         }
         items.add(UItem.asCheck(ID_FORCE_FORUM_TABS, "Force Forum Tabs").setChecked(SharedConfig.forceForumTabs));
         items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
@@ -466,9 +464,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_MEMORY_DUMP:
                 FileLog.getInstance().dumpMemory(true);
-                break;
-            case ID_WALLPAPER_SHADER:
-                SharedConfig.toggleFastWallpaperDisabled();
                 break;
             case ID_FRAME_METRICS:
                 SharedConfig.toggleFrameMetricsEnabled();

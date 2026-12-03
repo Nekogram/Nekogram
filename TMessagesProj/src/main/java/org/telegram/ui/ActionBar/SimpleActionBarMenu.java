@@ -91,6 +91,8 @@ public class SimpleActionBarMenu extends LinearLayout {
                     item.toggleSubMenu();
                 }
             } else if (item.isSearchField()) {
+                // a bar shared by several pages (the attach sheet's) has a search item of each
+                parentBar.setSearchItem(item);
                 parentBar.openSearchField(true, true);
             } else {
                 onItemClick(id);

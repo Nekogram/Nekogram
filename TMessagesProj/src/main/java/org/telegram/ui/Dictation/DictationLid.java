@@ -8,9 +8,9 @@ package org.telegram.ui.Dictation;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
-import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
@@ -25,20 +25,17 @@ import java.util.concurrent.Future;
 
 public final class DictationLid {
 
-    private static final String TAG = "Dictation";
     private static final String FILE_NAME = "tinylid.bin";
     private static final long MODEL_BYTES = 4_400_000L; // until the server says
     private static final long UPDATE_CHECK_PERIOD = 60 * 60 * 1000L; // checked when used, not more often than this
+    private static final int MAX_SPEECH_BYTES = 30_000 * 32; // cap tinylid to 30 s of 16 kHz PCM16 speech
 
     public interface Result {
         /** On the main thread; {@code probs[i]} belongs to {@code languages()[i]}; null when there was too little speech. */
         void done(float[] probs, long ms, int speechMs);
     }
 
-    private static final ExecutorService executor = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
-        DictationAsr.pinToFastCores();
-        r.run();
-    }, "DictationLid"));                                                                            // load + predict
+    private static final ExecutorService executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "DictationLid")); // load + predict (unpinned so it doesn't contend with tinyasr on big cores)
     private static final ExecutorService downloader = Executors.newSingleThreadExecutor();
     private static volatile long model;
     private static volatile String[] languages;
@@ -63,13 +60,31 @@ public final class DictationLid {
         ensure(context);
     }
 
+    /** A language model was downloaded or updated by hand in settings: ensure tinylid is downloaded/updated too, even
+     *  with auto-download disabled. */
+    public static void ensureManual(Context context) {
+        if (context == null) return;
+        ensure(context, true, true);
+    }
+
+    /** App startup: if the user previously downloaded any language model manually, download or update tinylid even if
+     *  auto-download is disabled (without preloading it into memory). */
+    public static void ensureOnStartup(Context context) {
+        if (context == null || !DictationAsr.anyManualDownloaded()) return;
+        ensure(context, true, false);
+    }
+
     private static void ensure(Context context) {
+        ensure(context, DictationAsr.anyManualDownloaded(), true);
+    }
+
+    private static void ensure(Context context, boolean force, boolean preload) {
         final Context app = context.getApplicationContext();
         final File f = file(app);
         final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
         final boolean due = System.currentTimeMillis() - prefs.getLong("tinylid_checked", 0) > UPDATE_CHECK_PERIOD;
-        if (f.exists()) preload(app);
-        if (!f.exists() && !DictationModels.canAutoDownload()) return; // auto-download off: not by itself
+        if (preload && f.exists()) preload(app);
+        if (!f.exists() && !force && !DictationModels.canAutoDownload()) return; // auto-download off: not by itself
         // tinylid is about to be used: the list known so far has another Document for it — the new model now (online: a
         // voice message waits for it, see awaitLoad); else the server is asked about it again (once an hour)
         final boolean updated = DictationModels.hasUpdate(DictationModels.find(DictationModels.cachedList(), DictationModels.LID), f);
@@ -95,16 +110,16 @@ public final class DictationLid {
             while (o < bytes.length && (n = in.read(bytes, o, bytes.length - o)) > 0) o += n;
             final long m = nativeLoad(bytes);
             if (m == 0) {
-                Log.e(TAG, "tinylid: model rejected (" + f.length() + " bytes)");
+                FileLog.e("Dictation: tinylid: model rejected (" + f.length() + " bytes)");
                 return;
             }
             final long old = model;
             languages = nativeLanguages(m);
             model = m;
             if (old != 0) nativeFree(old);
-            Log.d(TAG, "tinylid: loaded " + languages.length + " classes in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+            FileLog.d("Dictation: tinylid: loaded " + languages.length + " classes in " + (SystemClock.elapsedRealtime() - t0) + " ms");
         } catch (Throwable e) {
-            Log.e(TAG, "tinylid: load failed", e); // no native part on this build
+            FileLog.e("Dictation: tinylid: load failed", e); // no native part on this build
         } finally {
             loading = false;
             loaded();
@@ -149,8 +164,8 @@ public final class DictationLid {
             boolean reloading = false;
             try {
                 final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.fresh(), DictationModels.LID);
-                if (entry == null && !f.exists()) Log.d(TAG, "tinylid: not on the server");
-                if (DictationModels.hasUpdate(entry, f)) Log.d(TAG, "tinylid: a newer model on the server, updating");
+                if (entry == null && !f.exists()) FileLog.d("Dictation: tinylid: not on the server");
+                if (DictationModels.hasUpdate(entry, f)) FileLog.d("Dictation: tinylid: a newer model on the server, updating");
                 final int r = DictationModels.download(entry, f, true, (read, total) -> {
                     DictationAsr.missingProgress(FILE_NAME, read, total);
                     final long now = SystemClock.elapsedRealtime();
@@ -171,7 +186,7 @@ public final class DictationLid {
                     });
                 }
             } catch (Throwable e) {
-                Log.d(TAG, "tinylid: download failed: " + e);
+                FileLog.e("Dictation: tinylid: download failed", e);
             } finally {
                 if (!reloading) updating = false;
                 downloading = false;
@@ -223,13 +238,14 @@ public final class DictationLid {
             if (m == 0) return;
             final long t0 = SystemClock.elapsedRealtime();
             final byte[] speech = speechOnly(pcm);
-            final int speechMs = speech.length / 32;
+            final int len = Math.min(speech.length, MAX_SPEECH_BYTES);
+            final int speechMs = len / 32;
             if (speechMs < minSpeechMs) {
                 AndroidUtilities.runOnUIThread(() -> result.done(null, 0, speechMs));
                 return;
             }
             final float[] probs = new float[languages.length];
-            final boolean ok = nativePredict(m, speech, 0, speech.length, false, probs);
+            final boolean ok = nativePredict(m, speech, 0, len, false, probs);
             if (ok && allowed != null && !allowed.isEmpty()) nativeRestrict(m, probs, allowed);
             final long ms = SystemClock.elapsedRealtime() - t0;
             AndroidUtilities.runOnUIThread(() -> result.done(ok ? probs : null, ms, speechMs));
@@ -241,11 +257,12 @@ public final class DictationLid {
         if (model == 0) return null;
         final Future<float[]> f = executor.submit(() -> {
             final byte[] speech = speechOnly(pcm);
-            speechMsOut[0] = speech.length / 32;
+            final int len = Math.min(speech.length, MAX_SPEECH_BYTES);
+            speechMsOut[0] = len / 32;
             final long m = model; // read here: a reload (on this executor) frees the one before
             if (speechMsOut[0] < minSpeechMs || m == 0) return null;
             final float[] probs = new float[languages.length];
-            return nativePredict(m, speech, 0, speech.length, false, probs) ? probs : null;
+            return nativePredict(m, speech, 0, len, false, probs) ? probs : null;
         });
         try {
             return f.get();
@@ -328,10 +345,10 @@ public final class DictationLid {
         }
     }
 
-    /** How much speech {@code pcm} holds (ms, pauses cut out as below); no model needed. On the main thread. */
+    /** How much speech {@code pcm} holds (ms, pauses cut out as below, capped at 30 s); no model needed. On the main thread. */
     public static void measureSpeech(byte[] pcm, Utilities.Callback<Integer> result) {
         executor.execute(() -> {
-            final int ms = speechOnly(pcm).length / 32;
+            final int ms = Math.min(speechOnly(pcm).length, MAX_SPEECH_BYTES) / 32;
             AndroidUtilities.runOnUIThread(() -> result.run(ms));
         });
     }

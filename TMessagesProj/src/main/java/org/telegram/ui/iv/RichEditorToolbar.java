@@ -492,6 +492,15 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
         }
     }
 
+    /**
+     * Moves the undo/redo (and back) buttons by {@code ty} px from their offset (see setTopButtonsOffset) without a new
+     * layout: for a place that changes every frame.
+     */
+    public void setTopButtonsTranslationY(float ty) {
+        historyButtons.setTranslationY(ty);
+        backButton.setTranslationY(ty);
+    }
+
     public void setHistoryEnabled(boolean canUndo, boolean canRedo) {
         undoButton.setEnabled(canUndo);
         undoButton.setAlpha(canUndo ? 1f : 0.35f);

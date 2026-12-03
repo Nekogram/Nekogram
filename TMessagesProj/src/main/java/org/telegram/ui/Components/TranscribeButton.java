@@ -559,6 +559,11 @@ public class TranscribeButton {
         }
 
         @Override
+        public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
+            return getDrawable().getBounds().width();
+        }
+
+        @Override
         public void updateDrawState(TextPaint textPaint) {
             float fontSize = textPaint.getTextSize() * 0.89f;
             int yoff = (int) (fontSize * 0.02f);
@@ -691,7 +696,7 @@ public class TranscribeButton {
                 final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
                     org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId()));
                 if (!WhisperHelper.useWorkersAi(messageObject.currentAccount) && (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model))) {
-                    localNeedsModel(messageObject);
+                    localNeedsModel(messageObject, route != null ? route.first() : null);
                 } else {
                     transcribeLocally(messageObject, delegate);
                 }
@@ -1014,10 +1019,10 @@ public class TranscribeButton {
         }
         localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
-            public void onModelMissing() {
+            public void onModelMissing(String language) {
                 localCancels.remove(key);
                 localTranscriptions.remove(key);
-                localNeedsModel(messageObject);
+                localNeedsModel(messageObject, language);
             }
 
             @Override
@@ -1148,13 +1153,13 @@ public class TranscribeButton {
 
     /** [DICTATION] The on-device model can't be had now (not here, auto-download off): the tap ends and the speech
      *  settings open — the language pack is downloaded there, or transcription on the device turned off. */
-    private static void localNeedsModel(MessageObject messageObject) {
+    private static void localNeedsModel(MessageObject messageObject, String language) {
         localFailed(messageObject);
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("local transcription of msg_id=" + messageObject.getId() + ": no model and no auto-download, opening speech settings");
+            FileLog.d("local transcription of msg_id=" + messageObject.getId() + ": no model and no auto-download, opening speech settings (lang=" + language + ")");
         }
         final org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
-        if (fragment != null) fragment.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity());
+        if (fragment != null) fragment.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity(language));
     }
 
     /**

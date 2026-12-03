@@ -1735,6 +1735,12 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 184").stepThis().dispose();
             version = 184;
         }
+        if (version == 184) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS news_feed_messages(feed_type INTEGER, pos INTEGER, uid INTEGER, mid INTEGER, date INTEGER, data BLOB, PRIMARY KEY(feed_type, pos));").stepThis().dispose();
+            database.executeFast("CREATE TABLE IF NOT EXISTS news_feed_state(feed_type INTEGER PRIMARY KEY, offset_pos BLOB, read_pos BLOB, updated_at INTEGER);").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 185").stepThis().dispose();
+            version = 185;
+        }
 
         return version;
     }

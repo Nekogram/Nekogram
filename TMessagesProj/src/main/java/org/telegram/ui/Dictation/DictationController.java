@@ -14,7 +14,6 @@ import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -24,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -42,7 +42,6 @@ import java.util.ArrayList;
 
 public class DictationController implements DictationRecognizer.Listener, DictationControlsView.Delegate, DictationOverlay.Delegate {
 
-    private static final String TAG = "Dictation";
     private static final int MENU_MAX_HEIGHT = 316; // dp: the styles / languages menus scroll past ~7 rows
 
     public interface Host {
@@ -528,7 +527,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         AndroidUtilities.cancelRunOnUIThread(handOff);
         controls.setMorphFrom(morphDot, morphColor);
         controls.setCircleMorph(morphCircle, morphCircleColor);
-        Log.d(TAG, "commit morph from circle " + (morphCircle == null ? "null" : (int) morphCircle[0] + "," + (int) morphCircle[1] + " r" + (int) morphCircle[2]));
+        FileLog.d("Dictation: commit morph from circle " + (morphCircle == null ? "null" : (int) morphCircle[0] + "," + (int) morphCircle[1] + " r" + (int) morphCircle[2]));
         morphCircle = null;
         // (no list reserve: the stop island is an overlay — the chat must not move when dictation starts)
         morphDot = null;
@@ -550,7 +549,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (!embedded) AndroidUtilities.runOnUIThread(quietChecker, 300);
         final boolean simulated = Dictation.isSimulated();
         recognizer = new DictationRecognizer(context, host.getCurrentAccount(), host.getDialogId(), simulated, this);
-        Log.d(TAG, "start simulated=" + simulated);
+        recognizer.setForceDownload(true);
+        FileLog.d("Dictation: start simulated=" + simulated);
         final DictationRecognizer r = recognizer;
         r.prepareCapture(); // capture now; the recognisers start after the hand-off and replay it
         // let the voice recorder release the microphone first
@@ -659,7 +659,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (imm != null && etR != null) imm.restartInput(etR);
         recognizer = null;
         if (error != null) { // the recogniser's error is for the logs only (finish() logs it too): no toast
-            Log.d(TAG, "stopped with error: " + error);
+            FileLog.d("Dictation: stopped with error: " + error);
         }
         if (regionLength() > 0 || fullConsumed > 0 && host.getEditText().getText().toString().trim().length() > 0) { // [DICT-MANUAL-EDIT]
             setState(READY);
@@ -799,7 +799,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     /** Send straight from listening: the field already shows the text; listening ends without the editing step. */
     private void sendNow() {
-        Log.d(TAG, "send from listening (" + regionLength() + " chars)");
+        FileLog.d("Dictation: send from listening (" + regionLength() + " chars)");
         if (recognizer != null) recognizer.cancel();
         recognizer = null;
         AndroidUtilities.cancelRunOnUIThread(quietChecker);
@@ -832,7 +832,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         } else if (error != null) {
             f.showForError(error);
         } else {
-            Log.d(TAG, "style request failed (no error from the server)"); // logs only: no bulletin
+            FileLog.d("Dictation: style request failed (no error from the server)"); // logs only: no bulletin
         }
     }
 
@@ -1081,7 +1081,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
      *  it isn't there; a dictation in progress switches to it. */
     private void selectLanguage(String lang) {
         DictationAsr.selectLanguage(lang);
-        DictationAsr.download(DictationAsr.modelOf(lang));
+        DictationAsr.download(DictationAsr.modelOf(lang), lang);
         overlay.setLanguage(shownName(lang));
         if (state == LISTENING && recognizer != null) recognizer.setLanguage(lang);
     }
@@ -1187,7 +1187,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final Integer[] order = new Integer[probs.length];
         for (int i = 0; i < order.length; i++) order[i] = i;
         java.util.Arrays.sort(order, (x, y) -> Float.compare(probs[y], probs[x]));
-        final int n = Math.min(5, order.length);
+        int n = 0;
+        while (n < 5 && n < order.length && probs[order[n]] > 0f) n++;
         final String[] lines = new String[n + 1];
         lines[0] = "tinylid: " + (speechMs < 1000 ? speechMs + " ms" : String.format(java.util.Locale.US, "%.1f s", speechMs / 1000f)) + " of speech";
         for (int i = 0; i < n; i++) {

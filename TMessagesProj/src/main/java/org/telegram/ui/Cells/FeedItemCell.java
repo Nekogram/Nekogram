@@ -22,6 +22,7 @@ import android.text.style.ClickableSpan;
 import android.text.style.ParagraphStyle;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -80,7 +81,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     public static final int SWIPE_THRESHOLD = 88;
     /** An expanded post longer than this is cut, with Show more under it. */
     private static final int MAX_LINES = 10;
-    private static final int EXPANDED_COLUMN = 60, EXPANDED_BODY_TOP = 36;
 
     /** The list the cell is bound in: tells it how far it is expanded. */
     public interface Host {
@@ -104,6 +104,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final BackupImageView[] thumbnails = new BackupImageView[3];
     private final TextView[] durations = new TextView[2];
     private final TextView title, date, views, preview, more;
+    private final Drawable viewsEye;
     private final FrameLayout bodyClip;
     private final TextView body;
     private final HorizontalScrollView gallery;
@@ -123,8 +124,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private float progress, moreProgress, previewAlpha = 1f;
 
     // Geometry of both layouts, from the last measure.
-    private int compactHeight, expandedHeight;
-    private int previewLines, bodyFullHeight, bodyCutHeight, galleryHeight;
+    private int compactHeight, expandedHeight, compactPreviewTop, expandedBodyTop;
+    private int bodyFullHeight, bodyCutHeight, galleryHeight;
+    private int appliedFontSize;
     private int[] itemX = new int[0], itemW = new int[0];
     private String[] galleryFilters = new String[0];
     private boolean thumbnailsUpgraded;
@@ -158,10 +160,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views = text(context, 13, Theme.key_chats_date);
         views.setSingleLine(true);
         views.setCompoundDrawablePadding(dp(3));
-        Drawable eye = ContextCompat.getDrawable(context, R.drawable.msg_views).mutate();
-        eye.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_date, resourcesProvider), PorterDuff.Mode.SRC_IN));
-        eye.setBounds(0, 0, eye.getIntrinsicWidth(), eye.getIntrinsicHeight());
-        views.setCompoundDrawables(eye, null, null, null);
+        viewsEye = ContextCompat.getDrawable(context, R.drawable.msg_views).mutate();
+        viewsEye.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_date, resourcesProvider), PorterDuff.Mode.SRC_IN));
+        viewsEye.setBounds(0, 0, viewsEye.getIntrinsicWidth(), viewsEye.getIntrinsicHeight());
+        views.setCompoundDrawables(viewsEye, null, null, null);
         addView(views);
         // [NEWS-EMOJI] The preview draws the post's custom emoji as the chat does (TextViewEmojis), not their fallbacks.
         // Compact rows keep them still (their first frame); only the expanded post plays them.
@@ -171,7 +173,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         NotificationCenter.listenEmojiLoading(preview);
         preview.setMaxLines(3);
         preview.setEllipsize(TextUtils.TruncateAt.END);
-        preview.setGravity(Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
+        preview.setGravity(Gravity.TOP | Gravity.START);
         addView(preview);
         // Clips the cut text; the cell measures and places the text itself.
         bodyClip = new FrameLayout(context) {
@@ -195,11 +197,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             links.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             host.onLinkLongPress(links, message, album, span);
         });
-        body.setTextSize(16);
+        body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
         ThemeBind.textColor(body, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         body.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
         body.setIncludeFontPadding(false);
-        body.setGravity(Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
+        body.setGravity(Gravity.TOP | Gravity.START);
         NotificationCenter.listenEmojiLoading(body);
         bodyClip.addView(body);
         addView(bodyClip);
@@ -272,6 +274,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         swipeTextPaint.setTextSize(dp(12));
         swipeTextPaint.setTypeface(AndroidUtilities.bold());
         swipeTextPaint.setColor(0xffffffff);
+        applyFontSize();
     }
 
     // Children size themselves: a TextView under fixed-size params keeps its old measure when only its text changes.
@@ -497,12 +500,62 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return mediaCount == 2 ? dp(PAIR_WIDTH + 4 + PAIR_WIDTH) : dp(72);
     }
 
+    private static int bodyTextSize() {
+        return SharedConfig.fontSize;
+    }
+
+    private static int previewTextSize() {
+        return Math.max(11, SharedConfig.fontSize - 1);
+    }
+
+    private static float titleTextSize() {
+        return (2f * SharedConfig.fontSize + 13f) / 3f;
+    }
+
+    private static float metaTextSize() {
+        return titleTextSize() * (13f / 15f);
+    }
+
+    private static int compactAvatarDp() {
+        return Math.round(16f * titleTextSize() / 15f);
+    }
+
+    private static int expandedAvatarDp() {
+        return 20 + SharedConfig.fontSize;
+    }
+
+    private static int expandedColumn() {
+        return dp(14 + expandedAvatarDp() + 10);
+    }
+
+    private void applyFontSize() {
+        if (appliedFontSize == SharedConfig.fontSize) return;
+        appliedFontSize = SharedConfig.fontSize;
+        float metaSize = metaTextSize();
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, titleTextSize());
+        date.setTextSize(TypedValue.COMPLEX_UNIT_DIP, metaSize);
+        views.setTextSize(TypedValue.COMPLEX_UNIT_DIP, metaSize);
+        float eyeScale = metaSize / 13f;
+        viewsEye.setBounds(0, 0, Math.round(viewsEye.getIntrinsicWidth() * eyeScale), Math.round(viewsEye.getIntrinsicHeight() * eyeScale));
+        views.setCompoundDrawables(viewsEye, null, null, null);
+        preview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, previewTextSize());
+        body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
+        more.setTextSize(TypedValue.COMPLEX_UNIT_DIP, previewTextSize());
+    }
+
+    /** Rebuilds text spans and measurements when the in-app message text size setting changes. */
+    public void checkFontSize() {
+        if (appliedFontSize == SharedConfig.fontSize) return;
+        if (message != null) setMessage(message, album);
+        else applyFontSize();
+    }
+
     private TextView text(Context context, int size, int color) {
         return setupText(new TextView(context), size, color);
     }
 
     private TextView setupText(TextView view, int size, int color) {
-        view.setTextSize(size);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         ThemeBind.textColor(view, color, resourcesProvider);
         view.setIncludeFontPadding(false);
         view.setElegantTextHeight(false);
@@ -573,6 +626,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     /** @param album messages of the album sorted by id, or null for a single message. */
     public void setMessage(MessageObject message, ArrayList<MessageObject> album) {
+        applyFontSize();
         this.message = message;
         TLRPC.Message owner = message.messageOwner;
         long dialogId = message.getDialogId();
@@ -661,7 +715,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             CharSequence result = AndroidUtilities.highlightText(previewText, highlighted, resourcesProvider);
             if (result != null) previewHighlighted = result;
         }
-        preview.setText(withLineSpacing(Emoji.replaceEmoji(previewHighlighted, preview.getPaint().getFontMetricsInt(), false), preview.getPaint(), (int) (dp(PREVIEW_LINE) - preview.getPaint().getFontSpacing())));
+        int previewExtra = previewTextSize() == 15 ? Math.max(dp(1), (int) (dp(PREVIEW_LINE) - preview.getPaint().getFontSpacing())) : dp(1);
+        preview.setText(withLineSpacing(Emoji.replaceEmoji(previewHighlighted, preview.getPaint().getFontMetricsInt(), false), preview.getPaint(), previewExtra));
         previewAlpha = 1f;
         if (album == null || album.size() <= 1) {
             album = new ArrayList<>(1);
@@ -989,11 +1044,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private int galleryStart() {
-        return LocaleController.isRTL ? dp(14) : dp(EXPANDED_COLUMN);
+        return LocaleController.isRTL ? dp(14) : expandedColumn();
     }
 
     private int galleryEnd() {
-        return LocaleController.isRTL ? dp(EXPANDED_COLUMN) : dp(14);
+        return LocaleController.isRTL ? expandedColumn() : dp(14);
     }
 
     /** One picture keeps its aspect in the column; several share one height and scroll sideways. */
@@ -1030,18 +1085,30 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float p = progress;
         int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
 
-        // Compact: a 16dp avatar, name and date on one line, up to three lines of preview, pictures on the side.
+        // Compact: avatar, name and date on one line, up to three lines of preview, pictures on the side.
         int available = width - (hasThumbnail ? dp(40) + mediaWidth() : dp(25));
+        int column = width - expandedColumn() - dp(14);
         int dateWidth = (int) Math.ceil(date.getPaint().measureText(date.getText().toString()));
-        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(PREVIEW_LINE * 3), MeasureSpec.AT_MOST));
-        previewLines = Math.max(1, Math.min(3, preview.getLineCount()));
-        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(PREVIEW_LINE * previewLines), MeasureSpec.EXACTLY));
+        views.measure(unspecified, unspecified);
+        date.measure(unspecified, unspecified);
+        int viewsWidth = views.getVisibility() == GONE ? 0 : views.getMeasuredWidth() + dp(10);
+        float scale = titleScale();
+        int compactTitle = available - dp(compactAvatarDp() + 12) - dateWidth;
+        int expandedTitle = column - dateWidth - viewsWidth - dp(8);
+        int titleMax = Math.max(0, (int) (lerp(compactTitle, expandedTitle, p) / scale));
+        title.measure(MeasureSpec.makeMeasureSpec(titleMax, MeasureSpec.AT_MOST), unspecified);
+
+        int compactHeaderH = Math.max(dp(compactAvatarDp()), Math.max(date.getMeasuredHeight(), Math.round(title.getMeasuredHeight() * (13f / 15f))));
+        compactPreviewTop = dp(10) + compactHeaderH + dp(5);
+        int expandedHeaderH = Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight())));
+        expandedBodyTop = dp(12) + expandedHeaderH + dp(4);
+
+        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), unspecified);
         int half = (dp(72) - dp(2)) / 2;
         // Short text-only posts shrink; media rows retain enough room for the 72dp image.
-        compactHeight = Math.max(dp(42 + PREVIEW_LINE * previewLines), hasThumbnail ? dp(94) : 0);
+        compactHeight = Math.max(compactPreviewTop + preview.getMeasuredHeight() + dp(11), hasThumbnail ? dp(94) : 0);
 
-        // Expanded: a 36dp avatar beside the column; name, views and date over the whole text and the gallery.
-        int column = width - dp(EXPANDED_COLUMN + 14);
+        // Expanded: avatar beside the column; name, views and date over the whole text and the gallery.
         body.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), unspecified);
         bodyFullHeight = hasBody ? body.getMeasuredHeight() : 0;
         Layout layout = body.getLayout();
@@ -1049,26 +1116,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         boolean cut = bodyCutHeight < bodyFullHeight;
         int bodyVisible = Math.round(lerp(bodyCutHeight, bodyFullHeight, moreProgress));
         bodyClip.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bodyVisible, MeasureSpec.EXACTLY));
-        more.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-        int moreHeight = cut ? Math.round(dp(24) * (1f - moreProgress)) : 0;
+        more.measure(unspecified, unspecified);
+        int moreRowHeight = Math.max(dp(20), more.getMeasuredHeight()) + dp(4);
+        int moreHeight = cut ? Math.round(moreRowHeight * (1f - moreProgress)) : 0;
         measureGallery(column);
         gallery.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(galleryHeight, MeasureSpec.EXACTLY));
-        int contentBottom = dp(EXPANDED_BODY_TOP) + (hasBody ? bodyVisible + moreHeight : 0);
+        int contentBottom = expandedBodyTop + (hasBody ? bodyVisible + moreHeight : 0);
         if (galleryHeight > 0) contentBottom = galleryTop(bodyVisible + moreHeight) + galleryHeight;
-        expandedHeight = Math.max(dp(60), contentBottom + dp(12));
+        expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + dp(12));
 
-        views.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(18), MeasureSpec.EXACTLY));
-        date.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(18), MeasureSpec.EXACTLY));
-        int viewsWidth = views.getVisibility() == GONE ? 0 : views.getMeasuredWidth() + dp(10);
-        float scale = titleScale();
-        int compactTitle = available - dp(28) - dateWidth;
-        int expandedTitle = column - dateWidth - viewsWidth - dp(8);
-        int titleMax = Math.max(0, (int) (lerp(compactTitle, expandedTitle, p) / scale));
-        title.measure(MeasureSpec.makeMeasureSpec(titleMax, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-
-        // [NEWS-MORPH] The avatar keeps its expanded 36dp box and only scales (16dp compact): a size measured in whole
+        // [NEWS-MORPH] The avatar keeps its expanded box and only scales (compact size at p=0): a size measured in whole
         // pixels stepped visibly as the spring slowed into the end.
-        avatar.measure(MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY));
+        int avatarSize = dp(expandedAvatarDp());
+        avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
         for (int i = 0; i < thumbnails.length; i++) {
             int w = mediaCount >= 3 ? half : mediaCount == 2 ? dp(PAIR_WIDTH) : dp(72), h = mediaCount >= 3 && i > 0 ? half : dp(72);
             if (i < mediaCount && i < itemW.length && p > 0) {
@@ -1084,7 +1144,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private int galleryTop(int textHeight) {
-        return hasBody ? dp(EXPANDED_BODY_TOP) + textHeight + dp(8) : dp(EXPANDED_BODY_TOP + 4);
+        return hasBody ? expandedBodyTop + textHeight + dp(8) : expandedBodyTop + dp(4);
     }
 
     private float titleScale() {
@@ -1116,17 +1176,25 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float p = progress;
         boolean rtl = LocaleController.isRTL;
 
-        avatar.setRoundRadius(dp(18));
-        place(avatar, dp(14), lerp(dp(10), dp(12), p), lerp(16f, 36f, p) / 36f);
+        int compactAvatar = compactAvatarDp(), expandedAvatar = expandedAvatarDp();
+        int compactHeaderH = Math.max(dp(compactAvatar), Math.max(date.getMeasuredHeight(), Math.round(title.getMeasuredHeight() * (13f / 15f))));
+        float compactHeaderCY = dp(10) + compactHeaderH / 2f;
+        float expandedHeaderCY = dp(12) + Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight()))) / 2f;
+        float headerCY = lerp(compactHeaderCY, expandedHeaderCY, p);
+
+        avatar.setRoundRadius(dp(expandedAvatar) / 2);
+        place(avatar, dp(14), lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p), lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar);
 
         float scale = titleScale();
         float titleWidth = title.getMeasuredWidth() * scale;
+        int compactTitleX = dp(14 + compactAvatar + 6);
+        int expColumn = expandedColumn();
         title.setTextColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), nameColor, p));
-        place(title, lerp(dp(36), dp(EXPANDED_COLUMN), p), lerp(dp(18), dp(22), p) - title.getMeasuredHeight() * scale / 2f, scale);
-        float dateX = lerp(dp(36) + titleWidth + dp(6), width - dp(14) - date.getMeasuredWidth(), p);
-        place(date, dateX, lerp(dp(18), dp(22), p) - date.getMeasuredHeight() / 2f, 1f);
+        place(title, lerp(compactTitleX, expColumn, p), headerCY - title.getMeasuredHeight() * scale / 2f, scale);
+        float dateX = lerp(compactTitleX + titleWidth + dp(6), width - dp(14) - date.getMeasuredWidth(), p);
+        float dateY = headerCY - date.getMeasuredHeight() / 2f;
+        place(date, dateX, dateY, 1f);
         // The views ride beside the time, appearing on its left as it travels to the right edge.
-        float dateY = lerp(dp(18), dp(22), p) - date.getMeasuredHeight() / 2f;
         float viewsScale = lerp(.7f, 1f, p);
         place(views, dateX - dp(10) - views.getMeasuredWidth(), dateY + (date.getMeasuredHeight() - views.getMeasuredHeight()) / 2f, 1f);
         views.setPivotX(LocaleController.isRTL ? 0 : views.getMeasuredWidth());
@@ -1136,12 +1204,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views.setAlpha(p);
 
         // The preview grows into the post's text while the text arrives from the preview's place.
-        float textX = lerp(dp(14), dp(EXPANDED_COLUMN), p), textY = lerp(dp(31), dp(EXPANDED_BODY_TOP), p);
+        float textX = lerp(dp(14), expColumn, p), textY = lerp(compactPreviewTop, expandedBodyTop, p);
         float previewLeaving = range(p, 0f, .6f), bodyAlpha = range(p, .3f, 1f);
-        place(preview, textX, textY, lerp(1f, 16f / 15f, p));
+        place(preview, textX, textY, lerp(1f, (float) bodyTextSize() / previewTextSize(), p));
         preview.setVisibility(previewLeaving < 1f ? VISIBLE : INVISIBLE);
         preview.setAlpha(previewAlpha * (1f - previewLeaving));
-        float bodyScale = lerp(14f / 16f, 1f, p);
+        float bodyScale = lerp((float) previewTextSize() / bodyTextSize(), 1f, p);
         place(bodyClip, textX, textY, bodyScale);
         body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
         bodyClip.setAlpha(bodyAlpha);
@@ -1152,7 +1220,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         more.setAlpha(moreAlpha);
         more.setVisibility(moreAlpha > 0 ? VISIBLE : INVISIBLE);
 
-        int moreHeight = cut ? Math.round(dp(24) * (1f - moreProgress)) : 0;
+        int moreHeight = cut ? Math.round((Math.max(dp(20), more.getMeasuredHeight()) + dp(4)) * (1f - moreProgress)) : 0;
         int galleryTop = galleryTop(bodyClip.getMeasuredHeight() + moreHeight);
         gallery.layout(0, galleryTop, width, galleryTop + gallery.getMeasuredHeight());
         boolean galleryVisible = p > 0 && !media.isEmpty();
@@ -1280,7 +1348,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private void drawDivider(Canvas canvas) {
         if (!needDivider || drawingScrim) return;
-        float start = lerp(dp(14), dp(EXPANDED_COLUMN), progress);
+        float start = lerp(dp(14), expandedColumn(), progress);
         if (LocaleController.isRTL) canvas.drawLine(0, getHeight() - 1, getWidth() - start, getHeight() - 1, Theme.dividerPaint);
         else canvas.drawLine(start, getHeight() - 1, getWidth(), getHeight() - 1, Theme.dividerPaint);
     }

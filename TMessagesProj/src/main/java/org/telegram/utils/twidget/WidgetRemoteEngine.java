@@ -374,12 +374,15 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 main.postDelayed(refill, settledAt - now + 20);
                 return;
             }
+            // A process that dies before any session (SPARE_FAILURES in a row) is not started again ahead of one
+            // until SPARE_RETRY_MS have passed: otherwise one that cannot start on a device is started every second.
+            boolean mayStart = spareFailures < SPARE_FAILURES || now >= spareRetryAt;
             if (max <= 1) {
-                if (processes.isEmpty()) start(true);
+                if (processes.isEmpty() && mayStart) start(true);
                 return;
             }
             int wanted = now < expectUntil ? expected : 1;
-            while (spares.size() < wanted && processes.size() < max && (spareFailures < SPARE_FAILURES || now >= spareRetryAt)) {
+            while (spares.size() < wanted && processes.size() < max && mayStart) {
                 spares.add(start(true));
             }
         } catch (RuntimeException error) {

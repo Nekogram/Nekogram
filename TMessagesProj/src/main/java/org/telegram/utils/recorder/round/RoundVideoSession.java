@@ -16,6 +16,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import org.telegram.ui.Components.VideoPlayer;
 
 import java.io.File;
 import java.io.IOException;
@@ -1060,7 +1061,7 @@ public final class RoundVideoSession {
         trimEndMs = recordedDurationMs;
         previewView.setSurfaceTextureListener(null);
         previewView.setTransform(identityPreviewTransform);
-        player = new ExoPlayer.Builder(context).build();
+        player = VideoPlayer.withSteadyPositionUpdates(new ExoPlayer.Builder(context)).build();
         player.setVideoTextureView(previewView);
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(previewFile)));
         player.setRepeatMode(Player.REPEAT_MODE_OFF);

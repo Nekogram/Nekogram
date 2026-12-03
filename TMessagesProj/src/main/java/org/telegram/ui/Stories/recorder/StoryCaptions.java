@@ -3,7 +3,6 @@ package org.telegram.ui.Stories.recorder;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -42,7 +41,6 @@ public class StoryCaptions {
         void onFailed();
     }
 
-    private static final String TAG = "Dictation";
     private static final long MAX_DURATION_MS = 10 * 60 * 1000L; // of one decode
     private static final long RANGE_SLACK_MS = 500;
     // the language is heard in the beginning only (fast: the button shows a second after the editor opens); with no
@@ -224,16 +222,15 @@ public class StoryCaptions {
                     final float[] samples = decode(file, startMs, whole ? endMs : startMs + window, offset);
                     float peak = 0;
                     for (int i = 0; samples != null && i < samples.length; i += 7) peak = Math.max(peak, Math.abs(samples[i]));
-                    Log.d(TAG, "captions: " + (samples == null ? "no audio" : samples.length / 16 + " ms of audio (peak " + Math.round(peak * 100) + "%)") + " from " + startMs + " ms, decoded in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+                    FileLog.d("Dictation: captions: " + (samples == null ? "no audio" : samples.length / 16 + " ms of audio (peak " + Math.round(peak * 100) + "%)") + " from " + startMs + " ms, decoded in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
                     if (samples == null || destroyed) break;
                     r = DictationAsr.detectRoute(samples);
                     // nothing more to hear: that was all of it, or the file ended before the window did
                     if (r != null || whole || samples.length / 16 < window - 2000) break;
                 }
-                Log.d(TAG, "captions: " + (r != null ? "can be made, " + r : "can't be made (no speech in a language with a model)"));
+                FileLog.d("Dictation: captions: " + (r != null ? "can be made, " + r : "can't be made (no speech in a language with a model)"));
             } catch (Throwable e) {
-                Log.e(TAG, "captions: can't hear the video", e);
-                FileLog.e(e);
+                FileLog.e("Dictation: captions: can't hear the video", e);
             }
             final DictationAsr.Route finalRoute = r;
             AndroidUtilities.runOnUIThread(() -> {
@@ -380,7 +377,7 @@ public class StoryCaptions {
             try {
                 samples = decode(file, from, to, offset);
             } catch (Throwable e) {
-                Log.e(TAG, "captions: can't hear the video", e);
+                FileLog.e("Dictation: captions: can't hear the video", e);
             }
             // the chunk: from its cut to the next one's, each where it's quietest near the nominal time (the same for
             // the chunks on both sides of it, whichever is made first)

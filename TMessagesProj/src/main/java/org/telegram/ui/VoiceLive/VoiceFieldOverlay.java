@@ -324,7 +324,8 @@ public class VoiceFieldOverlay extends View {
             revertT = 0f;
             languageName = languageShort = languageShown = null;
             placeholder = null;
-            if (fitHint != null) fitHint.setText(null, false);
+            if (fitHint == null) fitHint = new org.telegram.ui.Dictation.FitHintText(this, hintPaint.getTextSize());
+            fitHint.setText(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening), false);
             hintLayout = null;
             langT = 0f;
             busy = false;
@@ -522,9 +523,10 @@ public class VoiceFieldOverlay extends View {
                 k++;
             }
         } else {
-            // anything else: the old text cross-fades into the new one, the field's height follows
+            // anything else (e.g. language switch): old text fades out before the new one fades in (no overlapping text)
             fades.clear();
             oldLayout = layout;
+            oldOnTop = false;
             crossStart = now;
         }
         shownText = full;
@@ -944,55 +946,59 @@ public class VoiceFieldOverlay extends View {
             oldLayout = null;
             oldOnTop = false;
         }
-        if (oldLayout != null && !oldOnTop) {
-            canvas.save();
-            canvas.translate(tx, field.top + padV - Math.max(0, oldLayout.getHeight() - lineH * MAX_LINES));
-            textPaint.setAlpha((int) (255 * alpha * (1f - crossK)));
-            oldLayout.draw(canvas);
-            canvas.restore();
+        final boolean sequentialCross = oldLayout != null && !oldOnTop;
+        if (sequentialCross && crossK < .5f) {
+            final float outA = alpha * (1f - crossK * 2f);
+            if (outA > .005f) {
+                final int oldSave = canvas.saveLayerAlpha(field.left, field.top, field.right, field.bottom, (int) (255 * outA), Canvas.ALL_SAVE_FLAG);
+                canvas.translate(tx, field.top + padV - Math.max(0, oldLayout.getHeight() - lineH * MAX_LINES));
+                textPaint.setAlpha(255);
+                oldLayout.draw(canvas);
+                canvas.restoreToCount(oldSave);
+            }
         }
         if (layout != null && tmActive) {
             // [VOICE-FIELD-H-SYNC] the words glide to where they END (the field's final top), as the edge does
             tmDraw(canvas, now, tx, hTo >= 0 ? curB - hTo + padV - targetScroll : ty, alpha);
         } else if (layout != null && rbActive) {
             rbDraw(canvas, now, tx, ty, alpha, field.top + padV, visibleH);
-        } else if (layout != null) {
-            canvas.save();
-            canvas.translate(tx, ty);
-            shimmerOn(now);
-            cutBgT = cutRects.isEmpty() ? 0f : approach(cutBgT, cutBgOn ? 1f : 0f, dt, .10f);
-            if (!cutRects.isEmpty()) {
-                cutPaint.setColor(highlight);
-                cutPaint.setAlpha((int) (android.graphics.Color.alpha(highlight) * alpha * crossK * cutBgT));
-                for (RectF r : cutRects) canvas.drawRoundRect(r, CUT_R, CUT_R, cutPaint);
+        } else if (layout != null && (!sequentialCross || crossK >= .5f)) {
+            final float inA = sequentialCross ? alpha * Math.min(1f, (crossK - .5f) * 2f) : alpha;
+            if (inA > .005f) {
+                final int inSave = sequentialCross && inA < alpha
+                        ? canvas.saveLayerAlpha(field.left, field.top, field.right, field.bottom, (int) (255 * inA), Canvas.ALL_SAVE_FLAG)
+                        : canvas.save();
+                canvas.translate(tx, ty);
+                shimmerOn(now);
+                cutBgT = cutRects.isEmpty() ? 0f : approach(cutBgT, cutBgOn ? 1f : 0f, dt, .10f);
+                if (!cutRects.isEmpty()) {
+                    cutPaint.setColor(highlight);
+                    cutPaint.setAlpha((int) (android.graphics.Color.alpha(highlight) * inA * cutBgT));
+                    for (RectF r : cutRects) canvas.drawRoundRect(r, CUT_R, CUT_R, cutPaint);
+                }
+                textPaint.setAlpha(sequentialCross ? 255 : (int) (255 * alpha));
+                layout.draw(canvas);
+                if (oldLayout != null && oldOnTop && oldLayout.getText().length() == layout.getText().length()) {
+                    final float settle = crossK * crossK * (3 - 2 * crossK);
+                    textPaint.setAlpha((int) (255 * alpha * (1f - settle)));
+                    oldLayout.draw(canvas); // same glyphs, the old colours over the new ones, fading
+                    textPaint.setAlpha((int) (255 * alpha));
+                }
+                shimmerOff();
+                canvas.restoreToCount(inSave);
             }
-            textPaint.setAlpha((int) (255 * alpha)); // [VTT-NO-FLICKER] the new text is there at once; only the old fades out (both at half read as a blink)
-            layout.draw(canvas);
-            if (oldLayout != null && oldOnTop && oldLayout.getText().length() == layout.getText().length()) {
-                final float settle = crossK * crossK * (3 - 2 * crossK);
-                textPaint.setAlpha((int) (255 * alpha * (1f - settle)));
-                oldLayout.draw(canvas); // same glyphs, the old colours over the new ones, fading
-                textPaint.setAlpha((int) (255 * alpha));
-            }
-            shimmerOff();
-            canvas.restore();
-        } else {
+        } else if (layout == null) {
             // listening: "Listening…"; paused with nothing left (a trim kept only silence): "No text recognized", as pale
             updateHintShader();
-            // "Downloading models… 20 / 30 MB" instead: its own text, scaled down to the line's width, the counter animated
-            final float fitK = fitHint != null ? fitHint.shown() : 0f;
+            // "Listening…" / "Downloading models… 20 / 30 MB": one AnimatedTextDrawable so transitions cascade
             if (pausedT < 1f) {
-                if (fitK < 1f) {
-                    hintPaint.setAlpha((int) (hintBaseA * alpha * (1f - pausedT) * (1f - fitK)));
-                    canvas.save();
-                    canvas.translate(tx + dp(4), field.top + padV);
-                    hintLayout.draw(canvas);
-                    canvas.restore();
+                if (fitHint == null) {
+                    fitHint = new org.telegram.ui.Dictation.FitHintText(this, hintPaint.getTextSize());
+                    fitHint.setText(placeholder != null ? placeholder : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening), false);
                 }
-                if (fitK > 0f) {
-                    fitHint.draw(canvas, tx + dp(4), tx + layoutWidth, field.top + padV + lineH / 2f, hintPaint.getTextSize(),
-                        hintPaint.getColor() | 0xFF000000, hintPaint.getShader(), (int) (hintBaseA * alpha * (1f - pausedT)));
-                }
+                fitHint.shown();
+                fitHint.draw(canvas, tx + dp(4), tx + layoutWidth, field.top + padV + lineH / 2f, hintPaint.getTextSize(),
+                    hintPaint.getColor() | 0xFF000000, hintPaint.getShader(), (int) (hintBaseA * alpha * (1f - pausedT)));
             }
             if (pausedT > 0f && emptyLayout != null) {
                 emptyPaint.setAlpha((int) (emptyBaseA * alpha * pausedT * (dark ? .8f : 1f)));
@@ -1355,11 +1361,13 @@ public class VoiceFieldOverlay extends View {
     public void setPlaceholder(String text) {
         if (java.util.Objects.equals(text, placeholder)) return;
         placeholder = text;
+        final String shownText = text != null ? text : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening);
         if (fitHint == null) {
-            if (text == null) return;
-            fitHint = new org.telegram.ui.Dictation.FitHintText(this);
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this, hintPaint.getTextSize());
+            fitHint.setText(shownText, false);
+        } else {
+            fitHint.setText(shownText, true);
         }
-        fitHint.setText(text, true);
         invalidate();
     }
 

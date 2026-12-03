@@ -86,6 +86,9 @@ public final class BulletinFactory {
         if (baseFragment.visibleDialog instanceof BottomSheet) {
             return BulletinFactory.of(((BottomSheet) baseFragment.visibleDialog).container, baseFragment.getResourceProvider());
         }
+        if (baseFragment.visibleDialog instanceof AttachSheetDialog) {
+            return BulletinFactory.of(((AttachSheetDialog) baseFragment.visibleDialog).container, baseFragment.getResourceProvider());
+        }
         return BulletinFactory.of(baseFragment);
     }
 

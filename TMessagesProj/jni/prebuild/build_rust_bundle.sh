@@ -125,6 +125,9 @@ for abi in $ABIS; do
     append_rustflag "--cfg"
     append_rustflag "aes_armv8"
   fi
+  if [ "$abi" = armeabi-v7a ]; then
+    append_rustflag "-Ctarget-feature=+neon"
+  fi
   export CARGO_ENCODED_RUSTFLAGS
 
   # Crates with C or assembly parts (cc-rs) use the NDK's clang for the ABI.
