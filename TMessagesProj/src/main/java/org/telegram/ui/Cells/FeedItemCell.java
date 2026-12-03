@@ -8,8 +8,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -92,6 +90,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float getShowMoreProgress(MessageObject message);
         /** A link in the post was tapped; it opens next, unless the host opened it (true). */
         boolean onLink(MessageObject message, ClickableSpan span);
+        /** [NEWS-LINKS] Opens a tapped link as a chat does: the alert for a hidden or suspicious URL, the menu of a number or a date. */
+        void openLink(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
+        /** [NEWS-LINKS] A long press on a link: its menu over the blur, the link lifted out of the post, as in a chat. */
+        void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
+        /** [NEWS-RICH] A tap on monospace text copies it, unless the channel forbids copying. */
+        void copyMono(MessageObject message, URLSpanMono span);
     }
 
     private final int currentAccount;
@@ -110,6 +114,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final ArrayList<MessageObject> media = new ArrayList<>();
     private Host host;
     private MessageObject message;
+    /** The post's messages (an album's, or the message alone), for what its links act on (a reminder forwards them all). */
+    private ArrayList<MessageObject> album;
     private boolean hasThumbnail, hasBody, galleryLoaded, radiiUniform;
     private int mediaCount;
     private boolean needDivider;
@@ -157,7 +163,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         eye.setBounds(0, 0, eye.getIntrinsicWidth(), eye.getIntrinsicHeight());
         views.setCompoundDrawables(eye, null, null, null);
         addView(views);
-        preview = text(context, 15, Theme.key_chats_message);
+        // [NEWS-EMOJI] The preview draws the post's custom emoji as the chat does (TextViewEmojis), not their fallbacks.
+        // Compact rows keep them still (their first frame); only the expanded post plays them.
+        org.telegram.ui.Components.AnimatedEmojiSpan.TextViewEmojis previewEmojis = new org.telegram.ui.Components.AnimatedEmojiSpan.TextViewEmojis(context);
+        previewEmojis.setCacheType(org.telegram.ui.Components.AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER);
+        preview = setupText(previewEmojis, 15, Theme.key_chats_message);
         NotificationCenter.listenEmojiLoading(preview);
         preview.setMaxLines(3);
         preview.setEllipsize(TextUtils.TruncateAt.END);
@@ -170,16 +180,20 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
             @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {}
         };
-        body = new LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
-            @Override public boolean onTouchEvent(MotionEvent event) {
-                boolean handled = super.onTouchEvent(event);
-                // A pressed link keeps the gesture from the list, so the row isn't opened under it.
-                if (handled && event.getAction() == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
-                return handled;
-            }
-        };
-        ((LinkSpanDrawable.LinksTextView) body).setOnLinkPressListener(span -> {
-            if (host == null || message == null || !host.onLink(message, span)) span.onClick(body);
+        // [NEWS-RICH] Quotes, code blocks, spoilers and monospace as a chat draws them; links as a chat opens them.
+        final FeedPostTextView links = new FeedPostTextView(context, resourcesProvider);
+        body = links;
+        links.setMonoCopier(span -> {
+            if (host != null && message != null) host.copyMono(message, span);
+        });
+        links.setOnLinkPressListener(span -> {
+            if (host == null || message == null) span.onClick(body);
+            else if (!host.onLink(message, span)) host.openLink(links, message, album, span);
+        });
+        links.setOnLinkLongPressListener(span -> {
+            if (host == null || message == null) return;
+            links.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            host.onLinkLongPress(links, message, album, span);
         });
         body.setTextSize(16);
         ThemeBind.textColor(body, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
@@ -223,7 +237,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 }
             }
         };
-        gallery = new HorizontalScrollView(context);
+        // [NEWS-FIRST] A gallery with nothing to scroll (one picture, or all fit) leaves a horizontal swipe to the main
+        // tabs (News <-> Chats) instead of swallowing it.
+        gallery = new HorizontalScrollView(context) {
+            private boolean scrollable() {
+                return canScrollHorizontally(1) || canScrollHorizontally(-1);
+            }
+            @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+                return scrollable() && super.onInterceptTouchEvent(ev);
+            }
+            @Override public boolean onTouchEvent(MotionEvent ev) {
+                return scrollable() && super.onTouchEvent(ev);
+            }
+        };
         gallery.setHorizontalScrollBarEnabled(false);
         gallery.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         gallery.addView(strip, new HorizontalScrollView.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
@@ -283,7 +309,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private TextView durationLabel(Context context) {
-        TextView duration = text(context, 12, Theme.key_windowBackgroundWhiteBlackText);
+        TextView duration = setupText(new DurationLabel(context), 12, Theme.key_windowBackgroundWhiteBlackText);
         duration.setTextColor(0xffffffff);
         duration.setGravity(Gravity.CENTER);
         duration.setPadding(dp(4), 0, dp(4), 0);
@@ -332,14 +358,61 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return "\uD83D\uDCCE ";
     }
 
-    private static boolean hasPicture(MessageObject message) {
-        if (message.strippedThumb != null) return true;
+    /**
+     * The post's photo: its media's, its link preview's, or a rich message's (its blocks hold it, not the media: only
+     * its stripped thumbnail was found, and the picture stayed blurred).
+     */
+    private static TLRPC.Photo postPhoto(MessageObject message) {
+        if (message.messageOwner != null && message.messageOwner.rich_message != null) return MessageObject.getPhoto(message.messageOwner);
         TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
         TLRPC.Photo photo = media != null ? media.photo : null;
         if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
+        return photo;
+    }
+
+    private static boolean hasPicture(MessageObject message) {
+        if (message.strippedThumb != null) return true;
+        TLRPC.Photo photo = postPhoto(message);
         if (photo != null) return !photo.sizes.isEmpty();
         TLRPC.Document document = message.getDocument();
         return document != null && !document.thumbs.isEmpty();
+    }
+
+    /** [NEWS-PREFETCH] A post's small picture: what its compact row shows, and its gallery picture's stand-in. */
+    public static class Preview {
+        public final ImageLocation location;
+        public final TLRPC.PhotoSize size;
+
+        Preview(ImageLocation location, TLRPC.PhotoSize size) {
+            this.location = location;
+            this.size = size;
+        }
+    }
+
+    /**
+     * The picture the feed fetches ahead of the scroll for a post: the compact row's thumbnail, or, expanded, the
+     * gallery's picture itself (a thumbnail stretched over the gallery is what showed blurred). Null when it has none.
+     */
+    public static Preview preview(MessageObject message, boolean expanded) {
+        final int side = expanded ? AndroidUtilities.getPhotoSize() : dp(72);
+        final boolean byMinSide = !expanded;
+        TLRPC.Photo photo = postPhoto(message);
+        if (photo != null) {
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, side, byMinSide, null, true);
+            return size != null && size.location != null ? new Preview(ImageLocation.getForPhoto(size, photo), size) : null;
+        }
+        TLRPC.Document document = message.getDocument();
+        if (document != null) {
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, side, byMinSide, null, true);
+            return size != null && size.location != null ? new Preview(ImageLocation.getForDocument(size, document), size) : null;
+        }
+        return null;
+    }
+
+    /** The decode size of the gallery's pictures: the screen's width, a third more in height. */
+    private static String galleryFilter() {
+        final int w = (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) / AndroidUtilities.density);
+        return w + "_" + (int) (w * 1.34f);
     }
 
     private static boolean setThumbnail(BackupImageView view, MessageObject message) {
@@ -356,26 +429,28 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
      */
     private static boolean setPicture(BackupImageView view, MessageObject message, int side, boolean byMinSide, String filter, boolean overThumbnail) {
         ImageLocation location = null, smallLocation = null;
+        boolean sharpSmall = false;
         Drawable placeholder = message.strippedThumb;
-        TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-        TLRPC.Photo photo = media != null ? media.photo : null;
+        TLRPC.Photo photo = postPhoto(message);
         TLRPC.Document document = message.getDocument();
-        if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
         if (photo != null) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, side, byMinSide, null, true);
             if (size != null) location = ImageLocation.getForPhoto(size, photo);
             if (placeholder == null) placeholder = ImageLoader.createStripedBitmap(photo.sizes);
-            TLRPC.PhotoSize small = overThumbnail ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 40);
+            // The gallery's stand-in is the compact row's picture (fetched ahead of the scroll), not a blurred 40px one.
+            TLRPC.PhotoSize small = overThumbnail || side > dp(72) ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 40);
             if (small != null && small != size) smallLocation = ImageLocation.getForPhoto(small, photo);
+            sharpSmall = side > dp(72) && small != null && small.w >= 90;
         } else if (document != null) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, side, byMinSide, null, true);
             if (size != null) location = ImageLocation.getForDocument(size, document);
             if (placeholder == null) placeholder = ImageLoader.createStripedBitmap(document.thumbs);
-            TLRPC.PhotoSize small = overThumbnail ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
+            TLRPC.PhotoSize small = overThumbnail || side > dp(72) ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
             if (small != null && small != size) smallLocation = ImageLocation.getForDocument(small, document);
+            sharpSmall = side > dp(72) && small != null && small.w >= 90;
         }
         if (location == null && placeholder == null && smallLocation == null) return false;
-        view.setImage(location, filter, smallLocation, overThumbnail ? "72_72" : filter + "_b", placeholder, null, 0, 1, message);
+        view.setImage(location, filter, smallLocation, overThumbnail ? "72_72" : sharpSmall ? filter : filter + "_b", placeholder, null, 0, 1, message);
         return true;
     }
 
@@ -392,9 +467,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
         if (w <= 0 || h <= 0) {
-            TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-            TLRPC.Photo photo = media != null ? media.photo : null;
-            if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
+            TLRPC.Photo photo = postPhoto(message);
             ArrayList<TLRPC.PhotoSize> sizes = photo != null ? photo.sizes : document != null ? document.thumbs : null;
             TLRPC.PhotoSize size = sizes != null ? FileLoader.getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize()) : null;
             if (size != null) {
@@ -425,7 +498,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private TextView text(Context context, int size, int color) {
-        TextView view = new TextView(context);
+        return setupText(new TextView(context), size, color);
+    }
+
+    private TextView setupText(TextView view, int size, int color) {
         view.setTextSize(size);
         ThemeBind.textColor(view, color, resourcesProvider);
         view.setIncludeFontPadding(false);
@@ -455,6 +531,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         if (this.progress == progress && this.moreProgress == moreProgress) return;
         this.progress = progress;
         this.moreProgress = moreProgress;
+        updateVideoPlayback();
         requestLayout();
         invalidate();
     }
@@ -466,6 +543,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     /** The row's height at its current progress, from the last measured layouts. */
     public int getMorphHeight() {
         return Math.round(lerp(compactHeight, expandedHeight, progress));
+    }
+
+    /** [NEWS-MORPH] The height at a progress, unrounded: the list places rows by it to the sub-pixel. */
+    public float getHeightAt(float progress) {
+        return lerp(compactHeight, expandedHeight, Math.max(0f, Math.min(1f, progress)));
     }
 
     /** Whether the expanded post is cut and Show more would reveal the rest. */
@@ -525,6 +607,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         int labelColorKey = serviceLabel && owner.media != null && !message.isMediaEmpty() ? mediaLabelColorKey(message, album) : -1;
         CharSequence source = TextUtils.isEmpty(owner.message) ? mediaLabel(message, album) : owner.message;
         SpannableStringBuilder previewText = new SpannableStringBuilder(source == null ? "" : source);
+        // [NEWS-EMOJI] Custom emoji by the post's entities, set before anything shifts the text (the media prefix, a search's cut).
+        if (!TextUtils.isEmpty(owner.message) && owner.entities != null && !owner.entities.isEmpty() && previewText.length() == owner.message.length()) {
+            MessageObject.replaceAnimatedEmoji(previewText, owner.entities, preview.getPaint().getFontMetricsInt());
+        }
         if (!serviceLabel && message.caption != null && !hasAnyPicture(message, album)) {
             // Like DialogCell's needEmoji: a caption with no thumbnail beside it starts with its media type's emoji.
             previewText.insert(0, captionEmoji(message));
@@ -581,6 +667,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             album = new ArrayList<>(1);
             album.add(message);
         }
+        this.album = album;
         media.clear();
         for (MessageObject item : album) if (hasPicture(item)) media.add(item);
         // The expanded post keeps the text's paragraphs, entities and links; its pictures are the gallery's.
@@ -602,7 +689,15 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             CharSequence result = AndroidUtilities.highlightText(bodyText, highlighted, resourcesProvider);
             if (result != null) bodyText = result;
         }
-        body.setText(hasBody ? withLineSpacing(new SpannableStringBuilder(Emoji.replaceEmoji(bodyText, body.getPaint().getFontMetricsInt(), false)), body.getPaint(), dp(1)) : null);
+        CharSequence bodyEmoji = hasBody ? Emoji.replaceEmoji(bodyText, body.getPaint().getFontMetricsInt(), false) : null;
+        // [NEWS-EMOJI] The expanded text's custom emoji, as in the chat (LinksTextView draws them).
+        if (hasBody && !TextUtils.isEmpty(owner.message) && owner.entities != null && !owner.entities.isEmpty() && bodyEmoji.length() == owner.message.length()) {
+            bodyEmoji = MessageObject.replaceAnimatedEmoji(bodyEmoji, owner.entities, body.getPaint().getFontMetricsInt());
+        }
+        final FeedPostTextView postText = (FeedPostTextView) body;
+        postText.setAccentColor(nameColor);
+        postText.setPostText(hasBody ? withLineSpacing(new SpannableStringBuilder(bodyEmoji), body.getPaint(), dp(1)) : null,
+            owner.noforwards || MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId));
         body.setAlpha(1f);
         mediaCount = 0;
         for (int i = 0; i < album.size() && mediaCount < thumbnails.length; i++) {
@@ -630,6 +725,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             progress = Math.max(0f, Math.min(1f, host.getExpandProgress(message)));
             moreProgress = Math.max(0f, Math.min(1f, host.getShowMoreProgress(message)));
         }
+        // [NEWS-PREFETCH] An expanded row asks for its pictures as it is bound (ahead of the scroll), not at its first layout.
+        if (progress > 0f) loadGallery();
         requestLayout();
     }
 
@@ -666,7 +763,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         thumbnailsUpgraded = false;
         gallery.scrollTo(0, 0);
         while (galleryImages.size() < media.size()) {
-            BackupImageView image = new BackupImageView(getContext());
+            BackupImageView image = new GalleryImage(getContext());
             image.setRoundRadius(dp(10));
             // No fade of its own: a thumbnail covers the picture until it has loaded, then hands over in one frame.
             image.getImageReceiver().setCrossfadeAlpha((byte) 2);
@@ -688,9 +785,116 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             boolean visible = i < media.size();
             image.setVisibility(visible ? VISIBLE : GONE);
             String text = visible ? videoDuration(media.get(i)) : null;
+            ((DurationLabel) duration).reset();
             duration.setText(text);
             duration.setVisibility(TextUtils.isEmpty(text) ? GONE : VISIBLE);
+            // A video that plays in the gallery wears no play button; one that doesn't (autoplay off, not loadable) does.
+            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !canAutoplay(media.get(i)));
         }
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
+    }
+
+    // MARK: [NEWS-VIDEO] playing videos, as a chat's
+
+    /** A gallery picture; a video that doesn't play in place wears the chat's play button (it opens the viewer). */
+    private static class GalleryImage extends BackupImageView {
+        private boolean video;
+        private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final org.telegram.ui.Components.MediaActionDrawable playIcon = new org.telegram.ui.Components.MediaActionDrawable();
+
+        GalleryImage(Context context) {
+            super(context);
+            circlePaint.setColor(0x66000000);
+            playIcon.setIcon(org.telegram.ui.Components.MediaActionDrawable.ICON_PLAY, false);
+            playIcon.setColor(0xffffffff);
+        }
+
+        void setVideo(boolean video) {
+            if (this.video != video) {
+                this.video = video;
+                invalidate();
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!video) return;
+            final int cx = getWidth() / 2, cy = getHeight() / 2, r = dp(22);
+            canvas.drawCircle(cx, cy, r, circlePaint);
+            playIcon.setBounds(cx - r, cy - r, cx + r, cy + r);
+            playIcon.draw(canvas);
+        }
+    }
+
+    /**
+     * A video's time: its length, or, while it plays in the gallery, what is left of it with the chat's muted sign
+     * (ChatMessageCell.updatePlayingMessageProgress). A tick that keeps the width changes the text without a layout.
+     */
+    private static class DurationLabel extends TextView {
+        private boolean live, suppressLayout;
+
+        DurationLabel(Context context) {
+            super(context);
+        }
+
+        void reset() {
+            if (live) {
+                live = false;
+                setCompoundDrawables(null, null, null, null);
+            }
+        }
+
+        void setRemaining(String text) {
+            if (!live) {
+                live = true;
+                android.graphics.drawable.Drawable muted = getContext().getResources().getDrawable(R.drawable.video_muted).mutate();
+                muted.setBounds(0, 0, dp(14), dp(14));
+                setCompoundDrawablePadding(dp(2));
+                setCompoundDrawables(muted, null, null, null);
+            }
+            if (TextUtils.equals(getText(), text)) return;
+            final float width = getPaint().measureText(text) + getCompoundPaddingLeft() + getCompoundPaddingRight();
+            suppressLayout = getWidth() > 0 && width <= getWidth();
+            setText(text);
+            suppressLayout = false;
+        }
+
+        @Override public void requestLayout() {
+            if (suppressLayout) {
+                invalidate();
+                return;
+            }
+            super.requestLayout();
+        }
+    }
+
+    private final Runnable videoTicker = this::tickVideos;
+
+    /** While a gallery video plays, its time counts down; the tick stops once none is playing or the row is gone. */
+    private void tickVideos() {
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
+        if (!isAttachedToWindow() || !galleryLoaded) return;
+        boolean any = false;
+        for (int i = 0; i < media.size() && i < galleryImages.size(); i++) {
+            MessageObject item = media.get(i);
+            if (!item.isVideo()) continue;
+            any = true;
+            org.telegram.ui.Components.AnimatedFileDrawable animation = galleryImages.get(i).getImageReceiver().getAnimation();
+            if (animation == null || animation.getDurationMs() <= 0) continue;
+            int remaining = Math.max(0, (int) ((animation.getDurationMs() - animation.getCurrentProgressMs()) / 1000));
+            ((DurationLabel) galleryDurations.get(i)).setRemaining(AndroidUtilities.formatShortDuration(remaining));
+        }
+        if (any) AndroidUtilities.runOnUIThread(videoTicker, 250);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (galleryLoaded) tickVideos();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
     }
 
     /**
@@ -698,15 +902,16 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
      * into the gallery take the very same pictures, so the hand-over at the end of the morph is invisible.
      */
     private void loadGallery() {
-        if (galleryLoaded || itemW.length != media.size()) return;
+        if (galleryLoaded || media.isEmpty()) return;
         galleryLoaded = true;
-        float density = AndroidUtilities.density;
         if (galleryFilters.length != media.size()) galleryFilters = new String[media.size()];
         for (int i = 0; i < media.size(); i++) {
-            galleryFilters[i] = (int) (itemW[i] / density) + "_" + (int) (galleryHeight / density);
+            // [NEWS-PREFETCH] Decoded to the screen, not to the laid-out picture: an expanded row starts loading when it is
+            // bound, a little before it scrolls in, instead of at its first layout (a frame of blur before every post).
+            galleryFilters[i] = galleryFilter();
             MessageObject item = media.get(i);
             if (canAutoplay(item)) {
-                setVideo(galleryImages.get(i), item, galleryFilters[i]);
+                setVideo(galleryImages.get(i), item, galleryFilters[i], progress >= 1f);
             } else {
                 setPicture(galleryImages.get(i), item, AndroidUtilities.getPhotoSize(), false, galleryFilters[i]);
             }
@@ -715,6 +920,28 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             setPicture(thumbnails[i], media.get(i), AndroidUtilities.getPhotoSize(), false, galleryFilters[i], true);
         }
         thumbnailsUpgraded = true;
+        videosPlaying = progress >= 1f;
+        tickVideos();
+    }
+
+    /**
+     * [NEWS-MORPH] The gallery's videos play only while the row rests expanded. Mid-morph they hold their frame: every
+     * new frame of a playing video is a full-size texture upload, and with a few of them on screen the uploads took
+     * most of each animation frame.
+     */
+    private boolean videosPlaying;
+
+    private void updateVideoPlayback() {
+        boolean play = progress >= 1f;
+        if (!galleryLoaded || play == videosPlaying) return;
+        videosPlaying = play;
+        for (int i = 0; i < media.size() && i < galleryImages.size(); i++) {
+            if (!media.get(i).isVideo()) continue;
+            ImageReceiver receiver = galleryImages.get(i).getImageReceiver();
+            receiver.setAllowStartAnimation(play);
+            if (play) receiver.startAnimation();
+            else receiver.stopAnimation();
+        }
     }
 
     /** Videos play muted in the gallery under the chat's autoplay rule. */
@@ -724,19 +951,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         );
     }
 
-    private static void setVideo(BackupImageView view, MessageObject message, String filter) {
+    private static void setVideo(BackupImageView view, MessageObject message, String filter, boolean play) {
         TLRPC.Document document = message.getDocument();
         TLRPC.PhotoSize poster = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.getPhotoSize(), false, null, true);
         TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
         ImageReceiver receiver = view.getImageReceiver();
         receiver.setAllowDecodeSingleFrame(true);
-        receiver.setAllowStartAnimation(true);
+        receiver.setAllowStartAnimation(play);
         receiver.setAutoRepeat(1);
         receiver.setImage(ImageLocation.getForDocument(document), ImageLoader.AUTOPLAY_FILTER,
             ImageLocation.getForDocument(poster, document), filter,
             small != null && small != poster ? ImageLocation.getForDocument(small, document) : null, filter + "_b",
             message.strippedThumb, document.size, null, message, 0);
-        receiver.startAnimation();
+        if (play) receiver.startAnimation();
     }
 
     /** The gallery picture under a point of the cell, once expanded; -1 elsewhere. */
@@ -839,8 +1066,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         int titleMax = Math.max(0, (int) (lerp(compactTitle, expandedTitle, p) / scale));
         title.measure(MeasureSpec.makeMeasureSpec(titleMax, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
 
-        int avatarSize = Math.round(lerp(dp(16), dp(36), p));
-        avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
+        // [NEWS-MORPH] The avatar keeps its expanded 36dp box and only scales (16dp compact): a size measured in whole
+        // pixels stepped visibly as the spring slowed into the end.
+        avatar.measure(MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY));
         for (int i = 0; i < thumbnails.length; i++) {
             int w = mediaCount >= 3 ? half : mediaCount == 2 ? dp(PAIR_WIDTH) : dp(72), h = mediaCount >= 3 && i > 0 ? half : dp(72);
             if (i < mediaCount && i < itemW.length && p > 0) {
@@ -870,8 +1098,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         view.setPivotY(0);
         view.setScaleX(scale);
         view.setScaleY(scale);
-        int left = Math.round(LocaleController.isRTL ? getMeasuredWidth() - x - w : x), top = Math.round(y);
+        // Whole pixels for the layout, the fraction as a translation: a slow end of the morph glides instead of stepping.
+        float fx = LocaleController.isRTL ? getMeasuredWidth() - x - w : x;
+        int left = (int) Math.floor(fx), top = (int) Math.floor(y);
         view.layout(left, top, left + w, top + h);
+        view.setTranslationX(fx - left);
+        view.setTranslationY(y - top);
     }
 
     private static float range(float value, float from, float to) {
@@ -884,9 +1116,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float p = progress;
         boolean rtl = LocaleController.isRTL;
 
-        float avatarSize = avatar.getMeasuredWidth();
-        avatar.setRoundRadius((int) (avatarSize / 2));
-        place(avatar, dp(14), lerp(dp(10), dp(12), p), 1f);
+        avatar.setRoundRadius(dp(18));
+        place(avatar, dp(14), lerp(dp(10), dp(12), p), lerp(16f, 36f, p) / 36f);
 
         float scale = titleScale();
         float titleWidth = title.getMeasuredWidth() * scale;
@@ -910,13 +1141,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         place(preview, textX, textY, lerp(1f, 16f / 15f, p));
         preview.setVisibility(previewLeaving < 1f ? VISIBLE : INVISIBLE);
         preview.setAlpha(previewAlpha * (1f - previewLeaving));
-        setBlur(preview, previewLeaving);
         float bodyScale = lerp(14f / 16f, 1f, p);
         place(bodyClip, textX, textY, bodyScale);
         body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
         bodyClip.setAlpha(bodyAlpha);
         bodyClip.setVisibility(hasBody && bodyAlpha > 0 ? VISIBLE : INVISIBLE);
-        setBlur(bodyClip, 1f - bodyAlpha);
         boolean cut = bodyCutHeight < bodyFullHeight;
         place(more, textX, textY + (bodyClip.getMeasuredHeight() + dp(4)) * bodyScale, 1f);
         float moreAlpha = cut ? bodyAlpha * (1f - moreProgress) : 0f;
@@ -969,7 +1198,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
     }
 
-    /** Text leaving or arriving in a morph passes through a blur. */
     private boolean hasLoadingStandIn() {
         if (progress < 1f) return false;
         for (int i = 0; i < mediaCount; i++) if (!isLanded(i)) return true;
@@ -978,12 +1206,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private boolean isLanded(int index) {
         return progress >= 1f && index < galleryImages.size() && galleryImages.get(index).getImageReceiver().hasImageLoaded();
-    }
-
-    private static void setBlur(View view, float amount) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        float radius = dp(10) * amount;
-        view.setRenderEffect(radius < 1 ? null : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
     }
 
     @Override

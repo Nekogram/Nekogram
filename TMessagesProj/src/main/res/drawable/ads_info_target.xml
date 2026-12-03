@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [ADS-SHEET-COMPACT] "Powerful" row: three concentric rings traced from the iOS Telegram Ads sheet -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,2 A10,10 0 1,1 11.99,2 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:fillColor="#00000000"/>
+    <path android:pathData="M12,6.15 A5.85,5.85 0 1,1 11.99,6.15 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:fillColor="#00000000"/>
+    <path android:pathData="M12,10 A2,2 0 1,1 11.99,10 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:fillColor="#00000000"/>
+</vector>

@@ -30,6 +30,7 @@ final class RoundVideoMp4Writer {
     private final File file;
     private final int outputSize;
     private final boolean includeAudio;
+    private final boolean splitMdat;
     private final RoundVideoDiagnostics diagnostics;
     private final Listener listener;
     private final ArrayList<PendingSample> pendingSamples = new ArrayList<>();
@@ -57,12 +58,14 @@ final class RoundVideoMp4Writer {
             @NonNull File file,
             int outputSize,
             boolean includeAudio,
+            boolean splitMdat,
             @NonNull RoundVideoDiagnostics diagnostics,
             @NonNull Listener listener
     ) {
         this.file = file;
         this.outputSize = outputSize;
         this.includeAudio = includeAudio;
+        this.splitMdat = splitMdat;
         this.diagnostics = diagnostics;
         this.listener = listener;
     }
@@ -174,12 +177,13 @@ final class RoundVideoMp4Writer {
         movie.setCacheFile(file);
         movie.setSize(outputSize, outputSize);
         try {
-            builder = new MP4Builder().createMovie(movie, true, false);
+            builder = new MP4Builder().createMovie(movie, splitMdat, false);
             videoTrack = builder.addTrack(videoFormat, false);
             if (includeAudio) audioTrack = builder.addTrack(audioFormat, true);
             diagnostics.log("MP4 initialized: file=" + file.getName()
                     + ", output=" + outputSize + "x" + outputSize
                     + ", includeAudio=" + includeAudio
+                    + ", splitMdat=" + splitMdat
                     + ", pendingSamples=" + pendingSamples.size());
             for (int i = 0; i < pendingSamples.size(); i++) {
                 PendingSample sample = pendingSamples.get(i);

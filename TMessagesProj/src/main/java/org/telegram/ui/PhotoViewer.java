@@ -2112,7 +2112,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private final ArrayList<TLRPC.Message> imagesArrMessages = new ArrayList<>();
     private final ArrayList<SecureDocument> secureDocuments = new ArrayList<>();
     private final ArrayList<TLRPC.Photo> avatarsArr = new ArrayList<>();
-    private final ArrayList<Object> imagesArrLocals = new ArrayList<>();
+    private final ArrayList<Object> ownImagesArrLocals = new ArrayList<>();
+    /** The photos of a local selection: {@link #ownImagesArrLocals}, or a {@link SharedLocalsList} the picker handed over. */
+    private List<Object> imagesArrLocals = ownImagesArrLocals;
+
+    /**
+     * A list of picker photos the viewer keeps as is instead of copying: it creates its entries only
+     * when the viewer reaches them. Must not change while the viewer shows it.
+     */
+    public interface SharedLocalsList extends List<Object>, java.util.RandomAccess {
+    }
     private ImageLocation currentAvatarLocation = null;
     private SavedState savedState = null;
 
@@ -14152,7 +14161,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         imagesArrMessages.clear();
         avatarsArr.clear();
         secureDocuments.clear();
-        imagesArrLocals.clear();
+        ownImagesArrLocals.clear();
+        imagesArrLocals = ownImagesArrLocals;
         if (ads != null) {
             ads.stop();
             ads = null;
@@ -14510,7 +14520,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             topCaptionEdit.setAddPhotoVisible(sendPhotoType != SELECT_TYPE_NO_SELECT && (sendPhotoType == 2 || sendPhotoType == 5) && placeProvider.canCaptureMorePhotos(), false);
             menuItem.setVisibility(View.GONE);
             menuItem.setSubItemShown(gallery_menu_create_sticker, false);
-            imagesArrLocals.addAll(photos);
+            if (photos instanceof SharedLocalsList) {
+                imagesArrLocals = photos;
+            } else {
+                ownImagesArrLocals.addAll(photos);
+            }
             Object obj = imagesArrLocals.get(index);
             boolean allowCaption;
             if (sendPhotoType != SELECT_TYPE_NO_SELECT && obj instanceof MediaController.PhotoEntry) {
@@ -17373,11 +17387,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return sb.toString();
     }
 
-    public boolean openPhotoForSelect(final ArrayList<Object> photos, final int index, int type, boolean documentsPicker, final PhotoViewerProvider provider, ChatActivity chatActivity) {
+    public boolean openPhotoForSelect(final List<Object> photos, final int index, int type, boolean documentsPicker, final PhotoViewerProvider provider, ChatActivity chatActivity) {
         return openPhotoForSelect(null, null, photos, index, type, documentsPicker, provider, chatActivity);
     }
 
-    public boolean openPhotoForSelect(final TLRPC.FileLocation fileLocation, final ImageLocation imageLocation, final ArrayList<Object> photos, final int index, int type, boolean documentsPicker, final PhotoViewerProvider provider, ChatActivity chatActivity) {
+    public boolean openPhotoForSelect(final TLRPC.FileLocation fileLocation, final ImageLocation imageLocation, final List<Object> photos, final int index, int type, boolean documentsPicker, final PhotoViewerProvider provider, ChatActivity chatActivity) {
         isDocumentsPicker = documentsPicker;
         if (pickerViewSendButton != null) {
             FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) pickerViewSendButton.getLayoutParams();
@@ -17718,7 +17732,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private NotificationCenter.ObserversGroup observersGroup;
 
-    public boolean openPhoto(final MessageObject messageObject, final TLRPC.FileLocation fileLocation, final ImageLocation imageLocation, final ImageLocation videoLocation, final ArrayList<MessageObject> messages, final ArrayList<SecureDocument> documents, final ArrayList<Object> photos, final int index, final PhotoViewerProvider provider, ChatActivity chatActivity, long dialogId, long mDialogId, long topicId, boolean fullScreenVideo, PageBlocksAdapter pageBlocksAdapter, Integer embedSeekTime) {
+    public boolean openPhoto(final MessageObject messageObject, final TLRPC.FileLocation fileLocation, final ImageLocation imageLocation, final ImageLocation videoLocation, final ArrayList<MessageObject> messages, final ArrayList<SecureDocument> documents, final List<Object> photos, final int index, final PhotoViewerProvider provider, ChatActivity chatActivity, long dialogId, long mDialogId, long topicId, boolean fullScreenVideo, PageBlocksAdapter pageBlocksAdapter, Integer embedSeekTime) {
         if (parentActivity == null || isVisible || provider == null && checkAnimation() || messageObject == null && fileLocation == null && messages == null && photos == null && documents == null && imageLocation == null && pageBlocksAdapter == null) {
             return false;
         }
@@ -18769,7 +18783,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     invalidateBlur();
                     onPhotoClosed(object);
                     MediaController.getInstance().tryResumePausedAudio();
-                    if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null) {
+                    // a shared gallery list would create an entry for every row here; such lists have no temporary files
+                    if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
                             if (obj instanceof MediaController.PhotoEntry) {
                                 MediaController.PhotoEntry entry = (MediaController.PhotoEntry) obj;
@@ -18833,7 +18848,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     containerView.setScaleX(1.0f);
                     containerView.setScaleY(1.0f);
                     MediaController.getInstance().tryResumePausedAudio();
-                    if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null) {
+                    if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
                             if (obj instanceof MediaController.PhotoEntry) {
                                 MediaController.PhotoEntry entry = (MediaController.PhotoEntry) obj;

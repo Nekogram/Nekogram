@@ -7,17 +7,16 @@
 #include "api/make_ref_counted.h"
 #include "api/environment/environment.h"
 #include "api/environment/environment_factory.h"
-#include "legacy_adm/legacy_audio_device_module.h"
 
-// The sdk modules come through public WebRTC sdk APIs only (audio_device_android.h, JavaAudioDeviceModule.getNative),
-// the legacy one from voip/legacy_adm, so nothing here patches the WebRTC tree.
+// The modules come through public WebRTC sdk APIs only (audio_device_android.h, JavaAudioDeviceModule.getNative), so
+// nothing here patches the WebRTC tree.
 
 namespace tgvoip {
 
 namespace {
 
 // Forwards to an sdk ADM, but answers the calls the sdk ADM treats as unreachable (RTC_CHECK_NOTREACHED, a crash)
-// the way the legacy Android ADM did: tgcalls makes some of them, e.g. SetRecordingDevice(kDefaultCommunicationDevice)
+// the way the old Android ADM did: tgcalls makes some of them, e.g. SetRecordingDevice(kDefaultCommunicationDevice)
 // on every call start (AudioDeviceHelper).
 class CallAudioDeviceModuleProxy : public webrtc::AudioDeviceModule {
 public:
@@ -155,10 +154,6 @@ webrtc::scoped_refptr<webrtc::AudioDeviceModule> CreateOpenSLESModule(const webr
     return webrtc::CreateAndroidAudioDeviceModule(env, webrtc::AudioDeviceModule::kAndroidOpenSLESAudio);
 }
 
-webrtc::scoped_refptr<webrtc::AudioDeviceModule> CreateLegacyModule(const webrtc::Environment &env) {
-    return webrtc::legacy_adm::CreateLegacyAudioDeviceModule(env, webrtc::legacy_adm::LegacyAudioLayer::PlatformDefault);
-}
-
 } // namespace
 
 void InitCallAudioDevice(JNIEnv *env) {
@@ -183,29 +178,20 @@ void InitCallAudioDevice(JNIEnv *env) {
 }
 
 AudioDeviceModuleFactory CreateCallAudioDeviceModuleFactory(int mode) {
-    // tgcalls creates no ADM of its own on Android since WebRTC M159: every mode, the legacy one too, comes from here
+    // tgcalls creates no ADM of its own on Android since WebRTC M159: every call's one comes from here
     return [mode](webrtc::TaskQueueFactory *taskQueueFactory) -> webrtc::scoped_refptr<webrtc::AudioDeviceModule> {
         // the modules take what they need from the environment; the task queue factory belongs to the call
         const webrtc::Environment env = webrtc::CreateEnvironment(taskQueueFactory);
-        webrtc::scoped_refptr<webrtc::AudioDeviceModule> result;
-        switch (static_cast<CallAudioDeviceMode>(mode)) {
-            case CallAudioDeviceMode::Java:
-                result = WrapSdkModule(CreateJavaModule(env));
-                DEBUG_D("CallAudioDevice: java ADM %s", result ? "created" : "failed");
-                break;
-            case CallAudioDeviceMode::OpenSLES:
-                result = WrapSdkModule(CreateOpenSLESModule(env));
-                DEBUG_D("CallAudioDevice: opensles ADM %s", result ? "created" : "failed");
-                break;
-            case CallAudioDeviceMode::Legacy:
-            default:
-                break;
+        const bool openSLESFirst = static_cast<CallAudioDeviceMode>(mode) == CallAudioDeviceMode::OpenSLES;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            const bool openSLES = openSLESFirst == (attempt == 0);
+            webrtc::scoped_refptr<webrtc::AudioDeviceModule> result = WrapSdkModule(openSLES ? CreateOpenSLESModule(env) : CreateJavaModule(env));
+            DEBUG_D("CallAudioDevice: %s ADM %s", openSLES ? "opensles" : "java", result ? "created" : "failed");
+            if (result) {
+                return result;
+            }
         }
-        if (!result) {
-            result = CreateLegacyModule(env);
-            DEBUG_D("CallAudioDevice: legacy ADM %s", result ? "created" : "failed");
-        }
-        return result;
+        return nullptr;
     };
 }
 

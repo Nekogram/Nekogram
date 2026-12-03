@@ -397,14 +397,54 @@ public class RichMessageLayout {
         isPart = richMessage.part;
 
         this.prev = prev;
+        // A pageBlockGroup (top level of a streaming draft) is laid out as its blocks; it only says how they are typed
+        final ArrayList<TL_iv.PageBlock> pageBlocks = new ArrayList<>(richMessage.blocks.size());
+        final ArrayList<TL_iv.pageBlockGroup> pageBlockGroups = new ArrayList<>(richMessage.blocks.size());
         for (int i = 0; i < richMessage.blocks.size(); ++i) {
             final TL_iv.PageBlock pageBlock = richMessage.blocks.get(i);
-            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(richMessage.blocks, i));
+            if (pageBlock instanceof TL_iv.pageBlockGroup) {
+                final TL_iv.pageBlockGroup group = (TL_iv.pageBlockGroup) pageBlock;
+                final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(group.blocks);
+                if (children == null) continue;
+                for (int j = 0; j < children.size(); ++j) {
+                    pageBlocks.add(children.get(j));
+                    pageBlockGroups.add(group);
+                }
+            } else {
+                pageBlocks.add(pageBlock);
+                pageBlockGroups.add(null);
+            }
+        }
+        // Typing runs: a group with an id, then the blocks after it up to the next such group
+        final HashMap<String, Integer> segmentCounts = new HashMap<>();
+        String segment = null, afterSegment = "after:";
+        TL_iv.pageBlockGroup lastGroup = null;
+        for (int i = 0; i < pageBlocks.size(); ++i) {
+            final TL_iv.PageBlock pageBlock = pageBlocks.get(i);
+            final TL_iv.pageBlockGroup group = pageBlockGroups.get(i);
+            if (group != lastGroup || i == 0) {
+                if (group != null && group.id != null) {
+                    final String key = "group:" + group.id;
+                    final int count = segmentCounts.containsKey(key) ? segmentCounts.get(key) : 0;
+                    segmentCounts.put(key, count + 1);
+                    segment = count == 0 ? key : key + "#" + count;
+                    afterSegment = "after:" + segment;
+                } else {
+                    segment = afterSegment;
+                }
+                lastGroup = group;
+            }
+            final int firstBlock = blocks.size();
+            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(pageBlocks, i));
+            for (int j = firstBlock; j < blocks.size(); ++j) {
+                blocks.get(j).typingSegment = segment;
+                blocks.get(j).typingDisabled = group != null && group.no_animate;
+            }
             if (block instanceof RichTextBlock && (pageBlock instanceof TL_iv.pageBlockParagraph || ArticleViewer.isHeadingBlock(pageBlock))) {
                 final RichTextBlock textBlock = (RichTextBlock) block;
                 textBlock.setContentPadding(
                     i == 0 && pageBlock instanceof TL_iv.pageBlockParagraph ? 0 : textBlock.contentPaddingTop,
-                    i == richMessage.blocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
+                    i == pageBlocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
                 );
             }
         }
@@ -867,7 +907,18 @@ public class RichMessageLayout {
 
     private RichBlock emitBlock(TL_iv.PageBlock pageBlock, int level, Rect padding, int textFlags, boolean previousSiblingParagraph) {
         if (padding.left + padding.right >= maxWidth) return null;
-        if (pageBlock instanceof TL_iv.pageBlockThinking) {
+        if (pageBlock instanceof TL_iv.pageBlockGroup) {
+            // Only allowed at the top level (laid out in layout()); anywhere else it is shown as its blocks
+            final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(((TL_iv.pageBlockGroup) pageBlock).blocks);
+            RichBlock last = null;
+            if (children != null) {
+                for (int i = 0; i < children.size(); ++i) {
+                    final RichBlock block = emitBlock(children.get(i), level, padding, textFlags, i == 0 ? previousSiblingParagraph : previousBlockIsParagraph(children, i));
+                    if (block != null) last = block;
+                }
+            }
+            return last;
+        } else if (pageBlock instanceof TL_iv.pageBlockThinking) {
             final RichThinkingBlock block = new RichThinkingBlock(this, new Rect(), maxWidth, formatText(pageBlock.text));
             blocks.add(block);
             return block;
@@ -4234,12 +4285,15 @@ public class RichMessageLayout {
         private final ArrayList<CellBlock> cellBlocks = new ArrayList<>();
 
         private static final class CellBlock implements MultiLayoutTypingAnimator.Block {
+            final RichTableBlock table;
             final TableLayout.Child child;
-            CellBlock(TableLayout.Child c) { child = c; }
+            CellBlock(RichTableBlock table, TableLayout.Child c) { this.table = table; child = c; }
             @Override public Layout getLayout() {
                 return child.textLayout == null ? null : child.textLayout.getLayout();
             }
             @Override public View getParentView() { return null; }
+            @Override public String getTypingSegment() { return table.typingSegment; }
+            @Override public boolean isTypingDisabled() { return table.typingDisabled; }
         }
 
         private final int viewportWidth;
@@ -4354,7 +4408,7 @@ public class RichMessageLayout {
                 final TableLayout.Child child = tableLayout.getChildAt(i);
                 if (child.textLayout instanceof Text) {
                     cellTexts.add((Text) child.textLayout);
-                    cellBlocks.add(new CellBlock(child));
+                    cellBlocks.add(new CellBlock(this, child));
                 }
             }
             final ArrayList<TextSelectionHelper.TextLayoutBlock> selectable = new ArrayList<>();
@@ -9482,6 +9536,13 @@ public class RichMessageLayout {
         private ButtonBounce checkboxBounce;
 
         public MultiLayoutTypingAnimator typingAnimator;
+        /** The typing run of a streaming draft this block is in, see {@link MultiLayoutTypingAnimator.Block#getTypingSegment}. */
+        public String typingSegment;
+        /** In a pageBlockGroup with no_animate: shown at once, not typed. */
+        public boolean typingDisabled;
+
+        @Override public String getTypingSegment() { return typingSegment; }
+        @Override public boolean isTypingDisabled() { return typingDisabled; }
 
         public RichDetailsBlock parentDetails;
 

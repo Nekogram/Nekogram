@@ -368,6 +368,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private boolean wasDrawn;
     public boolean hasMainTabs;
 
+    /** [NEWS-FIRST] With the News tab, folders switch by a tap only: horizontal swipes walk the main tabs. */
+    private boolean foldersTapOnly() {
+        return hasMainTabs && getMessagesController().newsFeedAllowed();
+    }
+
     public MessagesStorage.TopicKey getOpenedDialogId() {
         return openedDialogId;
     }
@@ -1427,7 +1432,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN) {
                     additionalOffset = 0;
                 }
-                if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && filterTabsView.getVisibility() == VISIBLE) {
+                if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && filterTabsView.getVisibility() == VISIBLE && !foldersTapOnly()) {
                     startedTrackingPointerId = ev.getPointerId(0);
                     maybeStartTracking = true;
                     startedTrackingX = (int) ev.getX();
@@ -13601,6 +13606,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean canParentTabsSlide(MotionEvent ev, boolean forward) {
+        // [NEWS-FIRST] Folders switch by a tap: a horizontal swipe on Chats goes to the next main tab either way.
         if (searchIsShowed || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
             return false;
         }
@@ -13616,6 +13622,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return true;
         }
 
+        if (foldersTapOnly()) {
+            return true;
+        }
         final boolean isFirstTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getFirstTabId();
         final boolean isLastTab = filterTabsView == null || filterTabsView.getTabsCount() < 2 || filterTabsView.getCurrentTabId() == filterTabsView.getLastTabId();
         final int chatSwipeAction = SharedConfig.getChatSwipeAction(currentAccount);

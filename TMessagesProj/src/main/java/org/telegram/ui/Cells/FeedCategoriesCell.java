@@ -55,6 +55,7 @@ public class FeedCategoriesCell extends ViewGroup implements NotificationCenter.
         title.setTextSize(13);
         title.setTypeface(AndroidUtilities.bold());
         title.setIncludeFontPadding(false);
+        title.setGravity(android.view.Gravity.CENTER_HORIZONTAL); // [NEWS-CENTER] the block is centred
         ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         addView(title);
     }
@@ -108,27 +109,41 @@ public class FeedCategoriesCell extends ViewGroup implements NotificationCenter.
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec), available = width - dp(28);
-        title.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(14), MeasureSpec.EXACTLY));
-        int x = 0, y = dp(32);
+        // The title's box holds its whole line (13sp bold runs past 14dp: descenders were cut); the text stays where it was.
+        title.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+        int x = 0, y = dp(36); // [NEWS-CENTER] +1dp above the title, +3dp under it
         for (int i = 1; i < getChildCount(); i++) {
             View chip = getChildAt(i);
             chip.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(28), MeasureSpec.EXACTLY));
             if (x > 0 && x + chip.getMeasuredWidth() > available) { x = 0; y += dp(34); }
             x += chip.getMeasuredWidth() + dp(5);
         }
-        setMeasuredDimension(width, y + (getChildCount() > 1 ? dp(28) : 0) + dp(12));
+        setMeasuredDimension(width, y + (getChildCount() > 1 ? dp(28) : 0) + dp(13)); // [NEWS-CENTER] +1dp above the bottom line
     }
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        title.layout(dp(14), dp(10), getWidth() - dp(14), dp(24));
-        int x = dp(14), y = dp(32);
-        for (int i = 1; i < getChildCount(); i++) {
-            View chip = getChildAt(i);
-            if (x > dp(14) && x + chip.getMeasuredWidth() > getWidth() - dp(14)) { x = dp(14); y += dp(34); }
-            int left = LocaleController.isRTL ? getWidth() - x - chip.getMeasuredWidth() : x;
-            chip.layout(left, y, left + chip.getMeasuredWidth(), y + dp(28));
-            x += chip.getMeasuredWidth() + dp(5);
+        title.layout(dp(14), dp(11), getWidth() - dp(14), dp(31));
+        // [NEWS-CENTER] chips wrap as before, each row centred horizontally
+        final int available = getWidth() - dp(28), n = getChildCount();
+        int y = dp(36), i = 1;
+        while (i < n) {
+            int j = i, rowW = 0;
+            while (j < n) {
+                int w = getChildAt(j).getMeasuredWidth();
+                int next = rowW == 0 ? w : rowW + dp(5) + w;
+                if (rowW > 0 && next > available) break;
+                rowW = next;
+                j++;
+            }
+            int x = (getWidth() - rowW) / 2;
+            for (int k = i; k < j; k++) {
+                View chip = getChildAt(LocaleController.isRTL ? i + j - 1 - k : k);
+                chip.layout(x, y, x + chip.getMeasuredWidth(), y + dp(28));
+                x += chip.getMeasuredWidth() + dp(5);
+            }
+            i = j;
+            y += dp(34);
         }
     }
 

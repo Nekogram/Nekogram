@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [ADS-SHEET-COMPACT] "Easy to Launch" row: outline rocket traced from the iOS Telegram Ads sheet (drawn upright, tilted 45 degrees); scaled 1.24 with the stroke compensated so it renders at 1.5 like the others -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="1.24" android:scaleY="1.24" android:rotation="45" android:pivotX="12" android:pivotY="12" android:translateX="0.5" android:translateY="-0.3">
+        <path android:pathData="M12,1.8 C15.3,3.9 16.5,7.6 15.7,14.4 L8.3,14.4 C7.5,7.6 8.7,3.9 12,1.8 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.21" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+        <path android:pathData="M12,6.45 A1.6,1.6 0 1,1 11.99,6.45 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.21" android:fillColor="#00000000"/>
+        <path android:pathData="M8.1,10.4 L6,12.3 C5.5,12.8 5.3,13.5 5.4,14.2 L5.8,16.6 L8.4,14.4" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.21" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+        <path android:pathData="M15.9,10.4 L18,12.3 C18.5,12.8 18.7,13.5 18.6,14.2 L18.2,16.6 L15.6,14.4" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.21" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+        <path android:pathData="M10.6,17.2 L13.4,17.2 C13.4,18.9 12.8,20.4 12,21.6 C11.2,20.4 10.6,18.9 10.6,17.2 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.21" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    </group>
+</vector>

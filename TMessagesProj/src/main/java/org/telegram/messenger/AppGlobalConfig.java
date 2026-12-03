@@ -113,7 +113,7 @@ public class AppGlobalConfig {
 
     public final ConfigBoolean settingsDisplayPasskeys = ConfigBoolean.builder().name("settings_display_passkeys").defaultValue(BuildVars.DEBUG_VERSION).build(registry);
 
-    // call audio device module: "legacy" (default), "java", "opensles" or "auto", see voip.CallAudioDevice
+    // call audio device module: "java" (default), "opensles" or "auto", see voip.CallAudioDevice
     public final ConfigString callAudioDevice = ConfigString.builder().name("android_call_audio_device").defaultValue("java").build(registry);
 
     // group call engine: "reference" (default) or "custom" to roll back, see voip.GroupCallEngine
@@ -195,6 +195,8 @@ public class AppGlobalConfig {
     public final ConfigLong walletTransferMinNanos = ConfigLong.builder().name("wallet_transfer_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigLong walletGaslessMinNanos = ConfigLong.builder().name("wallet_gasless_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigStringSet walletCardBgGifts = ConfigStringSet.builder().name("wallet_card_bg_gifts").build(registry);
+    /** Gram staking in the wallet: sent only while the wallet is ready, an absent key hides it. */
+    public final ConfigBoolean walletStaking = ConfigBoolean.builder().name("wallet_staking").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigLongSet agentBotIds = ConfigLongSet.builder().name("agent_bot_ids").build(registry);
 

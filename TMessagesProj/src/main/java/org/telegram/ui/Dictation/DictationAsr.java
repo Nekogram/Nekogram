@@ -1326,6 +1326,11 @@ public final class DictationAsr {
         default void onUnknownLanguage() {
             onText(null, null, true);
         }
+
+        /** On the main thread: the model {@code language} is recognized with isn't here and is downloading now (with
+         *  what it needs beside it: the VAD) — {@code read} / {@code total} bytes; {@code downloading} false: it's no
+         *  longer waited for (downloaded and loading, failed, or the transcription cancelled). */
+        default void onDownload(String language, boolean downloading, long read, long total) {}
     }
 
     /** {@code m} can't be had now: not loaded, not on the device, and auto-download is off for this network —
@@ -1335,19 +1340,32 @@ public final class DictationAsr {
     }
 
     /**
-     * An .ogg (Opus) voice message → its text, piece by piece; returns a cancel. tinylid hears the message's first 30 s
+     * A voice message (.ogg, Opus) or a round video message (.mp4) → its text, piece by piece; returns a cancel. tinylid hears the message's first 30 s
      * of speech and picks the language (unsure: the languages it considers likely, tinyasr chooses) — whatever the
      * languages picked in the settings (those are the user's own; a message may be in another, its model downloading);
      * without a verdict (no tinylid here, too little speech), {@code route}. A language tinylid doesn't know, or one no
      * model has, isn't transcribed: {@link FileListener#onUnknownLanguage}.
      */
-    /** {@link #nativeDecode}, null on an OutOfMemoryError (a long message): this transcription fails, not the app. */
+    /** The file → 16 kHz mono: an .ogg (Opus) voice message through {@link #nativeDecode}, anything else (a round video
+     *  message's .mp4) through the platform's decoder; null on an OutOfMemoryError (a long message): this transcription
+     *  fails, not the app. */
     private static float[] decodeSafely(String path) {
         try {
-            return nativeDecode(path);
+            if (isOgg(path)) return nativeDecode(path);
+            return org.telegram.ui.Stories.recorder.StoryCaptions.decodeAudio(new File(path));
         } catch (Throwable e) {
             Log.e(TAG, "tinyasr: decode failed", e);
             return null;
+        }
+    }
+
+    /** The file starts as an Ogg stream does ("OggS"). */
+    private static boolean isOgg(String path) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(path)) {
+            final byte[] b = new byte[4];
+            return in.read(b) == 4 && b[0] == 'O' && b[1] == 'g' && b[2] == 'g' && b[3] == 'S';
+        } catch (java.io.IOException e) {
+            return false;
         }
     }
 
@@ -1370,7 +1388,32 @@ public final class DictationAsr {
                     listener.onUnknownLanguage();
                     return;
                 }
+                // the model tinylid picked may not be here yet: its download shows (else nothing would for minutes)
+                final Runnable[] progress = {null};
+                if (!isLoaded(r.model) && !isDownloaded(r.model) && !needsManualDownload(r.model)) {
+                    final String language = DictationController.languageName(r.first());
+                    final long[] bytes = new long[2];
+                    progress[0] = () -> {
+                        if (progress[0] == null) return;
+                        if (cancelled[0] || !isDownloading(r.model)) {
+                            if (cancelled[0] || isDownloaded(r.model)) { // loading it now (a moment), or not wanted
+                                removeListener(progress[0]);
+                                progress[0] = null;
+                                listener.onDownload(language, false, 0, 0);
+                            }
+                            return;
+                        }
+                        missingProgress(bytes);
+                        listener.onDownload(language, true, bytes[0], bytes[1]);
+                    };
+                    addListener(progress[0]);
+                }
                 whenReady(r.model, ok -> {
+                    if (progress[0] != null) {
+                        removeListener(progress[0]);
+                        progress[0] = null;
+                        listener.onDownload(null, false, 0, 0);
+                    }
                     if (cancelled[0]) return;
                     if (!ok) {
                         if (needsManualDownload(r.model)) listener.onModelMissing(); // tinylid may have picked a model that isn't here

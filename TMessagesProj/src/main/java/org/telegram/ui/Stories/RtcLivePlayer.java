@@ -145,7 +145,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
     private void configureAudio() {
         if (Build.VERSION.SDK_INT >= 21) {
             CallAudioDevice.setPlayoutUsage(AudioAttributes.USAGE_MEDIA);
-            CallAudioDevice.setPlayoutStreamType(AudioManager.USE_DEFAULT_STREAM_TYPE);
         }
 
         final AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -317,7 +316,7 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
                     });
                 },
                 false,
-                CallAudioDevice.MODE_LEGACY,
+                CallAudioDevice.getMediaMode(),
                 GroupCallEngine.isReference(currentAccount),
                 OpusDred.GroupSettings.NONE
         );

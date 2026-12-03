@@ -530,6 +530,10 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean blockedCountry;
     public boolean preloadFeaturedStickers;
     public boolean showFiltersTooltip;
+    // Background building of the database indexes that are too slow for the blocking migration, see
+    // MessagesStorage.DEFERRED_INDEXES. On by default; the app config value "android_database_migration" = false is the
+    // kill switch. It is remembered, so it also holds for later launches until the server sends true again.
+    public volatile boolean databaseMigrationEnabled = true;
     public String gifSearchBot;
     public String imageSearchBot;
     public String dcDomainName;
@@ -1661,6 +1665,7 @@ public class MessagesController extends BaseController implements NotificationCe
         blockedCountry = mainPreferences.getBoolean("blockedCountry", false);
         suggestedLangCode = mainPreferences.getString("suggestedLangCode", "en");
         showFiltersTooltip = mainPreferences.getBoolean("showFiltersTooltip", false);
+        databaseMigrationEnabled = mainPreferences.getBoolean("databaseMigrationEnabled", true);
         pendingSuggestions = mainPreferences.getStringSet("pendingSuggestions", null);
         dismissedSuggestions = mainPreferences.getStringSet("dismissedSuggestions", null);
         transcribeButtonPressed = mainPreferences.getInt("transcribeButtonPressed", 0);
@@ -2557,6 +2562,20 @@ public class MessagesController extends BaseController implements NotificationCe
                             editor.putBoolean("showFiltersTooltip", showFiltersTooltip);
                             changed = true;
                             getNotificationCenter().postNotificationName(NotificationCenter.filterSettingsUpdated);
+                        }
+                    }
+                    break;
+                }
+                case "android_database_migration": {
+                    if (value.value instanceof TLRPC.TL_jsonBool) {
+                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
+                        if (bool.value != databaseMigrationEnabled) {
+                            databaseMigrationEnabled = bool.value;
+                            editor.putBoolean("databaseMigrationEnabled", databaseMigrationEnabled);
+                            changed = true;
+                            if (databaseMigrationEnabled) {
+                                getMessagesStorage().onDatabaseMigrationEnabled();
+                            }
                         }
                     }
                     break;
@@ -4309,6 +4328,7 @@ public class MessagesController extends BaseController implements NotificationCe
         getTranslateController().cleanup();
         getSavedMessagesController().cleanup();
         GramWallet.cleanup(currentAccount);
+        org.telegram.ui.Wallet.GramWalletStaking.cleanup(currentAccount);
         if (storiesController != null) {
             storiesController.cleanup();
         }

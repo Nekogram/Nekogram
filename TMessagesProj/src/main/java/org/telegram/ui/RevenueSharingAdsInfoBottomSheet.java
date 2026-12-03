@@ -5,7 +5,10 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -52,9 +55,10 @@ import java.util.ArrayList;
 
 public class RevenueSharingAdsInfoBottomSheet extends BottomSheetWithRecyclerListView {
 
-    private static final int ITEM_HORIZONTAL_PADDING = 27;
+    private static final int ITEM_HORIZONTAL_PADDING = 24; // [ADS-SHEET-COMPACT] icons and texts 2dp further left
+    private static final int ITEM_TEXT_RIGHT = 12; // [ADS-SHEET-COMPACT] wider text column ("with" stays on the first line)
     private static final int ICON_SIZE = 24;
-    private static final int ITEM_TEXT_PADDING = 68;
+    private static final int ITEM_TEXT_PADDING = 66;
 
     private final Paint topIconBgPaint;
     private final LinearLayout customView;
@@ -83,21 +87,42 @@ public class RevenueSharingAdsInfoBottomSheet extends BottomSheetWithRecyclerLis
 
         topPadding = .2f;
 
+        // [ADS-SHEET-COMPACT] user 11-27: the compact layout of the iOS "Telegram Ads" sheet instead of the long two-part
+        // one: a close button, the ads icon on a violet-blue gradient circle, one title, three short rows with black outline
+        // icons (Private / Powerful / Easy to Launch, links inline) and the Understood pill.
         topIconBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        topIconBgPaint.setStyle(Paint.Style.FILL);
-        topIconBgPaint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
 
         LinearLayout linearLayout = customView = new LinearLayout(context);
         linearLayout.setPadding(backgroundPaddingLeft + dp(6), 0, backgroundPaddingLeft + dp(6), 0);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
 
         FrameLayout topView = new FrameLayout(context);
-        RLottieImageView imageView = new RLottieImageView(getContext());
-        imageView.setScaleType(ImageView.ScaleType.CENTER);
-        imageView.setImageResource(R.drawable.large_ads_info);
-        imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-        ThemeBind.fillBackground(imageView, Theme.createCircleDrawable(dp(80), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)), ThemeBind.of(Theme.key_featuredStickers_addButton), resourcesProvider);
-        topView.addView(imageView, LayoutHelper.createFrame(80, 80, Gravity.CENTER_HORIZONTAL, 0, 20, 0, 0));
+        View circle = new View(context) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Drawable icon = ContextCompat.getDrawable(context, R.drawable.large_ads_info).mutate();
+            @Override protected void onDraw(Canvas canvas) {
+                final float w = getWidth(), h = getHeight();
+                if (p.getShader() == null) {
+                    p.setShader(new LinearGradient(w, 0, 0, h, 0xFFB86CF0, 0xFF6A8CFF, Shader.TileMode.CLAMP));
+                }
+                canvas.drawCircle(w / 2f, h / 2f, Math.min(w, h) / 2f, p);
+                final int s = (int) (Math.min(w, h) * .68f); // [ADS-SHEET-COMPACT] +10%
+                icon.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                icon.setBounds((int) (w - s) / 2, (int) (h - s) / 2, (int) (w + s) / 2, (int) (h + s) / 2);
+                icon.draw(canvas);
+            }
+        };
+        topView.addView(circle, LayoutHelper.createFrame(84, 84, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 22, 0, 0));
+
+        // [ADS-SHEET-COMPACT] user 11-27: Android-style close: top right, no plate, grey icon with a round ripple
+        ImageView closeView = new ImageView(context);
+        closeView.setScaleType(ImageView.ScaleType.CENTER);
+        closeView.setImageResource(R.drawable.ic_close_white);
+        ThemeBind.colorFilter(closeView, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);
+        closeView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP));
+        closeView.setContentDescription(LocaleController.getString(R.string.Close));
+        closeView.setOnClickListener(v -> dismiss());
+        topView.addView(closeView, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.TOP, 0, 8, 6, 0));
 
         if (options != null) {
             ImageView optionsView = new ImageView(context);
@@ -114,94 +139,87 @@ public class RevenueSharingAdsInfoBottomSheet extends BottomSheetWithRecyclerLis
                         .translate(dp(12), dp(-32))
                 );
             });
-            topView.addView(optionsView, LayoutHelper.createFrame(24, 24, Gravity.RIGHT | Gravity.TOP, 12, 14, 14, 12));
+            topView.addView(optionsView, LayoutHelper.createFrame(24, 24, Gravity.RIGHT | Gravity.TOP, 12, 16, 52, 12)); // left of the close button
         }
-
-        linearLayout.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 100, 0, 0, 0, 0));
+        linearLayout.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 106, 0, 0, 0, 0));
 
         TextView topTitle = new TextView(context);
-        topTitle.setText(LocaleController.getString(R.string.AboutRevenueSharingAds));
+        topTitle.setText(LocaleController.getString(R.string.AdsInfoCompactTitle));
         topTitle.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(topTitle, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        topTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        topTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         topTitle.setGravity(Gravity.CENTER_HORIZONTAL);
         linearLayout.addView(topTitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 22, 14, 22, 0));
 
-        TextView topSubtitle = new TextView(context);
-        topSubtitle.setText(LocaleController.getString(R.string.RevenueSharingAdsAlertSubtitle));
-        ThemeBind.textColor(topSubtitle, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        topSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        topSubtitle.setGravity(Gravity.CENTER_HORIZONTAL);
-        linearLayout.addView(topSubtitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 22, 8, 22, 0));
-
-        FrameLayout info1 = new FeatureCell(context, R.drawable.menu_privacy, LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo1TitleBot : R.string.RevenueSharingAdsInfo1Title), LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo1SubtitleBot : R.string.RevenueSharingAdsInfo1Subtitle));
-        linearLayout.addView(info1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 20, 0, 0));
-
-        FrameLayout info2 = new FeatureCell(context, R.drawable.menu_feature_split, LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo2TitleBot : R.string.RevenueSharingAdsInfo2Title), LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo2SubtitleBot : R.string.RevenueSharingAdsInfo2Subtitle));
-        linearLayout.addView(info2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16, 0, 0));
-
-        String info3DescriptionString = LocaleController.formatString(bot ? R.string.RevenueSharingAdsInfo3SubtitleBot : R.string.RevenueSharingAdsInfo3Subtitle, MessagesController.getInstance(UserConfig.selectedAccount).config.channelRestrictSponsoredLevelMin.get());
-        SpannableStringBuilder info3Description = AndroidUtilities.replaceSingleTag(info3DescriptionString, Theme.key_chat_messageLinkIn, 0, () -> {
-            BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-            if (lastFragment == null) return;
-            BaseFragment premiumFragment = new PremiumPreviewFragment(PremiumPreviewFragment.featureTypeToServerString(PremiumPreviewFragment.PREMIUM_FEATURE_ADS));
-            lastFragment.presentFragment(premiumFragment);
+        CharSequence privateText = AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.AdsInfoCompactPrivateText), Theme.key_windowBackgroundWhiteBlueText4, 0, () -> {
             dismiss();
+            Browser.openUrl(getContext(), LocaleController.getString(R.string.PrivacyPolicyUrl));
         });
-
-        FrameLayout info3 = new FeatureCell(context, R.drawable.menu_feature_noads, LocaleController.getString(R.string.RevenueSharingAdsInfo3Title), info3Description);
-        linearLayout.addView(info3, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16, 0, 0));
-
-        View divider = new View(getContext());
-        ThemeBind.backgroundColor(divider, Theme.key_divider, resourcesProvider);
-        LinearLayout.LayoutParams dividerLayoutParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        dividerLayoutParams.setMargins(AndroidUtilities.dp(24), AndroidUtilities.dp(20), AndroidUtilities.dp(24), AndroidUtilities.dp(20));
-        linearLayout.addView(divider, dividerLayoutParams);
-
-        TextView textViewDescription4 = new TextView(context);
-        textViewDescription4.setText(LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo4TitleBot : R.string.RevenueSharingAdsInfo4Title));
-        textViewDescription4.setTypeface(AndroidUtilities.bold());
-        ThemeBind.textColor(textViewDescription4, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textViewDescription4.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        textViewDescription4.setTextAlignment(TextView.TEXT_ALIGNMENT_CENTER);
-        textViewDescription4.setGravity(Gravity.CENTER);
-        linearLayout.addView(textViewDescription4, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 22, 0, 22, 0));
-
-        SpannableStringBuilder bottomSubtitle1 = AndroidUtilities.replaceTags(LocaleController.getString(bot ? R.string.RevenueSharingAdsInfo4Subtitle2Bot : R.string.RevenueSharingAdsInfo4Subtitle2));
-        String bottomSubtitle2 = getString(R.string.RevenueSharingAdsInfo4SubtitleLearnMore);
-        SpannableStringBuilder stringBuilder2 = AndroidUtilities.replaceSingleTag(bottomSubtitle2, Theme.key_chat_messageLinkIn, 0, () -> {
+        linearLayout.addView(new FeatureCell(context, R.drawable.ads_info_lock, LocaleController.getString(R.string.AdsInfoCompactPrivateTitle), privateText),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 24, 0, 0));
+        linearLayout.addView(new FeatureCell(context, R.drawable.ads_info_target, LocaleController.getString(R.string.AdsInfoCompactPowerfulTitle), LocaleController.getString(R.string.AdsInfoCompactPowerfulText)),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18, 0, 0));
+        CharSequence launchText = AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.AdsInfoCompactLaunchText), Theme.key_windowBackgroundWhiteBlueText4, 0, () -> {
             dismiss();
             Browser.openUrl(getContext(), LocaleController.getString(R.string.PromoteUrl));
         });
-        SpannableString arrowStr = new SpannableString(">");
-        ColoredImageSpan span = arrowSpan = new ColoredImageSpan(R.drawable.attach_arrow_right);
-        span.setOverrideColor(Theme.getColor(Theme.key_chat_messageLinkIn));
-        span.setScale(.7f, .7f);
-        span.setWidth(dp(12));
-        span.setTranslateY(1);
-        arrowStr.setSpan(span, 0, arrowStr.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        SpannableStringBuilder bottomSubtitleFinal = AndroidUtilities.replaceCharSequence(">", AndroidUtilities.replaceCharSequence("%1$s", bottomSubtitle1, stringBuilder2), arrowStr);
-        LinkSpanDrawable.LinksTextView textViewSubtitle4 = new LinkSpanDrawable.LinksTextView(context);
-        arrowSpanTextView = textViewSubtitle4;
-        textViewSubtitle4.setText(bottomSubtitleFinal);
-        ThemeBind.textColor(textViewSubtitle4, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textViewSubtitle4.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        textViewSubtitle4.setGravity(Gravity.CENTER_HORIZONTAL);
-        textViewSubtitle4.setLineSpacing(AndroidUtilities.dp(2), 1f);
-        linearLayout.addView(textViewSubtitle4, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 26, 8, 26, 0));
+        linearLayout.addView(new FeatureCell(context, R.drawable.ads_info_rocket, LocaleController.getString(R.string.AdsInfoCompactLaunchTitle), launchText),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18, 0, 8));
 
-        TextView buttonTextView = new TextView(context);
-        buttonTextView.setLines(1);
-        buttonTextView.setSingleLine(true);
-        buttonTextView.setGravity(Gravity.CENTER);
-        buttonTextView.setEllipsize(TextUtils.TruncateAt.END);
-        ThemeBind.textColor(buttonTextView, Theme.key_featuredStickers_buttonText, resourcesProvider);
-        buttonTextView.setTypeface(AndroidUtilities.bold());
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setText(LocaleController.getString(R.string.RevenueSharingAdsAlertButton));
-        ThemeBind.selectorBackground(buttonTextView, Theme.AdaptiveRipple.filledRect(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), 6), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), resourcesProvider);
-        buttonTextView.setOnClickListener(e -> dismiss());
-        linearLayout.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 14, 22, 14, 14));
+        // [ADS-SHEET] The button stays pinned under the scrolling text: a full pill with the OK hand before its label.
+        // No plate and no line under it: the text fades out over 24dp just above the button, only while there is text
+        // left under it (at the end of the text nothing is covered).
+        final float[] fadeAlpha = {1f};
+        FrameLayout buttonContainer = new FrameLayout(context) {
+            private final Paint fadePaint = new Paint();
+            private int fadeColor, fadeHeight;
+            {
+                setWillNotDraw(false);
+            }
+            @Override protected void onDraw(Canvas canvas) {
+                int color = Theme.getColor(Theme.key_dialogBackground, resourcesProvider);
+                if (fadePaint.getShader() == null || fadeColor != color || fadeHeight != getHeight()) {
+                    fadeColor = color;
+                    fadeHeight = getHeight();
+                    int a = Color.alpha(color);
+                    fadePaint.setShader(new LinearGradient(0, 0, 0, dp(24), new int[] {
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x99 * a / 255),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0xE6 * a / 255),
+                        color,
+                    }, new float[] {0f, .45f, .8f, 1f}, Shader.TileMode.CLAMP));
+                }
+                fadePaint.setAlpha((int) (255 * fadeAlpha[0]));
+                canvas.drawRect(0, 0, getWidth(), getHeight(), fadePaint);
+            }
+        };
+        org.telegram.ui.Stories.recorder.ButtonWithCounterView button = new org.telegram.ui.Stories.recorder.ButtonWithCounterView(context, resourcesProvider);
+        button.setRoundRadius(24);
+        CharSequence label = LocaleController.getString(R.string.AdsInfoCompactButton); // [ADS-SHEET-COMPACT] no OK hand
+        button.setText(label, false);
+        button.setOnClickListener(e -> { // [ADS-SHEET-COMPACT] "Launch your Ad" opens the ads platform
+            dismiss();
+            Browser.openUrl(getContext(), LocaleController.getString(R.string.PromoteUrl));
+        });
+        buttonContainer.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 14, 0, 14, 12));
+        buttonContainer.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
+        containerView.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60 + 24, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
+        recyclerListView.setPadding(recyclerListView.getPaddingLeft(), recyclerListView.getPaddingTop(), recyclerListView.getPaddingRight(), dp(60 + 16));
+        recyclerListView.setClipToPadding(false);
+        Runnable updateFade = () -> {
+            int left = recyclerListView.computeVerticalScrollRange() - recyclerListView.computeVerticalScrollExtent() - recyclerListView.computeVerticalScrollOffset();
+            float alpha = Math.max(0f, Math.min(1f, left / (float) dp(24)));
+            if (fadeAlpha[0] != alpha) {
+                fadeAlpha[0] = alpha;
+                buttonContainer.invalidate();
+            }
+        };
+        recyclerListView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+                updateFade.run();
+            }
+        });
+        recyclerListView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateFade.run());
 
 //        ScrollView scrollView = new ScrollView(getContext());
 //        scrollView.addView(linearLayout);
@@ -232,24 +250,25 @@ public class RevenueSharingAdsInfoBottomSheet extends BottomSheetWithRecyclerLis
             boolean isRtl = LocaleController.isRTL;
             ImageView ivIcon = new ImageView(getContext());
             Drawable iconDrawable = getContext().getResources().getDrawable(icon).mutate();
-            ThemeBind.drawableColorFilter(this, iconDrawable, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            ThemeBind.drawableColorFilter(this, iconDrawable, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider, PorterDuff.Mode.SRC_IN); // [ADS-SHEET-COMPACT] black outline icons
             ivIcon.setImageDrawable(iconDrawable);
-            addView(ivIcon, LayoutHelper.createFrame(ICON_SIZE, ICON_SIZE, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? 0 : ITEM_HORIZONTAL_PADDING, 6, isRtl ? ITEM_HORIZONTAL_PADDING : 0, 0));
+            addView(ivIcon, LayoutHelper.createFrame(ICON_SIZE, ICON_SIZE, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? 0 : ITEM_HORIZONTAL_PADDING, 8, isRtl ? ITEM_HORIZONTAL_PADDING : 0, 0));
 
             TextView tvTitle = new TextView(getContext());
             tvTitle.setText(header);
             ThemeBind.textColor(tvTitle, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15); // [ADS-SHEET-COMPACT]
             tvTitle.setTypeface(AndroidUtilities.bold());
-            addView(tvTitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? ITEM_HORIZONTAL_PADDING : ITEM_TEXT_PADDING, 0, isRtl ? ITEM_TEXT_PADDING : ITEM_HORIZONTAL_PADDING, 0));
+            addView(tvTitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? ITEM_TEXT_RIGHT : ITEM_TEXT_PADDING, 0, isRtl ? ITEM_TEXT_PADDING : ITEM_TEXT_RIGHT, 0));
 
             LinkSpanDrawable.LinksTextView tvSubtitle = new LinkSpanDrawable.LinksTextView(getContext());
             tvSubtitle.setText(text);
             tvSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             ThemeBind.textColor(tvSubtitle, Theme.key_player_actionBarSubtitle, resourcesProvider);
-            ThemeBind.linkTextColor(tvSubtitle, Theme.key_chat_messageLinkIn, resourcesProvider);
+            ThemeBind.linkTextColor(tvSubtitle, Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider); // [ADS-SHEET-COMPACT] the blue of Settings text buttons
             tvSubtitle.setLineSpacing(AndroidUtilities.dp(2), 1f);
-            addView(tvSubtitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? ITEM_HORIZONTAL_PADDING : ITEM_TEXT_PADDING, 18, isRtl ? ITEM_TEXT_PADDING : ITEM_HORIZONTAL_PADDING, 0));
+            if (android.os.Build.VERSION.SDK_INT >= 23) tvSubtitle.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE); // [ADS-SHEET-COMPACT] fill each line (high-quality breaking pushed "with" down)
+            addView(tvSubtitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, isRtl ? Gravity.RIGHT : Gravity.LEFT, isRtl ? ITEM_TEXT_RIGHT : ITEM_TEXT_PADDING, 21, isRtl ? ITEM_TEXT_PADDING : ITEM_TEXT_RIGHT, 0));
         }
     }
 

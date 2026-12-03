@@ -26,11 +26,12 @@ build_scripts=(
     build_libvpx.sh
     build_dav1d.sh
     build_ffmpeg.sh
-    build_tlottie.sh
-    build_tinylid.sh
+    # Every Rust library in one archive (libtgrust.a) with their C headers; Wallet Engine's C++ bindings.
+    build_rust_bundle.sh
     build_wallet_engine.sh
     build_tdlib.sh
     build_sqlite.sh
+    build_nova.sh
 )
 
 for script in "${build_scripts[@]}"; do

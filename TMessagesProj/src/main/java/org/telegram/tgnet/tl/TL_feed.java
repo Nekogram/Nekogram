@@ -407,4 +407,20 @@ public class TL_feed {
             stream.writeInt32(msg_id);
         }
     }
+    public static class TL_feed_getSponsoredMessages extends TLMethod<TLRPC.messages_SponsoredMessages> {
+        public static final int constructor = 0x87af16d4;
+
+        public int flags;
+        public boolean for_you;
+
+        public TLRPC.messages_SponsoredMessages deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.messages_SponsoredMessages.TLdeserialize(stream, constructor, exception);
+        }
+
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, for_you);
+            stream.writeInt32(flags);
+        }
+    }
 }

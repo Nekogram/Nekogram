@@ -40,6 +40,10 @@ public final class SharedSettings {
     public static final EnumSetting<SimpleActionBarDoneButton.Shape> headerDoneButtonShape =
         EnumSetting.of("header_done_button_shape", SimpleActionBarDoneButton.Shape.TEXT);
 
+    /** Debug menu, private builds: accounts' sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h) after a restart. */
+    public static final BooleanSetting mtprotoRustEngine =
+        BooleanSetting.of("mtproto_rust_engine", false);
+
     private SharedSettings() {
     }
 }

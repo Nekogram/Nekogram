@@ -1723,8 +1723,27 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 182").stepThis().dispose();
             version = 182;
         }
+        if (version == 182) {
+            // Only what is quick on any database is created here. Everything that needs a pass over the messages or
+            // media tables is built later, in the background: see MessagesStorage.DEFERRED_INDEXES.
+            executeTimed(database, "CREATE INDEX IF NOT EXISTS folder_pinned_date_idx_dialogs ON dialogs(folder_id, pinned, date);");
+            database.executeFast("PRAGMA user_version = 183").stepThis().dispose();
+            version = 183;
+        }
+        if (version == 183) {
+            executeTimed(database, "CREATE INDEX IF NOT EXISTS stickersets2_short_name ON stickersets2(short_name);");
+            database.executeFast("PRAGMA user_version = 184").stepThis().dispose();
+            version = 184;
+        }
 
         return version;
+    }
+
+    // Runs one migration statement and logs how long it took, to see on testers' devices where the time goes.
+    private static void executeTimed(SQLiteDatabase database, String sql) throws Exception {
+        final long start = System.currentTimeMillis();
+        database.executeFast(sql).stepThis().dispose();
+        FileLog.d("db migration: " + (System.currentTimeMillis() - start) + "ms " + sql);
     }
 
     private static boolean hasColumn(SQLiteDatabase database, String table, String column) throws Exception {

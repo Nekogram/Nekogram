@@ -34,6 +34,16 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
          * animator then falls back to {@link #setInvalidateTarget(View) invalidateTarget}.
          */
         View getParentView();
+
+        /**
+         * The run of blocks this one belongs to, the same between versions of a streaming draft (rich messages:
+         * a pageBlockGroup with an id, or what follows it). When the blocks are replaced, the caret stays at the
+         * same place of its run even if the blocks before it changed. {@code null}: the caret keeps its index.
+         */
+        default String getTypingSegment() { return null; }
+
+        /** Shown at once when the caret reaches it, not typed (a pageBlockGroup with no_animate). */
+        default boolean isTypingDisabled() { return false; }
     }
 
     /** Minimum speed in dp/s — speed will never drop below this. */
@@ -101,7 +111,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             final float next;
             if (cur == target) {
                 next = cur;
-            } else if (dtSec <= 0f || FADE_IN_SEC <= 0f) {
+            } else if (dtSec <= 0f || FADE_IN_SEC <= 0f || b.isTypingDisabled()) {
                 next = target;
             } else {
                 final float step = dtSec / FADE_IN_SEC;
@@ -172,7 +182,23 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             xPosition = l == null ? 0 : l.getLineWidth(curLineIdx);
         }
 
+        // Where the caret is in its run of blocks, to find the same place among the new blocks
+        String caretSegment = null;
+        int caretOffset = 0;
+        if (curBlockIdx >= 0 && curBlockIdx < blocks.size()) {
+            caretSegment = blocks.get(curBlockIdx).getTypingSegment();
+            if (caretSegment != null) {
+                int start = curBlockIdx;
+                while (start > 0 && caretSegment.equals(blocks.get(start - 1).getTypingSegment())) start--;
+                caretOffset = curBlockIdx - start;
+            }
+        }
+
         this.blocks = (newBlocks != null) ? newBlocks : new ArrayList<Block>();
+
+        if (caretSegment != null) {
+            moveCaretToSegment(caretSegment, caretOffset);
+        }
 
         recalcSpeed();
 
@@ -191,6 +217,40 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
 
         applyBlockAlphas(0f); // set initial visibility instantly (no fade on (re)bind)
         invalidate();
+    }
+
+    /**
+     * Puts the caret at {@code offset} of the run {@code segment} among the current blocks. A run that got shorter
+     * than the offset is all shown: the caret goes to the block after it. The caret stays where it is when there is
+     * no such run now.
+     */
+    private void moveCaretToSegment(String segment, int offset) {
+        int start = -1, end = -1;
+        for (int i = 0, n = blocks.size(); i < n; i++) {
+            if (segment.equals(blocks.get(i).getTypingSegment())) {
+                if (start < 0) start = i;
+                end = i + 1;
+            } else if (start >= 0) {
+                break;
+            }
+        }
+        if (start < 0) return;
+        final int idx = start + offset;
+        if (idx < end) {
+            if (idx != curBlockIdx) {
+                curBlockIdx = idx;
+                final Layout l = blocks.get(idx).getLayout();
+                final int lineCount = l == null ? 0 : l.getLineCount();
+                if (curLineIdx >= lineCount) {
+                    curLineIdx = Math.max(0, lineCount - 1);
+                    xPosition = lineCount == 0 ? 0f : lineWidth(l, curLineIdx);
+                }
+            }
+        } else {
+            curBlockIdx = end;
+            curLineIdx = 0;
+            xPosition = 0f;
+        }
     }
 
     /** Reset animation to the very beginning. */
@@ -264,7 +324,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
     /** Is this the block we should draw with a fade? */
     public boolean isFadeBlock(Block block) {
         int idx = indexOf(block);
-        if (idx != curBlockIdx) return false;
+        if (idx != curBlockIdx || block.isTypingDisabled()) return false;
         Layout l = block.getLayout();
         if (l == null || curLineIdx >= l.getLineCount()) return false;
         return true;
@@ -308,9 +368,10 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
 
         while (delta > 0f) {
             if (curBlockIdx >= blocks.size()) { finished = true; break; }
-            Layout lay = blocks.get(curBlockIdx).getLayout();
-            if (lay == null || lay.getLineCount() == 0) {
-                // Empty block — skip to next
+            final Block block = blocks.get(curBlockIdx);
+            Layout lay = block.getLayout();
+            if (lay == null || lay.getLineCount() == 0 || block.isTypingDisabled()) {
+                // Empty or not typed block — skip to next
                 curBlockIdx++;
                 curLineIdx = 0;
                 xPosition = 0f;
@@ -387,6 +448,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         float total = 0f;
 
         for (int bi = curBlockIdx; bi < blocks.size(); bi++) {
+            if (blocks.get(bi).isTypingDisabled()) continue;
             Layout l = blocks.get(bi).getLayout();
             if (l == null) continue;
 
@@ -420,6 +482,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         int i = lastIdx;
         Layout lay = null;
         for (; i >= 0; i--) {
+            if (blocks.get(i).isTypingDisabled()) continue;
             lay = blocks.get(i).getLayout();
             if (lay != null && lay.getLineCount() > 0) break;
         }
