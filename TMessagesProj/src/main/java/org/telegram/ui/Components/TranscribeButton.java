@@ -993,27 +993,32 @@ public class TranscribeButton {
         }
         final Integer key = reqInfoHash(messageObject);
         if (WhisperHelper.useWorkersAi(account)) {
-            WhisperHelper.requestWorkersAi(path, messageObject.isRoundVideo(), (text, exception) -> {
-                localTranscriptions.remove(key);
-                if (text == null) {
-                    localFailed(messageObject);
-                    return;
+            WhisperHelper.requestWorkersAi(path, messageObject.isRoundVideo(), new WhisperHelper.WhisperCallback() {
+                @Override
+                public void onSuccess(@NonNull String text, @NonNull int[] words) {
+                    final TLRPC.Message owner = messageObject.messageOwner;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (transcribeOperationsByDialogPosition != null) {
+                            transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
+                        }
+                        owner.voiceTranscription = text;
+                        owner.voiceTranscriptionWords = words;
+                        owner.voiceTranscriptionLocal = true;
+                        owner.voiceTranscriptionFinal = true;
+                        owner.voiceTranscriptionOpen = true;
+                        owner.voiceTranscriptionId = 0;
+                        openVideoTranscription(messageObject);
+                        MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageObject.getId(), text, owner);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, true, true);
+                    }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
                 }
-                final TLRPC.Message owner = messageObject.messageOwner;
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (transcribeOperationsByDialogPosition != null) {
-                        transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
-                    }
-                    owner.voiceTranscription = text;
-                    owner.voiceTranscriptionWords = null;
-                    owner.voiceTranscriptionLocal = true;
-                    owner.voiceTranscriptionFinal = true;
-                    owner.voiceTranscriptionOpen = true;
-                    owner.voiceTranscriptionId = 0;
-                    openVideoTranscription(messageObject);
-                    MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageObject.getId(), text, owner);
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, true, true);
-                }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
+
+                @Override
+                public void onError(@NonNull Throwable t) {
+                    localTranscriptions.remove(key);
+                    localFailed(messageObject);
+                    WhisperHelper.showErrorDialog(t);
+                }
             });
             return;
         }

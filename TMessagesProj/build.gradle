@@ -4,6 +4,7 @@ import java.nio.file.Paths
 
 plugins {
     id 'com.android.library'
+    id 'org.jetbrains.kotlin.plugin.serialization'
     id 'org.telegram.build-plugin'
     id 'tw.nekomimi.nekogram.tl-readers'
     id 'idea'
@@ -134,6 +135,7 @@ dependencies {
     implementation 'com.google.android.gms:play-services-cronet:18.1.1'
     implementation 'co.nstant.in:cbor:0.9'
     implementation 'androidx.graphics:graphics-shapes:1.1.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
 
     implementation 'com.google.firebase:firebase-analytics:23.2.0'
     implementation 'io.sentry:sentry-android:8.66.0'
