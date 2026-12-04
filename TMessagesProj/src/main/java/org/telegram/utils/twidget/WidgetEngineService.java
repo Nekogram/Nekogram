@@ -109,7 +109,8 @@ public class WidgetEngineService extends Service {
         @Override
         public long create(byte[] html, byte[] theme, float width, float density, int cpuMultiplier, byte[] locale,
                 byte[] storage, byte[] sdk, byte[] stoppedLabel, boolean visible, IWidgetEngineCallback callback) {
-            // Never without the filter: the client reads this message (WidgetRemoteEngine) and asks no more.
+            // Never without the library or the filter: the client reads these messages (WidgetRemoteEngine) and asks no more.
+            if (!WidgetSandboxNative.available()) throw new IllegalStateException(noLibrary());
             if (unfiltered) throw new IllegalStateException(NO_FILTER);
             long start = SystemClock.uptimeMillis();
             String key = resources(assets(getAssets()));
@@ -182,7 +183,7 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void warmup() {
-            if (unfiltered) return;
+            if (unfiltered || !WidgetSandboxNative.available()) return;
             long start = SystemClock.uptimeMillis();
             try {
                 String key = resources(assets(getAssets()));
@@ -203,6 +204,8 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void files(IBinder gate) {
+            // The bind's first call on every Android version: the client learns here that this process has no library.
+            if (!WidgetSandboxNative.available()) throw new IllegalStateException(noLibrary());
             if (unfiltered || Build.VERSION.SDK_INT < 29) return;
             fileGate(gate);
             // The self-test opens files: from Android 10 through the gate, which comes only now.
@@ -211,7 +214,7 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void debug(boolean conformance, boolean attackScan, byte[] limits) {
-            if (!org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION) return;
+            if (!org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION || !WidgetSandboxNative.available()) return;
             WidgetSandboxNative.conformance(conformance);
             WidgetSandboxNative.attackScan(attackScan);
             WidgetSandboxNative.limits(limits);
@@ -235,6 +238,17 @@ public class WidgetEngineService extends Service {
      * and read the log: it is the list of the calls the filter would miss there. Release builds always enforce.
      */
     private static final boolean SECCOMP_AUDIT_PRIVATE = false;
+
+    /**
+     * What files() and create() fail with in a process whose libtwidget.so did not load, followed by the loader's
+     * error: an install whose native library directory lacks it (the client's own library loads from the APK there,
+     * NativeLoader, which an isolated process cannot do). The client starts no more processes while the app runs.
+     */
+    static final String NO_LIBRARY = "Widget engine: libtwidget did not load";
+
+    private static String noLibrary() {
+        return NO_LIBRARY + ": " + WidgetSandboxNative.loadError();
+    }
 
     /** What create() fails with in a process that has no filter. */
     static final String NO_FILTER = "Widget engine: no seccomp filter on this device";
@@ -323,7 +337,9 @@ public class WidgetEngineService extends Service {
     public void onCreate() {
         super.onCreate();
         createdAt = SystemClock.uptimeMillis();
-        if (!WidgetSandboxNative.available()) throw new IllegalStateException("libtwidget is missing");
+        // Not thrown here: a service that fails its onCreate is a crash, and the client would start it again. Without
+        // the library the process answers every bind with NO_LIBRARY instead.
+        if (!WidgetSandboxNative.available()) Log.e(TAG, noLibrary());
         libraryMs = SystemClock.uptimeMillis() - createdAt;
     }
 
@@ -332,6 +348,8 @@ public class WidgetEngineService extends Service {
         // Debug (WidgetConformanceActivity --ez noFilter true): as on a kernel that has no filter, to see the client
         // take the refusal. The filter itself stays on.
         if (org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION && intent.getBooleanExtra("noFilter", false)) unfiltered = true;
+        // No library, no filter (it is the library's): files() and create() refuse, so no widget code runs here.
+        if (!WidgetSandboxNative.available()) return engine;
         // Before Android 10 every widget runs in the one process; from 10 the client says so where it does.
         String[] probes = null;
         if (org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION) {

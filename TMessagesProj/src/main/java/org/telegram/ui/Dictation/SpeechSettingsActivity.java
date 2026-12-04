@@ -63,25 +63,34 @@ public class SpeechSettingsActivity extends UniversalFragment {
         return accentRp;
     }
 
-    private static final int ID_AUTO = 1;
-    private static final int ID_DELETE = 4;
+    public static final int ID_AUTO = 1;
+    public static final int ID_LANGUAGES_HEADER = 2;
+    public static final int ID_TRANSCRIPTION_HEADER = 3;
+    public static final int ID_DELETE = 4;
     private static final int ID_DELETE_TRANSCRIPTIONS = 5;
-    private static final int ID_LIVE_TEXT = 6;
+    public static final int ID_LIVE_TEXT = 6;
     private static final int ID_SHOW_DETECTED = 8; // betas: tinylid's verdicts over a dictation
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
-    private static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
+    public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
     private String[] rowLanguages = new String[0];
     private String highlightLanguage;
+    private int highlightItemId;
     private final Runnable onModelsChanged = this::onModelsChanged;
 
     public SpeechSettingsActivity() {}
 
     public SpeechSettingsActivity(String highlightLanguage) {
         this.highlightLanguage = highlightLanguage;
+    }
+
+    public SpeechSettingsActivity scrollToItemId(int itemId) {
+        this.highlightItemId = itemId;
+        highlightTargetItem();
+        return this;
     }
 
     @Override
@@ -105,7 +114,26 @@ public class SpeechSettingsActivity extends UniversalFragment {
         DictationAsr.addListener(onModelsChanged);
         DictationModels.refresh(); // newer models since the last check
         highlightLanguageRow();
+        highlightTargetItem();
         return fragmentView;
+    }
+
+    private void highlightTargetItem() {
+        if (highlightItemId == 0 || listView == null) return;
+        final int itemId = highlightItemId;
+        final int pos = listView.findPositionByItemId(itemId);
+        if (pos < 0) return;
+        highlightItemId = 0;
+        if (listView.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager) {
+            ((androidx.recyclerview.widget.LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(pos, dp(120));
+        } else {
+            listView.scrollToPosition(pos);
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (listView != null) {
+                listView.highlightRow(() -> listView.findPositionByItemId(itemId));
+            }
+        }, 200);
     }
 
     private void highlightLanguageRow() {
@@ -201,10 +229,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
             createLanguageRows(getContext());
             listView.adapter.update(true);
             highlightLanguageRow();
+            highlightTargetItem();
             return;
         }
         if (deleteShown != showDelete() && listView != null && listView.adapter != null) {
             listView.adapter.update(true); // the first model came in / the last one went: Delete All Languages with it
+            highlightTargetItem();
             return;
         }
         updateRows();
@@ -314,7 +344,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
         adapter.whiteSectionStart();
-        items.add(UItem.asHeader(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
+        items.add(UItem.asHeader(ID_LANGUAGES_HEADER, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
         if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
@@ -328,7 +358,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         final boolean local = DictationAsr.isLocalTranscription(currentAccount);
         adapter.whiteSectionStart();
-        items.add(UItem.asHeader(LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
+        items.add(UItem.asHeader(ID_TRANSCRIPTION_HEADER, LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
         items.add(UItem.asRadio(ID_TRANSCRIBE_DEVICE, LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice)).setChecked(local));
         final android.text.SpannableStringBuilder cloud = new android.text.SpannableStringBuilder(LocaleController.getString(R.string.SpeechToTextTranscriptionCloud)).append("  *");
         final android.graphics.drawable.Drawable star = org.telegram.ui.Components.Premium.PremiumGradient.getInstance().premiumStarMenuDrawable;

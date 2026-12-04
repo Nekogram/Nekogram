@@ -1301,7 +1301,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float hide = (1f - getSearchFactor()) * (1f - getActionModeFactor());
         final float visible = doneButton.getVisibleFactor() * hide;
         setAlphaAndVisibility(doneButton, visible);
-        float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide);
+        float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide * doneButton.getShownFactor());
         if (doneCompact > 0 && doneCompactHeight > 0) {
             // from the right edge and from the compact top: the button stays where the band has room for it
             final int h = dp(46);

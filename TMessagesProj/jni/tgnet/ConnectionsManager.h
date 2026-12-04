@@ -88,9 +88,9 @@ public:
     void sendRequest(TLObject *object, onCompleteFunc onComplete, onQuickAckFunc onQuickAck, onWriteToSocketFunc onWriteToSocket, onRequestClearFunc onClear, uint32_t flags, uint32_t datacenterId, ConnectionType connectionType, bool immediate, int32_t requestToken);
     static void useJavaVM(JavaVM *vm, bool useJavaByteBuffers);
 #endif
-    // Debug switch (SharedConfig.mtprotoRustEngine): accounts initialized after it is set run their sessions on the
-    // Rust MTProto engine (EngineHost.h). Set once, before the first init.
-    static void setRustEngineRequested(bool value);
+    // Server config (AppGlobalConfig.androidMtprotoEngine): the account's sessions run on the Rust MTProto engine
+    // (EngineHost.h). Set before the account's init; later changes wait for a restart.
+    void setRustEngineRequested(bool value);
     bool isEngineMode();
 
     void reconnect(int32_t datacentrId, int32_t connectionType);
@@ -117,6 +117,8 @@ private:
     void registerForInternalPushUpdates();
     void processRequestQueue(uint32_t connectionType, uint32_t datacenterId, Connection *connectedDownload = nullptr);
     void authorizeOnMovingDatacenter();
+    bool acceptsMigrateError(uint32_t fromDatacenterId, uint32_t toDatacenterId);
+    static uint32_t parseMigrateError(const std::string &text);
     void authorizedOnMovingDatacenter();
     Datacenter *getDatacenterWithId(uint32_t datacenterId);
     std::unique_ptr<TLObject> wrapInLayer(TLObject *object, Datacenter *datacenter, Request *baseRequest);
@@ -304,6 +306,7 @@ private:
 
     ConnectiosManagerDelegate *delegate;
 
+    bool rustEngineRequested = false;
     bool engineMode = false;
     EngineState *engine = nullptr;
 

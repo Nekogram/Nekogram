@@ -95,6 +95,7 @@ import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -4664,6 +4665,11 @@ public class ChatActivity extends BaseFragment implements
 
         chatInputBubbleContainer = chatInputViewsContainer.getInputIslandBubbleContainer();
         chatInputBubbleContainer.setClipChildren(false);
+        enterViewGestureExclusionActive = false;
+        enterViewGestureExclusionRect.setEmpty();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            chatInputBubbleContainer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateEnterViewGestureExclusionRects());
+        }
 
         chatInputInAppContainer = chatInputViewsContainer.getInAppKeyboardBubbleContainer();
 
@@ -8006,6 +8012,13 @@ public class ChatActivity extends BaseFragment implements
             public void setVisibility(int visibility) {
                 super.setVisibility(visibility);
                 bottomViewsVisibilityController.setViewVisible(MESSAGE_INPUT_CONTAINER, visibility == VISIBLE, getMeasuredWidth() > 0 && !restoringFirstViewPageVisibility);
+                updateEnterViewGestureExclusionRects();
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                updateEnterViewGestureExclusionRects();
             }
 
             @Override
@@ -48231,6 +48244,7 @@ public class ChatActivity extends BaseFragment implements
             chatInputViewsContainer.setInputBubbleAlpha((int) (255 * (1f - hideFactor)));
             chatInputViewsContainer.setInputBubbleTranslationY(dp(54) * hideFactor);
         }
+        updateEnterViewGestureExclusionRects();
 
 
         if (bottomChannelButtonsLayout != null) {
@@ -48249,6 +48263,66 @@ public class ChatActivity extends BaseFragment implements
         }
 
         checkUi_inputIslandHeight();
+    }
+
+    private final Rect enterViewGestureExclusionRect = new Rect();
+    private final List<Rect> enterViewGestureExclusionRects = Collections.singletonList(enterViewGestureExclusionRect);
+    private boolean enterViewGestureExclusionActive;
+
+    private void updateEnterViewGestureExclusionRects() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || chatInputBubbleContainer == null) {
+            return;
+        }
+        final int containerW = chatInputBubbleContainer.getWidth();
+        final int containerH = chatInputBubbleContainer.getHeight();
+        boolean shouldExclude = false;
+        if (containerW > 0 && containerH > 0
+                && chatActivityEnterView != null
+                && chatActivityEnterView.getVisibility() == View.VISIBLE
+                && chatActivityEnterView.getAlpha() > 0f
+                && chatActivityEnterView.sendButtonContainer != null
+                && chatActivityEnterView.sendButtonContainer.getVisibility() == View.VISIBLE) {
+            final View audioVideoBtn = chatActivityEnterView.getAudioVideoButtonContainer();
+            final View sendBtn = chatActivityEnterView.getSendButtonInternal();
+            final boolean audioVideoVisible = audioVideoBtn != null && audioVideoBtn.getVisibility() == View.VISIBLE;
+            final boolean sendVisible = sendBtn != null && sendBtn.getVisibility() == View.VISIBLE;
+            if (audioVideoVisible || sendVisible) {
+                int top = 0;
+                View v = chatActivityEnterView.sendButtonContainer;
+                while (v != null && v != chatInputBubbleContainer) {
+                    top += v.getTop() + Math.round(v.getTranslationY());
+                    ViewParent p = v.getParent();
+                    v = p instanceof View ? (View) p : null;
+                }
+                if (v == chatInputBubbleContainer) {
+                    int btnWidth = dp(ChatActivityEnterView.DEFAULT_HEIGHT);
+                    if (sendVisible && sendBtn instanceof ChatActivityEnterView.SendButton) {
+                        btnWidth = Math.max(btnWidth, ((ChatActivityEnterView.SendButton) sendBtn).width());
+                    }
+                    final int marginRight = containerW - chatActivityEnterView.getRight();
+                    final int left = Math.max(0, containerW - marginRight - btnWidth - dp(4));
+                    final int rectTop = Math.max(0, top - dp(4));
+                    final int rectBottom = Math.min(containerH, top + chatActivityEnterView.sendButtonContainer.getHeight() + dp(4));
+                    if (rectBottom > rectTop && containerW > left) {
+                        shouldExclude = true;
+                        if (!enterViewGestureExclusionActive
+                                || enterViewGestureExclusionRect.left != left
+                                || enterViewGestureExclusionRect.top != rectTop
+                                || enterViewGestureExclusionRect.right != containerW
+                                || enterViewGestureExclusionRect.bottom != rectBottom) {
+                            enterViewGestureExclusionRect.set(left, rectTop, containerW, rectBottom);
+                            chatInputBubbleContainer.setSystemGestureExclusionRects(enterViewGestureExclusionRects);
+                            enterViewGestureExclusionActive = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (!shouldExclude && enterViewGestureExclusionActive) {
+            enterViewGestureExclusionRect.setEmpty();
+            chatInputBubbleContainer.setSystemGestureExclusionRects(Collections.emptyList());
+            enterViewGestureExclusionActive = false;
+        }
     }
 
     /**

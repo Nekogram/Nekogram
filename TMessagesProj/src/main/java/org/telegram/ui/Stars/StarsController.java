@@ -3988,6 +3988,53 @@ public class StarsController {
             gifts.add(toPosition, g);
         }
 
+        /** The order to bring back if the reordering is discarded: the gifts as they are now. */
+        public ArrayList<TL_stars.SavedStarGift> getOrderSnapshot() {
+            return new ArrayList<>(gifts);
+        }
+
+        /** Whether the gifts that were in {@code snapshot} are in another order now (more pages may have loaded since). */
+        public boolean isOrderChanged(ArrayList<TL_stars.SavedStarGift> snapshot) {
+            if (snapshot == null) {
+                return false;
+            }
+            for (int i = 0, n = Math.min(snapshot.size(), gifts.size()); i < n; ++i) {
+                if (!StarsController.eq(snapshot.get(i), gifts.get(i))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Puts the gifts back in the order of {@code snapshot}, locally only; gifts loaded after it stay after them. */
+        public void restoreOrder(ArrayList<TL_stars.SavedStarGift> snapshot) {
+            savedPinnedState = null;
+            if (snapshot == null) {
+                return;
+            }
+            final ArrayList<TL_stars.SavedStarGift> rest = new ArrayList<>(gifts);
+            final ArrayList<TL_stars.SavedStarGift> restored = new ArrayList<>(gifts.size());
+            for (final TL_stars.SavedStarGift old : snapshot) {
+                for (int i = 0; i < rest.size(); ++i) {
+                    if (StarsController.eq(old, rest.get(i))) {
+                        restored.add(rest.remove(i));
+                        break;
+                    }
+                }
+            }
+            restored.addAll(rest);
+            gifts.clear();
+            gifts.addAll(restored);
+        }
+
+        /** Sends the order of a finished reordering when it differs from {@code snapshot}. */
+        public void sendReorder(ArrayList<TL_stars.SavedStarGift> snapshot) {
+            savedPinnedState = null;
+            if (snapshot == null || isOrderChanged(snapshot)) {
+                sendPinnedOrder();
+            }
+        }
+
         public void reorderDone() {
             if (savedPinnedState == null || eq(savedPinnedState, getPinned())) {
                 savedPinnedState = null;

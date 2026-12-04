@@ -2,6 +2,7 @@ package org.telegram.utils.wallpaper.drawable;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
@@ -31,6 +32,26 @@ final class AgslRenderers {
         return new Light();
     }
 
+    /** Soft light of black, computed per pixel: no soft light texture. */
+    static WallpaperRenderer lightBlack() {
+        return new LightComputed(LIGHT_BLACK);
+    }
+
+    /** Soft light of white on a gradient whose channels are all at most 0.25: the polynomial part only. */
+    static WallpaperRenderer lightWhiteLow() {
+        return new LightComputed(LIGHT_WHITE_LOW);
+    }
+
+    /** Soft light of white on a gradient whose channels are all above 0.25: the square root part only. */
+    static WallpaperRenderer lightWhiteHigh() {
+        return new LightComputed(LIGHT_WHITE_HIGH);
+    }
+
+    /** Soft light of white on a gradient with channels on both sides of 0.25: the smaller of both parts. */
+    static WallpaperRenderer lightWhiteMixed() {
+        return new LightComputed(LIGHT_WHITE_MIXED);
+    }
+
     static WallpaperRenderer dark() {
         return new Dark();
     }
@@ -55,6 +76,68 @@ final class AgslRenderers {
             half4 gradient = shaderGradient.eval(p);
             half4 gradientSoftLight = shaderGradientSoftLight.eval(p);
             return half4(mix(gradient.rgb, gradientSoftLight.rgb, a), 1.0);
+        }
+        """;
+
+    /*
+     * Soft light of an opaque black or white source over the opaque gradient g, per channel, as Skia defines it:
+     *   black: g * g
+     *   white: 16g³ - 12g² + 4g for g <= 0.25, sqrt(g) above (both 0.5 with slope 1 at 0.25)
+     * mixed with the gradient by the pattern alpha times the strength (the pattern color's alpha).
+     */
+
+    @Language("AGSL")
+    private static final String LIGHT_BLACK =
+        """
+        uniform shader shaderPattern;
+        uniform shader shaderGradient;
+        uniform half strength;
+        half4 main(float2 p) {
+            half3 g = shaderGradient.eval(p).rgb;
+            return half4(mix(g, g * g, strength * shaderPattern.eval(p).a), 1.0);
+        }
+        """;
+
+    @Language("AGSL")
+    private static final String LIGHT_WHITE_LOW =
+        """
+        uniform shader shaderPattern;
+        uniform shader shaderGradient;
+        uniform half strength;
+        half4 main(float2 p) {
+            half3 g = shaderGradient.eval(p).rgb;
+            half3 s = ((16.0 * g - 12.0) * g + 4.0) * g;
+            return half4(mix(g, s, strength * shaderPattern.eval(p).a), 1.0);
+        }
+        """;
+
+    @Language("AGSL")
+    private static final String LIGHT_WHITE_HIGH =
+        """
+        uniform shader shaderPattern;
+        uniform shader shaderGradient;
+        uniform half strength;
+        half4 main(float2 p) {
+            half3 g = shaderGradient.eval(p).rgb;
+            return half4(mix(g, sqrt(g), strength * shaderPattern.eval(p).a), 1.0);
+        }
+        """;
+
+    /**
+     * Both parts touch at 0.25 and the polynomial stays below the root up to about 0.18 and above it past 0.25,
+     * so their minimum is the exact value except on 0.18..0.25, where it is off by at most 0.2 / 255.
+     * Selecting the part with step() measured slower than sampling a soft light texture.
+     */
+    @Language("AGSL")
+    private static final String LIGHT_WHITE_MIXED =
+        """
+        uniform shader shaderPattern;
+        uniform shader shaderGradient;
+        uniform half strength;
+        half4 main(float2 p) {
+            half3 g = shaderGradient.eval(p).rgb;
+            half3 s = min(((16.0 * g - 12.0) * g + 4.0) * g, sqrt(g));
+            return half4(mix(g, s, strength * shaderPattern.eval(p).a), 1.0);
         }
         """;
 
@@ -166,6 +249,28 @@ final class AgslRenderers {
             final boolean moved = gradientMatrixChanged(f);
             setupChild("shaderGradient", gradient, f.gradient, f.gradientMatrix, moved);
             setupChild("shaderGradientSoftLight", softLight, f.softLight(), f.gradientMatrix, moved);
+            drawShader(canvas, f);
+        }
+    }
+
+    /** Soft light computed from the gradient in the shader; the strength is a uniform instead of a baked texture. */
+    private static final class LightComputed extends Base {
+        final ShaderCache gradient = new ShaderCache(Shader.TileMode.CLAMP);
+        private int lastStrength = -1;
+
+        LightComputed(@Language("AGSL") String source) {
+            super(source);
+        }
+
+        @Override
+        public void draw(Canvas canvas, WallpaperFrame f) {
+            setupPattern(f);
+            setupChild("shaderGradient", gradient, f.gradient, f.gradientMatrix, gradientMatrixChanged(f));
+            final int strength = Color.alpha(f.softLightColor);
+            if (strength != lastStrength) {
+                lastStrength = strength;
+                shader.setFloatUniform("strength", strength / 255f);
+            }
             drawShader(canvas, f);
         }
     }

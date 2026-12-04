@@ -1342,7 +1342,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     @Override public boolean canParentTabsSlide(MotionEvent event, boolean forward) {
         if (isRowSwipeCandidate(forward)) return false;
         if (searchResultsVisible) return true;
-        if (pager == null || pager.isManualScrolling()) return false;
+        if (pager == null || simpleActionBar == null || pager.isManualScrolling()) return false;
         int[] location = new int[2];
         simpleActionBar.getLocationOnScreen(location);
         // Header gestures navigate the main tabs. On the feed, a swipe toward the next page goes to Chats from either
@@ -2901,7 +2901,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (headerMenu != null) {
             headerMenu.setAlpha(header);
             headerMenu.setVisibility(header > 0 ? View.VISIBLE : View.INVISIBLE);
-            simpleActionBar.setMenuPillAlpha(header);
+            if (simpleActionBar != null) {
+                simpleActionBar.setMenuPillAlpha(header);
+            }
         }
         updateNewPostsPillPosition(0);
         updateNewPostsPillPosition(1);

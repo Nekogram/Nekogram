@@ -1056,6 +1056,7 @@ void ConnectionsManager::onConnectionDataReceived(Connection *connection, Native
                 if (delegate != nullptr) {
                     delegate->onUnparsedMessageReceived(messageId, data, connection->getConnectionType(), instanceNum);
                 }
+                connection->addProcessedMessageId(messageId);
             }
         } else {
             if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received unprocessed packet on 0x%" PRIx64, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), req_msg_id);
@@ -1599,7 +1600,6 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
         }
 
         bool hasResult = response->result != nullptr;
-        bool ignoreResult = false;
         if (hasResult) {
             TLObject *object = response->result.get();
             if (LOGS_ENABLED) DEBUG_D("message_id %lld connection(%p, account%u, dc%u, type %d) received rpc_result with %s", messageId, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), typeid(*object).name());
@@ -1607,43 +1607,34 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
         RpcError *error = hasResult ? dynamic_cast<RpcError *>(response->result.get()) : nullptr;
         if (error != nullptr) {
             if (LOGS_ENABLED) DEBUG_E("message_id %lld req_msg_id %lld connection(%p, account%u, dc%u, type %d) rpc error %d: %s", messageId, resultMid, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), error->error_code, error->error_message.c_str());
-            if (error->error_code == 303) {
-                uint32_t migrateToDatacenterId = DEFAULT_DATACENTER_ID;
-
-                static std::vector<std::string> migrateErrors = {"NETWORK_MIGRATE_", "PHONE_MIGRATE_", "USER_MIGRATE_"};
-
-                size_t count = migrateErrors.size();
-                for (uint32_t a = 0; a < count; a++) {
-                    std::string &possibleError = migrateErrors[a];
-                    if (error->error_message.find(possibleError) != std::string::npos) {
-                        std::string num = error->error_message.substr(possibleError.size(), error->error_message.size() - possibleError.size());
-                        auto val = (uint32_t) atoi(num.c_str());
-                        migrateToDatacenterId = val;
-                    }
-                }
-
-                if (migrateToDatacenterId != DEFAULT_DATACENTER_ID) {
-                    ignoreResult = true;
-                    moveToDatacenter(migrateToDatacenterId);
-                }
-            }
         }
 
         uint32_t retryRequestsFromDatacenter = DEFAULT_DATACENTER_ID - 1;
         uint32_t retryRequestsConnections = 0;
 
-        if (!ignoreResult) {
-            for (auto iter = runningRequests.begin(); iter != runningRequests.end(); iter++) {
-                Request *request = iter->get();
-                if (!request->respondsToMessageId(resultMid)) {
-                    continue;
-                }
-                if (LOGS_ENABLED) DEBUG_D("got response for request %p, req_id = %d - %s (messageId = 0x%" PRIx64 ")", request->rawRequest, request->requestToken, typeid(*request->rawRequest).name(), request->messageId);
-                if (processRequestResult(request, response->result, datacenter, connection->isMediaConnection, connection->currentNetworkType, timeMessage, retryRequestsFromDatacenter, retryRequestsConnections)) {
-                    runningRequests.erase(iter);
-                }
+        // An answer counts only from the datacenter its request went to: a CDN holds the key of its own connection
+        // and must not answer requests sent to the master, nor move the home datacenter.
+        for (auto iter = runningRequests.begin(); resultMid != 0 && iter != runningRequests.end(); iter++) {
+            Request *request = iter->get();
+            if (!request->respondsToMessageId(resultMid)) {
+                continue;
+            }
+            if (request->sentDatacenterId != datacenter->getDatacenterId()) {
+                if (LOGS_ENABLED) DEBUG_E("connection(%p, account%u, dc%u) rpc_result for request %d sent to dc%u, ignored", connection, instanceNum, datacenter->getDatacenterId(), request->requestToken, request->sentDatacenterId);
                 break;
             }
+            if (error != nullptr && error->error_code == 303) {
+                uint32_t migrateToDatacenterId = parseMigrateError(error->error_message);
+                if (migrateToDatacenterId != DEFAULT_DATACENTER_ID && acceptsMigrateError(datacenter->getDatacenterId(), migrateToDatacenterId)) {
+                    moveToDatacenter(migrateToDatacenterId);
+                    break;
+                }
+            }
+            if (LOGS_ENABLED) DEBUG_D("got response for request %p, req_id = %d - %s (messageId = 0x%" PRIx64 ")", request->rawRequest, request->requestToken, typeid(*request->rawRequest).name(), request->messageId);
+            if (processRequestResult(request, response->result, datacenter, connection->isMediaConnection, connection->currentNetworkType, timeMessage, retryRequestsFromDatacenter, retryRequestsConnections)) {
+                runningRequests.erase(iter);
+            }
+            break;
         }
 
         if (retryRequestsFromDatacenter != DEFAULT_DATACENTER_ID - 1) {
@@ -2810,6 +2801,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
             networkMessage->needQuickAck = (request->requestFlags & RequestFlagNeedQuickAck) != 0;
 
             request->connectionToken = connection->getConnectionToken();
+            request->sentDatacenterId = requestDatacenter->getDatacenterId();
             switch (requestConnectionType) {
                 case ConnectionTypeGeneric:
                     addMessageToDatacenter(requestDatacenter->getDatacenterId(), networkMessage, genericMessagesToDatacenters);
@@ -3091,6 +3083,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
         request->startTime = currentTime;
         request->startTimeMillis = currentTimeMillis;
         request->connectionToken = connection->getConnectionToken();
+        request->sentDatacenterId = requestDatacenter->getDatacenterId();
 
         auto networkMessage = new NetworkMessage();
         networkMessage->message = std::make_unique<TL_message>();
@@ -3646,6 +3639,29 @@ void ConnectionsManager::moveToDatacenter(uint32_t datacenterId) {
     Datacenter *currentDatacenter = getDatacenterWithId(currentDatacenterId);
     clearRequestsForDatacenter(currentDatacenter, HandshakeTypeAll);
     authorizeOnMovingDatacenter();
+}
+
+uint32_t ConnectionsManager::parseMigrateError(const std::string &text) {
+    static std::vector<std::string> migrateErrors = {"NETWORK_MIGRATE_", "PHONE_MIGRATE_", "USER_MIGRATE_"};
+    for (auto &possibleError : migrateErrors) {
+        if (text.rfind(possibleError, 0) == 0) {
+            return (uint32_t) atoi(text.substr(possibleError.size()).c_str());
+        }
+    }
+    return DEFAULT_DATACENTER_ID;
+}
+
+// A move of the home datacenter is taken only from the home datacenter itself, and never to a CDN datacenter.
+bool ConnectionsManager::acceptsMigrateError(uint32_t fromDatacenterId, uint32_t toDatacenterId) {
+    if (fromDatacenterId != currentDatacenterId) {
+        return false;
+    }
+    Datacenter *from = getDatacenterWithId(fromDatacenterId);
+    if (from == nullptr || from->isCdnDatacenter) {
+        return false;
+    }
+    Datacenter *to = getDatacenterWithId(toDatacenterId);
+    return to == nullptr || !to->isCdnDatacenter;
 }
 
 void ConnectionsManager::authorizeOnMovingDatacenter() {

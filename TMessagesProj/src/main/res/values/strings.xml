@@ -9915,6 +9915,8 @@
     <string name="Gift2Unpin">Unpin</string>
     <string name="Gift2Pin">Pin</string>
     <string name="Gift2Reorder">Reorder</string>
+    <string name="ReorderDiscardTitle">Discard changes?</string>
+    <string name="ReorderDiscardText">The new order will not be saved.</string>
     <string name="Gift2ShowGift">Show</string>
     <string name="Gift2HideGift">Hide</string>
     <string name="Gift2Wear">Wear</string>
@@ -10090,6 +10092,7 @@
     <string name="ResellGiftBuyEq_one">Equals to ⭐️%d</string>
     <string name="ResellGiftBuyEq_other">Equals to ⭐️%d</string>
     <string name="ResellGiftBuyTON">Buy for ⭐️%s TON</string>
+    <string name="ResellGiftBuyOrTON">or ⭐️%s TON</string>
     <string name="BoughtResoldGiftTitle">Gift acquired</string>
     <string name="BoughtResoldGiftText">%s is now yours.</string>
     <string name="BoughtResoldGiftToTitle">Gift sent</string>

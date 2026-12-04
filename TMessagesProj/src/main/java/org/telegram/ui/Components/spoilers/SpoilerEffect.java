@@ -1,7 +1,6 @@
 package org.telegram.ui.Components.spoilers;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
-import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -318,7 +317,7 @@ public class SpoilerEffect extends Drawable {
         canvas.drawRect(bounds, shaderPaint);
         if (LiteMode.isEnabled(LiteMode.FLAG_CHAT_SPOILER)) {
             Choreographer60FpsContent.getInstance().postInvalidateDrawable(this);
-            SpoilerEffectBitmapFactory.getInstance().checkUpdate(bounds);
+            SpoilerEffectBitmapFactory.getInstance().checkUpdate();
         }
     }
 
@@ -331,7 +330,7 @@ public class SpoilerEffect extends Drawable {
         boundsFWithInset.inset(0, AndroidUtilities.dp(VERTICAL_PADDING_DP));
     }
 
-    public void addPoints(SpoilerEffectBitmapFactory.PointsBuffer[] buffers, Rect clipRegion) {
+    public void addPoints(SpoilerEffectBitmapFactory.PointsBuffer[] buffers) {
         if (buffers == null || buffers.length != ALPHAS.length) {
             return;
         }
@@ -356,12 +355,6 @@ public class SpoilerEffect extends Drawable {
         final float insetTop = boundsFWithInset.top;
         final float insetRight = boundsFWithInset.right;
         final float insetBottom = boundsFWithInset.bottom;
-
-        final float damageM = dpf2(1);
-        final float visibleLeft = clipRegion.left - damageM;
-        final float visibleTop = clipRegion.top - damageM;
-        final float visibleRight = clipRegion.right + damageM;
-        final float visibleBottom = clipRegion.bottom + damageM;
 
         final float hdtMul = dt / 500f;
 
@@ -448,10 +441,6 @@ public class SpoilerEffect extends Drawable {
             final Particle p = particles.get(i);
             final float x = p.x;
             final float y = p.y;
-
-            if (x < visibleLeft || x > visibleRight || y < visibleTop || y > visibleBottom) {
-                continue;
-            }
 
             final int a = p.alpha;
             final float[] points = particlePoints[a];

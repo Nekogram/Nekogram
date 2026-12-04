@@ -107,7 +107,6 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_CALL_AUDIO_DEVICE = 47;
     private static final int ID_GROUP_CALL_ENGINE = 48;
     private static final int ID_SHOW_MIGRATION_HINT = 49;
-    private static final int ID_MTPROTO_RUST_ENGINE = 50;
 
     @Override
     public boolean onFragmentCreate() {
@@ -222,12 +221,6 @@ public class DebugSettingsActivity extends UniversalFragment {
         }
         items.add(UItem.asCheck(ID_VIDEO_QUALITIES, "Video qualities debug").setChecked(SharedConfig.debugVideoQualities));
         items.add(UItem.asShadow(null));
-
-        if (BuildVars.DEBUG_PRIVATE_VERSION) {
-            items.add(UItem.asHeader("Network"));
-            items.add(UItem.asCheck(ID_MTPROTO_RUST_ENGINE, "MTProto engine: Rust").setChecked(SharedSettings.mtprotoRustEngine.get()));
-            items.add(UItem.asShadow(null));
-        }
 
         items.add(UItem.asHeader("Calls"));
         items.add(UItem.asButton(ID_CALL_SETTINGS, getString(R.string.DebugMenuCallSettings)));
@@ -490,12 +483,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 // Frames drawn from now on follow it; one already in a layer keeps it until the next frame.
                 SharedConfig.toggleWidgetStaticLayers();
                 break;
-            case ID_MTPROTO_RUST_ENGINE: {
-                // tgnet reads it when an account's network starts: the running process keeps its engine.
-                boolean rust = SharedSettings.mtprotoRustEngine.toggle();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, rust ? "Rust MTProto engine after a restart" : "tgnet sessions after a restart").show();
-                break;
-            }
             default:
                 return;
         }

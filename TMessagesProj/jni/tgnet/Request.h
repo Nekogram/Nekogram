@@ -31,6 +31,8 @@ public:
     int32_t messageSeqNo = 0;
     uint32_t datacenterId = 0;
     uint32_t connectionToken = 0;
+    // The datacenter the request was last sent to: only that datacenter's rpc_result answers it.
+    uint32_t sentDatacenterId = 0;
     int32_t requestToken = 0;
     uint32_t retryCount = 0;
     bool failedBySalt = false;
