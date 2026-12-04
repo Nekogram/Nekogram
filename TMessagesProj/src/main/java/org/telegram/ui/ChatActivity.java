@@ -49863,7 +49863,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean hideBottomButton() {
         return NekoConfig.hideChannelBottomButtons &&
                 chatMode == MODE_DEFAULT && !isReport() && currentChat != null &&
-                ChatObject.isChannel(currentChat) && currentChat.broadcast && !ChatObject.canWriteToChat(currentChat);
+                ChatObject.isChannel(currentChat) && currentChat.broadcast && !ChatObject.canWriteToChat(currentChat) && !(isNewsChannel() && joinForNews);
     }
 
     private float getTopicTabsSideSize(TopicsTabsView.Position position) {
