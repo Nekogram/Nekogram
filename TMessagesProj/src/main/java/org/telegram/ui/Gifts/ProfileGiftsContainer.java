@@ -367,9 +367,9 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     if (isCollection) {
                         parent.fillTabs(true);
                     }
-                    final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                    if (lastFragment instanceof ProfileActivity && ((ProfileActivity) lastFragment).giftsView != null) {
-                        ((ProfileActivity) lastFragment).giftsView.update();
+                    // the profile may be a main tab: its fragment is not the last one of the stack
+                    if (parent.fragment instanceof ProfileActivity && ((ProfileActivity) parent.fragment).giftsView != null) {
+                        ((ProfileActivity) parent.fragment).giftsView.update();
                     }
                     return true;
                 }
@@ -382,9 +382,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 @Override
                 public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
                     if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
-                        if (list != null) {
-                            list.reorderDone();
-                        }
+                        // the order is sent by Save: the back may still discard it
                     } else {
                         if (listView != null) {
                             listView.cancelClickRunnables(false);
@@ -578,9 +576,14 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             return false;
         }
 
+        private ArrayList<TL_stars.SavedStarGift> reorderSnapshot;
+
         private void setReordering(boolean reordering) {
             if (this.reordering == reordering) return;
             this.reordering = reordering;
+            if (reordering) {
+                reorderSnapshot = list != null ? list.getOrderSnapshot() : null;
+            }
             parent.updatedReordering(parent.isReordering());
             for (int i = 0; i < listView.getChildCount(); ++i) {
                 final View child = listView.getChildAt(i);
@@ -591,22 +594,38 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             if (listView.adapter != null) {
                 listView.adapter.updateWithoutNotify();
             }
-            if (reordering) {
-                final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                if (lastFragment instanceof ProfileActivity) {
-                    ((ProfileActivity) lastFragment).scrollToSharedMedia(false);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
-                    });
-                }
-            }
         }
 
         public void resetReordering() {
             if (!reordering) return;
             if (list != null) {
-                list.sendPinnedOrder();
+                list.sendReorder(reorderSnapshot);
             }
+            reorderSnapshot = null;
+            setReordering(false);
+        }
+
+        public boolean hasReorderChanges() {
+            return reordering && list != null && list.isOrderChanged(reorderSnapshot);
+        }
+
+        /** Leaves the reordering with the order it started with, sending nothing. */
+        public void discardReordering() {
+            if (!reordering) return;
+            if (list != null && list.isOrderChanged(reorderSnapshot)) {
+                list.restoreOrder(reorderSnapshot);
+                if (isCollection) {
+                    parent.collections.updateIcon(list.collectionId);
+                    parent.fillTabs(true);
+                }
+                if (parent.fragment instanceof ProfileActivity && ((ProfileActivity) parent.fragment).giftsView != null) {
+                    ((ProfileActivity) parent.fragment).giftsView.update();
+                }
+                if (listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            }
+            reorderSnapshot = null;
             setReordering(false);
         }
 
@@ -1218,9 +1237,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                             1 + collections.indexOf(current.list.collectionId);
                     tabsView.selectTab(position, position, 0.0f);
                 }
-
-                AndroidUtilities.cancelRunOnUIThread(sendCollectionsOrder);
-                AndroidUtilities.runOnUIThread(sendCollectionsOrder, 1000);
+                // sent when the reordering ends with Save: the back may still discard it
             }
         });
         addView(viewPager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
@@ -1550,23 +1567,43 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         ProfileGiftsContainer.this.collections.sendOrder();
     };
 
+    private ArrayList<Integer> collectionsSnapshot;
+
+    private ArrayList<Integer> getCollectionIds() {
+        final ArrayList<Integer> ids = new ArrayList<>();
+        for (final TL_stars.TL_starGiftCollection collection : collections.getCollections()) {
+            ids.add(collection.collection_id);
+        }
+        return ids;
+    }
+
     public void setReorderingCollections(boolean reordering) {
+        setReorderingCollections(reordering, true);
+    }
+
+    private void setReorderingCollections(boolean reordering, boolean save) {
         if (this.reorderingCollections == reordering) return;
+        if (reordering) {
+            collectionsSnapshot = getCollectionIds();
+        } else if (!save && collectionsSnapshot != null && !collectionsSnapshot.equals(getCollectionIds())) {
+            collections.reorder(collectionsSnapshot);
+            // the tabs move back under the indicator: an animated refill would leave it at the old place
+            fillTabs(false);
+            final Page current = getCurrentPage();
+            if (current != null) {
+                final int position = !current.isCollection ? 0 : 1 + collections.indexOf(current.list.collectionId);
+                tabsView.selectTab(position, position, 0.0f);
+            }
+        }
         this.reorderingCollections = reordering;
         updatedReordering(isReordering());
         tabsView.setReordering(reordering);
-        if (reordering) {
-            final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-            if (lastFragment instanceof ProfileActivity) {
-                ((ProfileActivity) lastFragment).scrollToSharedMedia(false);
-                AndroidUtilities.runOnUIThread(() -> {
-                    ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
-                });
-            }
-        }
         if (!reordering) {
             AndroidUtilities.cancelRunOnUIThread(sendCollectionsOrder);
-            AndroidUtilities.runOnUIThread(sendCollectionsOrder);
+            if (save && (collectionsSnapshot == null || !collectionsSnapshot.equals(getCollectionIds()))) {
+                AndroidUtilities.runOnUIThread(sendCollectionsOrder);
+            }
+            collectionsSnapshot = null;
         }
     }
 
@@ -1576,6 +1613,23 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             currentPage.resetReordering();
         }
         setReorderingCollections(false);
+    }
+
+    public boolean hasReorderChanges() {
+        final Page currentPage = getCurrentPage();
+        if (currentPage != null && currentPage.hasReorderChanges()) {
+            return true;
+        }
+        return reorderingCollections && collectionsSnapshot != null && !collectionsSnapshot.equals(getCollectionIds());
+    }
+
+    /** Leaves the reordering of the gifts and of the collections with the order they started with. */
+    public void discardReordering() {
+        final Page currentPage = getCurrentPage();
+        if (currentPage != null) {
+            currentPage.discardReordering();
+        }
+        setReorderingCollections(false, false);
     }
 
     public boolean canAdd() {

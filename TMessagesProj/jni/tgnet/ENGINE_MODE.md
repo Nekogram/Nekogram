@@ -1,11 +1,12 @@
 # tgnet engine mode
 
 tgnet can run its sessions on Telegram's MTProto engine in Rust (`jni/mtproto-engine`, the engine of the iOS and
-macOS apps) instead of its own `Connection`/`Handshake` code. Off by default.
+macOS apps) instead of its own `Connection`/`Handshake` code.
 
-- **Switch:** Debug Menu → Network → "MTProto engine: Rust" (private builds), saved in
-  `SharedSettings.mtprotoRustEngine`. `ConnectionsManager.java` passes it to native (`native_setRustEngine`) before
-  each account's `native_init`, so a change takes effect after a restart. With it off, tgnet behaves as before.
+- **Switch:** server config key `android_mtproto_engine` (`AppGlobalConfig.androidMtprotoEngine`), per account. While
+  the key is absent it is on in the beta builds (public and private) and off in the others. `ConnectionsManager.java`
+  reads the saved value before the account's `native_init` and passes it to native (`native_setRustEngine`), so a
+  change takes effect after a restart. With it off, tgnet behaves as before.
 - **Files:** `EngineHost.{h,cpp}` (the process-wide engine, event trampoline, shared state types),
   `ConnectionsManagerEngine.cpp` (everything `ConnectionsManager` does in engine mode), small `engineMode` branches in
   `ConnectionsManager.cpp`, `Datacenter.cpp` (address updates) and `Connection.cpp` (refuses to open a socket).

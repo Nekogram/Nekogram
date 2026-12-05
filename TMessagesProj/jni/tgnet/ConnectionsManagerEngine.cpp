@@ -30,7 +30,6 @@
 #include "DownloadRequestBudget.h"
 #include "Config.h"
 
-static bool rustEngineRequested = false;
 
 // The connection type of a datacenter's permanent-key maker in EngineState::sessions (no real type is all ones).
 static const uint32_t ENGINE_KEY_MAKER_TYPE = 0xffffffff;
@@ -1636,15 +1635,12 @@ void ConnectionsManager::onEngineRequestEvent(EngineSession &session, EngineEven
             return;
         }
         if (event.code == 303) {
-            static std::vector<std::string> migrateErrors = {"NETWORK_MIGRATE_", "PHONE_MIGRATE_", "USER_MIGRATE_"};
-            for (auto &possibleError : migrateErrors) {
-                if (event.text.find(possibleError) != std::string::npos) {
-                    auto migrateTo = (uint32_t) atoi(event.text.substr(possibleError.size()).c_str());
-                    // The request stays: it goes to the new home datacenter once the move is done.
-                    moveToDatacenter(migrateTo);
-                    processRequestQueue(0, 0);
-                    return;
-                }
+            uint32_t migrateTo = parseMigrateError(event.text);
+            if (migrateTo != DEFAULT_DATACENTER_ID && acceptsMigrateError(session.datacenterId, migrateTo)) {
+                // The request stays: it goes to the new home datacenter once the move is done.
+                moveToDatacenter(migrateTo);
+                processRequestQueue(0, 0);
+                return;
             }
         }
         auto error = new TL_rpc_error();

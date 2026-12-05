@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.ApplicationInfo;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
@@ -20,6 +21,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -103,9 +105,12 @@ final class WidgetRemoteEngine extends WidgetEngine {
     // Processes come from the app zygote (WidgetEngineService.Forked) until one fails to; guarded by `lock`.
     private boolean forked = Build.VERSION.SDK_INT >= 29;
     private Boolean lowRam;
-    // An engine process said its kernel has no seccomp filter (WidgetEngineService#NO_FILTER) and it makes no
-    // session: none is started again while the app runs.
-    private volatile boolean unsupported;
+    // Why no engine process can make a session here, null while one can: its kernel has no seccomp filter
+    // (WidgetEngineService#NO_FILTER), or libtwidget.so is not in the app's native library directory or did not load
+    // (WidgetEngineService#NO_LIBRARY). None is started again while the app runs; the next run looks again.
+    private volatile String unsupported;
+    // The native library directory was looked at; guarded by `lock`.
+    private boolean libraryChecked;
 
     /** Debug (the runners): the number of processes, below 0 for the app config's. */
     static volatile int debugMaxProcesses = -1;
@@ -120,7 +125,7 @@ final class WidgetRemoteEngine extends WidgetEngine {
     void debugNoFilter(boolean noFilter) {
         if (debugNoFilter == noFilter) return;
         debugNoFilter = noFilter;
-        unsupported = false;
+        unsupported = null;
         debugDrop();
     }
 
@@ -285,6 +290,13 @@ final class WidgetRemoteEngine extends WidgetEngine {
                     connected.files(WidgetFileGate.instance());
                 } catch (RemoteException error) {
                     return; // dead already: onServiceDisconnected follows
+                } catch (RuntimeException error) {
+                    // A process whose library did not load (WidgetEngineService#NO_LIBRARY), or any other refusal:
+                    // given up, and its waiting session fails.
+                    String message = error.getMessage();
+                    if (message != null && message.startsWith(WidgetEngineService.NO_LIBRARY)) off(WidgetEngineService.NO_LIBRARY, message);
+                    close(this);
+                    return;
                 }
                 engine = connected;
                 if (BuildVars.LOGS_ENABLED)
@@ -323,6 +335,8 @@ final class WidgetRemoteEngine extends WidgetEngine {
 
     // Guarded by `lock`: a new process, bound; it is up when its `engine` is.
     private EngineProcess start(boolean warm) {
+        checkLibrary();
+        if (unsupported != null) throw new IllegalStateException(unsupported);
         boolean zygote = forked && debugForked;
         boolean shared = maxProcesses() <= 1;
         EngineProcess created = new EngineProcess(++nextProcess, zygote, shared);
@@ -363,9 +377,44 @@ final class WidgetRemoteEngine extends WidgetEngine {
         return created;
     }
 
+    /**
+     * Guarded by `lock`: an engine process loads libtwidget.so from the app's native library directory alone. Where
+     * an install lacks it there (the client's own library still loads, from the APK: NativeLoader), no process is
+     * started for nothing. A build that loads its libraries from the APK (no extraction) has no file to look for: its
+     * processes say it themselves (onServiceConnected).
+     */
+    private void checkLibrary() {
+        if (libraryChecked || context == null) return;
+        libraryChecked = true;
+        try {
+            ApplicationInfo info = context.getApplicationInfo();
+            if ((info.flags & ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS) != 0 && info.nativeLibraryDir != null
+                    && !new File(info.nativeLibraryDir, "libtwidget.so").isFile()) {
+                off(WidgetEngineService.NO_LIBRARY, WidgetEngineService.NO_LIBRARY + ": no libtwidget.so in " + info.nativeLibraryDir);
+            }
+        } catch (RuntimeException error) {
+            FileLog.e(error);
+        }
+    }
+
+    /** Guarded by `lock`: no session can be made here (`reason`, the message every create fails with), for this run. */
+    private void off(String reason, String details) {
+        if (unsupported != null) return;
+        unsupported = reason;
+        // A missing library is the install's, and the loader's text says why: reported (once a run), as a crash
+        // would have been.
+        if (WidgetEngineService.NO_LIBRARY.equals(reason)) FileLog.e(new IllegalStateException("widgets are off: " + details));
+        else FileLog.e("widgets are off: " + details);
+        for (EngineProcess other : new ArrayList<>(processes)) {
+            if (other.live == 0) close(other);
+        }
+    }
+
     // Guarded by `lock`: the process kept ready, when one is wanted and missing.
     private void topUp() {
-        if (context == null || !kept || !foreground || debugNoSpare || unsupported) return;
+        if (context == null || !kept || !foreground || debugNoSpare) return;
+        checkLibrary();
+        if (unsupported != null) return;
         int max = maxProcesses();
         try {
             long now = SystemClock.elapsedRealtime();
@@ -606,7 +655,8 @@ final class WidgetRemoteEngine extends WidgetEngine {
     long create(Context context, String html, String theme, float width, float density,
             int cpuMultiplier, String locale, String storage, String sdk, String stoppedLabel, boolean visible,
             WidgetSandboxBackend backend) throws Exception {
-        if (unsupported) throw new IllegalStateException(WidgetEngineService.NO_FILTER);
+        String off = unsupported;
+        if (off != null) throw new IllegalStateException(off);
         long start = SystemClock.uptimeMillis();
         long key = backend.session().processKey;
         EngineProcess process = null;
@@ -618,6 +668,7 @@ final class WidgetRemoteEngine extends WidgetEngine {
                 if (this.context == null) this.context = context.getApplicationContext();
                 // A process that goes while it is waited for (the app zygote's first, where there is none) is tried once more.
                 for (int attempt = 0; attempt < 2 && engine == null; attempt++) {
+                    if (unsupported != null) throw new IllegalStateException(unsupported);
                     long deadline = SystemClock.elapsedRealtime() + BIND_TIMEOUT_MS;
                     // Every process shows another bot's widget: until one is hidden or closed.
                     while ((process = acquire(key, evicted)) == null) {
@@ -662,16 +713,14 @@ final class WidgetRemoteEngine extends WidgetEngine {
             nativeId = engine.create(utf8(html), utf8(theme), width, density, cpuMultiplier, utf8(locale),
                     utf8(storage), utf8(sdk), utf8(stoppedLabel), visible, client);
         } catch (Exception error) {
-            boolean noFilter = error instanceof IllegalStateException && WidgetEngineService.NO_FILTER.equals(error.getMessage());
+            String message = error instanceof IllegalStateException ? error.getMessage() : null;
             synchronized (lock) {
                 process.creating--;
                 release(process);
-                if (noFilter && !unsupported) {
-                    unsupported = true;
-                    FileLog.e("widgets are off: the kernel has no seccomp filter for the engine's process");
-                    for (EngineProcess other : new ArrayList<>(processes)) {
-                        if (other.live == 0) close(other);
-                    }
+                if (WidgetEngineService.NO_FILTER.equals(message)) {
+                    off(WidgetEngineService.NO_FILTER, "the kernel has no seccomp filter for the engine's process");
+                } else if (message != null && message.startsWith(WidgetEngineService.NO_LIBRARY)) {
+                    off(WidgetEngineService.NO_LIBRARY, message);
                 }
             }
             throw error;

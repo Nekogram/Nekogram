@@ -859,18 +859,18 @@ public final class DictationAsr {
         return routeFor(lang, base, false);
     }
 
-    /**
-     * The languages tinylid picks among in a dictation on {@code base} (for DictationLid.predict): the candidates (app,
-     * keyboard…) and those of {@code lidLangs} with a route from here (see modelFor): the route's model's and the
-     * downloaded models' — not a language whose model would have to be downloaded. The rest gives its probability to
-     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other".
-     */
     /** All base languages supported by any server model (for tinylid when no model is downloaded yet). */
     public static String allSupportedLidLanguages() {
         final String[] all = languages();
         return all.length == 0 ? null : TextUtils.join(",", all);
     }
 
+    /**
+     * The languages tinylid picks among in a dictation on {@code base} (for DictationLid.predict): the candidates (app,
+     * keyboard…) and those of {@code lidLangs} with a route from here (see modelFor): the route's model's and the
+     * downloaded models' — not a language whose model would have to be downloaded. The rest gives its probability to
+     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other".
+     */
     public static String lidLanguages(String[] lidLangs, Route base) {
         final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         if (base.candidates != null) out.addAll(base.candidates);
