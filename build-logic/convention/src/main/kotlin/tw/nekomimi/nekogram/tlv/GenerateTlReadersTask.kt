@@ -11,11 +11,12 @@ import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
-import org.telegram.tlrpc.schema.TlSchema
-import org.telegram.tlrpc.schema.TlSchemaJsonParser
-import org.telegram.tlrpc.schema.TlSchemaObject
-import org.telegram.tlrpc.schema.TlSchemaParamType
-import org.telegram.tlrpc.schema.TlSchemaPrimitiveType
+import org.telegram.schemetests.tl.TlCombinator
+import org.telegram.schemetests.tl.TlHistory
+import org.telegram.schemetests.tl.TlLayer
+import org.telegram.schemetests.tl.TlPrimitive
+import org.telegram.schemetests.tl.TlSchemeLoader
+import org.telegram.schemetests.tl.TlType
 import java.io.File
 import java.util.ArrayDeque
 import java.util.Locale
@@ -69,29 +70,25 @@ abstract class GenerateTlReadersTask : DefaultTask() {
     @TaskAction
     fun generate() {
         val layer = readLayer(tlrpcFile.get().asFile)
-        val currentSchemaFile = File(schemaDir.get().asFile, "$layer.json")
-        if (!currentSchemaFile.isFile) {
-            throw GradleException("Schema file not found for layer $layer: ${currentSchemaFile.absolutePath}")
-        }
+        val history: TlHistory = TlSchemeLoader.load(schemaDir.get().asFile, layer)
+        val currentLayer = history.layer(layer)
 
-        val currentSchema = TlSchemaJsonParser.parse(currentSchemaFile)
-        val currentObjects = resolveObjects(currentSchema, requireRoots = true)
-        val currentIds = currentObjects.map { it.magic }.toSet()
+        val currentObjects = resolveObjects(currentLayer, requireRoots = true)
+        val currentIds = currentObjects.map { it.id }.toSet()
 
         val legacyObjectsById = linkedMapOf<UInt, LegacyEntry>()
-        legacyFiles(layer).forEach { (legacyLayer, legacyFile) ->
-            val legacySchema = TlSchemaJsonParser.parse(legacyFile)
-            resolveObjects(legacySchema, requireRoots = false)
+        legacyLayers(history, layer).forEach { (legacyLayerNumber, legacyLayer) ->
+            resolveObjects(legacyLayer, requireRoots = false)
                 .asSequence()
-                .filter { it.magic !in currentIds }
+                .filter { it.id !in currentIds }
                 .forEach { entry ->
-                    legacyObjectsById[entry.magic] = LegacyEntry(legacyLayer, entry)
+                    legacyObjectsById[entry.id] = LegacyEntry(legacyLayerNumber, entry)
                 }
         }
 
-        val outputFile = outputFolder.get().file(outputFile.get()).asFile
-        outputFile.parentFile.mkdirs()
-        outputFile.writeText(
+        val targetFile = outputFolder.get().file(outputFile.get()).asFile
+        targetFile.parentFile.mkdirs()
+        targetFile.writeText(
             generateJavaReaders(
                 layer,
                 currentObjects,
@@ -100,19 +97,16 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         )
 
         logger.lifecycle(
-            "Generated ${outputFile.absolutePath} with ${currentObjects.size} current readers and ${legacyObjectsById.size} legacy readers"
+            "Generated ${targetFile.absolutePath} with ${currentObjects.size} current readers and ${legacyObjectsById.size} legacy readers"
         )
     }
 
-    private fun legacyFiles(currentLayer: Int): List<Pair<Int, File>> {
-        return schemaDir.get().asFile.listFiles()
-            .orEmpty()
-            .mapNotNull { file ->
-                val layer = file.nameWithoutExtension.toIntOrNull() ?: return@mapNotNull null
-                if (file.extension != "json" || layer >= currentLayer || layer <= currentLayer - 3) return@mapNotNull null
-                layer to file
-            }
-            .sortedBy { it.first }
+    private fun legacyLayers(history: TlHistory, currentLayer: Int): List<Pair<Int, TlLayer>> {
+        val startLayer = (currentLayer - 2).coerceAtLeast(1)
+        if (startLayer >= currentLayer) return emptyList()
+        return (startLayer until currentLayer).map { number ->
+            number to history.layer(number)
+        }
     }
 
     private fun readLayer(file: File): Int {
@@ -123,27 +117,27 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         return match.groupValues[1].toInt()
     }
 
-    private fun resolveObjects(schema: TlSchema, requireRoots: Boolean): List<TlSchemaObject> {
-        val constructorsByName = schema.constructors.associateBy { it.name }
-        val constructorsByType = schema.constructors.groupBy { it.type }
-        val queue = ArrayDeque<TlSchemaObject>()
+    private fun resolveObjects(tlLayer: TlLayer, requireRoots: Boolean): List<TlCombinator> {
+        val constructorsByPredicate = tlLayer.constructors.associateBy { it.predicate }
+        val constructorsByType = tlLayer.constructors.groupBy { it.type }
+        val queue = ArrayDeque<TlCombinator>()
 
-        for (type in typesToAdd) {
-            val root = constructorsByName[type]
+        for (predicate in typesToAdd) {
+            val root = constructorsByPredicate[predicate]
             if (root == null) {
                 if (requireRoots) {
-                    throw GradleException("Root type '$type' was not found in schema")
+                    throw GradleException("Root predicate '$predicate' was not found in layer ${tlLayer.number}")
                 }
                 continue
             }
             queue.addLast(root)
         }
 
-        val resolved = linkedMapOf<UInt, TlSchemaObject>()
+        val resolved = linkedMapOf<UInt, TlCombinator>()
 
         while (queue.isNotEmpty()) {
             val entry = queue.removeLast()
-            if (resolved.putIfAbsent(entry.magic, entry) != null) {
+            if (resolved.putIfAbsent(entry.id, entry) != null) {
                 continue
             }
 
@@ -160,24 +154,24 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         return resolved.values.toList()
     }
 
-    private fun collectReferencedTypes(type: TlSchemaParamType): Set<String> {
+    private fun collectReferencedTypes(type: TlType): Set<String> {
         return when (type) {
-            TlSchemaParamType.Flags -> emptySet()
-            is TlSchemaParamType.Flag.True -> emptySet()
-            is TlSchemaParamType.Flag.Optional -> collectReferencedTypes(type.type)
-            is TlSchemaParamType.Primary.Primitive -> emptySet()
-            is TlSchemaParamType.Primary.Vector -> collectReferencedTypes(type.type)
-            is TlSchemaParamType.Primary.Object -> setOf(type.name)
-            TlSchemaParamType.Primary.X -> emptySet()
+            TlType.Flags,
+            is TlType.FlagTrue,
+            is TlType.Primitive,
+            TlType.Generic -> emptySet()
+
+            is TlType.FlagOptional -> collectReferencedTypes(type.type)
+            is TlType.Vector -> collectReferencedTypes(type.element)
+            is TlType.Object -> setOf(type.name)
         }
     }
 
     private fun generateJavaReaders(
         layer: Int,
-        currentObjects: List<TlSchemaObject>,
+        currentObjects: List<TlCombinator>,
         legacyObjects: List<LegacyEntry>,
     ): String {
-        val totalCount = currentObjects.size + legacyObjects.size
         val out = StringBuilder()
 
         out.appendLine("package tw.nekomimi.nekogram.tlv;")
@@ -195,18 +189,18 @@ abstract class GenerateTlReadersTask : DefaultTask() {
 
         currentObjects.forEach { entry ->
             out.appendLine(
-                "            case 0x${entry.magic.toString(16)} -> ${
+                "            case 0x${entry.id.toString(16)} -> ${
                     javaReadMethodName(
-                        entry.name
+                        entry.predicate
                     )
                 }(r);"
             )
         }
         legacyObjects.forEach { legacy ->
             out.appendLine(
-                "            case 0x${legacy.entry.magic.toString(16)} -> ${
+                "            case 0x${legacy.entry.id.toString(16)} -> ${
                     javaReadMethodName(
-                        legacy.entry.name
+                        legacy.entry.predicate
                     )
                 }Layer${legacy.layer}(r);"
             )
@@ -233,16 +227,16 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         return out.toString()
     }
 
-    private fun appendReaderMethod(out: StringBuilder, entry: TlSchemaObject, layer: Int?) {
+    private fun appendReaderMethod(out: StringBuilder, entry: TlCombinator, layer: Int?) {
         val methodName = if (layer == null) {
-            javaReadMethodName(entry.name)
+            javaReadMethodName(entry.predicate)
         } else {
-            "${javaReadMethodName(entry.name)}Layer$layer"
+            "${javaReadMethodName(entry.predicate)}Layer$layer"
         }
 
         out.appendLine("    private static JsonObject $methodName(TlBinaryReader r) {")
         out.appendLine("        var o = new JsonObject();")
-        out.appendLine("        o.addProperty(\"_\", \"${entry.name}\");")
+        out.appendLine("        o.addProperty(\"_\", \"${entry.predicate}\");")
 
         entry.params.forEach { param ->
             appendParamRead(out, param.name, param.type)
@@ -252,26 +246,26 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         out.appendLine("    }")
     }
 
-    private fun appendParamRead(out: StringBuilder, fieldName: String, type: TlSchemaParamType) {
+    private fun appendParamRead(out: StringBuilder, fieldName: String, type: TlType) {
         when (type) {
-            TlSchemaParamType.Flags -> {
+            TlType.Flags -> {
                 out.appendLine("        var $fieldName = r.readInt();")
                 out.appendLine("        o.addProperty(\"$fieldName\", $fieldName);")
             }
 
-            is TlSchemaParamType.Flag.True -> {
+            is TlType.FlagTrue -> {
                 out.appendLine(
                     "        o.addProperty(\"$fieldName\", ${
                         flagCondition(
-                            type.flag,
-                            type.num
+                            type.flags,
+                            type.bit
                         )
                     });"
                 )
             }
 
-            is TlSchemaParamType.Flag.Optional -> {
-                out.appendLine("        if (${flagCondition(type.flag, type.num)}) {")
+            is TlType.FlagOptional -> {
+                out.appendLine("        if (${flagCondition(type.flags, type.bit)}) {")
                 val readExpr = readExpression(type.type)
                 val addMethod = if (isPrimitiveJsonValue(type.type)) "addProperty" else "add"
                 out.appendLine("            o.$addMethod(\"$fieldName\", $readExpr);")
@@ -286,60 +280,60 @@ abstract class GenerateTlReadersTask : DefaultTask() {
         }
     }
 
-    private fun readExpression(type: TlSchemaParamType): String {
+    private fun readExpression(type: TlType): String {
         return when (type) {
-            TlSchemaParamType.Flags -> error("Flags cannot be read as a value")
-            is TlSchemaParamType.Flag.True -> error("Flag.True cannot be read as a value")
-            is TlSchemaParamType.Flag.Optional -> readExpression(type.type)
-            is TlSchemaParamType.Primary.Vector -> "r.readVector(${vectorReader(type.type)})"
-            is TlSchemaParamType.Primary.Primitive -> when (type.type) {
-                TlSchemaPrimitiveType.INT -> "r.readInt()"
-                TlSchemaPrimitiveType.LONG -> "r.readLong()"
-                TlSchemaPrimitiveType.DOUBLE -> "r.readDouble()"
-                TlSchemaPrimitiveType.STRING -> "r.readString()"
-                TlSchemaPrimitiveType.BYTES,
-                TlSchemaPrimitiveType.INT256 -> "Base64.encodeToString(r.readBytes(), Base64.NO_WRAP)"
+            TlType.Flags -> error("Flags cannot be read as a value")
+            is TlType.FlagTrue -> error("FlagTrue cannot be read as a value")
+            is TlType.FlagOptional -> readExpression(type.type)
+            is TlType.Vector -> "r.readVector(${vectorReader(type.element)})"
+            is TlType.Primitive -> when (type.primitive) {
+                TlPrimitive.INT -> "r.readInt()"
+                TlPrimitive.LONG -> "r.readLong()"
+                TlPrimitive.DOUBLE -> "r.readDouble()"
+                TlPrimitive.STRING -> "r.readString()"
+                TlPrimitive.BYTES,
+                TlPrimitive.INT256 -> "Base64.encodeToString(r.readBytes(), Base64.NO_WRAP)"
             }
 
-            is TlSchemaParamType.Primary.Object -> when (type.name) {
+            is TlType.Object -> when (type.name) {
                 "Bool" -> "r.readBoolean()"
                 else -> "r.readObject()"
             }
 
-            TlSchemaParamType.Primary.X -> "r.readObject()"
+            TlType.Generic -> "r.readObject()"
         }
     }
 
-    private fun vectorReader(type: TlSchemaParamType.Primary): String {
+    private fun vectorReader(type: TlType.Value): String {
         return when (type) {
-            is TlSchemaParamType.Primary.Primitive -> when (type.type) {
-                TlSchemaPrimitiveType.INT -> "TlBinaryReader::readInt"
-                TlSchemaPrimitiveType.LONG -> "TlBinaryReader::readLong"
-                TlSchemaPrimitiveType.DOUBLE -> "TlBinaryReader::readDouble"
-                TlSchemaPrimitiveType.STRING -> "TlBinaryReader::readString"
-                TlSchemaPrimitiveType.BYTES,
-                TlSchemaPrimitiveType.INT256 -> "TlBinaryReader::readBytes"
+            is TlType.Primitive -> when (type.primitive) {
+                TlPrimitive.INT -> "TlBinaryReader::readInt"
+                TlPrimitive.LONG -> "TlBinaryReader::readLong"
+                TlPrimitive.DOUBLE -> "TlBinaryReader::readDouble"
+                TlPrimitive.STRING -> "TlBinaryReader::readString"
+                TlPrimitive.BYTES,
+                TlPrimitive.INT256 -> "TlBinaryReader::readBytes"
             }
 
-            is TlSchemaParamType.Primary.Vector -> "TlBinaryReader::readObject"
-            is TlSchemaParamType.Primary.Object -> when (type.name) {
+            is TlType.Vector -> "TlBinaryReader::readObject"
+            is TlType.Object -> when (type.name) {
                 "Bool" -> "TlBinaryReader::readBoolean"
                 else -> "TlBinaryReader::readObject"
             }
 
-            TlSchemaParamType.Primary.X -> "TlBinaryReader::readObject"
+            TlType.Generic -> "TlBinaryReader::readObject"
         }
     }
 
-    private fun isPrimitiveJsonValue(type: TlSchemaParamType): Boolean {
+    private fun isPrimitiveJsonValue(type: TlType): Boolean {
         return when (type) {
-            TlSchemaParamType.Flags -> false
-            is TlSchemaParamType.Flag.True -> true
-            is TlSchemaParamType.Flag.Optional -> isPrimitiveJsonValue(type.type)
-            is TlSchemaParamType.Primary.Primitive -> true
-            is TlSchemaParamType.Primary.Vector -> false
-            is TlSchemaParamType.Primary.Object -> type.name == "Bool"
-            TlSchemaParamType.Primary.X -> false
+            TlType.Flags,
+            is TlType.FlagTrue -> true
+            is TlType.FlagOptional -> isPrimitiveJsonValue(type.type)
+            is TlType.Primitive -> true
+            is TlType.Vector -> false
+            is TlType.Object -> type.name == "Bool"
+            TlType.Generic -> false
         }
     }
 
@@ -357,7 +351,6 @@ abstract class GenerateTlReadersTask : DefaultTask() {
 
     private data class LegacyEntry(
         val layer: Int,
-        val entry: TlSchemaObject,
+        val entry: TlCombinator,
     )
 }
-
