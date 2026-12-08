@@ -4486,4 +4486,465 @@ public class TL_account {
         }
     }
 
+    public static class inputSimInfo extends TLObject {
+        public static final int constructor = 0xaa73cfff;
+
+        public int flags;
+        public boolean ambiguous;
+        public int subscription_id;
+        public String carrier;
+        public String ios_token;
+
+        public static inputSimInfo TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final inputSimInfo result = inputSimInfo.constructor != constructor ? null : new inputSimInfo();
+            return TLdeserialize(inputSimInfo.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            ambiguous = hasFlag(flags, FLAG_1);
+            if (hasFlag(flags, FLAG_0)) {
+                subscription_id = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                carrier = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                ios_token = stream.readString(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_1, ambiguous);
+            flags = setFlag(flags, FLAG_2, carrier != null);
+            flags = setFlag(flags, FLAG_3, ios_token != null);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt32(subscription_id);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeString(carrier);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                stream.writeString(ios_token);
+            }
+        }
+    }
+
+    public static class inputSimBindDiagnosticSubscription extends TLObject {
+        public static final int constructor = 0x24ece61c;
+
+        public int flags;
+        public int subscription_id;
+        public int slot_index;
+        public int sim_state;
+        public String home_mcc_mnc;
+
+        public static inputSimBindDiagnosticSubscription TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final inputSimBindDiagnosticSubscription result = inputSimBindDiagnosticSubscription.constructor != constructor ? null : new inputSimBindDiagnosticSubscription();
+            return TLdeserialize(inputSimBindDiagnosticSubscription.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            subscription_id = stream.readInt32(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                slot_index = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                sim_state = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                home_mcc_mnc = stream.readString(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_2, home_mcc_mnc != null);
+            stream.writeInt32(flags);
+            stream.writeInt32(subscription_id);
+            if (hasFlag(flags, FLAG_0)) {
+                stream.writeInt32(slot_index);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt32(sim_state);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeString(home_mcc_mnc);
+            }
+        }
+    }
+
+    public static class inputSimBindDiagnosticEvent extends TLObject {
+        public static final int constructor = 0xca57b6f6;
+
+        public int flags;
+        public boolean sim_present;
+        public boolean sim_changed;
+        public String event_id;
+        public String correlation_id;
+        public String trigger;
+        public String network;
+        public int client_date;
+        public ArrayList<inputSimBindDiagnosticSubscription> subscriptions;
+        public int active_subscription_count;
+        public int background_seconds;
+        public int check_duration_ms;
+        public String reason;
+        public String ui_event;
+        public int local_bound_subscription_id;
+        public String code_entry;
+        public String retriever_result;
+        public String retriever_error;
+        public int cached_state_age_seconds;
+        public String last_server_outcome;
+        public inputSimInfo sim;
+
+        public static inputSimBindDiagnosticEvent TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final inputSimBindDiagnosticEvent result = inputSimBindDiagnosticEvent.constructor != constructor ? null : new inputSimBindDiagnosticEvent();
+            return TLdeserialize(inputSimBindDiagnosticEvent.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            sim_present = hasFlag(flags, FLAG_11);
+            sim_changed = hasFlag(flags, FLAG_12);
+            event_id = stream.readString(exception);
+            if (hasFlag(flags, FLAG_14)) {
+                correlation_id = stream.readString(exception);
+            }
+            trigger = stream.readString(exception);
+            network = stream.readString(exception);
+            client_date = stream.readInt32(exception);
+            if (hasFlag(flags, FLAG_0)) {
+                subscriptions = Vector.deserialize(stream, inputSimBindDiagnosticSubscription::TLdeserialize, exception);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                active_subscription_count = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                background_seconds = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                check_duration_ms = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_4)) {
+                reason = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                ui_event = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_6)) {
+                local_bound_subscription_id = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_7)) {
+                code_entry = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                retriever_result = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_15)) {
+                retriever_error = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_9)) {
+                cached_state_age_seconds = stream.readInt32(exception);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                last_server_outcome = stream.readString(exception);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                sim = inputSimInfo.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_11, sim_present);
+            flags = setFlag(flags, FLAG_12, sim_changed);
+            flags = setFlag(flags, FLAG_14, correlation_id != null);
+            flags = setFlag(flags, FLAG_0, subscriptions != null);
+            flags = setFlag(flags, FLAG_4, reason != null);
+            flags = setFlag(flags, FLAG_5, ui_event != null);
+            flags = setFlag(flags, FLAG_7, code_entry != null);
+            flags = setFlag(flags, FLAG_8, retriever_result != null);
+            flags = setFlag(flags, FLAG_15, retriever_error != null);
+            flags = setFlag(flags, FLAG_10, last_server_outcome != null);
+            flags = setFlag(flags, FLAG_13, sim != null);
+            stream.writeInt32(flags);
+            stream.writeString(event_id);
+            if (hasFlag(flags, FLAG_14)) {
+                stream.writeString(correlation_id);
+            }
+            stream.writeString(trigger);
+            stream.writeString(network);
+            stream.writeInt32(client_date);
+            if (hasFlag(flags, FLAG_0)) {
+                Vector.serialize(stream, subscriptions);
+            }
+            if (hasFlag(flags, FLAG_1)) {
+                stream.writeInt32(active_subscription_count);
+            }
+            if (hasFlag(flags, FLAG_2)) {
+                stream.writeInt32(background_seconds);
+            }
+            if (hasFlag(flags, FLAG_3)) {
+                stream.writeInt32(check_duration_ms);
+            }
+            if (hasFlag(flags, FLAG_4)) {
+                stream.writeString(reason);
+            }
+            if (hasFlag(flags, FLAG_5)) {
+                stream.writeString(ui_event);
+            }
+            if (hasFlag(flags, FLAG_6)) {
+                stream.writeInt32(local_bound_subscription_id);
+            }
+            if (hasFlag(flags, FLAG_7)) {
+                stream.writeString(code_entry);
+            }
+            if (hasFlag(flags, FLAG_8)) {
+                stream.writeString(retriever_result);
+            }
+            if (hasFlag(flags, FLAG_15)) {
+                stream.writeString(retriever_error);
+            }
+            if (hasFlag(flags, FLAG_9)) {
+                stream.writeInt32(cached_state_age_seconds);
+            }
+            if (hasFlag(flags, FLAG_10)) {
+                stream.writeString(last_server_outcome);
+            }
+            if (hasFlag(flags, FLAG_13)) {
+                sim.serializeToStream(stream);
+            }
+        }
+    }
+
+    public static class simBindState extends TLObject {
+        public static final int constructor = 0x0ea80490;
+
+        public int flags;
+        public boolean bound;
+        public boolean primary;
+        public boolean weak;
+        public boolean required;
+        public boolean restricted;
+        public int until_date;
+
+        public static simBindState TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final simBindState result = simBindState.constructor != constructor ? null : new simBindState();
+            return TLdeserialize(simBindState.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            bound = hasFlag(flags, FLAG_0);
+            primary = hasFlag(flags, FLAG_1);
+            weak = hasFlag(flags, FLAG_2);
+            required = hasFlag(flags, FLAG_4);
+            restricted = hasFlag(flags, FLAG_5);
+            if (hasFlag(flags, FLAG_3)) {
+                until_date = stream.readInt32(exception);
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, bound);
+            flags = setFlag(flags, FLAG_1, primary);
+            flags = setFlag(flags, FLAG_2, weak);
+            flags = setFlag(flags, FLAG_4, required);
+            flags = setFlag(flags, FLAG_5, restricted);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_3)) {
+                stream.writeInt32(until_date);
+            }
+        }
+    }
+
+    public static class simBindChallenge extends TLObject {
+        public static final int constructor = 0x7a0a14f5;
+
+        public String token;
+        public int expires;
+        public ArrayList<String> numbers = new ArrayList<>();
+
+        public static simBindChallenge TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
+            final simBindChallenge result = simBindChallenge.constructor != constructor ? null : new simBindChallenge();
+            return TLdeserialize(simBindChallenge.class, result, stream, constructor, exception);
+        }
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            token = stream.readString(exception);
+            expires = stream.readInt32(exception);
+            numbers = Vector.deserializeString(stream, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(token);
+            stream.writeInt32(expires);
+            Vector.serializeString(stream, numbers);
+        }
+    }
+
+    public static class updateSimBindState extends TLRPC.Update {
+        public static final int constructor = 0xc5adbac5;
+
+        public simBindState state;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            state = simBindState.TLdeserialize(stream, stream.readInt32(exception), exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            state.serializeToStream(stream);
+        }
+    }
+
+    public static class requestSimBind extends TLMethod<TLRPC.auth_SentCode> {
+        public static final int constructor = 0x8fc93f87;
+
+        public TLRPC.TL_codeSettings settings;
+
+        @Override
+        public TLRPC.auth_SentCode deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.auth_SentCode.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            settings.serializeToStream(stream);
+        }
+    }
+
+    public static class confirmSimBind extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0x6dbb3e3e;
+
+        public int flags;
+        public String phone_code_hash;
+        public String phone_code;
+        public inputSimInfo sim;
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, sim != null);
+            stream.writeInt32(flags);
+            stream.writeString(phone_code_hash);
+            stream.writeString(phone_code);
+            if (hasFlag(flags, FLAG_0)) {
+                sim.serializeToStream(stream);
+            }
+        }
+    }
+
+    public static class requestSimBindOutbound extends TLMethod<simBindChallenge> {
+        public static final int constructor = 0xe4c9dede;
+
+        @Override
+        public simBindChallenge deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return simBindChallenge.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+
+    public static class confirmSimBindOutbound extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0xf5e5a683;
+
+        public String token;
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeString(token);
+        }
+    }
+
+    public static class getSimBindState extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0x4e8a6aad;
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+        }
+    }
+
+    public static class reportSimState extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0x03e968b8;
+
+        public int flags;
+        public boolean sim_present;
+        public boolean sim_changed;
+        public inputSimInfo sim;
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, sim_present);
+            flags = setFlag(flags, FLAG_1, sim_changed);
+            flags = setFlag(flags, FLAG_2, sim != null);
+            stream.writeInt32(flags);
+            if (hasFlag(flags, FLAG_2)) {
+                sim.serializeToStream(stream);
+            }
+        }
+    }
+
+    public static class reportSimBindDiagnostics extends TLMethod<TLRPC.Updates> {
+        public static final int constructor = 0x012573e2;
+
+        public ArrayList<inputSimBindDiagnosticEvent> events = new ArrayList<>();
+
+        @Override
+        public TLRPC.Updates deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return TLRPC.Updates.TLdeserialize(stream, constructor, exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            Vector.serialize(stream, events);
+        }
+    }
 }

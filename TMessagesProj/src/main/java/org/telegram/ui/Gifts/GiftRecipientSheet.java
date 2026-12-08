@@ -831,6 +831,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         return view -> ItemOptions.makeOptions(container, resourcesProvider, (View) view.getParent())
             .add(R.drawable.profile_discuss, getString(R.string.SendMessage), () -> openFragment(new ChatActivity(userArgs(user))))
             .add(R.drawable.msg_openprofile, getString(R.string.OpenProfile), () -> openFragment(new ProfileActivity(userArgs(user))))
+            .setScrimViewBackground(recyclerListView.getClipBackground((View) view.getParent()))
             .show();
     }
 

@@ -1,6 +1,6 @@
 // The widget engine process's own seccomp-bpf filter (WidgetEngineService#filter, before the first session), on top of
 // SELinux isolated_app and the zygote's app filter: code that escapes the JavaScript engine or the renderer should find
-// the client's binder (WidgetGate on its side) as its only way out, no way to start programs, processes or threads,
+// the client's binder (WidgetGate on its side) as its only way out, no way to start programs or processes,
 // no file to write or create (from Android 10 none to open but the fonts the client's file gate hands over: the file
 // broker below), no executable memory, and as little of the kernel's attack surface as possible.
 //
@@ -8,13 +8,13 @@
 // processes call once the filter is on, found by tracing every call they made (the conformance set, the attack corpus,
 // the stress kit, the hostile client, the pool and boot runners, on QuickJS and on Nova, on Android 6, 9, 13 and 16),
 // and checked by running the same with the filter enforcing: a call refused in a way ART does not survive is on it.
-// What can be done before the filter is: the process's threads are started (a process of one widget's; one that runs
-// every widget keeps starting them), the bundles read, the time zone loaded, the log connected. ENOSYS, not
-// a kill, for what is not on the list: a call some vendor's library makes elsewhere should fail the way it fails on an
-// older kernel (bionic, Rust's std and most libraries take ENOSYS as "not here"), not take the widget down. Calls refused
-// on purpose are named on the list too (REFUSE), so that the audit log reads; some are allowed only before Android 10
-// (OLD), in private builds (LOGS: the log is a way out that is not the client's) or in a process that starts threads
-// (THREADS).
+// What can be done before the filter is: the process's threads are started (a process of one widget's starts them
+// ahead; every process may start more after it, bionic's thread start alone), the bundles read, the time zone loaded,
+// the log connected. ENOSYS, not a kill, for what is not on the list: a call some vendor's library makes elsewhere
+// should fail the way it fails on an older kernel (bionic, Rust's std and most libraries take ENOSYS as "not here"),
+// not take the widget down. Calls refused on purpose are named on the list too (REFUSE), so that the audit log reads;
+// some are allowed only before Android 10 (OLD), in private builds (LOGS: the log is a way out that is not the
+// client's) or in a process that starts threads (THREADS).
 //
 // Stricter rules. The calls nothing in an app process makes and exploits do (KILL) end the process, which the client
 // restarts. Process creation and exec are refused (EPERM). A few calls the engine has no use for but a system library
@@ -286,7 +286,7 @@ enum Kind {
     REFUSE,   // not needed, named for the log: ENOSYS, as any call not on the list
     OLD,      // what the process needs before Android 10 (ALLOW there, REFUSE from 10)
     LOGS,     // the log (liblog's writes to logd): ALLOW in private builds, REFUSE in releases
-    THREADS,  // a process that starts threads after the filter (one that runs every widget): ALLOW there only
+    THREADS,  // a process that starts threads after the filter (every engine process): ALLOW there only
     ALLOW,    // what the process needs
 };
 
@@ -1171,10 +1171,21 @@ long call(uint32_t kind, const char *path, int32_t flags, int32_t statKind, uint
     return result;
 }
 
+// A descriptor's status as bionic's struct stat. The 32-bit ABIs' struct stat is the kernel's stat64, filled by fstat64:
+// their old fstat fills another struct, and the zygote's app filter traps it (a SIGSYS that is not ours, the end of
+// the process).
+long statOfDescriptor(int fd, struct stat *st) {
+#if defined(__NR_fstat64)
+    return syscall(__NR_fstat64, fd, st) == 0 ? 0 : -errno;
+#else
+    return syscall(__NR_fstat, fd, st) == 0 ? 0 : -errno;
+#endif
+}
+
 // statx of a descriptor (an empty path with AT_EMPTY_PATH), from its fstat: no path, no broker.
 long statxOfDescriptor(int fd, void *buffer) {
     struct stat st = {};
-    if (syscall(__NR_fstat, fd, &st) != 0) return -errno;
+    if (long error = statOfDescriptor(fd, &st)) return error;
     struct statx sx = {};
     sx.stx_mask = STATX_BASIC_STATS;
     sx.stx_blksize = static_cast<uint32_t>(st.st_blksize);
@@ -1205,7 +1216,7 @@ long serve(long nr, const long *a) {
     if (nr == __NR_fstatat64) {
 #endif
         const char *path = reinterpret_cast<const char *>(a[1]);
-        if (path && !path[0] && (a[3] & AT_EMPTY_PATH)) return syscall(__NR_fstat, a[0], reinterpret_cast<void *>(a[2])) == 0 ? 0 : -errno;
+        if (path && !path[0] && (a[3] & AT_EMPTY_PATH)) return statOfDescriptor(static_cast<int>(a[0]), reinterpret_cast<struct stat *>(a[2]));
         return call(STAT, path, static_cast<int32_t>(a[3]), STAT_STAT, 0, reinterpret_cast<void *>(a[2]), sizeof(struct stat));
     }
     if (nr == __NR_statx) {
@@ -1492,7 +1503,8 @@ Program build(bool enforce, bool killAvailable, bool threads) {
     p.ifEqual(__NR_clone3, SECCOMP_RET_ERRNO | ENOSYS);
 #endif
     if (threads) {
-        // A process that runs every widget starts their threads as they come. clone: bionic's thread, its exact flags
+        // Threads start as they come: a widget's, and the framework's own (vendor hooks start them per binder request).
+        // clone: bionic's thread, its exact flags
         // and no bits above them (the kernel reads the low word; 32-bit ABIs have no high word).
 #if defined(__LP64__)
         p.op(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 7);  // past the 7 instructions below
@@ -1802,10 +1814,16 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
         expect("gettid", syscall(__NR_gettid) > 0);
         expect("getuid", syscall(__NR_getuid) >= 0);
         timespec now = {};
-#ifdef __NR_clock_gettime64
-        expect("clock_gettime64", syscall(__NR_clock_gettime64, CLOCK_MONOTONIC, &now) == 0);
-#else
         expect("clock_gettime", syscall(__NR_clock_gettime, CLOCK_MONOTONIC, &now) == 0);
+#ifdef __NR_clock_gettime64
+        // The 32-bit ABIs' 64-bit time, into the kernel's 16-byte timespec (theirs is 8 bytes). It is Linux 5.1: an
+        // older kernel answers ENOSYS itself.
+        struct {
+            int64_t sec, nsec;
+        } now64 = {};
+        long gotTime = syscall(__NR_clock_gettime64, CLOCK_MONOTONIC, &now64);
+        if (gotTime < 0 && errno == ENOSYS) works++;
+        else expect("clock_gettime64", gotTime == 0);
 #endif
         timespec zero = {};
         expect("nanosleep", syscall(__NR_nanosleep, &zero, nullptr) == 0);
@@ -1832,8 +1850,13 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_utils_twidget_WidgetEngineSe
                     expect("fstatat", fstatat(AT_FDCWD, path, &byPath, 0) == 0 && byPath.st_ino == st.st_ino);
                     struct statx sx = {};
                     expect("statx", syscall(__NR_statx, AT_FDCWD, path, 0, STATX_BASIC_STATS, &sx) == 0 && sx.stx_ino == st.st_ino);
+                    // A descriptor's status by an empty path: answered in the handler, not by the broker.
+                    sx = {};
                     expect("statx(AT_EMPTY_PATH)", syscall(__NR_statx, file, "", AT_EMPTY_PATH, STATX_BASIC_STATS, &sx) == 0
-                            && sx.stx_size == static_cast<uint64_t>(st.st_size));
+                            && sx.stx_size == static_cast<uint64_t>(st.st_size) && sx.stx_ino == st.st_ino);
+                    struct stat byDescriptor = {};
+                    expect("fstatat(AT_EMPTY_PATH)", fstatat(file, "", &byDescriptor, AT_EMPTY_PATH) == 0
+                            && byDescriptor.st_ino == st.st_ino && byDescriptor.st_size == st.st_size);
                 }
                 expect("close", syscall(__NR_close, file) == 0);
             }

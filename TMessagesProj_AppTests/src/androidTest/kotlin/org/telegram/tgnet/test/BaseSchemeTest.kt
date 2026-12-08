@@ -10,6 +10,7 @@ import com.appmattus.kotlinfixture.decorator.nullability.RandomlyNullStrategy
 import com.appmattus.kotlinfixture.decorator.nullability.nullabilityStrategy
 import com.appmattus.kotlinfixture.decorator.recursion.RecursionStrategy
 import com.appmattus.kotlinfixture.decorator.recursion.recursionStrategy
+import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.InputSerializedData
@@ -38,6 +39,11 @@ open class BaseSchemeTest {
             buffer = NativeByteBuffer(1024 * 1024)
             buffer2 = NativeByteBuffer(1024 * 1024)
         }
+    }
+
+    protected fun runCase(case: SchemeCase) {
+        assumeTrue("no tgnet class reads ${case.model.qualifiedName}", case.deserializers.isNotEmpty())
+        case.deserializers.forEach { test_TLdeserialize(case.model, it, case.legacyLayer) }
     }
 
     protected fun test_TLdeserialize(

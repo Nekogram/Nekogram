@@ -2867,7 +2867,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 if (!isInDrawRenderNodeBlur && !drawingForBlur && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated() && !AndroidUtilities.makingGlobalBlurBitmap) {
                     if (renderNodeBlur == null) {
                         renderNodeBlur = new RenderNode("CallActivity.Blur");
-                        renderNodeBlurScale = SizeNotifierFrameLayout.getRenderNodeScale();
+                        renderNodeBlurScale = getBlurRenderNodeScale();
 
                         float alpha = 0.5f;
                         float c1 = 17f * alpha;
@@ -2880,7 +2880,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             0,     0,     0,     1, 0
                         });
 
-                        final float br = SizeNotifierFrameLayout.getBlurRadius();
+                        final float br = getBlurRadius();
                         renderNodeBlur.setRenderEffect(RenderEffect.createChainEffect(
                             RenderEffect.createBlurEffect(br, br, Shader.TileMode.DECAL),
                             RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(colorMatrix))
@@ -10567,6 +10567,28 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    private static float getBlurRenderNodeScale() {
+        switch (SharedConfig.getDevicePerformanceClass()) {
+            case SharedConfig.PERFORMANCE_CLASS_HIGH:
+                return AndroidUtilities.density;
+            case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
+                return AndroidUtilities.dp(12);
+            default:
+                return AndroidUtilities.dp(15);
+        }
+    }
+
+    private static float getBlurRadius() {
+        switch (SharedConfig.getDevicePerformanceClass()) {
+            case SharedConfig.PERFORMANCE_CLASS_HIGH:
+                return 60;
+            case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
+                return 4;
+            default:
+                return 3;
         }
     }
 }

@@ -1,0 +1,45 @@
+// A gift's bubble: a translucent sphere of the gift's backdrop colours with a soft glow around it.
+// Local coordinates: the bubble's centre at (0, 0), y down.
+uniform float radius;
+uniform float glow;
+layout(color) uniform half4 centerColor;
+layout(color) uniform half4 edgeColor;
+
+half4 main(float2 p) {
+    float2 d = p / radius;
+    float r = length(d);
+
+    // the glow outside, fading out by the end of its width
+    float outside = max(r - 1.0, 0.0) * radius / glow;
+    float glowAlpha = 0.42 * exp(-3.5 * outside) * (1.0 - smoothstep(0.7, 1.0, outside));
+    half4 glowColor = half4(mix(edgeColor.rgb, centerColor.rgb, 0.5), 1.0) * half(glowAlpha);
+
+    float edge = clamp((1.0 - r) * radius + 0.5, 0.0, 1.0);
+    if (edge <= 0.0) {
+        return glowColor;
+    }
+
+    float rr = min(r, 1.0);
+    float z = sqrt(max(1.0 - rr * rr, 0.0));
+    float3 n = float3(d, z);
+
+    // the body: light and see-through in the middle, the edge colour and denser towards the rim
+    half3 inner = mix(centerColor.rgb, half3(1.0), 0.4);
+    half3 body = mix(inner, edgeColor.rgb, half(smoothstep(0.15, 1.0, rr)));
+    float bodyAlpha = mix(0.62, 0.92, smoothstep(0.3, 1.0, rr));
+
+    // the light from the top left
+    float3 l = normalize(float3(-0.45, -0.6, 0.66));
+    body *= half(0.84 + 0.22 * max(dot(n, l), 0.0));
+
+    // a thin bright rim, the specular spot and a faint reflection at the bottom right
+    float rim = smoothstep(0.84, 0.97, rr) * (1.0 - 0.4 * smoothstep(0.97, 1.0, rr));
+    float3 h = normalize(l + float3(0.0, 0.0, 1.0));
+    float spec = 0.7 * pow(max(dot(n, h), 0.0), 140.0);
+    float2 q = (d - float2(0.36, 0.42)) * float2(1.0, 1.6);
+    float reflection = 0.22 * (1.0 - smoothstep(0.0, 0.34, length(q)));
+
+    half3 color = min(body + half3(0.32 * rim + spec + reflection), half3(1.0));
+    half alpha = half(clamp(bodyAlpha + 0.3 * rim + spec, 0.0, 1.0));
+    return mix(glowColor, half4(color * alpha, alpha), half(edge));
+}

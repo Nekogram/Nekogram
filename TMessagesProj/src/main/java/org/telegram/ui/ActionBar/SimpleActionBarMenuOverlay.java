@@ -388,11 +388,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 layout.setBackgroundColor(backgroundColor);
             }
             layout.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
+            layout.setEdgeRowsInset(0);
         }
     }
 
     /** Takes the popup look off a layout for the glass of the overlay, it comes back once the menu has closed. */
-    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int paddingVertical) {
+    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int edgeInset) {
         boolean saved = false;
         for (int i = 0; i < popupStates.size(); i++) {
             if (popupStates.get(i).layout == layout) {
@@ -405,7 +406,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        layout.setPadding(0, paddingVertical, 0, paddingVertical);
+        layout.setPadding(0, 0, 0, 0);
+        layout.setEdgeRowsInset(edgeInset);
     }
 
     private void restorePopupLook() {
@@ -442,7 +444,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
                     // the padding of the popup's background: the rows go to the edges of the glass as on the main page
-                    takeOffPopupLook(page, 0);
+                    takeOffPopupLook(page, dp(5));
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
                 }

@@ -107,10 +107,24 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
         edit.apply();
     }
 
+    // [NEWS-TRANSLATE] the same list bound to another set (News's Don't translate) instead of the chats' setting
+    private HashSet<String> customLanguages;
+    private org.telegram.messenger.Utilities.Callback<HashSet<String>> onCustomChanged;
+
+    public RestrictedLanguagesSelectActivity() {
+        super();
+    }
+
+    public RestrictedLanguagesSelectActivity(HashSet<String> languages, org.telegram.messenger.Utilities.Callback<HashSet<String>> onChanged) {
+        super();
+        customLanguages = new HashSet<>(languages);
+        onCustomChanged = onChanged;
+    }
+
     @Override
     public boolean onFragmentCreate() {
-        firstSelectedLanguages = getRestrictedLanguages();
-        selectedLanguages = getRestrictedLanguages();
+        firstSelectedLanguages = customLanguages != null ? new HashSet<>(customLanguages) : getRestrictedLanguages();
+        selectedLanguages = customLanguages != null ? customLanguages : getRestrictedLanguages();
 
         fillLanguages();
         LocaleController.getInstance().loadRemoteLanguages(currentAccount);
@@ -274,7 +288,9 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
                 } else {
                     selectedLanguages.add(langCode);
                 }
-                if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
+                if (customLanguages != null) {
+                    if (onCustomChanged != null) onCustomChanged.run(new HashSet<>(selectedLanguages));
+                } else if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
                     updateRestrictedLanguages(null, null);
                 } else {
                     updateRestrictedLanguages(selectedLanguages, true);

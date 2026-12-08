@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Every Rust library of libtmessages (tlottie, tinyasr, tinylid, Wallet Engine through gram-wallet, the MTProto
-# engine) as one static archive per ABI, libtgrust.a: one copy of core / alloc / std under all of them, one
+# engine, the widgets' client share in twidget/client over the twidget and widget-sandbox submodules) as one static
+# archive per ABI, libtgrust.a: one copy of core / alloc / std under all of them, one
 # toolchain (jni/rust-bundle/rust-toolchain.toml), LTO across the libraries.
 #
 #   ./build_rust_bundle.sh        (ABIS="arm64-v8a" for one ABI)
@@ -18,7 +19,8 @@ bundle_dir=$(CDPATH= cd -- "$SCRIPT_DIR/../rust-bundle" && pwd)
 jni_dir=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 profile=release
 
-for source in tlottie tinyasr tinylid wallet-engine gram-wallet mtproto-engine/crates/mtproto-ffi; do
+for source in tlottie tinyasr tinylid wallet-engine gram-wallet mtproto-engine/crates/mtproto-ffi twidget/client \
+    twidget/twidget/rust/crates/filters twidget/widget-sandbox/packages/rust/crates/gesture; do
   if [ ! -f "$jni_dir/$source/Cargo.toml" ]; then
     echo "error: $source not found in $jni_dir (git submodule update --init)" >&2
     exit 1
@@ -162,6 +164,7 @@ for abi in $ABIS; do
     --keep-global-symbol='tinyasr_*' \
     --keep-global-symbol='tinylid_*' \
     --keep-global-symbol='mt_*' \
+    --keep-global-symbol='twc_*' \
     --keep-global-symbol='uniffi_*' \
     --keep-global-symbol='UNIFFI_*' \
     --keep-global-symbol='ffi_wallet_*' \
@@ -202,8 +205,8 @@ source_commit() {
   printf '%s' "$commit"
 }
 sources="rustc=$("$RUSTC" --version | cut -d' ' -f2)"
-for source in tlottie tinyasr tinylid wallet-engine mtproto-engine; do
-  sources="$sources $source=$(source_commit "$source")"
+for source in tlottie tinyasr tinylid wallet-engine mtproto-engine twidget/twidget twidget/widget-sandbox; do
+  sources="$sources ${source#twidget/}=$(source_commit "$source")"
 done
 record="$INCLUDE_DIR/RUST_BUNDLE_COMMITS"
 mkdir -p "$INCLUDE_DIR"

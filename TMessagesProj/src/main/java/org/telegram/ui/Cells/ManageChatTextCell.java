@@ -31,24 +31,31 @@ public class ManageChatTextCell extends FrameLayout {
     private int dividerColor = 0;
     private int textLeft = 71;
 
+    private final Theme.ResourcesProvider resourcesProvider;
+
     public ManageChatTextCell(Context context) {
+        this(context, null);
+    }
+
+    public ManageChatTextCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        this.resourcesProvider = resourcesProvider;
 
         textView = new SimpleTextView(context);
-        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
+        ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         textView.setTextSize(16);
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         addView(textView);
 
         valueTextView = new SimpleTextView(context);
-        ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText);
+        ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
         valueTextView.setTextSize(16);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         addView(valueTextView);
 
         imageView = new ImageView(context);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
-        ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.MULTIPLY);
+        ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         addView(imageView);
     }
 
@@ -108,9 +115,9 @@ public class ManageChatTextCell extends FrameLayout {
     }
 
     public void setColors(int iconColorKey, int text) {
-        ThemeBind.textColor(textView, text);
+        ThemeBind.textColor(textView, text, resourcesProvider);
         textView.setTag(text);
-        ThemeBind.colorFilter(imageView, iconColorKey, PorterDuff.Mode.MULTIPLY);
+        ThemeBind.colorFilter(imageView, iconColorKey, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         imageView.setTag(iconColorKey);
     }
 
@@ -136,9 +143,9 @@ public class ManageChatTextCell extends FrameLayout {
     protected void onDraw(Canvas canvas) {
         if (divider) {
             if (dividerColor != 0) {
-                Theme.dividerExtraPaint.setColor(Theme.getColor(dividerColor));
+                Theme.dividerExtraPaint.setColor(Theme.getColor(dividerColor, resourcesProvider));
             }
-            canvas.drawLine(AndroidUtilities.dp(textLeft), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, dividerColor != 0 ? Theme.dividerExtraPaint : Theme.dividerPaint);
+            canvas.drawLine(AndroidUtilities.dp(textLeft), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, dividerColor != 0 ? Theme.dividerExtraPaint : Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
         }
     }
 }

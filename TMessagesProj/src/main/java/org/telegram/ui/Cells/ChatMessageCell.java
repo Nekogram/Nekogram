@@ -211,7 +211,6 @@ import org.telegram.ui.Components.RoundVideoPlayingDrawable;
 import org.telegram.ui.Components.SeekBar;
 import org.telegram.ui.Components.SeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.SeekBarWaveform;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.SlotsDrawable;
 import org.telegram.ui.Components.StaticLayoutEx;
 import org.telegram.ui.Components.StickerSetLinkIcon;
@@ -286,7 +285,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private final static float EPHEMERAL_HINT_HEIGHT = 25f;
 
     public boolean clipToGroupBounds;
-    public boolean drawForBlur;
     private boolean flipImage;
     private boolean visibleOnScreen = true;
     public boolean shouldCheckVisibleOnScreen;
@@ -851,9 +849,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         default boolean isLandscape() {
             return false;
-        }
-
-        default void invalidateBlur() {
         }
 
         default boolean canDrawOutboundsContent() {
@@ -1861,7 +1856,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public List<SpoilerEffect> replySpoilers = new ArrayList<>();
     private final Stack<SpoilerEffect> replySpoilersPool = new Stack<>();
     private final Path sPath = new Path();
-    public boolean isBlurred;
     public BotForumHelper.BotDraftAnimationsPool draftAnimationsPool;
 
     public ChatMessageCell(Context context, int currentAccount) {
@@ -6099,9 +6093,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } else {
                 mediaSpoilerEffect2.attach(this);
             }
-        } else if (currentMessageObject.hasMediaSpoilers() && SpoilerEffect2.supports()) {
+        } else if (currentMessageObject != null && currentMessageObject.hasMediaSpoilers() && SpoilerEffect2.supports()) {
             mediaSpoilerEffect2 = makeSpoilerEffect();
-            if (mediaSpoilerEffect2Index != null) {
+            if (mediaSpoilerEffect2 != null && mediaSpoilerEffect2Index != null) {
                 mediaSpoilerEffect2.reassignAttach(this, mediaSpoilerEffect2Index);
             }
         }
@@ -11068,9 +11062,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null) {
             return;
         }
-        if (super.invalidateCallback != null) {
-            super.invalidateCallback.run();
-        }
         if (overrideInvalidate != null) {
             overrideInvalidate.run();
             return;
@@ -11086,36 +11077,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 parent = (View) parent.getParent();
                 parent.invalidate();
             }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
         }
     }
 
     @Override
     public void invalidateLite() {
-        if (currentMessageObject == null) {
-            return;
-        }
-        if (overrideInvalidate != null) {
-            overrideInvalidate.run();
-            return;
-        }
-        if (invalidateListener != null) {
-            invalidateListener.run();
-        }
-        super.invalidate();
-        if ((invalidatesParent || currentMessagesGroup != null && invalidateParentForce()) && getParent() != null) {
-            View parent = (View) getParent();
-            if (parent.getParent() != null) {
-                parent.invalidate();
-                parent = (View) parent.getParent();
-                parent.invalidate();
-            }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
-        }
+        invalidate();
     }
 
     private Runnable overrideInvalidate;
@@ -11147,9 +11114,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 View parent = (View) getParent();
                 parent.invalidate((int) getX() + l, (int) getY() + t, (int) getX() + r, (int) getY() + b);
             }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
         }
     }
 
@@ -12968,7 +12932,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             layoutTextXY(false);
             if (!enterTransitionInProgress && currentMessageObject != null && !currentMessageObject.preview) {
                 if (!transitionParams.animateExpandedQuotes || delegate == null || delegate.canDrawOutboundsContent()) {
-                    if (!drawForBlur && !(canvas instanceof SizeNotifierFrameLayout.SimplerCanvas) && animatedEmojiStack != null && ((currentMessageObject.textLayoutBlocks != null && !currentMessageObject.textLayoutBlocks.isEmpty()) || (transitionParams.animateOutTextBlocks != null && !transitionParams.animateOutTextBlocks.isEmpty()))) {
+                    if (animatedEmojiStack != null && ((currentMessageObject.textLayoutBlocks != null && !currentMessageObject.textLayoutBlocks.isEmpty()) || (transitionParams.animateOutTextBlocks != null && !transitionParams.animateOutTextBlocks.isEmpty()))) {
                         animatedEmojiStack.clearPositions();
                     }
                     drawMessageText(canvas);
@@ -13052,11 +13016,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     float top = getY() + getPaddingTop() + photoImage.getImageY();
                     float bottom = top + photoImage.getImageHeight();
                     photoImageOutOfBounds = false;
-                    // if (!SizeNotifierFrameLayout.drawingBlur && (parentBoundsTop != 0 || parentBoundsBottom != 0) && (bottom < parentBoundsTop || top > parentBoundsBottom)) {
-                    //     photoImageOutOfBounds = true;
-                    // }
-                    if (!photoImageOutOfBounds || drawForBlur) {
-                        photoImage.setSkipUpdateFrame(drawForBlur || skipFrameUpdate);
+                    if (!photoImageOutOfBounds) {
+                        photoImage.setSkipUpdateFrame(skipFrameUpdate);
                         if (flipImage) {
                             canvas.save();
                             canvas.scale(-1f, 1, photoImage.getCenterX(), photoImage.getCenterY());
@@ -13363,7 +13324,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 canvas.save();
                 float x = -siteNameLeft + (hasInvoicePreview ? 0 : dp(10));
                 canvas.translate(linkX + x, linkPreviewY - dp(3));
-                SpoilerEffect.layoutDrawMaybe(siteNameLayout, canvas);
+                siteNameLayout.draw(canvas);
                 canvas.restore();
                 linkPreviewY += siteNameLayout.getLineBottom(siteNameLayout.getLineCount() - 1);
             }
@@ -13381,7 +13342,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 descriptionY = (int) linkPreviewY - dp(3);
                 canvas.save();
                 canvas.translate(linkX + dp(10) + descriptionX, descriptionY);
-                SpoilerEffect.layoutDrawMaybe(descriptionLayout, canvas);
+                descriptionLayout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, descriptionLayout, animatedEmojiDescriptionStack, 0, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(1, descriptionLayout.getPaint().getColor()));
                 canvas.restore();
             }
@@ -19203,9 +19164,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 drawCommentButton(canvas, 1f);
             }
         } else {
-            if (SizeNotifierFrameLayout.drawingBlur) {
-                return;
-            }
             rect.set(sideStartX, sideStartY, sideStartX + dp(32), sideStartY + dp(drawSideButton2 == SIDE_BUTTON_SPONSORED_MORE ? 64 : 32));
             if (rect.right >= getMeasuredWidth()) {
                 sideButtonVisible = false;
@@ -20773,7 +20731,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawCaptionLayout(Canvas canvas, boolean selectionOnly, float alpha) {
-        if (animatedEmojiStack != null && !(canvas instanceof SizeNotifierFrameLayout.SimplerCanvas) && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
+        if (animatedEmojiStack != null && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
             animatedEmojiStack.clearPositions();
         }
         if (transitionParams.animateReplaceCaptionLayout && transitionParams.animateChangeProgress != 1f) {
@@ -22055,7 +22013,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             canvas.save();
             canvas.translate(drawTimeX = timeTitleTimeX + additionalX, drawTimeY = timeY - dp(7.3f) - timeLayout.getHeight());
-            SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+            timeLayout.draw(canvas);
             canvas.restore();
             Theme.chat_timePaint.setAlpha(255);
         } else {
@@ -22133,23 +22091,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * transitionParams.animateChangeProgress));
                     transitionParams.animateEditedLayout.draw(canvas);
                     Theme.chat_timePaint.setAlpha(oldAlpha);
-                    SpoilerEffect.layoutDrawMaybe(transitionParams.animateTimeLayout, canvas);
+                    transitionParams.animateTimeLayout.draw(canvas);
                 } else {
                     int oldAlpha = Theme.chat_timePaint.getAlpha();
                     canvas.save();
                     canvas.translate(transitionParams.animateFromTimeX + additionalX, timeTextY);
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * (1f - transitionParams.animateChangeProgress)));
-                    SpoilerEffect.layoutDrawMaybe(transitionParams.animateTimeLayout, canvas);
+                    transitionParams.animateTimeLayout.draw(canvas);
                     canvas.restore();
 
                     canvas.translate(timeTitleTimeX + additionalX, timeTextY);
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * (transitionParams.animateChangeProgress)));
-                    SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                    timeLayout.draw(canvas);
                     Theme.chat_timePaint.setAlpha(oldAlpha);
                 }
             } else {
                 canvas.translate(drawTimeX = timeTitleTimeX + additionalX, drawTimeY = timeTextY);
-                SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                timeLayout.draw(canvas);
             }
             canvas.restore();
         }
@@ -22239,7 +22197,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Theme.chat_msgUnlockDrawable.setBounds(0, 0, Theme.chat_msgUnlockDrawable.getIntrinsicWidth(), Theme.chat_msgUnlockDrawable.getIntrinsicHeight());
             Theme.chat_msgUnlockDrawable.draw(canvas);
             canvas.translate(dp(6) + Theme.chat_msgUnlockDrawable.getIntrinsicWidth(), 0);
-            SpoilerEffect.layoutDrawMaybe(unlockLayout, canvas);
+            unlockLayout.draw(canvas);
             canvas.restore();
 
             if (videoInfoLayout != null && photoImage.getVisible() && imageBackgroundSideColor == 0) {
@@ -22258,7 +22216,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                 canvas.save();
                 canvas.translate(x + (bigRadius ? 2 : 0), y);
-                SpoilerEffect.layoutDrawMaybe(videoInfoLayout, canvas);
+                videoInfoLayout.draw(canvas);
                 canvas.restore();
             }
         }
@@ -22560,14 +22518,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 canvas.save();
                 Theme.chat_timePaint.setAlpha((int) (timeAlpha * (1.0 - transitionParams.animateChangeProgress)));
                 canvas.translate(viewsX + w + dp(3), y);
-                SpoilerEffect.layoutDrawMaybe(transitionParams.animateViewsLayout, canvas);
+                transitionParams.animateViewsLayout.draw(canvas);
                 canvas.restore();
                 Theme.chat_timePaint.setAlpha((int) (timeAlpha * transitionParams.animateChangeProgress));
             }
 
             canvas.save();
             canvas.translate(viewsX + w + dp(3), y);
-            SpoilerEffect.layoutDrawMaybe(viewsLayout, canvas);
+            viewsLayout.draw(canvas);
             canvas.restore();
             if (useScale) {
                 canvas.restore();

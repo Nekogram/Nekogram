@@ -90,10 +90,6 @@ public class TagEditCell extends LinearLayout {
             @Override
             protected boolean isStatusBarVisible() { return false; }
             @Override
-            protected Theme.ResourcesProvider getResourceProvider() {
-                return TagEditCell.this.resourcesProvider;
-            }
-            @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                 setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(24) + messageCell.getMeasuredHeight());
@@ -456,8 +452,6 @@ public class TagEditCell extends LinearLayout {
                 protected boolean isActionBarVisible() { return false; }
                 @Override
                 protected boolean isStatusBarVisible() { return false; }
-                @Override
-                protected Theme.ResourcesProvider getResourceProvider() { return resourcesProvider; }
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);

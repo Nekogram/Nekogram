@@ -31,7 +31,7 @@ build_scripts=(
     build_wallet_engine.sh
     build_tdlib.sh
     build_sqlite.sh
-    build_nova.sh
+    build_twidget_rust.sh
 )
 
 for script in "${build_scripts[@]}"; do

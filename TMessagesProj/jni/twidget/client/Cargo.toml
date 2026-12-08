@@ -1,0 +1,20 @@
+# What the client process (libtmessages) runs of the widget engine's code: widget-sandbox's gesture policy and
+# twidget's CPU filter pass, behind the C ABI twidget-client.cpp calls (include/twidget_client.h). Linked through the
+# client's Rust bundle (jni/rust-bundle, libtgrust.a), so the client never maps libtwidget.so. `twidget_client` is
+# the only crate here with `unsafe`: reading the caller's buffers.
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "twidget_client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+twidget_filters = { path = "../twidget/rust/crates/filters" }
+twidget_gesture = { path = "../widget-sandbox/packages/rust/crates/gesture" }
+twidget_wire = { path = "../twidget/rust/crates/wire" }

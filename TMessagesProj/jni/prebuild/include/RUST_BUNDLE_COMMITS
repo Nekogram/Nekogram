@@ -1,4 +1,4 @@
-arm64-v8a rustc=1.99.1 tlottie=59164037c284 tinyasr=5144cc9dc625 tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30
-armeabi-v7a rustc=1.99.1 tlottie=59164037c284 tinyasr=5144cc9dc625 tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30
-x86 rustc=1.99.1 tlottie=59164037c284 tinyasr=5144cc9dc625 tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30
-x86_64 rustc=1.99.1 tlottie=59164037c284 tinyasr=5144cc9dc625 tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30
+arm64-v8a rustc=1.99.1 tlottie=59164037c284 tinyasr=70dc7786290e tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30 twidget=fc24c4ebaf8c widget-sandbox=e4601ae1873e
+armeabi-v7a rustc=1.99.1 tlottie=59164037c284 tinyasr=70dc7786290e tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30 twidget=fc24c4ebaf8c widget-sandbox=e4601ae1873e
+x86 rustc=1.99.1 tlottie=59164037c284 tinyasr=70dc7786290e tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30 twidget=fc24c4ebaf8c widget-sandbox=e4601ae1873e
+x86_64 rustc=1.99.1 tlottie=59164037c284 tinyasr=70dc7786290e tinylid=5fea3f090665 wallet-engine=5c65e47cb8d6 mtproto-engine=0ba93d87ea30 twidget=fc24c4ebaf8c widget-sandbox=e4601ae1873e

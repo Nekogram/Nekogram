@@ -18,7 +18,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
@@ -26,24 +25,28 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RoundRectShape;
 import android.os.Build;
+import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.os.Bundle;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -54,6 +57,7 @@ import android.widget.TextView;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -68,11 +72,15 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
-import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AttachableDrawable;
 import org.telegram.ui.Components.EffectsTextView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.Components.LineProgressView;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
@@ -238,11 +246,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private Rect backgroundPaddings;
 
     private float blurOpacity;
-    private Bitmap blurBitmap;
-    private Matrix blurMatrix;
-    private BitmapShader blurShader;
-    private Paint blurPaint;
-    private Paint dimBlurPaint;
+    /** A blurred snapshot of the screen under the dialog, taken once when the dialog is built. */
+    private GlassSourceBitmap blurSource;
+    private BlurredBackgroundDrawable blurDrawable;
 
     private boolean focusable;
 
@@ -357,13 +363,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     
     public AlertDialog(Context context, int progressStyle, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
-        this.resourcesProvider = resourcesProvider;
+        this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
 
         progressViewStyle = progressStyle;
         backgroundColor = getThemedColor(backgroundColorKey = Theme.key_dialogBackground);
         final boolean isDark = AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
         blurredNativeBackground = supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
-        blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) && isDark;
+        // the snapshot is blurred once on the CPU, so it needs no RenderEffect: below it the blur setting is hidden
+        blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
+            && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))) && isDark;
 
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
@@ -382,6 +390,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         dismissed = false;
         super.show();
+        startEnterAnimation();
         if (progressViewContainer != null && progressViewStyle == ALERT_TYPE_SPINNER) {
             progressViewContainer.setScaleX(0);
             progressViewContainer.setScaleY(0);
@@ -606,12 +615,6 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
 
             getLocationOnScreen(containerViewLocation);
-            if (blurMatrix != null && blurShader != null) {
-                blurMatrix.reset();
-                blurMatrix.postScale(8f, 8f);
-                blurMatrix.postTranslate(-containerViewLocation[0], -containerViewLocation[1]);
-                blurShader.setLocalMatrix(blurMatrix);
-            }
         }
 
         @Override
@@ -627,8 +630,39 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             return false;
         }
 
-        private AnimatedFloat blurPaintAlpha = new AnimatedFloat(0, this);
-        private Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Paint backgroundPaint;
+        private final Rect blurDrawableBounds = new Rect();
+        private final int[] locationTmp = new int[2];
+
+        /**
+         * The blurred snapshot is of the whole screen, the card shows its part under itself: the window moves without a
+         * layout of its content (the keyboard lifts it), so its place on the screen is checked before every frame.
+         */
+        private final ViewTreeObserver.OnPreDrawListener blurLocationListener = () -> {
+            if (blurDrawable != null) {
+                getLocationOnScreen(locationTmp);
+                if (locationTmp[0] != containerViewLocation[0] || locationTmp[1] != containerViewLocation[1]) {
+                    containerViewLocation[0] = locationTmp[0];
+                    containerViewLocation[1] = locationTmp[1];
+                    invalidate();
+                }
+            }
+            return true;
+        };
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (blurredBackground && !blurredNativeBackground) {
+                getViewTreeObserver().addOnPreDrawListener(blurLocationListener);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            getViewTreeObserver().removeOnPreDrawListener(blurLocationListener);
+            super.onDetachedFromWindow();
+        }
 
         @Override
         public void draw(Canvas canvas) {
@@ -649,24 +683,22 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                 }
 
-                // draw blur of background
-                float blurAlpha = blurPaintAlpha.set(blurPaint != null ? 1f : 0f);
-                if (blurPaint != null) {
-                    blurPaint.setAlpha((int) (0xFF * blurAlpha));
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, blurPaint);
+                if (blurDrawable != null) {
+                    blurDrawable.setRadius(r);
+                    blurDrawable.setSourceOffset(containerViewLocation[0], containerViewLocation[1]);
+                    // floored like the progress view's own layout, so the blur stays under it
+                    AndroidUtilities.rectTmp.roundOut(blurDrawableBounds);
+                    blurDrawableBounds.right = (int) AndroidUtilities.rectTmp.right;
+                    blurDrawableBounds.bottom = (int) AndroidUtilities.rectTmp.bottom;
+                    blurDrawable.setBounds(blurDrawableBounds);
+                    blurDrawable.draw(canvas);
+                } else {
+                    if (backgroundPaint == null) {
+                        backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    }
+                    backgroundPaint.setColor(backgroundColor);
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
                 }
-
-                // draw dim above blur
-                if (dimBlurPaint == null) {
-                    dimBlurPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    dimBlurPaint.setColor(ColorUtils.setAlphaComponent(0xff000000, (int) (0xFF * dimAlpha)));
-                }
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, dimBlurPaint);
-
-                // draw background
-                backgroundPaint.setColor(backgroundColor);
-                backgroundPaint.setAlpha((int) (backgroundPaint.getAlpha() * (blurAlpha * (blurOpacity - 1f) + 1f)));
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
             }
             super.draw(canvas);
         }
@@ -762,6 +794,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                     if (progressViewContainer != null && progressViewContainer.getBackground() instanceof ShapeDrawable) {
                         Theme.setDrawableColor(progressViewContainer.getBackground(), backgroundColor);
+                    }
+                    if (blurDrawable != null) {
+                        blurDrawable.updateColors();
                     }
                     if (containerView != null) {
                         containerView.invalidate();
@@ -1438,6 +1473,16 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             lastScreenWidth = AndroidUtilities.displaySize.x;
             params.width = getDialogWidth();
         }
+        if (setContent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // the dialog animates its content and the dim itself, see startEnterAnimation
+            animatesWindow = true;
+            windowContentView = rootView;
+            window.setWindowAnimations(R.style.DialogNoAnimation);
+            windowDim = (params.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0 ? params.dimAmount : 0f;
+            if (windowDim > 0f) {
+                params.dimAmount = 0f;
+            }
+        }
         if (customView == null || !checkFocusable || !canTextInput(customView)) {
             params.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else {
@@ -1463,28 +1508,48 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                 }
             } else {
-                AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
-                    if (bitmap == null) {
-                        return;
-                    }
-                    if (blurPaint == null) {
-                        blurPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    }
-                    blurBitmap = bitmap;
-                    blurShader = new BitmapShader(blurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    blurPaint.setShader(blurShader);
-                    blurMatrix = new Matrix();
-                    blurMatrix.postScale(8f, 8f);
-                    blurMatrix.postTranslate(-containerViewLocation[0], -containerViewLocation[1]);
-                    blurShader.setLocalMatrix(blurMatrix);
-                    containerView.invalidate();
-                }, 8);
+                prepareBlurSnapshot();
             }
         }
 
         window.setAttributes(params);
 
         return rootView;
+    }
+
+    /** The dialog's background at {@link #blurOpacity} over the dim, in one color over the blurred snapshot. */
+    private int getBlurTint() {
+        final int dimColor = ColorUtils.setAlphaComponent(0xFF000000, (int) (0xFF * dimAlpha));
+        return ColorUtils.compositeColors(Theme.multAlpha(backgroundColor, blurOpacity), dimColor);
+    }
+
+    /**
+     * Takes the blurred snapshot of the screen once on the CPU; the blur3 drawable draws it under the dialog with
+     * the dialog's tint (its background at {@link #blurOpacity} over the dim).
+     */
+    private void prepareBlurSnapshot() {
+        releaseBlurSnapshot();
+        final float downscale = 8f;
+        AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (bitmap == null) {
+                return;
+            }
+            blurSource = new GlassSourceBitmap();
+            blurSource.setBitmap(bitmap);
+            final Matrix matrix = new Matrix();
+            matrix.setScale(
+                (float) AndroidUtilities.displaySize.x / bitmap.getWidth(),
+                (float) (AndroidUtilities.displaySize.y + AndroidUtilities.statusBarHeight + AndroidUtilities.navigationBarHeight) / bitmap.getHeight());
+            blurSource.setMatrix(matrix);
+
+            blurDrawable = new BlurredBackgroundDrawableViewFactory(blurSource).create(containerView,
+                new BlurredBackgroundProviderBuilder(resourcesProvider)
+                    .setBackgroundColor((r, isDark) -> getBlurTint())
+                    .setShadowColor(0, 0)
+                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorBottom(0, 0));
+            containerView.invalidate();
+        }, downscale);
     }
 
     @NonNull
@@ -1548,6 +1613,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         backgroundColor = color;
         if (shadowDrawable != null) {
             shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
+        }
+        if (blurDrawable != null) {
+            blurDrawable.updateColors();
         }
     }
 
@@ -1714,6 +1782,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (cancelDialog != null) {
             cancelDialog.dismiss();
         }
+        if (!startExitAnimation()) {
+            dismissWindow();
+        }
+    }
+
+    private void dismissWindow() {
+        exiting = false;
+        AndroidUtilities.cancelRunOnUIThread(exitTimeout);
         try {
             super.dismiss();
         } catch (Throwable ignore) {
@@ -1721,12 +1797,239 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         AndroidUtilities.cancelRunOnUIThread(showRunnable);
 
-        if (blurShader != null && blurBitmap != null) {
-            blurBitmap.recycle();
-            blurShader = null;
-            blurPaint = null;
-            blurBitmap = null;
+        releaseBlurSnapshot();
+    }
+
+    /*
+     * The dialog's window has no animations of its own: the dialog plays the system's ones of dialogs itself
+     * (@android:anim/dialog_enter and dialog_exit) on its content, and the dim with them. The same for every dialog,
+     * with the keyboard open or not: on closing the window stays until the keyboard has gone down (as BottomSheet does),
+     * removed at once the system would take the keyboard away with the window's animation, scaled down and cut short.
+     * Android 11+ only, where the system does so; below it the window keeps the system's animations, the same ones
+     * (Android 6 doesn't draw the card's blurred background while the card itself is scaled).
+     */
+
+    /** The scale of the system's dialog animations, for config_activityDefaultDur; their alpha for config_activityShortDur. */
+    private static final float WINDOW_ANIMATION_SCALE = 0.9f;
+    private static final long WINDOW_ANIMATION_SCALE_DURATION = 220;
+    private static final long WINDOW_ANIMATION_ALPHA_DURATION = 150;
+    /** A missed end of an animation (the keyboard's, or the app is in the background) doesn't keep the window. */
+    private static final long EXIT_TIMEOUT = 500;
+
+    private boolean animatesWindow;
+    /** The window's content (the card, with the stars balance when it has one), faded in and out. */
+    private View windowContentView;
+    private float windowDim;
+    private AnimatorSet windowAnimator;
+    private ValueAnimator dimAnimator;
+    private boolean exiting, exitAnimationEnded, exitKeyboardHidden;
+    private final Runnable exitTimeout = this::dismissWindow;
+    /**
+     * The dim comes in once the window has taken the focus and started the input: a change of the window's attributes
+     * before it drops the forward navigation flag Dialog.show() adds, and with it the keyboard the window would show by
+     * itself for its focused field (SHOW_AUTO_EDITOR_FORWARD_NAV); the input starts after onWindowFocusChanged.
+     */
+    private boolean enterDimPending;
+    private final Runnable enterDimFallback = this::startEnterDim;
+    /** A window that never takes the focus still gets its dim. */
+    private static final long ENTER_DIM_FALLBACK = 500;
+
+    private void cancelWindowAnimation() {
+        if (windowAnimator != null) {
+            final AnimatorSet animator = windowAnimator;
+            windowAnimator = null;
+            animator.cancel();
         }
+        enterDimPending = false;
+        AndroidUtilities.cancelRunOnUIThread(enterDimFallback);
+        if (dimAnimator != null) {
+            final ValueAnimator animator = dimAnimator;
+            dimAnimator = null;
+            animator.cancel();
+        }
+    }
+
+    private void startEnterDim() {
+        if (!enterDimPending) {
+            return;
+        }
+        enterDimPending = false;
+        AndroidUtilities.cancelRunOnUIThread(enterDimFallback);
+        animateDim(windowDim);
+    }
+
+    private void animateDim(float dim) {
+        final Window window = getWindow();
+        if (window == null || windowDim <= 0f) {
+            return;
+        }
+        if (dimAnimator != null) {
+            dimAnimator.cancel();
+        }
+        // as long as the scale, easing in: the first frame comes late (the window's first draw, its focus), a curve
+        // fast at its start would put most of the dim into that one frame
+        final ValueAnimator animator = dimAnimator = ValueAnimator.ofFloat(window.getAttributes().dimAmount, dim);
+        animator.addUpdateListener(a -> {
+            if (dimAnimator == animator) {
+                window.setDimAmount((float) a.getAnimatedValue());
+            }
+        });
+        animator.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        animator.start();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && enterDimPending) {
+            AndroidUtilities.cancelRunOnUIThread(enterDimFallback);
+            AndroidUtilities.runOnUIThread(enterDimFallback);
+        }
+    }
+
+    private void startEnterAnimation() {
+        if (!animatesWindow || containerView == null || windowContentView == null) {
+            return;
+        }
+        final boolean fromExit = exiting;
+        exiting = false;
+        AndroidUtilities.cancelRunOnUIThread(exitTimeout);
+        cancelWindowAnimation();
+        if (!fromExit) {
+            containerView.setScaleX(WINDOW_ANIMATION_SCALE);
+            containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+            windowContentView.setAlpha(0f);
+        }
+        windowAnimator = createWindowAnimator(1f, 1f);
+        windowAnimator.start();
+        final View decor = getWindow() != null ? getWindow().peekDecorView() : null;
+        if (decor != null && decor.hasWindowFocus()) {
+            animateDim(windowDim);
+        } else {
+            enterDimPending = true;
+            AndroidUtilities.runOnUIThread(enterDimFallback, ENTER_DIM_FALLBACK);
+        }
+    }
+
+    private boolean startExitAnimation() {
+        if (!animatesWindow || containerView == null || windowContentView == null || !super.isShowing()) {
+            return false;
+        }
+        final Window window = getWindow();
+        final View decor = window != null ? window.peekDecorView() : null;
+        if (decor == null || !decor.isAttachedToWindow()) {
+            return false;
+        }
+        final Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity != null && (activity.isFinishing() || activity.isDestroyed())) {
+            return false;
+        }
+        cancelWindowAnimation();
+        exiting = true;
+        exitAnimationEnded = false;
+        exitKeyboardHidden = !(Build.VERSION.SDK_INT >= 30 && KeyboardHide.start(decor, () -> {
+            exitKeyboardHidden = true;
+            finishExitIfDone();
+        }));
+        final AnimatorSet animator = windowAnimator = createWindowAnimator(WINDOW_ANIMATION_SCALE, 0f);
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (windowAnimator == animator) {
+                    windowAnimator = null;
+                    exitAnimationEnded = true;
+                    finishExitIfDone();
+                }
+            }
+        });
+        animator.start();
+        animateDim(0f);
+        AndroidUtilities.runOnUIThread(exitTimeout, EXIT_TIMEOUT);
+        return true;
+    }
+
+    private void finishExitIfDone() {
+        if (exiting && exitAnimationEnded && exitKeyboardHidden) {
+            dismissWindow();
+        }
+    }
+
+    private AnimatorSet createWindowAnimator(float scale, float alpha) {
+        // decelerate_quint and decelerate_cubic of the system's animations
+        final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
+        final Interpolator alphaInterpolator = new DecelerateInterpolator(1.5f);
+        final ArrayList<Animator> animators = new ArrayList<>();
+        final ObjectAnimator scaleX = ObjectAnimator.ofFloat(containerView, View.SCALE_X, containerView.getScaleX(), scale);
+        final ObjectAnimator scaleY = ObjectAnimator.ofFloat(containerView, View.SCALE_Y, containerView.getScaleY(), scale);
+        scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+        scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+        animators.add(scaleX);
+        animators.add(scaleY);
+        final ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(windowContentView, View.ALPHA, windowContentView.getAlpha(), alpha);
+        alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(alphaInterpolator);
+        animators.add(alphaAnimator);
+        final AnimatorSet set = new AnimatorSet();
+        set.playTogether(animators);
+        return set;
+    }
+
+    @Override
+    public boolean isShowing() {
+        // closing, the window is still there for its animation
+        return super.isShowing() && !exiting;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
+        // closing: no second tap on a button
+        return exiting || super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(@NonNull KeyEvent event) {
+        return exiting || super.dispatchKeyEvent(event);
+    }
+
+    /** Hides the keyboard of the dialog's window, telling when it has gone down. */
+    @RequiresApi(30)
+    private static final class KeyboardHide {
+        static boolean start(View decor, Runnable onHidden) {
+            final android.view.WindowInsets insets = decor.getRootWindowInsets();
+            final android.view.WindowInsetsController controller = decor.getWindowInsetsController();
+            if (insets == null || controller == null || !insets.isVisible(android.view.WindowInsets.Type.ime())) {
+                return false;
+            }
+            decor.setWindowInsetsAnimationCallback(new android.view.WindowInsetsAnimation.Callback(android.view.WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+                @NonNull
+                @Override
+                public android.view.WindowInsets onProgress(@NonNull android.view.WindowInsets insets, @NonNull java.util.List<android.view.WindowInsetsAnimation> runningAnimations) {
+                    return insets;
+                }
+
+                @Override
+                public void onEnd(@NonNull android.view.WindowInsetsAnimation animation) {
+                    if ((animation.getTypeMask() & android.view.WindowInsets.Type.ime()) != 0) {
+                        decor.setWindowInsetsAnimationCallback(null);
+                        onHidden.run();
+                    }
+                }
+            });
+            controller.hide(android.view.WindowInsets.Type.ime());
+            return true;
+        }
+    }
+
+
+    private void releaseBlurSnapshot() {
+        if (blurSource != null) {
+            final Bitmap bitmap = blurSource.getBitmap();
+            blurSource.setBitmap(null);
+            if (bitmap != null) {
+                bitmap.recycle();
+            }
+            blurSource = null;
+        }
+        blurDrawable = null;
     }
 
     @Override

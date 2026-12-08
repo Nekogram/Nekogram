@@ -192,7 +192,6 @@ public class GiftMessageBottomSheet extends BottomSheet {
         commentView.shouldDrawBackground = false;
         containerView.setClipChildren(false);
         containerView.setClipToPadding(false);
-        commentView.allowBlur = false;
         commentView.forceSmoothKeyboard(true);
         commentView.setAllowStickersAndGifs(true, false, false);
         commentView.setForceShowSendButton(true, false);

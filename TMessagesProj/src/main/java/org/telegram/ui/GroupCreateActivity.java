@@ -770,7 +770,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
 
     private void drawBlurRect(Canvas canvas, RectF rect, Paint paint) {
         canvas.drawRect(rect, paint);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
+        if (!SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
             return;
         }
 

@@ -1623,6 +1623,7 @@ dependencies = [
  "tinyasr",
  "tinylid",
  "tlottie",
+ "twidget_client",
 ]
 
 [[package]]
@@ -1826,6 +1827,30 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "twidget_client"
+version = "0.1.0"
+dependencies = [
+ "twidget_filters",
+ "twidget_gesture",
+ "twidget_wire",
+]
+
+[[package]]
+name = "twidget_filters"
+version = "0.1.0"
+dependencies = [
+ "twidget_wire",
+]
+
+[[package]]
+name = "twidget_gesture"
+version = "0.1.0"
+
+[[package]]
+name = "twidget_wire"
+version = "0.1.0"
 
 [[package]]
 name = "typenum"

@@ -33,6 +33,7 @@ import java.util.concurrent.Executors;
 public final class DictationAsr {
 
     private static final String VAD_FILE = "silero_vad.onnx";
+    private static final String PAR_FILE = "tinypar.tpar"; // tinyasr 8: paragraphs of long transcriptions (~700 KB)
     private static final long VAD_BYTES = 2_300_000L; // until the server says (gzipped: less)
     private static final long UPDATE_CHECK_PERIOD = 24 * 60 * 60 * 1000L;
 
@@ -46,7 +47,10 @@ public final class DictationAsr {
         public volatile long bytes; // as downloaded (gzipped)
 
         private volatile long handle;
-        private int users;                                     // sessions / transcriptions running on `handle`
+        private long paraHandle; // a second copy with tinypar, for voice messages alone (see acquireParagraphs); under `this`
+        private boolean paraFailed; // the copy with tinypar couldn't load: not tried again until the files change
+        private final Object paraLoading = new Object();
+        private int users;                                     // sessions / transcriptions running on `handle` / `paraHandle`
         private final ArrayList<Long> retired = new ArrayList<>(); // replaced handles still in use
         private boolean loadStarted, downloading;
         private volatile float progress;
@@ -161,7 +165,7 @@ public final class DictationAsr {
         final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
         if (list != null) {
             for (TLRPC.TL_transcriptionModel e : list) {
-                if (e.languages.isEmpty() || e.languages.contains(DictationModels.LID) || e.languages.contains(DictationModels.VAD)) continue;
+                if (!DictationModels.isModel(e)) continue;
                 final String[] tags = e.languages.toArray(new String[0]);
                 String[] name = tags; // a downloaded file with these codes keeps its name (order)
                 for (String[] l : local) {
@@ -357,6 +361,20 @@ public final class DictationAsr {
 
     public static void setAutoDetect(boolean on) {
         prefs().edit().putBoolean("asr_auto", on).apply();
+    }
+
+    /** The speech settings' "Divide into paragraphs" (on by default): on-device transcriptions of voice messages longer than
+     *  300 characters, and dictations once they stop, come in paragraphs, tinypar's ("\n" / "\n\n" words). They run on a
+     *  copy of the model loaded with tinypar ({@link #acquireParagraphs}); captions (calls, stories) keep the plain one. */
+    public static boolean isParagraphs() {
+        return prefs().getBoolean("asr_paragraphs", true);
+    }
+
+    public static void setParagraphs(boolean on) {
+        if (on == isParagraphs()) return;
+        prefs().edit().putBoolean("asr_paragraphs", on).apply();
+        if (on && anyDownloaded()) downloadPara(true); // asked for: on any network (the next transcription takes it)
+        if (!on) dropParagraphs();
     }
 
     /** Betas, for debugging (the speech settings' "Show Detected Languages", off by default): a dictation shows
@@ -650,7 +668,8 @@ public final class DictationAsr {
         if (m == null || !isDownloaded(m)) return false;
         final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
         return DictationModels.hasUpdate(DictationModels.find(list, m.tags), new File(dir(), m.file()))
-            || DictationModels.hasUpdate(DictationModels.find(list, DictationModels.VAD), new File(dir(), VAD_FILE));
+            || DictationModels.hasUpdate(DictationModels.find(list, DictationModels.VAD), new File(dir(), VAD_FILE))
+            || isParagraphs() && DictationModels.hasUpdate(DictationModels.find(list, DictationModels.PAR), new File(dir(), PAR_FILE));
     }
 
     /** From the settings: the newer files of {@code m} now, on any network (the old ones serve until replaced). */
@@ -680,6 +699,7 @@ public final class DictationAsr {
                     }
                     m.handle = 0;
                 }
+                retireParagraphs(m);
                 m.loadStarted = false;
             }
             synchronized (m.requestedLangs) {
@@ -698,7 +718,7 @@ public final class DictationAsr {
         e.apply();
         DictationModels.forgetAll();
         rebuildModels(); // the ones only the files kept go
-        FileLog.d("Dictation: tinyasr: models, VAD and tinylid deleted");
+        FileLog.d("Dictation: tinyasr: models, VAD, tinypar and tinylid deleted");
         changed();
     }
 
@@ -941,7 +961,11 @@ public final class DictationAsr {
         final boolean have = isDownloaded(m);
         if (have) preload(m);
         if (!have && !DictationModels.canAutoDownload()) return; // auto-download off: only a download asked for
-        if (!have || due) download(m, false);
+        if (!have || due) {
+            download(m, false);
+        } else if (isParagraphs() && !new File(dir(), PAR_FILE).exists() && DictationModels.canAutoDownload()) {
+            downloadPara(false); // tinypar came to the server after the model
+        }
     }
 
     /** {@code ready} once {@code m} is loaded (at once if it is), downloading it first when it is missing. */
@@ -987,7 +1011,7 @@ public final class DictationAsr {
         final long t0 = SystemClock.elapsedRealtime();
         final File asr = new File(dir(), m.file()), vad = new File(dir(), VAD_FILE);
         try {
-            final long h = nativeLoad(asr.getAbsolutePath(), vad.getAbsolutePath());
+            final long h = nativeLoad(asr.getAbsolutePath(), vad.getAbsolutePath(), null);
             if (h == 0) {
                 FileLog.e("Dictation: tinyasr: " + m.name + " rejected (" + asr.length() + " + " + vad.length() + " bytes)");
                 // corrupt or from an incompatible version: downloaded again next time
@@ -1011,6 +1035,7 @@ public final class DictationAsr {
                         nativeFree(old);
                     }
                 }
+                retireParagraphs(m); // from the old files: the next transcription loads the new ones
             }
             FileLog.d("Dictation: tinyasr: " + m.name + " loaded in " + (SystemClock.elapsedRealtime() - t0) + " ms");
             notifyReady(m, true);
@@ -1030,6 +1055,7 @@ public final class DictationAsr {
         if (!new File(dir(), VAD_FILE).exists()) missingStart(VAD_FILE, DictationModels.size(DictationModels.VAD) > 0 ? DictationModels.size(DictationModels.VAD) : VAD_BYTES);
         if (!new File(dir(), m.file()).exists()) missingStart(m.file(), m.bytes);
         changed();
+        downloadPara(update); // beside, not waited for: only voice messages and dictation use it
         downloader.execute(() -> {
             boolean ok = true, changed = false;
             dir().mkdirs();
@@ -1088,6 +1114,84 @@ public final class DictationAsr {
         }
     }
 
+    /** tinypar's file (on {@link #vadDownloader}: never fetched twice at once), when paragraphs are on and the server has
+     *  it; a new one replaces the copies loaded with the old. {@code update}: a newer file replaces it on any network. */
+    private static void downloadPara(boolean update) {
+        if (!isParagraphs()) return;
+        vadDownloader.execute(() -> {
+            if (!isParagraphs()) return;
+            final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.list(), DictationModels.PAR);
+            if (entry == null) return; // not on the server (an older tinyasr's list): no paragraphs
+            dir().mkdirs();
+            if (DictationModels.download(entry, new File(dir(), PAR_FILE), update, null) > 0) dropParagraphs();
+        });
+    }
+
+    /** The copies with tinypar go (freed once no transcription runs on them): paragraphs turned off, or a new tinypar. */
+    private static void dropParagraphs() {
+        for (Model m : models()) {
+            synchronized (m) {
+                retireParagraphs(m);
+            }
+        }
+    }
+
+    /** Under {@code m}'s lock. */
+    private static void retireParagraphs(Model m) {
+        if (m.paraHandle != 0) {
+            if (m.users > 0) {
+                m.retired.add(m.paraHandle);
+            } else {
+                nativeFree(m.paraHandle);
+            }
+            m.paraHandle = 0;
+        }
+        m.paraFailed = false;
+    }
+
+    /**
+     * A voice message's transcription or a dictation: the copy of {@code m} with tinypar (loaded on this thread the first time, then kept
+     * beside the plain one), when paragraphs are on and tinypar is here; else, or when it can't load, the plain one
+     * ({@link #acquire}). The plain one must be loaded (whenReady): its files are known good then. Released with
+     * {@link #release}.
+     */
+    private static long acquireParagraphs(Model m) {
+        if (!isParagraphs() || !new File(dir(), PAR_FILE).exists()) return acquire(m);
+        synchronized (m.paraLoading) { // one load at a time; the plain handle stays free to take meanwhile
+            boolean load;
+            synchronized (m) {
+                load = m.paraHandle == 0 && !m.paraFailed && m.handle != 0;
+            }
+            if (load) {
+                final long t0 = SystemClock.elapsedRealtime();
+                long h = 0;
+                try {
+                    h = nativeLoad(new File(dir(), m.file()).getAbsolutePath(), new File(dir(), VAD_FILE).getAbsolutePath(), new File(dir(), PAR_FILE).getAbsolutePath());
+                } catch (Throwable e) {
+                    FileLog.e("Dictation: tinyasr: load with tinypar failed", e);
+                }
+                synchronized (m) {
+                    if (h == 0) {
+                        m.paraFailed = true;
+                        FileLog.e("Dictation: tinyasr: " + m.name + " with tinypar rejected: no paragraphs");
+                    } else if (m.paraHandle == 0 && m.handle != 0 && isParagraphs()) {
+                        m.paraHandle = h;
+                        FileLog.d("Dictation: tinyasr: " + m.name + " with tinypar loaded in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+                    } else {
+                        nativeFree(h); // deleted or turned off meanwhile
+                    }
+                }
+            }
+            synchronized (m) {
+                if (m.paraHandle != 0) {
+                    m.users++;
+                    return m.paraHandle;
+                }
+            }
+        }
+        return acquire(m);
+    }
+
     private static long acquire(Model m) {
         synchronized (m) {
             if (m.handle != 0) m.users++;
@@ -1140,6 +1244,7 @@ public final class DictationAsr {
         private volatile int[] uiTimes;
         private Snapshot uiSnapshot;
         private int timeOffsetMs;
+        private int restoredLen, restoredTimes; // the restored text's chars / timings: before what this session's tinyasr heard
         private String partial = "";
         private int partialOpen; // [DICT-DRAFT] chars of partial from the second pass
         private boolean partialJoin;
@@ -1166,6 +1271,8 @@ public final class DictationAsr {
                 uiSnapshot = restore;
                 readPos = restore.pos;
             }
+            restoredLen = committed.length();
+            restoredTimes = commitTimes.size();
         }
 
         public Snapshot snapshot() {
@@ -1204,7 +1311,8 @@ public final class DictationAsr {
         private void run(int from) {
             timeOffsetMs = from / BYTES_PER_MS;
             if (committed.length() > 0) post(null);
-            final long m = acquire(model);
+            // with paragraphs on: the copy of the model with tinypar (the first time loaded here, the audio waiting for it)
+            final long m = acquireParagraphs(model);
             if (m == 0) {
                 post(finished);
                 return;
@@ -1335,6 +1443,14 @@ public final class DictationAsr {
                             changed = true;
                             break;
                         }
+                        case "replace": {
+                            // at finish, with tinypar: all the session's words again, in paragraphs (over 300 chars)
+                            committed.setLength(restoredLen);
+                            while (commitTimes.size() > restoredTimes) commitTimes.remove(commitTimes.size() - 1);
+                            appendWords(committed, e.optJSONArray("words"), commitTimes, timeOffsetMs);
+                            changed = true;
+                            break;
+                        }
                         case "language": {
                             final String lang = e.optString("lang");
                             FileLog.d("Dictation: tinyasr: language → " + lang);
@@ -1456,6 +1572,10 @@ public final class DictationAsr {
         }
     }
 
+    private static boolean isBreak(String text) {
+        return "\n".equals(text) || "\n\n".equals(text);
+    }
+
     /** {@code text} then {@code more}: space-separated, unless {@code join} (see Session.Listener). */
     public static String concat(String text, String more, boolean join) {
         return text.isEmpty() ? more : more.isEmpty() ? text : join ? text + more : text + " " + more;
@@ -1469,7 +1589,8 @@ public final class DictationAsr {
     }
 
     /** Appends the words, space-separated (none before a word with "join": a Khmer syllable); with {@code timings}: char
-     *  start, char end, start ms, end ms of each. */
+     *  start, char end, start ms, end ms of each. tinypar's line / paragraph breaks ("\n", "\n\n" words, joined on both
+     *  sides) go in as they are, without timings. */
     private static void appendWords(StringBuilder out, JSONArray words, ArrayList<Integer> timings) {
         appendWords(out, words, timings, 0);
     }
@@ -1480,6 +1601,10 @@ public final class DictationAsr {
             final JSONObject w = words.optJSONObject(i);
             final String text = w != null ? w.optString("text") : "";
             if (text.isEmpty()) continue;
+            if (isBreak(text)) {
+                if (out.length() > 0) out.append(text);
+                continue;
+            }
             if (out.length() > 0 && !w.optBoolean("join")) out.append(' ');
             if (timings != null) {
                 timings.add(out.length());
@@ -1625,7 +1750,7 @@ public final class DictationAsr {
                     }
                     new Thread(() -> {
                         try {
-                            transcribe(pcm, r, listener, cancelled);
+                            transcribe(pcm, r, listener, cancelled, true);
                         } catch (Throwable e) {
                             FileLog.e("Dictation: tinyasr: transcription failed", e);
                             AndroidUtilities.runOnUIThread(() -> {
@@ -1667,7 +1792,7 @@ public final class DictationAsr {
             }
             new Thread(() -> {
                 try {
-                    transcribe(pcm, route, listener, cancelled);
+                    transcribe(pcm, route, listener, cancelled, false); // captions: the plain model, no paragraphs
                 } catch (Throwable e) {
                     FileLog.e("Dictation: tinyasr: transcription failed", e);
                     AndroidUtilities.runOnUIThread(() -> {
@@ -1709,10 +1834,12 @@ public final class DictationAsr {
         return r;
     }
 
-    private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled) {
+    /** {@code paragraphs}: a voice message's text, on the copy of the model with tinypar when there is one
+     *  ({@link #acquireParagraphs}); else (a story's captions) the plain model. */
+    private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled, boolean paragraphs) {
         pinToFastCores();
         final Model model = route.model;
-        final long m = acquire(model);
+        final long m = paragraphs ? acquireParagraphs(model) : acquire(model);
         final long t0 = SystemClock.elapsedRealtime();
         final long f = m == 0 ? 0 : nativeFileNew(m, pcm, model.codes(route.langs), beam());
         if (f == 0) {
@@ -1785,7 +1912,8 @@ public final class DictationAsr {
     }
 
     private static native void nativePinFast();
-    private static native long nativeLoad(String asrPath, String vadPath);
+    /** {@code paraPath}: tinypar's file, or null (no paragraphs). */
+    private static native long nativeLoad(String asrPath, String vadPath, String paraPath);
     private static native void nativeFree(long models);
     private static native int nativeVersion();
     /** The loaded models' language codes (tinyasr 3: the file names them), in its order. */

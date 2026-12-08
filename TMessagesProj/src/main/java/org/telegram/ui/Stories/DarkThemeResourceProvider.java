@@ -26,9 +26,6 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
     ColorFilter animatedEmojiColorFilter;
 
     public DarkThemeResourceProvider() {
-        sparseIntArray.put(Theme.key_chat_BlurAlpha, -1308622848);
-        sparseIntArray.put(Theme.key_chat_BlurAlphaSlow, -1056964608);
-
         sparseIntArray.put(Theme.key_statisticChartSignature, -1214008894);
         sparseIntArray.put(Theme.key_statisticChartSignatureAlpha, -1946157057);
         sparseIntArray.put(Theme.key_statisticChartHintLine, 452984831);

@@ -73,8 +73,25 @@ public class PillBulletinLayout extends Bulletin.Layout {
         image.playAnimation();
     }
 
+    // [NEWS-ADD-CHATS] hug the icon + text instead of the fixed 304 width
+    private boolean hugContent;
+    public PillBulletinLayout setHugContent(boolean hug) {
+        hugContent = hug;
+        if (hug) {
+            content.setPadding(dp(14), 0, dp(16), 0);
+            ((LinearLayout.LayoutParams) textView.getLayoutParams()).leftMargin = dp(10);
+        }
+        requestLayout();
+        return this;
+    }
+
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = Math.min(dp(304), Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - dp(24)));
+        if (hugContent) {
+            final int textWidth = (int) Math.ceil(android.text.Layout.getDesiredWidth(textView.getText(), textView.getPaint()));
+            final int hug = getPaddingLeft() + getPaddingRight() + content.getPaddingLeft() + content.getPaddingRight() + dp(24) + ((LinearLayout.LayoutParams) textView.getLayoutParams()).leftMargin + textWidth;
+            width = Math.min(width, hug);
+        }
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(56), MeasureSpec.EXACTLY));
     }
 
@@ -125,11 +142,24 @@ public class PillBulletinLayout extends Bulletin.Layout {
         blurredContent.recycle();
         Bulletin.Layout.IN_OUT_OFFSET_Y.setValue(this, 0);
         if (start != null) start.run();
-        animator = ValueAnimator.ofFloat(0, entering ? 320 : 180);
-        animator.setDuration(entering ? 320 : 180);
+        // [NEWS-ADD-CHATS] a hugging toast appears whole, fading and scaling in
+        final boolean appearWhole = entering && hugContent;
+        animator = ValueAnimator.ofFloat(0, appearWhole ? 220 : entering ? 320 : 180);
+        animator.setDuration(appearWhole ? 220 : entering ? 320 : 180);
         animator.setInterpolator(null);
         animator.addUpdateListener(animation -> {
             float ms = (float) animation.getAnimatedValue();
+            if (appearWhole) {
+                final float t = 1f - (float) Math.pow(1f - clamp(ms / 220), 3);
+                widthProgress = heightProgress = contentProgress = 1f;
+                backgroundAlpha = 1f;
+                setAlpha(t);
+                setScaleX(.92f + .08f * t);
+                setScaleY(.92f + .08f * t);
+                if (update != null) update.accept(0f);
+                invalidate();
+                return;
+            }
             if (entering) {
                 if (ms <= 200) {
                     float t = clamp(ms / 200);
@@ -161,8 +191,18 @@ public class PillBulletinLayout extends Bulletin.Layout {
                 if (end != null) end.run();
             }
         });
-        if (entering) {
+        if (appearWhole) {
+            widthProgress = heightProgress = contentProgress = backgroundAlpha = 1;
+            setAlpha(0f);
+            setScaleX(.92f);
+            setScaleY(.92f);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRenderEffect(null);
+        } else if (entering) {
             widthProgress = heightProgress = contentProgress = backgroundAlpha = 0;
+        } else {
+            setAlpha(1f);
+            setScaleX(1f);
+            setScaleY(1f);
         }
         animator.start();
     }

@@ -3302,7 +3302,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             }
             canvas.save();
             SpoilerEffect.clipOutCanvas(canvas, spoilers);
-            SpoilerEffect.layoutDrawMaybe(textLayout, canvas);
+            textLayout.draw(canvas);
             if (delegate == null || delegate.canDrawOutboundsContent()) {
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, textLayout, animatedEmojiStack, 0, spoilers, 0, 0, 0, 1f, textLayout == null ? null : getAdaptiveEmojiColorFilter(textLayout.getPaint().getColor()));
             }
@@ -3324,7 +3324,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             }
             canvas.save();
             SpoilerEffect.clipOutCanvas(canvas, spoilers);
-            SpoilerEffect.layoutDrawMaybe(titleLayout, canvas);
+            titleLayout.draw(canvas);
             if (delegate == null || delegate.canDrawOutboundsContent()) {
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, titleLayout, animatedEmojiStack, 0, spoilers, 0, 0, 0, 1f, textLayout == null ? null : getAdaptiveEmojiColorFilter(textLayout.getPaint().getColor()));
             }
@@ -3459,14 +3459,14 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         canvas.save();
                         canvas.scale(s, s, giftRectSize / 2f, settingWallpaperLayout.getHeight() / 2f);
                         canvas.translate((giftRectSize - settingWallpaperLayout.getWidth()) / 2f, 0);
-                        SpoilerEffect.layoutDrawMaybe(settingWallpaperLayout, canvas);
+                        settingWallpaperLayout.draw(canvas);
                         canvas.restore();
 
                         canvas.save();
                         canvas.translate(0, settingWallpaperLayout.getHeight() + dp(4));
                         canvas.scale(s, s, giftRectSize / 2f, settingWallpaperProgressTextLayout.getHeight() / 2f);
                         canvas.translate((giftRectSize - settingWallpaperProgressTextLayout.getWidth()) / 2f, 0);
-                        SpoilerEffect.layoutDrawMaybe(settingWallpaperProgressTextLayout, canvas);
+                        settingWallpaperProgressTextLayout.draw(canvas);
                         canvas.restore();
 
 
@@ -3480,7 +3480,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
                         canvas.save();
                         canvas.translate((giftRectSize - settingWallpaperProgressTextLayout.getWidth()) / 2.f, settingWallpaperLayout.getHeight() + dp(4));
-                        SpoilerEffect.layoutDrawMaybe(settingWallpaperProgressTextLayout, canvas);
+                        settingWallpaperProgressTextLayout.draw(canvas);
                         canvas.restore();
                     }
                 } else if (giftPremiumText != null) {

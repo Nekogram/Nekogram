@@ -20,6 +20,7 @@ tinyasr = { path = "../tinyasr", default-features = false, features = ["std", "c
 tinylid = { path = "../tinylid", default-features = false, features = ["std", "c-api"] }
 gram-wallet = { path = "../gram-wallet" }
 mtproto-ffi = { path = "../mtproto-engine/crates/mtproto-ffi" }
+twidget_client = { path = "../twidget/client" }
 
 [profile.release]
 opt-level = 3

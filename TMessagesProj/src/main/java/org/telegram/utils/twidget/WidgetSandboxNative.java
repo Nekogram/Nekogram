@@ -25,8 +25,6 @@ final class WidgetSandboxNative {
     // The widget-independent half of the next session's validator, made now (tens of ms on a phone): a process kept
     // ready for a widget calls it while it waits, and `create` with the same bundles then takes it over.
     static native void prepare(byte[] directory);
-    /** Starts `count` threads for sessions to take later (twidget-bridge.cpp); the number waiting after. */
-    static native int reserveThreads(int count);
 
     static native void destroy(long session);
 
