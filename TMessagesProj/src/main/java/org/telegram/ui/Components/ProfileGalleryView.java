@@ -1443,7 +1443,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         }
     }
 
-    private class AvatarImageView extends BackupImageView implements SizeNotifierFrameLayout.IViewWithInvalidateCallback {
+    private class AvatarImageView extends BackupImageView implements IViewWithInvalidateCallback {
 
         private final int radialProgressSize = AndroidUtilities.dp(64f);
 

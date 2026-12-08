@@ -17,6 +17,7 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +46,8 @@ public class PkPassLoader {
         }
     };
     private static final HashMap<Long, ArrayList<Runnable>> pending = new HashMap<>();
+    /** load() called again while a parse was pending: the file may have appeared after that parse looked for it */
+    private static final HashSet<Long> recheck = new HashSet<>();
 
     private static int bytes(Bitmap bitmap) {
         return bitmap == null ? 0 : bitmap.getAllocationByteCount();
@@ -104,6 +107,7 @@ public class PkPassLoader {
             if (onDone != null) {
                 callbacks.add(onDone);
             }
+            recheck.add(id);
             return;
         }
         callbacks = new ArrayList<>();
@@ -133,7 +137,19 @@ public class PkPassLoader {
                 }
             }
             if (file == null) {
-                AndroidUtilities.runOnUIThread(() -> pending.remove(id));
+                AndroidUtilities.runOnUIThread(() -> {
+                    ArrayList<Runnable> list = pending.remove(id);
+                    if (recheck.remove(id)) {
+                        // e.g. the download finished while this parse was looking for the file
+                        if (list == null || list.isEmpty()) {
+                            load(account, messageObject, null);
+                        } else {
+                            for (Runnable r : list) {
+                                load(account, messageObject, r);
+                            }
+                        }
+                    }
+                });
                 return;
             }
             PkPass result;
@@ -165,6 +181,7 @@ public class PkPassLoader {
                     // not a pass, or too large for the cache: parsing it again would loop
                     failed.put(id, Boolean.TRUE);
                 }
+                recheck.remove(id);
                 ArrayList<Runnable> list = pending.remove(id);
                 if (list != null) {
                     for (Runnable r : list) {

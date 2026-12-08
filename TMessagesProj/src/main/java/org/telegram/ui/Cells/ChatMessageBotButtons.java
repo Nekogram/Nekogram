@@ -34,7 +34,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.ColoredImageSpan;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.Stars.StarsIntroActivity;
 
@@ -336,9 +335,6 @@ class ChatMessageBotButtons {
     }
 
     void drawButtons(Canvas canvas, ArrayList<BotButton> botButtons, int alpha) {
-        if (SizeNotifierFrameLayout.drawingBlur) {
-            return;
-        }
         final int widthForButtons = cell.getWidthForButtons();
         int addX;
         if (cell.currentMessageObject != null && cell.currentMessageObject.isOutOwner()) {

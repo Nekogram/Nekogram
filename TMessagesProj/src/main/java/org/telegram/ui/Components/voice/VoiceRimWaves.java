@@ -16,63 +16,66 @@ import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.os.Build;
 
+import org.intellij.lang.annotations.Language;
 import org.telegram.messenger.AndroidUtilities;
 
 public final class VoiceRimWaves {
 
+    @Language("AGSL")
     private static final String SHADER =
-        "uniform float2 uSize;\n" +
-        "uniform float2 uOrigin;\n" +
-        "uniform float uRadius;\n" +
-        "uniform float uDp;\n" +
-        "uniform float uTime;\n" +
-        "uniform float uK;\n" +
-        "uniform float uLv;\n" +
-        "uniform float uB;\n" +   // [VOICE-RIM-FOLLOW] the button's x (island centre = 0): the light follows it on a slide
-
-        "uniform float3 uC0;\n" +
-        "uniform float3 uC1;\n" +
-        "uniform float3 uC2;\n" +
-        "float sdRound(float2 p, float2 b, float r) {\n" +
-        "  float2 q = abs(p) - b + r;\n" +
-        "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
-        "}\n" +
+        """
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float uRadius;
+        uniform float uDp;
+        uniform float uTime;
+        uniform float uK;
+        uniform float uLv;
+        uniform float uB;  // [VOICE-RIM-FOLLOW] the button's x (island centre = 0): the light follows it on a slide
+        uniform float3 uC0;
+        uniform float3 uC1;
+        uniform float3 uC2;
+        float sdRound(float2 p, float2 b, float r) {
+            float2 q = abs(p) - b + r;
+            return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        }
         // blue ↔ cyan along the path, a short violet accent drifting through
-        "float3 pal(float x) {\n" +
-        "  float3 c = mix(uC0, uC1, 0.5 + 0.5 * sin(6.2832 * x));\n" +
-        "  float v = fract(x * 0.37 + uTime * 0.03) - 0.5;\n" +
-        "  return mix(c, uC2, 0.8 * exp(-v * v / 0.0072));\n" +
-        "}\n" +
-        "half4 main(float2 fc) {\n" +
-        "  float2 hs = uSize * 0.5;\n" +
-        "  float2 p = fc - (uOrigin + hs);\n" +
-        "  float R = min(uRadius, hs.y);\n" +
-        "  float d = sdRound(p, hs, R);\n" +   // > 0 outside
-        "  if (abs(d) > 24.0 * uDp) return half4(0.0);\n" +   // [VOICE-RIM-NEAR-GLOW] the wider glow fits
-        "  float cr = hs.x - R;\n" +
-        "  float s0 = p.x > cr ? R * atan(abs(p.y), p.x - cr) : R * 1.5708 + (cr - p.x);\n" +
-        // [VOICE-RIM-FOLLOW] user 11-25: sliding the button left bared the right end's hot cap (it sits under the button
-        // at rest): distances are measured from the button; right of it the light dies fast
-        "  float sb = uB >= cr ? 0.0 : R * 1.5708 + (cr - uB);\n" +
-        "  float s = s0 >= sb ? s0 - sb : (sb - s0) * 3.0;\n" +
-        "  float L = uSize.x;\n" +
-        "  float fadeLen = (0.55 + 0.15 * uLv) * L;\n" +
-        "  float decay = 1.0 - smoothstep(0.0, fadeLen, s);\n" +
-        // [VOICE-RIM-NEAR] proximity to the button: 1 at the right end → 0 at 30 % of the length; the far part is unchanged
-        "  float pn = 1.0 - smoothstep(0.0, 0.4 * L, s);\n" +   // [VOICE-RIM-NEAR-GLOW] 0.3 → 0.4 of the length
-        "  float2 hp = p - float2(min(uB, hs.x), 0.0);\n" +
-        "  float halo = (0.18 + 0.4 * uLv) * exp(-dot(hp, hp) / (196.0 * uDp * uDp));\n" +   // [VOICE-RIM-NEAR-GLOW] 14 dp halo, present even when quiet (was 0.25·lv, 10 dp)   // 10 dp soft halo on the button side
-        "  if (decay <= 0.0 && halo < 0.002) return half4(0.0);\n" +
-        "  float ad = abs(d);\n" +
-        "  float core = exp(-ad / ((0.75 + 0.35 * pn) * uDp));\n" +             // 1.5 → 2.2 dp core near the button
-        "  float glow = (0.3 + 0.45 * pn) * exp(-ad / ((2.0 + 3.0 * pn) * uDp));\n" +   // [VOICE-RIM-NEAR-GLOW] 4 → 10 dp, 0.3 → 0.75 near the button // 4 → 7 dp glow, 0.3 → 0.5
-        "  float a = min(1.0, core + glow) * max(decay, 0.0) * (0.2 + 0.25 * pn + (0.8 - 0.25 * pn) * uLv) * (1.0 + 0.9 * pn) * uK;\n" +   // [VOICE-RIM-NEAR-GLOW] near the button it glows even at a quiet level
-        "  a += halo * uK;\n" +
-        "  float3 col = pal(s / max(fadeLen, 1.0) * 0.6 + uTime * 0.04);\n" +
-        // no white-out: the added light's brightest channel stays ≤ 0.85, so a clip keeps the palette hue
-        "  a = min(a, 0.85 / max(max(col.r, col.g), max(col.b, 0.001)));\n" +
-        "  return half4(half3(col * a), half(a));\n" +
-        "}\n";
+        float3 pal(float x) {
+            float3 c = mix(uC0, uC1, 0.5 + 0.5 * sin(6.2832 * x));
+            float v = fract(x * 0.37 + uTime * 0.03) - 0.5;
+            return mix(c, uC2, 0.8 * exp(-v * v / 0.0072));
+        }
+        half4 main(float2 fc) {
+            float2 hs = uSize * 0.5;
+            float2 p = fc - (uOrigin + hs);
+            float R = min(uRadius, hs.y);
+            float d = sdRound(p, hs, R);  // > 0 outside
+            if (abs(d) > 24.0 * uDp) return half4(0.0);  // [VOICE-RIM-NEAR-GLOW] the wider glow fits
+            float cr = hs.x - R;
+            float s0 = p.x > cr ? R * atan(abs(p.y), p.x - cr) : R * 1.5708 + (cr - p.x);
+            // [VOICE-RIM-FOLLOW] user 11-25: sliding the button left bared the right end's hot cap (it sits under the button
+            // at rest): distances are measured from the button; right of it the light dies fast
+            float sb = uB >= cr ? 0.0 : R * 1.5708 + (cr - uB);
+            float s = s0 >= sb ? s0 - sb : (sb - s0) * 3.0;
+            float L = uSize.x;
+            float fadeLen = (0.55 + 0.15 * uLv) * L;
+            float decay = 1.0 - smoothstep(0.0, fadeLen, s);
+            // [VOICE-RIM-NEAR] proximity to the button: 1 at the right end → 0 at 30 % of the length; the far part is unchanged
+            float pn = 1.0 - smoothstep(0.0, 0.4 * L, s);  // [VOICE-RIM-NEAR-GLOW] 0.3 → 0.4 of the length
+            float2 hp = p - float2(min(uB, hs.x), 0.0);
+            float halo = (0.18 + 0.4 * uLv) * exp(-dot(hp, hp) / (196.0 * uDp * uDp));  // [VOICE-RIM-NEAR-GLOW] 14 dp halo, present even when quiet (was 0.25·lv, 10 dp)   // 10 dp soft halo on the button side
+            if (decay <= 0.0 && halo < 0.002) return half4(0.0);
+            float ad = abs(d);
+            float core = exp(-ad / ((0.75 + 0.35 * pn) * uDp));  // 1.5 → 2.2 dp core near the button
+            float glow = (0.3 + 0.45 * pn) * exp(-ad / ((2.0 + 3.0 * pn) * uDp));  // [VOICE-RIM-NEAR-GLOW] 4 → 10 dp, 0.3 → 0.75 near the button // 4 → 7 dp glow, 0.3 → 0.5
+            float a = min(1.0, core + glow) * max(decay, 0.0) * (0.2 + 0.25 * pn + (0.8 - 0.25 * pn) * uLv) * (1.0 + 0.9 * pn) * uK;  // [VOICE-RIM-NEAR-GLOW] near the button it glows even at a quiet level
+            a += halo * uK;
+            float3 col = pal(s / max(fadeLen, 1.0) * 0.6 + uTime * 0.04);
+            // no white-out: the added light's brightest channel stays ≤ 0.85, so a clip keeps the palette hue
+            a = min(a, 0.85 / max(max(col.r, col.g), max(col.b, 0.001)));
+            return half4(half3(col * a), half(a));
+        }
+        """;
 
     /** blue, cyan, mid blue (the record gem's Night mesh palette, VoiceGem.MESH_NIGHT[0..2] in Anim; inlined: no gem here) */
     private static final int[] PAL = {0xFF2F6BFF, 0xFF33C2FF, 0xFF4A9BFF};
@@ -132,6 +135,7 @@ public final class VoiceRimWaves {
     /** {@code buttonShift}: the record button's offset from its resting place (px, ≤ 0 on a slide to cancel) */
     public void draw(Canvas canvas, RectF island, float radius, float k, float level, long now, float buttonShift) {
         if (shader == null || Build.VERSION.SDK_INT < 33 || k <= .003f || island.width() <= 0) return;
+        if (!canvas.isHardwareAccelerated()) return; // software canvases (e.g. blur snapshots) throw on RuntimeShader
         final float dp = AndroidUtilities.density;
         final float t = ((now - t0) % 3_600_000L) / 1000f;
         final RuntimeShader s = (RuntimeShader) shader;

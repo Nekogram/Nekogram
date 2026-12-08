@@ -3807,13 +3807,15 @@ public class StarsController {
                 request = req;
             }
             final int[] reqId = new int[1];
+            // the own user, the owner of the gifts, may come as it was before an own change on its way meanwhile
+            final int selfStateVersion = MessagesController.getInstance(currentAccount).getSelfStateVersion();
             reqId[0] = currentRequestId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (reqId[0] != currentRequestId) return;
                 loading = false;
                 currentRequestId = -1;
                 if (res instanceof TL_stars.TL_payments_savedStarGifts) {
                     final TL_stars.TL_payments_savedStarGifts rez = (TL_stars.TL_payments_savedStarGifts) res;
-                    MessagesController.getInstance(currentAccount).putUsers(rez.users, false);
+                    MessagesController.getInstance(currentAccount).putUsers(rez.users, false, selfStateVersion);
                     MessagesController.getInstance(currentAccount).putChats(rez.chats, false);
 
                     if (first) {

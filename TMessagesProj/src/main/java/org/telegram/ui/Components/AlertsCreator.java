@@ -916,6 +916,8 @@ public class AlertsCreator {
     }
 
     public static void createSimpleTextInputAlert(Context context, BaseFragment fragment, final String title, final String info, final String hint, final String name, int maxLength, String positiveButton, Theme.ResourcesProvider resourcesProvider, MessagesStorage.StringCallback whenDone) {
+        // the field is in the dialog, not over the content the provider may colour
+        resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
         final Activity activity = AndroidUtilities.findActivity(context);
         final View currentFocus = activity != null ? activity.getCurrentFocus() : null;
 

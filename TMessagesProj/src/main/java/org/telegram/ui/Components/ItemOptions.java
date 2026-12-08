@@ -78,6 +78,7 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.UserCell;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
@@ -168,6 +169,25 @@ public class ItemOptions {
 
     public ItemOptions setLongPressSelectionEnabled(boolean enabled) {
         longPressSelectionEnabled = enabled;
+        return this;
+    }
+
+    private BlurredBackgroundColorProvider menuGlassColors;
+
+    private static void addMenuGlassPadding(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
+        layout.setEdgeRowsInset(dp(5));
+    }
+
+    /**
+     * The look of the glass header's menus (SimpleActionBarMenuOverlay): their colours and radius and the light dim, on
+     * the glass of what is under the menu.
+     */
+    public ItemOptions setMenuGlassLook(BlurredBackgroundColorProvider colors) {
+        menuGlassColors = colors;
+        blurForMenu = colors != null;
+        if (colors != null) {
+            dimAlpha = 0x1A;
+        }
         return this;
     }
 
@@ -269,6 +289,8 @@ public class ItemOptions {
         if (fragment.getContext() == null) {
             return;
         }
+        // the screen the menu is of decides on its glass, not the one it is shown over
+        final BlurredBackgroundColorProvider menuGlassColors = fragment.getItemOptionsGlassColors();
         fragment = downFragment(fragment);
 
         this.fragment = fragment;
@@ -281,6 +303,9 @@ public class ItemOptions {
         this.shownFromBottom = shownFromBottom;
 
         init();
+        if (menuGlassColors != null) {
+            setMenuGlassLook(menuGlassColors);
+        }
     }
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback, boolean shownFromBottom) {
@@ -293,7 +318,7 @@ public class ItemOptions {
         }
 
         this.container = container;
-        this.resourcesProvider = resourcesProvider;
+        this.resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
         this.context = container.getContext();
         this.scrimView = scrimView;
         this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x66 : 0x33;
@@ -314,7 +339,7 @@ public class ItemOptions {
         this.context = parentLayout.getContext();
         this.linearLayout = new LinearLayout(context);
         this.linearLayout.setOrientation(LinearLayout.VERTICAL);
-        this.resourcesProvider = resourcesProvider;
+        this.resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
     }
 
     private void init() {
@@ -1487,6 +1512,19 @@ public class ItemOptions {
 
         setupSelectors();
 
+        if (menuGlassColors != null) {
+            // the rows in the glass as in the header's menus: 5dp above the first and below the last
+            if (layout instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
+                addMenuGlassPadding((ActionBarPopupWindow.ActionBarPopupWindowLayout) layout);
+            } else if (layout != null) {
+                for (int i = 0; i < layout.getChildCount(); i++) {
+                    if (layout.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
+                        addMenuGlassPadding((ActionBarPopupWindow.ActionBarPopupWindowLayout) layout.getChildAt(i));
+                    }
+                }
+            }
+        }
+
         if (fixedWidthDp > 0) {
             for (int j = 0; j < layout.getChildCount() - 1; ++j) {
                 View child = j == layout.getChildCount() - 1 ? lastLayout : layout.getChildAt(j);
@@ -1797,12 +1835,14 @@ public class ItemOptions {
         if (blurForMenu && scrimBlur3SourceBitmap != null) {
             setGapBackgroundColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f));
             bindGapBackgroundColor(ThemeBind.multAlpha(Theme.key_actionBarDefaultSubmenuItem, 0.06f));
+            final BlurredBackgroundColorProvider glassColors = menuGlassColors != null ? menuGlassColors : BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider);
+            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null ? 22 : 12);
             BlurredBackgroundDrawable bg = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
                 .create(layout, true)
-                .setColorProvider(BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
+                .setColorProvider(glassColors)
                 .setPadding(dp(8))
                 .setHasPadding(true)
-                .setRadius(menuGlassRadius > 0 ? menuGlassRadius : dp(12));
+                .setRadius(glassRadius);
             if (menuGlassShadowAlpha >= 0) bg.setShadowAlpha(menuGlassShadowAlpha);
             menuGlassBg = bg;
 
@@ -1816,10 +1856,10 @@ public class ItemOptions {
                     if (!(island instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) continue;
                     final BlurredBackgroundDrawable ib = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
                         .create(island, true)
-                        .setColorProvider(BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
+                        .setColorProvider(glassColors)
                         .setPadding(dp(8))
                         .setHasPadding(true)
-                        .setRadius(menuGlassRadius > 0 ? menuGlassRadius : dp(12));
+                        .setRadius(glassRadius);
                     if (menuGlassShadowAlpha >= 0) ib.setShadowAlpha(menuGlassShadowAlpha);
                     ib.setSourceOffset(ox + island.getLeft(), oy + island.getTop());
                     island.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, obm) -> ib.setSourceOffset(ox + l, oy + t));
@@ -2784,6 +2824,7 @@ public class ItemOptions {
                         canvas.restore();
                     }
                 } else if (scrimView instanceof GiftSheet.GiftCell && animateToWidth != 0 && animateToHeight != 0) {
+                    ((GiftSheet.GiftCell) scrimView).setLiftedOnGlass(drawScrimGlass(canvas, scrimX, scrimY, w, h, dimProgress));
                     if (scrimView.getAlpha() >= 1) {
                         ((GiftSheet.GiftCell) scrimView).customDraw(this, canvas, w, h, dimProgress);
                     } else {
@@ -2818,6 +2859,37 @@ public class ItemOptions {
                 if (occlusionLayer >= 0) eraseOccluders(canvas, occlusionLayer, occlusion);
             }
         }
+    }
+
+    private BlurredBackgroundDrawable scrimGlass;
+    private final RectF scrimGlassRect = new RectF();
+
+    /**
+     * Under a lifted gift, the menu's glass: the same source and colours, the card's shape, in by the dim's progress.
+     * False where the menu has no glass.
+     */
+    private boolean drawScrimGlass(Canvas canvas, float scrimX, float scrimY, float w, float h, float progress) {
+        if (!blurForMenu || scrimBlur3SourceBitmap == null) {
+            return false;
+        }
+        final int padding = dp(8);
+        if (scrimGlass == null) {
+            scrimGlass = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
+                .create(null, true)
+                .setColorProvider(menuGlassColors != null ? menuGlassColors : BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
+                .setPadding(padding)
+                .setHasPadding(true)
+                .setRadius(dp(11));
+        }
+        GiftSheet.GiftCell.getCardRect(scrimGlassRect, w, h);
+        scrimGlass.setBounds(
+            (int) scrimGlassRect.left - padding, (int) scrimGlassRect.top - padding,
+            (int) Math.ceil(scrimGlassRect.right) + padding, (int) Math.ceil(scrimGlassRect.bottom) + padding
+        );
+        scrimGlass.setSourceOffset(scrimX, scrimY);
+        scrimGlass.setAlpha((int) (0xFF * progress));
+        scrimGlass.draw(canvas);
+        return true;
     }
 
     /**

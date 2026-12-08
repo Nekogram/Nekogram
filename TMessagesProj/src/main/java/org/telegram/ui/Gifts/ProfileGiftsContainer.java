@@ -12,6 +12,7 @@ import static org.telegram.ui.Stars.StarGiftSheet.isMineWithActions;
 
 import android.app.Activity;
 import android.content.Context;
+import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.utils.glass.GlassEngine;
 import android.graphics.RectF;
@@ -104,6 +105,7 @@ import org.telegram.ui.Components.ViewPagerFixed;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PeerColorActivity;
 import org.telegram.ui.ProfileActivity;
@@ -134,6 +136,18 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
     private final FrameLayout buttonContainer;
     private final CharSequence sendGiftsToFriendsText, addGiftsText;
     private final ButtonWithCounterView button;
+    private ProfileActivity.Button2 button2;
+
+    /** The send button on another glass, e.g. the one of the media's tabs: the pill around the button. */
+    public void setButtonGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colors) {
+        if (button2 == null) {
+            return;
+        }
+        final BlurredBackgroundDrawable drawable = factory.create(button2, colors);
+        drawable.setPadding(dp(8));
+        drawable.setRadius(dp(22));
+        button2.setBackground(drawable);
+    }
     private int buttonContainerHeightDp;
 
     private final LinearLayout checkboxLayout;
@@ -757,7 +771,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                         listView.scrollToPosition(0);
                     }
                 } else {
-                    new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider)
+                    new StarGiftSheet(getContext(), currentAccount, parent.dialogId, Theme.getWindowsProvider(resourcesProvider))
                         .setOnGiftUpdatedListener(() -> {
                             update(false);
                         })
@@ -911,7 +925,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
 
                             final boolean newPinned = !savedStarGift.pinned_to_top;
                             if (list.togglePinned(savedStarGift, newPinned, false)) {
-                                new UnpinSheet(getContext(), parent.dialogId, savedStarGift, resourcesProvider, () -> {
+                                new UnpinSheet(getContext(), parent.dialogId, savedStarGift, Theme.getWindowsProvider(resourcesProvider), () -> {
                                     ((GiftSheet.GiftCell) view).setPinned(newPinned, true);
                                     listView.scrollToPosition(0);
                                     return BulletinFactory.of(parent.fragment);
@@ -948,7 +962,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     if (isMineWithActions(currentAccount, DialogObject.getPeerDialogId(gift.owner_id))) {
                         final boolean worn = StarGiftSheet.isWorn(currentAccount, gift);
                         o.add(worn ? R.drawable.menu_takeoff : R.drawable.menu_wear, getString(worn ? R.string.Gift2Unwear : R.string.Gift2Wear), () -> {
-                            new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
+                            new StarGiftSheet(getContext(), currentAccount, parent.dialogId, Theme.getWindowsProvider(resourcesProvider)) {
                                 @Override
                                 public BulletinFactory getBulletinFactory() {
                                     return BulletinFactory.of(parent.fragment);
@@ -965,7 +979,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                             .show();
                     });
                     o.addIf(link != null, R.drawable.msg_share, getString(R.string.ShareFile), () -> {
-                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
+                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, Theme.getWindowsProvider(resourcesProvider)) {
                             @Override
                             public BulletinFactory getBulletinFactory() {
                                 return BulletinFactory.of(parent.fragment);
@@ -1001,7 +1015,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
                     final boolean canTransfer = DialogObject.getPeerDialogId(gift.owner_id) == selfId;
                     o.addIf(canTransfer, R.drawable.menu_transfer, getString(R.string.Gift2TransferOption), () -> {
-                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
+                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, Theme.getWindowsProvider(resourcesProvider)) {
                             @Override
                             public BulletinFactory getBulletinFactory() {
                                 return BulletinFactory.of(parent.fragment);
@@ -1099,7 +1113,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         this.list.load();
         this.resourcesProvider = resourcesProvider;
 
-        viewPager = new ViewPagerFixed(context) {
+        viewPager = new ViewPagerFixed(context, resourcesProvider) {
             @Override
             public void onTabAnimationUpdate(boolean manual) {
                 super.onTabAnimationUpdate(manual);
@@ -1243,10 +1257,12 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         addView(viewPager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         tabsView = viewPager.createTabsView(true, 10);
+        // the content's keys, not the glass tabs' ones: these tabs are right on the profile's background (light over its
+        // colours); the chip is a tint of the selected text
         tabsView.setColors(
             Theme.key_profile_tabSelectedLine,
             Theme.key_windowBackgroundWhiteBlackText,
-            Theme.key_profile_tabText,
+            Theme.key_windowBackgroundWhiteGrayText2,
             Theme.key_profile_tabSelector,
             Theme.key_actionBarDefault
         );
@@ -1360,7 +1376,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
 //        tabsView.setBackgroundColor(backgroundColor);
         addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42, Gravity.TOP));
 
-        ProfileActivity.Button2 button2 = new ProfileActivity.Button2(context);
+        final ProfileActivity.Button2 button2 = this.button2 = new ProfileActivity.Button2(context);
         BlurredBackgroundDrawable drawable = buttonGlassFactory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
         drawable.setPadding(dp(8));
         drawable.setRadius(dp(22));
@@ -2066,164 +2082,15 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
     }
 
     private void openEnterNameAlert(String editing, Utilities.Callback<String> whenDone) {
-        final Context context = getContext();
-
-        Activity activity = AndroidUtilities.findActivity(context);
-        View currentFocus = activity != null ? activity.getCurrentFocus() : null;
-        final boolean adaptive = false;
-        AlertDialog[] dialog = new AlertDialog[1];
-        AlertDialog.Builder builder;
-        if (adaptive) {
-            builder = new AlertDialogDecor.Builder(context, resourcesProvider);
-        } else {
-            builder = new AlertDialog.Builder(context, resourcesProvider);
-        }
-        TextView[] positiveButton = new TextView[1];
-
-        if (editing != null) {
-            builder.setTitle(getString(R.string.Gift2EditCollectionNameTitle));
-        } else {
-            builder.setTitle(getString(R.string.Gift2NewCollectionTitle));
-            builder.setMessage(getString(R.string.Gift2NewCollectionText));
-        }
-        final int MAX_LENGTH = 12;
-        EditTextCaption editText = new EditTextCaption(context, resourcesProvider) {
-            AnimatedColor limitColor = new AnimatedColor(this);
-            private int limitCount;
-            AnimatedTextView.AnimatedTextDrawable limit = new AnimatedTextView.AnimatedTextDrawable(false, true, true); {
-                limit.setAnimationProperties(.2f, 0, 160, CubicBezierInterpolator.EASE_OUT_QUINT);
-                limit.setTextSize(dp(15.33f));
-                limit.setCallback(this);
-                limit.setGravity(Gravity.RIGHT);
-            }
-
-            @Override
-            protected boolean verifyDrawable(@NonNull Drawable who) {
-                return who == limit || super.verifyDrawable(who);
-            }
-
-            @Override
-            protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
-                super.onTextChanged(text, start, lengthBefore, lengthAfter);
-
-                if (limit != null) {
-                    limitCount = MAX_LENGTH - text.length();
-                    limit.cancelAnimation();
-                    limit.setText(limitCount > 4 ? "" : "" + limitCount);
-                }
-            }
-
-            @Override
-            protected void dispatchDraw(Canvas canvas) {
-                super.dispatchDraw(canvas);
-
-                limit.setTextColor(limitColor.set(Theme.getColor(limitCount < 0 ? Theme.key_text_RedRegular : Theme.key_dialogSearchHint, resourcesProvider)));
-                limit.setBounds(getScrollX(), 0, getScrollX() + getWidth(), getHeight());
-                limit.draw(canvas);
-            }
-        };
-        editText.lineYFix = true;
-        editText.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    String text = editText.getText().toString();
-                    if (text.length() <= 0 || text.length() > MAX_LENGTH) {
-                        AndroidUtilities.shakeView(editText);
-                        return true;
-                    }
-
-                    whenDone.run(text);
-
-                    if (dialog[0] != null) {
-                        dialog[0].dismiss();
-                    }
-                    if (currentFocus != null) {
-                        currentFocus.requestFocus();
-                    }
-                    return true;
-                }
-                return false;
-            }
-        });
-        MediaDataController.getInstance(currentAccount).fetchNewEmojiKeywords(AndroidUtilities.getCurrentKeyboardLanguage(), true);
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        ThemeBind.textColor(editText, Theme.key_dialogTextBlack, resourcesProvider);
-        ThemeBind.editHintColor(editText, Theme.key_groupcreate_hintText, resourcesProvider);
-        editText.setHintText(getString(R.string.Gift2NewCollectionHint));
-        editText.setFocusable(true);
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        ThemeBind.lineColors(editText, Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular, resourcesProvider);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        editText.setBackgroundDrawable(null);
-        editText.setPadding(0, dp(6), 0, dp(6));
-
-        editText.addTextChangedListener(new TextWatcher() {
-            boolean ignoreTextChange;
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (ignoreTextChange) {
-                    return;
-                }
-                if (s.length() > MAX_LENGTH) {
-                    ignoreTextChange = true;
-                    s.delete(MAX_LENGTH, s.length());
-                    AndroidUtilities.shakeView(editText);
-                    try {
-                        editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                    } catch (Exception ignore) {}
-                    ignoreTextChange = false;
-                }
-            }
-        });
-
-        LinearLayout container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.VERTICAL);
-
-        editText.setText(editing);
-        container.addView(editText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 10));
-        builder.makeCustomMaxHeight();
-        builder.setView(container);
-        builder.setWidth(dp(292));
-
-        builder.setPositiveButton(getString(editing != null ? R.string.Edit : R.string.Create), (dialogInterface, i) -> {
-            String text = editText.getText().toString();
-            if (text.length() <= 0 || text.length() > MAX_LENGTH) {
-                AndroidUtilities.shakeView(editText);
-                return;
-            }
-
-            whenDone.run(text);
-
-            dialogInterface.dismiss();
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), (dialogInterface, i) -> {
-            dialogInterface.dismiss();
-        });
-        dialog[0] = builder.create();
         if (currentMenu != null && currentMenu.actionBarPopupWindow != null) {
             currentMenu.actionBarPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         }
-        AndroidUtilities.requestAdjustNothing(activity, fragment.getClassGuid());
-        dialog[0].setOnDismissListener(d -> {
-            AndroidUtilities.hideKeyboard(editText);
-            AndroidUtilities.requestAdjustResize(activity, fragment.getClassGuid());
-        });
-        dialog[0].setOnShowListener(d -> {
-            editText.requestFocus();
-            AndroidUtilities.showKeyboard(editText);
-        });
-        dialog[0].show();
-        dialog[0].setDismissDialogByButtons(false);
-        View button = dialog[0].getButton(DialogInterface.BUTTON_POSITIVE);
-        if (button instanceof TextView) {
-            positiveButton[0] = (TextView) button;
-        }
-        editText.setSelection(editText.getText().length());
+        // the same field as the names of the stories' albums
+        AlertsCreator.createSimpleTextInputAlert(getContext(), fragment,
+            getString(editing != null ? R.string.Gift2EditCollectionNameTitle : R.string.Gift2NewCollectionTitle),
+            editing != null ? null : getString(R.string.Gift2NewCollectionText),
+            getString(R.string.Gift2NewCollectionHint), editing, 12,
+            getString(editing != null ? R.string.Edit : R.string.Create), resourcesProvider, whenDone::run);
     }
 
     public void createCollection() {

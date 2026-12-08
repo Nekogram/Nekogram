@@ -39,6 +39,7 @@ public class NewsSettings {
     public static final int CARD_NONE = 0, CARD_ARCHIVE = 1, CARD_FOLDERS = 2;
 
     private static final String CACHE_KEY = "news_settings_cache";
+    private static final String INTERESTS_KEY = "news_interests_cache";
     private static final NewsSettings[] instances = new NewsSettings[UserConfig.MAX_ACCOUNT_COUNT];
 
     private static NewsSettings get(int account) {
@@ -257,14 +258,27 @@ public class NewsSettings {
         return count;
     }
 
-    /** The user's folders (not All Chats) that hold at least one broadcast channel, in the folder tabs' order. */
+    /**
+     * Whether a folder is offered as a source for Added: one of the user's own folders (not All Chats, not locked)
+     * made of picked chats. A folder that picks chats by kind or state (Unread, Unmuted, Channels, Contacts, Bots…)
+     * is left out.
+     */
+    public static boolean isSourceFolder(MessagesController.DialogFilter filter) {
+        if (filter == null || filter.isDefault() || filter.locked) return false;
+        int rules = MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS
+            | MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ
+            | MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
+        return (filter.flags & rules) == 0;
+    }
+
+    /** The user's source folders ({@link #isSourceFolder}) that hold at least one broadcast channel, in the folder tabs' order. */
     public static ArrayList<MessagesController.DialogFilter> foldersWithChannels(int account) {
         MessagesController controller = MessagesController.getInstance(account);
         AccountInstance instance = AccountInstance.getInstance(account);
         ArrayList<MessagesController.DialogFilter> result = new ArrayList<>();
         ArrayList<TLRPC.Dialog> all = new ArrayList<>(controller.getAllDialogs());
         for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
-            if (filter == null || filter.isDefault() || filter.locked) continue;
+            if (!isSourceFolder(filter)) continue;
             for (TLRPC.Dialog dialog : all) {
                 if (dialog == null || dialog.id >= 0) continue;
                 TLRPC.Chat chat = controller.getChat(-dialog.id);
@@ -391,6 +405,54 @@ public class NewsSettings {
     }
 
     // MARK: interests
+
+    /** the last feed.getInterestCategories answer, with the selection as last saved; null: none yet */
+    private TL_feed.TL_interestCategories interests;
+    private boolean interestsRead;
+
+    /** The cached interests (the topics and the selected ones), shown until the server answers; null: none cached. */
+    public static TL_feed.TL_interestCategories getInterests(int account) {
+        NewsSettings s = get(account);
+        if (!s.interestsRead) {
+            s.interestsRead = true;
+            String value = MessagesController.getMainSettings(account).getString(INTERESTS_KEY, null);
+            if (value != null) {
+                try {
+                    SerializedData data = new SerializedData(Base64.decode(value, Base64.DEFAULT));
+                    TL_feed.InterestCategories cached = TL_feed.InterestCategories.TLdeserialize(data, data.readInt32(false), false);
+                    if (cached instanceof TL_feed.TL_interestCategories) s.interests = (TL_feed.TL_interestCategories) cached;
+                    data.cleanup();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+        }
+        return s.interests;
+    }
+
+    /** A feed.getInterestCategories answer: it replaces the cache. */
+    public static void setInterests(int account, TL_feed.TL_interestCategories interests) {
+        if (interests == null) return;
+        NewsSettings s = get(account);
+        s.interestsRead = true;
+        s.interests = interests;
+        s.writeInterests(account);
+    }
+
+    /** The server took a new selection (feed.setInterestCategories): the cached one follows. */
+    public static void setSelectedInterests(int account, List<Integer> selected) {
+        TL_feed.TL_interestCategories cached = getInterests(account);
+        if (cached == null) return;
+        cached.selected = new ArrayList<>(selected);
+        get(account).writeInterests(account);
+    }
+
+    private void writeInterests(int account) {
+        SerializedData data = new SerializedData();
+        interests.serializeToStream(data);
+        MessagesController.getMainSettings(account).edit().putString(INTERESTS_KEY, Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP)).apply();
+        data.cleanup();
+    }
 
     /** AI first, then an order that wraps into three balanced rows; unknown topics after them. */
     private static final String[] INTEREST_ORDER = {"ai", "psychology", "politics", "crypto", "biotech", "games", "sport", "health", "inspiration"};

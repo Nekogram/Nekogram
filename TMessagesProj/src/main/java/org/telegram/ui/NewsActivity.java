@@ -51,6 +51,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FeedTelemetry;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.LocaleController;
@@ -1343,6 +1344,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return;
             }
             TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+            NewsSettings.setInterests(currentAccount, result);
             categories.clear();
             categories.addAll(result.categories);
             // A refresh must not overwrite unsaved edits or an in-flight save.
@@ -1922,6 +1924,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (response instanceof TLRPC.TL_boolTrue) {
                 savedCategories.clear();
                 savedCategories.addAll(req.category_ids);
+                NewsSettings.setSelectedInterests(currentAccount, req.category_ids);
                 categoriesSaved = true;
                 for (int i = feeds[0].items.size() - 1; i >= 0; i--) {
                     if (feeds[0].items.get(i) instanceof TL_feed.TL_feedItemInterestCategories) feeds[0].items.remove(i);
@@ -2342,9 +2345,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         MessageObject first = media.get(0);
         PhotoViewer.getInstance().setParentActivity(this);
         boolean opened = PhotoViewer.getInstance().openPhoto(media, index, first.getDialogId(), 0, 0, new PhotoViewer.EmptyPhotoViewerProvider() {
+            /** The picture the viewer hid last: Show in Chat closes it with the feed already detached, where no place is found to show it again. */
+            private ImageReceiver hidden;
             @Override
             public void willShowInChat(ChatActivity chat) {
                 prepareChat(page, post, chat); // as a tap on the post
+            }
+            @Override
+            public void onClose() {
+                if (hidden != null) hidden.setVisible(true, true);
+                hidden = null;
             }
             @Override
             public PhotoViewer.PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, TLRPC.FileLocation fileLocation, int index, boolean needPreview, boolean closing) {
@@ -2375,6 +2385,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                             object.radius = object.imageReceiver.getRoundRadius(true);
                             object.dialogId = messageObject.getDialogId();
                             object.clipTopAddition = getHeaderHeight();
+                            hidden = object.imageReceiver;
                             return object;
                         }
                     }
@@ -3936,6 +3947,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 simpleActionBar.setMenuPillAlpha(header);
             }
         }
+        // The left corner island (the gear, or the ads' palette) fades with the menu: the raised field covers it.
+        View back = simpleActionBar != null ? simpleActionBar.getBackButton() : null;
+        if (back != null) {
+            back.setAlpha(header);
+            back.setVisibility(header > 0 ? View.VISIBLE : View.INVISIBLE);
+            simpleActionBar.invalidate(); // its glass is drawn by the action bar from the button's alpha
+        }
         updateNewPostsPillPosition(0);
         updateNewPostsPillPosition(1);
     }
@@ -4336,7 +4354,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
         pill.addView(content, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
         pill.setOnClickListener(v -> onNewPostsPillClick(page));
-        pill.setVisibility(View.GONE);
+        // Hidden as INVISIBLE, not GONE: it stays measured. Shown from GONE mid-layout (the list's onScrolled), its
+        // WRAP_CONTENT container kept a 0 width, and taps on the drawn pill went to the post under it.
+        pill.setVisibility(View.INVISIBLE);
         pill.setAlpha(0f);
 
         container.addView(pill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
@@ -4488,6 +4508,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (visible) {
             if (state.newPostsText != null && !TextUtils.equals(state.newPostsText.getText(), title)) {
                 state.newPostsText.setText(title);
+                // Called from the list's onScrolled, which RecyclerView also sends mid-layout: a relayout asked for then
+                // is dropped once the pill's parent has laid it out at its old width, and the tap area keeps that width.
+                View pill = state.newPostsPill;
+                if (pill.isInLayout()) pill.post(pill::requestLayout);
             }
             state.newPostsPill.setContentDescription(title);
         }
@@ -4508,14 +4532,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 } else {
                     state.newPostsPill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(-dp(10))
                             .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                            .withEndAction(() -> state.newPostsPill.setVisibility(View.GONE)).start();
+                            .withEndAction(() -> state.newPostsPill.setVisibility(View.INVISIBLE)).start();
                 }
             } else {
                 state.newPostsPill.setAlpha(visible ? 1f : 0f);
                 state.newPostsPill.setScaleX(visible ? 1f : .7f);
                 state.newPostsPill.setScaleY(visible ? 1f : .7f);
                 state.newPostsPill.setTranslationY(visible ? 0 : -dp(10));
-                state.newPostsPill.setVisibility(visible ? View.VISIBLE : View.GONE);
+                state.newPostsPill.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
             }
         }
     }

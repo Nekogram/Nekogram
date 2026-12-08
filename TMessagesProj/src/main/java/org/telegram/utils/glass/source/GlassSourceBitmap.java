@@ -5,6 +5,8 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
 
 import androidx.annotation.NonNull;
@@ -67,6 +69,33 @@ public final class GlassSourceBitmap implements GlassSource {
     }
 
 
+
+    private final Path roundRectPath = new Path();
+    private final float[] roundRectRadii = new float[8];
+
+    /**
+     * The bitmap in a rounded rect, its own corners (the paint's shader, no clip): e.g. a card of a list over the same
+     * picture. The radii are of the top and the bottom corners; alpha is of the whole draw.
+     */
+    public void drawRoundRect(@NonNull Canvas canvas, @NonNull RectF rect, float topRadius, float bottomRadius, float alpha) {
+        if (bitmap == null || bitmap.isRecycled() || bitmapShader == null || alpha <= 0f) {
+            return;
+        }
+        bitmapShader.setLocalMatrix(bitmapMatrix);
+        bitmapPaint.setAlpha(Math.round(0xFF * Math.min(1f, alpha)));
+        if (topRadius <= 0f && bottomRadius <= 0f) {
+            canvas.drawRect(rect, bitmapPaint);
+        } else if (topRadius == bottomRadius) {
+            canvas.drawRoundRect(rect, topRadius, topRadius, bitmapPaint);
+        } else {
+            roundRectRadii[0] = roundRectRadii[1] = roundRectRadii[2] = roundRectRadii[3] = topRadius;
+            roundRectRadii[4] = roundRectRadii[5] = roundRectRadii[6] = roundRectRadii[7] = bottomRadius;
+            roundRectPath.rewind();
+            roundRectPath.addRoundRect(rect, roundRectRadii, Path.Direction.CW);
+            canvas.drawPath(roundRectPath, bitmapPaint);
+        }
+        bitmapPaint.setAlpha(0xFF);
+    }
 
     private Bitmap bitmapInternal;
 

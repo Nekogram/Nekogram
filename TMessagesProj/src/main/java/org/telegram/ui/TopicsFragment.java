@@ -550,22 +550,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
             }
 
-            @Override
-            protected void drawList(Canvas blurCanvas, boolean top, ArrayList<IViewWithInvalidateCallback> views) {
-                for (int i = 0; i < recyclerListView.getChildCount(); i++) {
-                    View child = recyclerListView.getChildAt(i);
-                    if (child.getY() < AndroidUtilities.dp(100) && child.getVisibility() == View.VISIBLE) {
-                        int restore = blurCanvas.save();
-                        blurCanvas.translate(recyclerListView.getX() + child.getX(), getY() + recyclerListView.getY() + child.getY());
-                        if (views != null && child instanceof IViewWithInvalidateCallback) {
-                            views.add((IViewWithInvalidateCallback) child);
-                        }
-                        child.draw(blurCanvas);
-                        blurCanvas.restoreToCount(restore);
-                    }
-                }
-            }
-
             private Paint actionBarPaint = new Paint();
 
             @Override
@@ -603,24 +587,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 if (parentDialogsActivity == null) {
                     AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
                 }
-            }
-
-            @Override
-            public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
-                    canvas.drawRect(rectTmp, blurScrimPaint);
-                    return;
-                }
-
-                canvas.save();
-                canvas.translate(0, -y);
-                iBlur3SourceGlassFrosted.draw(canvas, rectTmp.left, rectTmp.top + y, rectTmp.right, rectTmp.bottom + y);
-                canvas.restore();
-
-                final int oldScrimAlpha = blurScrimPaint.getAlpha();
-                blurScrimPaint.setAlpha(ChatActivity.ACTION_BAR_BLUR_ALPHA);
-                canvas.drawRect(rectTmp, blurScrimPaint);
-                blurScrimPaint.setAlpha(oldScrimAlpha);
             }
         };
 
@@ -1421,7 +1387,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
         ThemeBind.backgroundColor(searchContainer, Theme.key_windowBackgroundWhite, getResourceProvider());
 
-        actionBar.setDrawBlurBackground(contentView);
+        actionBar.setDrawBlurBackground(this::drawActionBarBlur);
 
         getMessagesStorage().loadChatInfo(chatId, true, null, true, false, 0);
 
@@ -3545,26 +3511,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                     return searchContainer;
                 } else if (viewType == 2) {
                     SearchDownloadsContainer downloadsContainer = new SearchDownloadsContainer(TopicsFragment.this, currentAccount);
-                    downloadsContainer.recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                        @Override
-                        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                            super.onScrolled(recyclerView, dx, dy);
-//                                fragmentView.invalidateBlur();
-                        }
-                    });
                     downloadsContainer.setUiCallback(MessagesSearchContainer.this);
                     return downloadsContainer;
                 } else {
                     FilteredSearchView filteredSearchView = new FilteredSearchView(TopicsFragment.this);
                     filteredSearchView.setChatPreviewDelegate(chatPreviewDelegate);
                     filteredSearchView.setUiCallback(MessagesSearchContainer.this);
-                    filteredSearchView.recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                        @Override
-                        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                            super.onScrolled(recyclerView, dx, dy);
-//                                fragmentView.invalidateBlur();
-                        }
-                    });
                     return filteredSearchView;
                 }
             }
@@ -4212,6 +4164,23 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     private final RectF iBlur3PositionMainTabs = new RectF(); {
         iBlur3Positions.add(iBlur3PositionActionBar);
         iBlur3Positions.add(iBlur3PositionMainTabs);
+    }
+
+    private void drawActionBarBlur(Canvas canvas, float y, Rect rect, Paint scrimPaint) {
+        if (!SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
+            canvas.drawRect(rect, scrimPaint);
+            return;
+        }
+
+        canvas.save();
+        canvas.translate(0, -y);
+        iBlur3SourceGlassFrosted.draw(canvas, rect.left, rect.top + y, rect.right, rect.bottom + y);
+        canvas.restore();
+
+        final int oldScrimAlpha = scrimPaint.getAlpha();
+        scrimPaint.setAlpha(ChatActivity.ACTION_BAR_BLUR_ALPHA);
+        canvas.drawRect(rect, scrimPaint);
+        scrimPaint.setAlpha(oldScrimAlpha);
     }
 
     private void blur3_InvalidateBlur() {

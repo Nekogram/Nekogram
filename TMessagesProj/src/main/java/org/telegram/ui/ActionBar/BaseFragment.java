@@ -73,6 +73,7 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SectionsScrollView;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stories.StoryViewer;
 import org.telegram.ui.bots.BotWebViewAttachedSheet;
@@ -1542,6 +1543,15 @@ public abstract class BaseFragment {
     }
 
     private @Nullable BaseFragmentSimpleGlass simpleGlass;
+
+    /**
+     * The colours of the glass of this screen's long-press menus ({@code ItemOptions}), the look of its header's menus;
+     * null for the usual popup menus.
+     */
+    @Nullable
+    public BlurredBackgroundColorProvider getItemOptionsGlassColors() {
+        return null;
+    }
 
     protected BaseFragmentSimpleGlass getBaseSimpleGlass() {
         if (simpleGlass == null) {
