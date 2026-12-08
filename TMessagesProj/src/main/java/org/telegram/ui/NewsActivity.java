@@ -10,6 +10,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.graphics.RectF;
@@ -26,6 +27,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
@@ -63,6 +65,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -79,10 +82,13 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.FeedCategoriesCell;
 import org.telegram.ui.Cells.FeedItemCell;
+import org.telegram.ui.Cells.FeedPromptCell;
+import org.telegram.ui.Cells.FeedPinchArt;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.FormattedDateSpan;
 import org.telegram.ui.Components.URLSpanUserMention;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -133,9 +139,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             int pillColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
             for (int i = 0; i < 2; i++) {
                 FeedState state = feeds[i];
-                if (state.newPostsText != null) state.newPostsText.setTextColor(pillColor);
-                if (state.newPostsArrow != null) state.newPostsArrow.setColorFilter(new PorterDuffColorFilter(pillColor, PorterDuff.Mode.SRC_IN));
-                if (state.newPostsContent != null) state.newPostsContent.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(pillColor, 0.14f), 18, 18));
+                // [NEWS-NEW-POSTS] the island button: white label and arrow on the accent pill
+                int label = getThemedColor(Theme.key_featuredStickers_buttonText);
+                if (state.newPostsText != null) state.newPostsText.setTextColor(label);
+                if (state.newPostsArrow != null) state.newPostsArrow.setColorFilter(new PorterDuffColorFilter(label, PorterDuff.Mode.SRC_IN));
+                if (state.newPostsContent != null) state.newPostsContent.setBackground(newPostsPillBackground());
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -189,6 +197,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private String timedLink;
     private boolean wasSelected;
     private int lastSelectedPage = -1;
+    // [NEWS-SETTINGS] the tab News shows (FeedSettings.open_added); a switch by the user is saved with feed.setSelectedTab
+    private int shownTab;
+    private boolean restoringTab, tabChosen;
 
     private static class FeedState {
         final ArrayList<Object> items = new ArrayList<>();
@@ -213,6 +224,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         FlickerLoadingView loadingView;
         int caughtUpMessage = Utilities.random.nextInt(3);
         boolean loading, loaded, endReached, error, refreshPending, refreshing, retryRefresh;
+        /** the next refresh comes from a pull */
+        boolean pulled;
         boolean cacheLoading, cacheLoaded, openRefreshInFlight, wantsOpenRefresh, hasNewer;
         long lastRefreshTime;
         TL_feed.FeedPosition offset, readPosition;
@@ -221,6 +234,20 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         final HashMap<String, Integer> heights = new HashMap<>();
     }
 
+    // [NEWS-SOURCES] Added's sources card: which one shows (NewsSettings.CARD_*), the one folding away
+    private int sourcesFoldingCard;
+    private final HashSet<Integer> sourcesPicked = new HashSet<>(), sourcesPickedInitial = new HashSet<>();
+    private int lastSaveKind = 1;
+    private boolean sourcesPickedInit;
+    // while the card answers, Added keeps its posts; then the list crossfades to the new choice
+    private HashSet<Long> sourcesFrozenOut;
+
+    // [NEWS-TRANSLATE] the feeds' translation and For you's question about it (0 the question, 1 the languages)
+    private final NewsTranslator translator = new NewsTranslator(currentAccount, this::onPostTranslated);
+    private int translateStep;
+    private boolean translateFolding;
+    private final HashSet<String> translateSkipPicked = new HashSet<>();
+
     // [NEWS-ADS] For you's and Added's ads (feed.getSponsoredMessages, for_you as the tab); search has none.
     private final NewsAds.Queue[] adQueues = new NewsAds.Queue[2];
 
@@ -228,6 +255,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (!super.onFragmentCreate()) return false;
         getNotificationCenter().addWeakObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.newsSettingsUpdated);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.newsFeedRead);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.dialogsNeedReload);
+        loadArchiveForSources();
+        // [NEWS-SETTINGS] the saved settings without loading a feed; News opens on the tab the user left it on
+        shownTab = NewsSettings.isOpenAdded(currentAccount) ? 1 : 0;
+        NewsSettings.load(currentAccount);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
         AndroidUtilities.runOnUIThread(telemetryTick, 100);
         FeedReports.resume(currentAccount);
@@ -237,6 +271,30 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     @Override public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.channelNewsUpdated) {
             loadFeed(1, true);
+        } else if (id == NotificationCenter.newsSettingsUpdated) {
+            // [NEWS-SETTINGS] the server's settings differ from the device's (another session, or the first load)
+            update(feeds[0]);
+            update(feeds[1]);
+            applyTranslationSetting();
+            restoreTab();
+        } else if (id == NotificationCenter.newsFeedRead) {
+            // [NEWS] updateReadFeed: Added's read position moves on (never back), and the new posts pill follows
+            TL_update.TL_updateReadFeed update = (TL_update.TL_updateReadFeed) args[0];
+            if (update.filter_id != 0 || update.max_position == null) return;
+            FeedState state = feeds[1];
+            if (!isNewer(update.max_position, state.readPosition)) return;
+            state.readPosition = update.max_position;
+            getMessagesStorage().updateNewsFeedState(1, state.offset, state.readPosition);
+            updateNewPostsPill(1, true);
+        } else if (id == NotificationCenter.dialogsNeedReload) {
+            // [NEWS-SOURCES] the archive's channels, as they load, are what the archive question counts
+            if (NewsHints.isArchiveAnswered(currentAccount)) return;
+            int count = NewsSettings.countArchivedChannels(currentAccount);
+            if (count != archivedChannels) {
+                archivedChannels = count;
+                update(feeds[1]);
+            }
+            loadArchiveForSources();
         } else if (id == NotificationCenter.didReceiveNewMessages) {
             long dialogId = (Long) args[0];
             if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
@@ -296,6 +354,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             @Override public void onItemClick(int id) {
                 if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
                 else if (id == -1 && NewsAds.CONSTRUCTOR) showAdsMenu(); // [NEWS-ADS] the trial ads' constructor in the left corner
+                else if (id == -1) openNewsSettings(); // [NEWS-SETTINGS] the gear
             }
         });
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
@@ -307,6 +366,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (NewsAds.CONSTRUCTOR) {
             simpleActionBar.setBackButtonImage(R.drawable.msg_palette);
             simpleActionBar.setBackButtonContentDescription("Ad designs");
+        } else {
+            // [NEWS-SETTINGS] the left corner island opens News Settings
+            simpleActionBar.setBackButtonImage(R.drawable.news_customize);
+            simpleActionBar.setBackButtonContentDescription(getString(R.string.NewsSettings));
         }
         FrameLayout root = new FrameLayout(context) {
             @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -353,6 +416,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 updateSearchField();
                 int current = getCurrentPosition();
                 prefetch(current);
+                if (current != shownTab && (current == 0 || current == 1)) {
+                    shownTab = current;
+                    // [NEWS-SETTINGS] the user's pick is remembered on the server
+                    if (!restoringTab) {
+                        tabChosen = true;
+                        NewsSettings.setSelectedTab(currentAccount, current == 1);
+                    }
+                }
                 if (current != lastSelectedPage) {
                     lastSelectedPage = current;
                     maybeRefreshOnOpen(current);
@@ -372,7 +443,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return false;
             }
             @Override protected boolean canScrollBackward(MotionEvent e) {
-                return !isRowSwipeCandidate(false) && super.canScrollBackward(e);
+                return !isPinching() && !isRowSwipeCandidate(false) && super.canScrollBackward(e);
             }
             // The main tabs' pager gives up a swipe, both ways, over a child that can scroll back: on Added this pager
             // could, and swipes toward Chats went nowhere. Which way the feed pager scrolls is canParentTabsSlide()'s call.
@@ -389,6 +460,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 state.list = createFeedList(context, viewType);
                 state.scrollHelper = null;
                 state.refreshLayout = new FeedRefreshLayout(context, state.list, resourceProvider, () -> {
+                    // [NEWS] a pull asks For you for new recommendations (feed.getForYou refresh)
+                    feeds[viewType].pulled = true;
                     loadFeed(viewType, true);
                     if (viewType == 0) loadCategories();
                 }) {
@@ -399,7 +472,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 // The drop wears the tabs pill's glass: its fill, rim and tight shadow.
                 state.refreshLayout.setIndicatorGlass(getBaseSimpleGlass().factory, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
                 createNewPostsPill(context, viewType);
-                state.refreshLayout.addView(state.newPostsPillContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 52, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+                state.refreshLayout.addView(state.newPostsPillContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 60, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
                 updateNewPostsPillPosition(viewType);
                 return state.refreshLayout;
             }
@@ -420,7 +493,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // The content scrolls under the header's glass, captured from whichever lists are on screen.
         getBaseSimpleGlass().setViews(root, pager, simpleActionBar, resourceProvider);
         // The header islands wear the chat list's top-panel glass (its fill tint, rim and shadow), as its folder tabs do.
-        simpleActionBar.setButtonsGlassColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider));
+        simpleActionBar.setButtonsGlassColorProvider(headerGlassColors(false));
         getBaseSimpleGlass().setCapture((canvas, position) -> {
             for (FeedState state : feeds) {
                 UniversalRecyclerView list = state.list;
@@ -463,9 +536,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         simpleActionBar.setBackground(null);
         tabs = createTabs(context);
         simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
-        GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
-        source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
-        BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
+        BlurredBackgroundDrawableViewFactory factory = whiteIslandFactory();
         saveInterestsPill = new ProfileActivity.Button2(context);
         BlurredBackgroundDrawable background = factory.create(saveInterestsPill,
                 new BlurredBackgroundColorProviderThemed(resourceProvider, Theme.key_windowBackgroundWhite));
@@ -481,7 +552,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         saveInterestsButton.setShowZero(true);
         saveInterestsButton.setStateListAnimator(null);
         saveInterestsPill.addView(saveInterestsButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
-        saveInterestsPill.setOnClickListener(v -> saveCategories());
+        saveInterestsPill.setOnClickListener(v -> {
+            // [NEWS-SOURCES] [NEWS-TRANSLATE] the one floating Save for whichever chip card changed
+            int kind = floatingSaveKind();
+            if (kind == SAVE_FOLDERS) answerFolders();
+            else if (kind == SAVE_LANGUAGES) answerTranslate(true);
+            else saveCategories();
+        });
         root.addView(saveInterestsPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 60, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         saveInterestsPillVisible = null;
         updateInterestsButton(false);
@@ -491,7 +568,24 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
             }
         });
+        // [NEWS-SETTINGS] the tab the user left News on
+        if (pager.getCurrentPosition() != shownTab) {
+            restoringTab = true;
+            pager.setPosition(shownTab);
+            restoringTab = false;
+        }
         return root;
+    }
+
+    /** [NEWS-SETTINGS] The server remembers another tab: News opens there, unless the user is in it or picked one. */
+    private void restoreTab() {
+        int tab = NewsSettings.isOpenAdded(currentAccount) ? 1 : 0;
+        if (tabChosen || wasSelected || tab == shownTab) return;
+        shownTab = tab;
+        if (pager == null || pager.getCurrentPosition() == tab) return;
+        restoringTab = true;
+        pager.setPosition(tab);
+        restoringTab = false;
     }
 
     private UniversalRecyclerView createFeedList(Context context, int page) {
@@ -508,10 +602,40 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             adStyle.labelBold = NewsAds.isLabelBold();
             adStyle.labelDots = NewsAds.hasLabelDots();
             adStyle.button = NewsAds.getButton();
+            // [NEWS-SOURCES] Added's question stands over its posts once there are some; the posts follow the answer.
+            boolean feedShown = hasMessageItems(state) && !isFullPageLoading(page);
+            FeedPromptCell.Prompt sources = page == 1 && feedShown ? sourcesPrompt() : null;
+            if (sources != null) items.add(FeedPromptCell.Factory.of(sources));
+            // [NEWS-PINCH-HINT] after the first post (Expanded) or the second (Compact); a mode switch keeps the slot
+            FeedPromptCell.Prompt hint = feedShown && page != SEARCH ? pinchHintPrompt(page) : null;
+            if (hint != null && pinchHintSlot < 0) pinchHintSlot = expandedMode ? 1 : 2;
+            HashMap<Long, Boolean> excluded = page == 1 ? new HashMap<>() : null;
+            HashSet<Long> hiddenChannels = page == 0 ? new HashSet<>(NewsSettings.getHiddenChannels(currentAccount)) : null;
+            // [NEWS-TRANSLATE] the question after For you's third post
+            FeedPromptCell.Prompt translate = page == 0 && feedShown ? translatePrompt() : null;
+            int shownPosts = 0;
             for (Object object : state.items) {
                 if (object instanceof MessageObject) {
                     MessageObject message = (MessageObject) object;
+                    if (hiddenChannels != null && hiddenChannels.contains(-message.getDialogId())) continue;
+                    // never two prompts side by side
+                    if (hint != null && shownPosts == pinchHintSlot) {
+                        items.add(FeedPromptCell.Factory.of(hint));
+                        hint = null;
+                    }
+                    if (translate != null && shownPosts == 3) {
+                        items.add(FeedPromptCell.Factory.of(translate));
+                        translate = null;
+                    }
+                    if (excluded != null && sourcesFrozenOut != null) {
+                        if (sourcesFrozenOut.contains(message.getDialogId())) continue;
+                    } else if (excluded != null) {
+                        Boolean out = excluded.get(message.getDialogId());
+                        if (out == null) excluded.put(message.getDialogId(), out = NewsSettings.isExcludedFromAdded(currentAccount, message.getDialogId()));
+                        if (out) continue;
+                    }
                     items.add(FeedItemCell.Factory.of(message, state.albums.get(message)));
+                    shownPosts++;
                     // [NEWS-ADS] An ad stands after the post placeAds put it after.
                     NewsAds.Ad ad = adDesign != NewsAds.DESIGN_OFF && !adsAfter.isEmpty() ? adsAfter.get(readKey(message.messageOwner)) : null;
                     if (ad != null) {
@@ -523,7 +647,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     }
                 }
                 else {
-                    if (!categories.isEmpty()) items.add(FeedCategoriesCell.Factory.of(categories, selectedCategories, this::toggleCategory));
+                    // [NEWS-SETTINGS] the settings' order: AI first, three balanced rows
+                    if (!categories.isEmpty()) items.add(FeedCategoriesCell.Factory.of(NewsSettings.orderInterests(categories), selectedCategories, this::toggleCategory));
                     else if (categoriesError) items.add(UItem.asButton(RETRY_CATEGORIES, getString(R.string.Retry)));
                 }
             }
@@ -540,6 +665,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             } else if (state.error) {
                 if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
                 items.add(UItem.asFullscreenCustom(state.emptyView, 0, true));
+            } else if (page == 1 && feedShown && !state.loading && state.loaded && !hasPostRows(items)) {
+                // [NEWS-SOURCES] every post is left out by the sources choice: Added's empty state
+                if (state.emptyView == null) state.emptyView = createEmptyFeedView(context, state.caughtUpMessage);
+                items.add(UItem.asCustom(state.emptyView, LayoutHelper.WRAP_CONTENT));
             } else if (!state.loading && state.loaded && (items.isEmpty() || state.endReached && page != SEARCH)) {
                 if (state.emptyView == null) state.emptyView = page == SEARCH ? createEmptySearchView(context) : createEmptyFeedView(context, state.caughtUpMessage);
                 if (items.isEmpty()) {
@@ -552,6 +681,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (!items.isEmpty()) {
                 items.get(items.size() - 1).hideDivider = true;
             }
+            // [NEWS-TRANSLATE] posts gone from For you's list (a refresh, Not interested, a hidden channel) let their
+            // translations go; posts merely scrolled away are still in it
+            if (page == 0) {
+                HashSet<String> present = new HashSet<>();
+                for (UItem item : items) if (item.object instanceof MessageObject) present.add(NewsTranslator.key(((MessageObject) item.object).messageOwner));
+                translator.retain(present);
+            }
         }, (item, view, position, x, y) -> {
             if (view instanceof FeedAdCell) {
                 onAdClick((FeedAdCell) view, ((FeedAdCell) view).getPartAt(x, y));
@@ -561,9 +697,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 MessageObject message = (MessageObject) item.object;
                 FeedItemCell cell = view instanceof FeedItemCell ? (FeedItemCell) view : null;
                 int galleryIndex = cell != null ? cell.getGalleryIndexAt(x, y) : -1;
-                // A gallery picture opens in the viewer; a cut post shows the rest first.
+                // a cut post reveals the rest only when its Show more is on screen; otherwise the tap opens the channel
                 if (galleryIndex >= 0) openGallery(page, cell, galleryIndex);
-                else if (cell != null && cell.isCut()) revealMore(page, message);
+                else if (cell != null && cell.isCut() && isShowMoreOnScreen(cell)) revealMore(page, message);
                 else openMessage(page, message);
             }
             else if (item.id == RETRY) loadFeed(page, state.retryRefresh);
@@ -591,6 +727,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 else if (getParentActivity() != null) AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
             }
             @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                if (settingsHint != null) settingsHint.invalidate(); // [TOOLTIP-GLASS] the frost follows the feed
                 if (page != SEARCH) {
                     updateSearchField();
                     trackNewPostsSeen(page);
@@ -601,6 +738,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 // [NEWS-MORPH] A morph relayouts the list every frame: the reads follow on the telemetry tick and the
                 // prefetch once the rows have landed (onMorphEnd), not for every in-between layout.
                 if (isMorphRunning()) return;
+                translateVisible(page);
                 updateReads(page);
                 prefetch(page);
                 placeAds(page);
@@ -877,6 +1015,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private void update(FeedState state) {
         if (state.list != null) state.list.adapter.update(true);
+        // [NEWS-TRANSLATE] rows that came on screen without a scroll are checked too
+        if (state.list != null && NewsTranslator.isActive(currentAccount)) {
+            final int page = indexOfFeed(state);
+            if (page >= 0) state.list.post(() -> translateVisible(page));
+        }
+    }
+
+    private int indexOfFeed(FeedState state) {
+        for (int i = 0; i < feeds.length; i++) if (feeds[i] == state) return i;
+        return -1;
     }
 
     private void loadFeed(int page, boolean refresh) {
@@ -913,6 +1061,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             TL_feed.TL_feed_getForYou req = new TL_feed.TL_feed_getForYou();
             req.limit = PAGE_SIZE;
             if (page == SEARCH) req.query = query;
+            req.refresh = page == 0 && refresh && state.pulled;
+            state.pulled = false;
             request = req;
         } else {
             TL_feed.TL_feed_getFeed req = new TL_feed.TL_feed_getFeed();
@@ -922,6 +1072,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
+            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
             state.loading = false;
             if (state.refreshPending) {
                 state.refreshPending = false;
@@ -1022,6 +1173,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (state.list != null) state.list.post(() -> {
                 prefetch(page);
                 placeAds(page);
+                translateVisible(page);
             });
         }));
         getConnectionsManager().bindRequestToGuid(requestId, classGuid);
@@ -1218,9 +1370,23 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         return page == SEARCH ? Math.max(padding, imeHeight) : padding;
     }
 
+    private static final int SAVE_NONE = 0, SAVE_INTERESTS = 1, SAVE_FOLDERS = 2, SAVE_LANGUAGES = 3;
+
+    /** What the floating Save island saves now: the interests, or a changed folders / languages card. */
+    private int floatingSaveKind() {
+        if (searching) return SAVE_NONE;
+        int page = pager != null ? pager.getCurrentPosition() : 0;
+        if (page == 0) {
+            if (savingCategories || hasCategories(feeds[0]) && !categories.isEmpty() && !selectedCategories.isEmpty() && !selectedCategories.equals(savedCategories)) return SAVE_INTERESTS;
+            if (translateStep == 1 && !translateFolding) return SAVE_LANGUAGES;
+        } else if (page == 1) {
+            if (sourcesFoldingCard == NewsSettings.CARD_NONE && sourcesPickedInit && sourcesCard() == NewsSettings.CARD_FOLDERS && !sourcesPicked.equals(sourcesPickedInitial)) return SAVE_FOLDERS;
+        }
+        return SAVE_NONE;
+    }
+
     private boolean isInterestsButtonVisible() {
-        if (searching || pager != null && pager.getCurrentPosition() != 0) return false;
-        return savingCategories || hasCategories(feeds[0]) && !categories.isEmpty() && !selectedCategories.isEmpty() && !selectedCategories.equals(savedCategories);
+        return floatingSaveKind() != SAVE_NONE;
     }
 
     private void updateInterestsButton(boolean animated) {
@@ -1256,8 +1422,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
             saveInterestsPill.setEnabled(visible && !savingCategories);
             saveInterestsButton.setLoading(savingCategories);
-            saveInterestsButton.setCount(selectedCategories.size(), animated);
-            saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
+            int kind = floatingSaveKind();
+            if (kind != SAVE_NONE) lastSaveKind = kind;
+            int count = lastSaveKind == SAVE_FOLDERS ? sourcesPicked.size() : lastSaveKind == SAVE_LANGUAGES ? translateSkipPicked.size() : selectedCategories.size();
+            String label = getString(lastSaveKind == SAVE_FOLDERS || lastSaveKind == SAVE_LANGUAGES ? R.string.NewsSourcesFoldersSave : R.string.NewsSaveInterests);
+            saveInterestsButton.setText(label, animated);
+            saveInterestsButton.setCount(count, animated);
+            saveInterestsPill.setContentDescription(label + ", " + count);
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
             params.bottomMargin = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
             saveInterestsPill.setLayoutParams(params);
@@ -1271,6 +1442,472 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             // The fullscreen empty view subtracts list padding, so it shrinks above the keyboard.
             if (state.emptyView != null) state.emptyView.requestLayout();
         }
+    }
+
+    // MARK: [NEWS-SOURCES]
+
+    private int archivedChannels = -1;
+
+    /**
+     * The archive question counts the archived channels: the archive's dialogs (messages.getDialogs, folder 1) load,
+     * page by page, while the question is unanswered.
+     */
+    private void loadArchiveForSources() {
+        if (destroyed || NewsHints.isArchiveAnswered(currentAccount)) return;
+        MessagesController controller = getMessagesController();
+        if (controller.isLoadingDialogs(1)) return;
+        ArrayList<TLRPC.Dialog> archived = controller.getDialogs(1);
+        if (archived != null && archived.size() >= 1000) return;
+        boolean fromCache = !controller.isDialogsEndReached(1);
+        if (fromCache || !controller.isServerDialogsEndReached(1)) controller.loadDialogs(1, -1, 100, fromCache);
+    }
+
+    /** Which sources card Added shows now: the archive question, then the folders one. */
+    private int sourcesCard() {
+        if (sourcesFoldingCard != NewsSettings.CARD_NONE) return sourcesFoldingCard;
+        if (!NewsHints.isArchiveAnswered(currentAccount) && NewsSettings.countArchivedChannels(currentAccount) > 0) return NewsSettings.CARD_ARCHIVE;
+        if (!NewsHints.isFoldersAnswered(currentAccount) && !NewsSettings.foldersWithChannels(currentAccount).isEmpty()) return NewsSettings.CARD_FOLDERS;
+        return NewsSettings.CARD_NONE;
+    }
+
+    private FeedPromptCell.Prompt sourcesPrompt() {
+        int card = sourcesCard();
+        if (card == NewsSettings.CARD_NONE) return null;
+        // one card for both questions: answering the first turns it into the second
+        FeedPromptCell.Prompt prompt;
+        if (card == NewsSettings.CARD_ARCHIVE) {
+            prompt = new FeedPromptCell.Prompt("news_sources", "archive");
+            int count = Math.max(1, NewsSettings.countArchivedChannels(currentAccount));
+            prompt.title = LocaleController.formatPluralString("NewsSourcesArchive", count, count);
+            prompt.buttons.add(new FeedPromptCell.ButtonSpec(getString(R.string.NewsSourcesYes), true, true, () -> answerArchive(true)));
+            prompt.buttons.add(new FeedPromptCell.ButtonSpec(getString(R.string.NewsSourcesNo), false, true, () -> answerArchive(false)));
+        } else {
+            prompt = new FeedPromptCell.Prompt("news_sources", "folders");
+            prompt.title = getString(R.string.NewsSourcesFolders);
+            ArrayList<MessagesController.DialogFilter> folders = sourcesFolders();
+            if (!sourcesPickedInit) {
+                sourcesPickedInit = true;
+                sourcesPicked.clear();
+                if (NewsHints.isFoldersAnswered(currentAccount)) sourcesPicked.addAll(NewsSettings.getShownFolders(currentAccount));
+                sourcesPickedInitial.clear();
+                sourcesPickedInitial.addAll(sourcesPicked);
+            }
+            for (MessagesController.DialogFilter folder : folders) {
+                prompt.chips.add(new FeedPromptCell.ChipSpec(String.valueOf(folder.id), folder.name, null));
+                if (sourcesPicked.contains(folder.id)) prompt.selected.add(String.valueOf(folder.id));
+            }
+            prompt.onChip = id -> {
+                int folderId = Utilities.parseInt(id);
+                if (!sourcesPicked.remove(folderId)) sourcesPicked.add(folderId);
+                update(feeds[1]);
+                updateInterestsButton(true);
+            };
+        }
+        if (sourcesFoldingCard != NewsSettings.CARD_NONE) {
+            prompt.folded = () -> {
+                if (sourcesFoldingCard == NewsSettings.CARD_NONE) return;
+                sourcesFoldingCard = NewsSettings.CARD_NONE;
+                update(feeds[1]);
+                applySourcesToAdded();
+            };
+        }
+        return prompt;
+    }
+
+    /** Channels whose posts Added leaves out under the saved choice. */
+    private HashSet<Long> sourcesExcluded() {
+        HashSet<Long> out = new HashSet<>(), seen = new HashSet<>();
+        for (Object object : feeds[1].items) {
+            if (!(object instanceof MessageObject)) continue;
+            long dialogId = ((MessageObject) object).getDialogId();
+            if (seen.add(dialogId) && NewsSettings.isExcludedFromAdded(currentAccount, dialogId)) out.add(dialogId);
+        }
+        return out;
+    }
+
+    private void freezeAddedSources() {
+        if (sourcesFrozenOut == null) sourcesFrozenOut = sourcesExcluded();
+    }
+
+    /** Added takes the new choice: if it changed, the list fades out and back in with its new posts. */
+    private void applySourcesToAdded() {
+        HashSet<Long> before = sourcesFrozenOut;
+        if (before == null) return;
+        if (before.equals(sourcesExcluded())) {
+            sourcesFrozenOut = null;
+            return;
+        }
+        UniversalRecyclerView list = feeds[1].list;
+        if (list == null) {
+            sourcesFrozenOut = null;
+            return;
+        }
+        list.animate().cancel();
+        list.animate().alpha(0f).setDuration(160).setInterpolator(CubicBezierInterpolator.EASE_OUT).withEndAction(() -> {
+            sourcesFrozenOut = null;
+            if (feeds[1].list != list) return;
+            list.adapter.update(false);
+            list.scrollToPosition(0);
+            list.setTranslationY(dp(12));
+            list.animate().alpha(1f).translationY(0).setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(null).start();
+            glassEngine.invalidate();
+        }).start();
+    }
+
+    private ArrayList<MessagesController.DialogFilter> sourcesFolders() {
+        return NewsSettings.foldersWithChannels(currentAccount);
+    }
+
+    private void answerArchive(boolean include) {
+        if (sourcesFoldingCard != NewsSettings.CARD_NONE) return;
+        freezeAddedSources();
+        NewsSettings.setIncludesArchive(currentAccount, include);
+        // the folders question follows in the same card when there is one
+        if (sourcesCard() != NewsSettings.CARD_FOLDERS) sourcesFoldingCard = NewsSettings.CARD_ARCHIVE;
+        sourcesPickedInit = false;
+        update(feeds[1]);
+        saveSources();
+    }
+
+    private void answerFolders() {
+        if (sourcesFoldingCard != NewsSettings.CARD_NONE) return;
+        freezeAddedSources();
+        HashSet<Integer> offered = new HashSet<>();
+        for (MessagesController.DialogFilter folder : sourcesFolders()) offered.add(folder.id);
+        HashSet<Integer> shown = new HashSet<>(sourcesPicked);
+        shown.retainAll(offered);
+        NewsSettings.setFolders(currentAccount, offered, shown);
+        sourcesFoldingCard = NewsSettings.CARD_FOLDERS;
+        update(feeds[1]);
+        updateInterestsButton(true);
+        saveSources();
+    }
+
+    /**
+     * [NEWS-SETTINGS] Added's sources go to the server (through feed.getFeed); once it has them, "Settings saved" and
+     * Added loads under them (archived channels let in come only from the server).
+     */
+    private void saveSources() {
+        NewsSettings.saveSources(currentAccount, ok -> {
+            if (!ok || destroyed) return;
+            onNewsSettingsSaved();
+            loadFeed(1, true);
+        });
+    }
+
+    // MARK: [NEWS-TRANSLATE]
+
+    private FeedPromptCell.Prompt translatePrompt() {
+        if (NewsHints.isTranslateAnswered(currentAccount) && !translateFolding) return null;
+        // [NEWS-TRANSLATE] translation is Premium's
+        if (!translateFolding && !getUserConfig().isPremium()) return null;
+        FeedPromptCell.Prompt prompt = new FeedPromptCell.Prompt("news_translate", translateStep == 0 ? "ask" : "languages");
+        if (translateStep == 0) {
+            String target = NewsTranslator.target(currentAccount);
+            String language = org.telegram.ui.Components.TranslateAlert2.appLanguageNameCapital(target);
+            prompt.title = LocaleController.formatString(R.string.NewsTranslatePrompt, language == null ? target : language);
+            prompt.buttons.add(new FeedPromptCell.ButtonSpec(getString(R.string.NewsTranslateYes), true, true, () -> {
+                if (translateFolding) return;
+                translateStep = 1;
+                translateSkipPicked.clear();
+                // the server's list if it has one, else the keyboards' languages
+                HashSet<String> saved = NewsSettings.getSkippedLanguages(currentAccount);
+                translateSkipPicked.addAll(saved != null ? saved : NewsSettings.defaultSkippedLanguages(currentAccount));
+                translateSkipPicked.remove(NewsTranslator.target(currentAccount));
+                update(feeds[0]);
+                updateInterestsButton(true);
+            }));
+            prompt.buttons.add(new FeedPromptCell.ButtonSpec(getString(R.string.NewsTranslateNotNow), false, true, () -> answerTranslate(false)));
+        } else {
+            prompt.title = getString(R.string.NewsTranslateSkip);
+            addDontTranslateChips(prompt, currentAccount, translateSkipPicked);
+            prompt.onChip = code -> {
+                if (code.equals(NewsTranslator.target(currentAccount))) return; // the target is never translated
+                if (CHIP_MORE.equals(code)) {
+                    NewsLanguageMenu.showMulti(this, FeedPromptCell.lastChip, NewsTranslator.target(currentAccount), translateSkipPicked, set -> {
+                        translateSkipPicked.clear();
+                        translateSkipPicked.addAll(set);
+                        update(feeds[0]);
+                        updateInterestsButton(true);
+                    });
+                    return;
+                } else if (!translateSkipPicked.remove(code)) {
+                    translateSkipPicked.add(code);
+                }
+                update(feeds[0]);
+                updateInterestsButton(true);
+            };
+        }
+        if (translateFolding) {
+            prompt.folded = () -> {
+                if (!translateFolding) return;
+                translateFolding = false;
+                translateStep = 0;
+                update(feeds[0]);
+            };
+        }
+        return prompt;
+    }
+
+    /** The device's language: preselected under "Don't translate". */
+    static String systemLanguage() {
+        String lang = java.util.Locale.getDefault().getLanguage();
+        return TextUtils.isEmpty(lang) ? "en" : lang.toLowerCase();
+    }
+
+    /**
+     * The languages offered under "Don't translate", as the chat's translate panel suggests them: the app's and the
+     * device's language, the chats' Do Not Translate ones and the keyboards' (TranslateController); never the target.
+     */
+    static ArrayList<String> translateLanguages(int account) {
+        final String target = NewsTranslator.target(account);
+        ArrayList<String> list = new ArrayList<>();
+        for (org.telegram.messenger.TranslateController.Language l : org.telegram.messenger.TranslateController.getSuggestedLanguages(target)) {
+            String code = NewsTranslator.normalize(l.code);
+            if (!code.isEmpty() && !code.equals(target) && !list.contains(code)) list.add(code);
+        }
+        String system = systemLanguage();
+        if (!system.equals(target) && !list.contains(system)) list.add(0, system);
+        return list;
+    }
+
+    static final String CHIP_MORE = "more";
+
+    /**
+     * [NEWS-TRANSLATE] The Don't translate chips: the target first (always selected), the defaults, picked ones, then More.
+     */
+    static void addDontTranslateChips(FeedPromptCell.Prompt block, int account, java.util.Set<String> picked) {
+        final String target = NewsTranslator.target(account);
+        ArrayList<String> codes = new ArrayList<>();
+        codes.add(target);
+        for (String code : translateLanguages(account)) if (!codes.contains(code)) codes.add(code);
+        for (String code : picked) if (!codes.contains(code)) codes.add(code);
+        for (String code : codes) {
+            String name = org.telegram.ui.Components.TranslateAlert2.appLanguageNameCapital(code);
+            block.chips.add(new FeedPromptCell.ChipSpec(code, name == null ? code : name, null));
+            if (code.equals(target) || picked.contains(code)) block.selected.add(code);
+        }
+        block.chips.add(new FeedPromptCell.ChipSpec(CHIP_MORE, withIcon(getString(R.string.NewsTranslateMore), R.drawable.news_chevron_down), null));
+    }
+
+    private static CharSequence withIcon(String text, int icon) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(text + " \uFFFC");
+        org.telegram.ui.Components.ColoredImageSpan span = new org.telegram.ui.Components.ColoredImageSpan(icon, org.telegram.ui.Components.ColoredImageSpan.ALIGN_CENTER);
+        span.setSize(dp(12));
+        sb.setSpan(span, sb.length() - 1, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    private void answerTranslate(boolean translate) {
+        if (translateFolding) return;
+        if (translate) NewsSettings.setSkippedLanguages(currentAccount, translateSkipPicked);
+        NewsSettings.setTranslate(currentAccount, true, translate);
+        translateFolding = true;
+        update(feeds[0]);
+        updateInterestsButton(true);
+        if (translate) {
+            // [NEWS-SETTINGS] "Settings saved" once the server has it
+            NewsSettings.saveForYou(currentAccount, ok -> {
+                if (ok && !destroyed) onNewsSettingsSaved();
+            });
+        } else {
+            onNewsSettingsSaved();
+        }
+        applyTranslationSetting();
+    }
+
+    /** The translation setting changed: the posts on screen show it, and those to translate are asked for. */
+    void applyTranslationSetting() {
+        for (FeedState state : feeds) {
+            if (state.list == null) continue;
+            for (int i = 0; i < state.list.getChildCount(); i++) {
+                View child = state.list.getChildAt(i);
+                if (child instanceof FeedItemCell) ((FeedItemCell) child).updateTranslation(true);
+            }
+        }
+        translateVisible(0);
+    }
+
+    /**
+     * [NEWS-TRANSLATE] On demand, as a chat does: only For you's posts on screen are translated (gathered for a moment
+     * and sent in one batch by NewsTranslator). Added and the search are never translated.
+     */
+    private void translateVisible(int page) {
+        if (page != 0 || !NewsTranslator.isActive(currentAccount)) return;
+        FeedState state = feeds[page];
+        if (state.list == null || state.list.adapter == null) return;
+        int first = state.list.layoutManager.findFirstVisibleItemPosition(), last = state.list.layoutManager.findLastVisibleItemPosition();
+        if (first < 0) return;
+        final int count = state.list.adapter.getItemCount();
+        for (int position = first; position <= last && position < count; position++) {
+            UItem item = state.list.adapter.getItem(position);
+            if (item != null && item.object instanceof MessageObject) translator.check(((MessageObject) item.object).messageOwner);
+        }
+        // the next posts down get their languages found now, so they arrive already showing Translating…
+        for (int position = last + 1, ahead = 0; position < count && ahead < TRANSLATE_DETECT_AHEAD; position++) {
+            UItem item = state.list.adapter.getItem(position);
+            if (item == null || !(item.object instanceof MessageObject)) continue;
+            translator.detectAhead(((MessageObject) item.object).messageOwner);
+            ahead++;
+        }
+    }
+
+    /** How many posts below the screen get their language detected in advance. */
+    private static final int TRANSLATE_DETECT_AHEAD = 12;
+
+    /** A post's translation state changed: its row on screen shows it (rows off screen read it as they are bound). */
+    private void onPostTranslated(TLRPC.Message message) {
+        if (destroyed) return;
+        UniversalRecyclerView list = feeds[0].list;
+        if (list == null) return;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child instanceof FeedItemCell && ((FeedItemCell) child).getMessage() != null && ((FeedItemCell) child).getMessage().messageOwner == message) {
+                ((FeedItemCell) child).updateTranslation(true);
+            }
+        }
+    }
+
+    // MARK: [NEWS-PINCH-HINT]
+
+    private boolean pinchHintFolding, pinchHintFoldingExpanded;
+    private int pinchHintSlot = -1;
+
+    private FeedPromptCell.Prompt pinchHintPrompt(int page) {
+        if (NewsHints.isPinchHintDone(currentAccount) && !pinchHintFolding) return null;
+        // the hint teaches the gesture leading away from the current mode
+        boolean expanded = pinchHintFolding ? pinchHintFoldingExpanded : mode.target > .5f;
+        // one state for both modes: a switch crossfades the caption and the art in place
+        FeedPromptCell.Prompt prompt = new FeedPromptCell.Prompt("news_pinch", "hint");
+        prompt.title = getString(expanded ? R.string.NewsPinchInHint : R.string.NewsPinchOutHint);
+        prompt.artKey = "pinch";
+        prompt.pinchOut = !expanded;
+        prompt.art = context -> new FeedPinchArt(context, !expanded, resourceProvider);
+        prompt.onClose = () -> finishPinchHint();
+        if (pinchHintFolding) {
+            prompt.folded = () -> {
+                if (!pinchHintFolding) return;
+                pinchHintFolding = false;
+                update(feeds[0]);
+                update(feeds[1]);
+            };
+        }
+        return prompt;
+    }
+
+    /** The gesture was used (or the hint closed): the hint folds away in both feeds and does not come back. */
+    private void finishPinchHint() {
+        if (NewsHints.isPinchHintDone(currentAccount)) return;
+        NewsHints.setPinchHintDone(currentAccount);
+        pinchHintFolding = true;
+        pinchHintFoldingExpanded = mode.target > .5f;
+        update(feeds[0]);
+        update(feeds[1]);
+    }
+
+    // MARK: [NEWS-TRANSLATE] Don't translate from a post's menu
+
+    /** The language a For you post is translated from (or about to be, or shown in), when it has a name; else null. */
+    private String dontTranslateLanguage(int page, MessageObject message) {
+        if (page != 0 || message == null || !NewsTranslator.isActive(currentAccount)) return null;
+        if (translator.state(message.messageOwner) == NewsTranslator.STATE_NONE) return null;
+        String lang = translator.sourceLanguage(message.messageOwner);
+        if (lang == null || NewsTranslator.UNKNOWN.equals(lang) || TranslateAlert2.languageName(lang) == null) return null;
+        return lang;
+    }
+
+    /** "Don't translate Ukrainian", in the language's accusative where the app has one (as the chats' menu says it). */
+    private static CharSequence dontTranslateText(String lang) {
+        boolean[] accusative = new boolean[1];
+        String name = TranslateAlert2.appLanguageName(lang, accusative);
+        return LocaleController.formatString(accusative[0] ? R.string.DoNotTranslateLanguage : R.string.DoNotTranslateLanguageOther, name);
+    }
+
+    /** Puts the language on Don't translate (saved to the server); its posts on screen go back to their originals. */
+    private void dontTranslate(String lang) {
+        HashSet<String> skip = NewsSettings.getSkippedLanguages(currentAccount);
+        if (skip == null) skip = new HashSet<>();
+        if (skip.add(lang)) {
+            NewsSettings.setSkippedLanguages(currentAccount, skip);
+            NewsSettings.saveForYou(currentAccount, null);
+        }
+        applyTranslationSetting();
+        boolean[] accusative = new boolean[1];
+        String name = TranslateAlert2.appLanguageName(lang, accusative);
+        CharSequence text = TranslateAlert2.capitalFirst(AndroidUtilities.replaceTags(LocaleController.formatString(accusative[0] ? R.string.AddedToDoNotTranslate : R.string.AddedToDoNotTranslateOther, name)));
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.msg_translate, text, getString(R.string.Settings), this::openNewsSettings).show();
+    }
+
+    // MARK: [NEWS-SETTINGS]
+
+    void openNewsSettings() {
+        presentFragment(new NewsSettingsActivity(new NewsSettingsActivity.Delegate() {
+            @Override
+            public void onNewsSettingsChanged() {
+                // back from the settings with a change: the feeds follow it
+                sourcesFrozenOut = null;
+                update(feeds[0]);
+                update(feeds[1]);
+                applyTranslationSetting();
+            }
+
+            @Override
+            public void onNewsSettingsSaved(boolean sources) {
+                if (destroyed) return;
+                if (sources) loadFeed(1, true);
+                AndroidUtilities.runOnUIThread(NewsActivity.this::showSettingsSavedHint, 150);
+            }
+        }));
+    }
+
+    /** A choice was saved from a card: the gear says the settings live there. */
+    private void onNewsSettingsSaved() {
+        AndroidUtilities.runOnUIThread(this::showSettingsSavedHint, 420);
+    }
+
+    private org.telegram.ui.Stories.recorder.HintView2 settingsHint;
+
+    /** "Settings saved" under the gear (the header glass tooltip). */
+    private void showSettingsSavedHint() {
+        if (destroyed || !(fragmentView instanceof FrameLayout) || simpleActionBar == null || NewsAds.CONSTRUCTOR) return;
+        View gear = simpleActionBar.getBackButton();
+        if (gear == null || gear.getVisibility() != View.VISIBLE || !gear.isAttachedToWindow()) return;
+        if (settingsHint != null) settingsHint.hide();
+        final org.telegram.ui.Stories.recorder.HintView2 hint = settingsHint = new org.telegram.ui.Stories.recorder.HintView2(getContext(), org.telegram.ui.Stories.recorder.HintView2.DIRECTION_TOP)
+            .setMultilineText(true)
+            .setDuration(3500)
+            .setHideByTouch(true)
+            .useScale(true)
+            .setRounding(12)
+            .setInnerPadding(11, 7.15f, 11, 6.85f)
+            .setTextSize(14)
+            .setLineHeight(16)
+            .setArrowSize(7, 6)
+            .setFrostedTail(2.5f, 4);
+        // the tail's tip on the button's centre, 4dp under its circle
+        hint.setPadding(Math.round(gear.getLeft() + simpleActionBar.getLeft()), 0, dp(8), 0);
+        // [TOOLTIP-GLASS] frosted over the feed (Android 12+), else the header hints' glass
+        FeedState current = feeds[pager != null ? pager.getCurrentPosition() : 0];
+        if (Build.VERSION.SDK_INT >= 31 && current.list != null) hint.setFrostedBackdrop(current.list);
+        else hint.setGlass(getBaseSimpleGlass().factory);
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(getString(R.string.NewsSettingsSaved));
+        text.setSpan(new org.telegram.ui.Components.TypefaceSpan(AndroidUtilities.bold()), 0, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append('\n').append(getString(R.string.NewsSettingsSavedText));
+        hint.setText(text);
+        hint.setOnHiddenListener(() -> {
+            AndroidUtilities.removeFromParent(hint);
+            if (settingsHint == hint) settingsHint = null;
+        });
+        ((FrameLayout) fragmentView).addView(hint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 150, Gravity.TOP | Gravity.FILL_HORIZONTAL));
+        final int[] gearLoc = new int[2], rootLoc = new int[2];
+        gear.getLocationInWindow(gearLoc);
+        fragmentView.getLocationInWindow(rootLoc);
+        final float gearCenterX = gearLoc[0] - rootLoc[0] + gear.getWidth() * gear.getScaleX() / 2f;
+        final float gearBottom = gearLoc[1] - rootLoc[1] + gear.getHeight();
+        hint.setJointPx(0, gearCenterX - hint.getPaddingLeft());
+        // the glass circle is drawn ~1.67dp inside the button's box
+        hint.setTranslationY(gearBottom - AndroidUtilities.dpf2(1.67f) + dp(4));
+        hint.show();
     }
 
     private void saveCategories() {
@@ -1319,14 +1956,26 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         args.putLong(dialogId < 0 ? "chat_id" : "user_id", Math.abs(dialogId));
         args.putInt("message_id", message.getId());
         args.putBoolean("from_news", true);
-        args.putBoolean("for_news", true);
         if (getMessagesController().checkCanOpenChat(args, this)) {
+            carryTranslation(page, message);
             ChatActivity chatActivity = new ChatActivity(args);
             chatActivity.setNewsPreviewMessage(message);
             timed.end();
             prepareChat(page, message, chatActivity);
             presentFragment(chatActivity);
         }
+    }
+
+    /**
+     * [NEWS-TRANSLATE] A For you post shown translated goes to its chat translated: the chat shows News's translation
+     * instead of asking for it again, and a channel with no translation choice of its own turns translation on
+     * (TranslateController.openedNewsTranslation).
+     */
+    private void carryTranslation(int page, MessageObject message) {
+        if (page != 0 || message == null || translator.state(message.messageOwner) != NewsTranslator.STATE_TRANSLATED) return;
+        final String from = translator.sourceLanguage(message.messageOwner);
+        if (from == null || NewsTranslator.UNKNOWN.equals(from)) return;
+        getMessagesController().getTranslateController().openedNewsTranslation(message, from, NewsTranslator.target(currentAccount));
     }
 
     /**
@@ -1341,6 +1990,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public boolean canParentTabsSlide(MotionEvent event, boolean forward) {
         if (isRowSwipeCandidate(forward)) return false;
+        if (isPinching() || event.getPointerCount() > 1) return false; // [NEWS-PINCH-HINT] a pinch never pages
         if (searchResultsVisible) return true;
         if (pager == null || simpleActionBar == null || pager.isManualScrolling()) return false;
         int[] location = new int[2];
@@ -1485,6 +2135,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
         getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().removeObserver(this, NotificationCenter.newsSettingsUpdated);
+        getNotificationCenter().removeObserver(this, NotificationCenter.newsFeedRead);
+        getNotificationCenter().removeObserver(this, NotificationCenter.dialogsNeedReload);
         Bulletin.removeDelegate(this);
         super.onFragmentDestroy();
         for (FeedState state : feeds) {
@@ -1515,8 +2168,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /**
      * The post's menu: feedback on For you's recommendations, its link and forwarding.
-     * The post lifts over the blurred feed as a rounded card, scaled to leave 16dp at each side (less when it is
-     * too tall to stand over the menu), with the menu always under it.
+     * The post lifts over the blurred feed as a rounded card, scaled just enough to leave 8dp at each side, with the
+     * menu always under it. A post too tall to stand over the menu lifts whole, its top under the header, and a drag
+     * moves it up and down; it fades out where it goes under the menu or up past the header.
      */
     private void showPostMenu(int page, FeedItemCell cell, MessageObject message, ArrayList<MessageObject> album) {
         if (isRowMorphing(page, message) || fragmentView == null) return;
@@ -1531,20 +2185,24 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         ItemOptions options = ItemOptions.makeOptions(this, cell);
         if (recommended) {
-            options.addView(feedbackRow(22, () -> { options.dismiss(); sendFeedback(page, message, true); }, () -> { options.dismiss(); sendFeedback(page, message, false); }));
+            // Not interested: the lifted card fades out where it stands while its row leaves the list under it, in one motion.
+            options.addView(feedbackRow(22, () -> { options.dismiss(); sendFeedback(page, message, true); }, () -> { options.leaveScrimInPlace().dismiss(); sendFeedback(page, message, false); }));
             options.addGap();
         }
+        // [NEWS-TRANSLATE] a translated post's language can be put on Don't translate from here
+        final String skipLanguage = dontTranslateLanguage(page, message);
+        if (skipLanguage != null) {
+            options.add(R.drawable.msg_block2, dontTranslateText(skipLanguage), () -> dontTranslate(skipLanguage)).makeMultiline(false);
+        }
         options.add(R.drawable.msg_share, getString(R.string.ShareFile), () -> forward(page, message, messages));
-        int menuHeight = (recommended ? dp(FEEDBACK_ROW + 8) : 0) + dp(48) + dp(16);
         // It rests between the header and the tab bar, never under their pills.
         int[] location = new int[2];
         fragmentView.getLocationInWindow(location);
         int insetTop = location[1] + getHeaderHeight();
         int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
-        int available = fragmentView.getRootView().getHeight() - insetTop - insetBottom;
-        int width = cell.getWidth(), height = cell.getHeight();
-        float scale = Math.min((width - dp(16)) / (float) width, (available - menuHeight - dp(16)) / (float) height); // [NEWS-PREVIEW] the most of the screen: 8dp margins
-        scale = Math.max(.3f, scale);
+        int width = cell.getWidth();
+        // [NEWS-PREVIEW] 8dp margins at the sides; a taller post moves with a drag (setMoveScrimScrollable), not shrunk to fit.
+        float scale = (width - dp(16)) / (float) width;
         // [NEWS-ADS] The lifted card and its menu share the header menu's corners (22dp) and the menu glass's shadow.
         float radius = dp(22) / scale;
         options.setScrimViewBackground(new CardBackground(getThemedColor(Theme.key_windowBackgroundWhite), radius, scale))
@@ -1556,6 +2214,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             .setBlur(true)
             .allowMoveScrim()
             .setMoveScrimScale(scale)
+            .setMoveScrimScrollable()
             .setMoveScrimOpaque()
             .setMoveScrimInsets(insetTop, insetBottom)
             .forceBottom(true)
@@ -1642,13 +2301,19 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             BulletinFactory.of(this).createSimpleBulletin(R.raw.news_thumb_up, getString(R.string.NewsInterestingDone)).show();
             return;
         }
-        // The lifted post lands back in its row first; then the row leaves the list.
+        // [NEWS-SETTINGS] hidden from For you on the server (listed under Hidden Channels); For you leaves it out at once
+        NewsSettings.setChannelHidden(currentAccount, -message.getDialogId(), true, error -> {
+            if (error != null && "HIDDEN_CHANNELS_LIMIT".equals(error.text) && !destroyed) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.NewsHiddenChannelsLimit)).show();
+            }
+        });
+        // The row leaves the list at once, as the menu closes: the lifted card fades out in place (leaveScrimInPlace),
+        // a preview over the blur closes as the blur clears. The gap closes under them.
         FeedState state = feeds[page];
-        AndroidUtilities.runOnUIThread(() -> {
-            if (destroyed || !state.items.remove(message)) return;
+        if (state.items.remove(message)) {
             state.albums.remove(message);
             update(state);
-        }, 420);
+        }
         BulletinFactory.of(this).createSimpleBulletin(R.raw.news_thumb_down, getString(R.string.NewsNotInterestedDone)).show();
     }
 
@@ -2143,9 +2808,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, FEEDBACK_ROW));
             menu.addView(new ActionBarPopupWindow.GapView(getParentActivity(), resourceProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
         }
-        previewItem(menu, !recommended, true, R.drawable.msg_share, getString(R.string.ShareFile), () -> forward(page, message, messages));
+        // [NEWS-TRANSLATE] a translated post's language can be put on Don't translate from here
+        final String skipLanguage = dontTranslateLanguage(page, message);
+        if (skipLanguage != null) {
+            previewItem(menu, !recommended, false, R.drawable.msg_block2, dontTranslateText(skipLanguage), () -> dontTranslate(skipLanguage)).setMultiline(false);
+        }
+        previewItem(menu, !recommended && skipLanguage == null, true, R.drawable.msg_share, getString(R.string.ShareFile), () -> forward(page, message, messages));
         haptic();
         preparePreviewBlur();
+        carryTranslation(page, message);
         ChatActivity chat = new ChatActivity(args);
         if (presentFragmentAsPreviewWithMenu(chat, menu)) chat.allowExpandPreviewByClick = true;
         else hidePreviewBlur();
@@ -2159,6 +2830,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /** Switches every row between Compact and Expanded; each list keeps the row it is read at in place. */
     private void setExpandedMode(boolean expanded) {
+        setExpandedMode(expanded, false);
+    }
+
+    /** @param pinched the pinch already holds each list's anchor (beginPinch): the lists keep them. */
+    private void setExpandedMode(boolean expanded, boolean pinched) {
         if (expandedMode == expanded) return;
         expandedMode = expanded;
         // The rows ahead now show other pictures (gallery or thumbnails): fetched anew for the mode.
@@ -2166,10 +2842,17 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         updateModeToggle(true);
         MessagesController.getGlobalMainSettings().edit().putBoolean(EXPANDED_KEY, expanded).apply();
         haptic();
-        for (int page = 0; page < feeds.length; page++) anchors[page] = captureCentredAnchor(page);
+        for (int page = 0; page < feeds.length; page++) {
+            if (!pinched) anchors[page] = captureCentredAnchor(page);
+            else if (anchors[page] != null) anchors[page].corrSet = false; // the centred rule's nudge, for the new target
+        }
         float target = expanded ? 1f : 0f;
         for (MorphValue row : rowModes.values()) row.animateTo(target);
         mode.animateTo(target);
+        // [NEWS-PINCH-HINT] the hint turns to the other gesture
+        if (!NewsHints.isPinchHintDone(currentAccount) && !pinchHintFolding) {
+            for (int page = 0; page < 2; page++) update(feeds[page]);
+        }
     }
 
     /** Expands or collapses one row; it keeps its top, and lands in view if it was partly above. */
@@ -2192,6 +2875,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         haptic();
         if (row.target <= .5f) report(feedEvent(page, message, "expand", null));
         row.animateTo(row.target > .5f ? 0f : 1f);
+    }
+
+    private static boolean isShowMoreOnScreen(FeedItemCell cell) {
+        if (!(cell.getParent() instanceof View)) return true;
+        final View list = (View) cell.getParent();
+        final float bottom = cell.getY() + cell.getShowMoreBottom();
+        return bottom <= list.getHeight() - list.getPaddingBottom() && bottom >= list.getPaddingTop();
     }
 
     private void revealMore(int page, MessageObject message) {
@@ -2250,10 +2940,20 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         View view = list.layoutManager.findViewByPosition(anchor.position);
         if (view == null) return;
         float topF;
-        if (anchor.row != null) {
+        if (anchor.pinch) {
+            float height = heightAt(view, -1);
+            topF = anchor.focal - anchor.frac * height;
+            // [NEWS-PINCH] On its way to Expanded the row is drawn into view: from where it was cut (if it was) to the
+            // uncovered area as the mode gets there, so it lands whole with no scroll after the fingers let go.
+            float expanding = anchor.fromValue >= 1f ? 0f : Math.max(0f, Math.min(1f, (mode.value - anchor.fromValue) / (1f - anchor.fromValue)));
+            float low = anchor.visibleTop - (1f - expanding) * Math.max(0f, anchor.visibleTop - anchor.fromTop);
+            float high = anchor.visibleBottom + (1f - expanding) * Math.max(0f, anchor.fromBottom - anchor.visibleBottom);
+            if (topF + height > high) topF = high - height;
+            if (topF < low) topF = low; // a row taller than the area shows its top
+        } else if (anchor.row != null) {
             MorphValue row = anchor.row;
             float travelled = row.target == anchor.from ? 1f : Math.max(0f, Math.min(1f, (row.value - anchor.from) / (row.target - anchor.from)));
-            topF = AndroidUtilities.lerp(anchor.top, Math.max(0, anchor.top), travelled);
+            topF = AndroidUtilities.lerp(anchor.top, Math.max(list.getPaddingTop(), anchor.top), travelled);
         } else {
             // [NEWS-MORPH] The midpoint rule to the sub-pixel, nudged once so the row's final top is a whole pixel: the
             // rows then glide into place (FeedList.applyFractions) instead of stepping a pixel at the very end.
@@ -2266,7 +2966,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         anchor.topF = topF;
         anchor.hasTopF = true;
-        list.layoutManager.scrollToPositionWithOffset(anchor.position, Math.round(topF));
+        // the layout counts the offset from the list's top padding (under the header), the anchors from its top
+        list.layoutManager.scrollToPositionWithOffset(anchor.position, Math.round(topF) - list.getPaddingTop());
     }
 
     private void onMorphFrame() {
@@ -2302,6 +3003,106 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 placeAds(page);
             }
         }
+    }
+
+    private boolean isPinching() {
+        for (FeedState state : feeds) if (state.list instanceof FeedList && ((FeedList) state.list).pinching) return true;
+        return false;
+    }
+
+    // MARK: [NEWS-PINCH] the fingers hold the mode between Compact and Expanded
+
+
+    /**
+     * The fingers take the mode where it is (a running switch stops under them). The pinched list keeps the row under
+     * the fingers there, the other lists their centred row.
+     */
+    private void beginPinch(int page, float focalY) {
+        mode.track(mode.value);
+        for (int p = 0; p < feeds.length; p++) if (p != page) anchors[p] = captureCentredAnchor(p);
+        Anchor anchor = capturePinchAnchor(page, focalY);
+        anchors[page] = anchor != null ? anchor : captureCentredAnchor(page);
+    }
+
+    private Anchor capturePinchAnchor(int page, float focalY) {
+        UniversalRecyclerView list = feeds[page].list;
+        if (list == null) return null;
+        View best = null;
+        float bestDistance = Float.MAX_VALUE;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (list.getChildAdapterPosition(child) == RecyclerView.NO_POSITION) continue;
+            float top = child.getTop() + child.getTranslationY(), bottom = top + heightAt(child, -1);
+            float distance = focalY < top ? top - focalY : focalY > bottom ? focalY - bottom : 0f;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = child;
+            }
+        }
+        if (best == null) return null;
+        float top = best.getTop() + best.getTranslationY(), height = heightAt(best, -1);
+        Anchor anchor = new Anchor();
+        anchor.pinch = true;
+        anchor.position = list.getChildAdapterPosition(best);
+        anchor.focal = focalY;
+        anchor.frac = height > 0 ? Math.max(0f, Math.min(1f, (focalY - top) / height)) : 0f;
+        anchor.fromValue = mode.value;
+        anchor.fromTop = top;
+        anchor.fromBottom = top + height;
+        anchor.visibleTop = pinchVisibleTop(page);
+        anchor.visibleBottom = list.getHeight() - list.getPaddingBottom();
+        return anchor;
+    }
+
+    /** The fingers moved: the mode goes to `value`, and the pinched row follows the point under them. */
+    private void pinchTo(int page, float value, float focalY) {
+        Anchor anchor = anchors[page];
+        boolean moved = anchor != null && anchor.pinch && anchor.focal != focalY;
+        if (moved) anchor.focal = focalY;
+        if (mode.value != value) mode.track(value); // a morph frame places the rows
+        else if (moved) applyAnchor(page);
+    }
+
+    /**
+     * The fingers let go: the mode lands at the end they took it toward (or the one they were flicking to), the pinched
+     * row with it where the fingers' rule puts it (applyAnchor): no scroll of its own.
+     */
+    private void endPinch(int page, boolean expand, float velocity) {
+        boolean switching = expand != expandedMode;
+        float target = expand ? 1f : 0f;
+        mode.release(switching ? target : mode.target, velocity);
+        if (switching) {
+            finishPinchHint();
+            setExpandedMode(expand, true);
+        }
+    }
+
+    /**
+     * The top of what the list shows uncovered, in its coordinates: under the header (For you / Added) and, while it is
+     * up, the New posts island.
+     */
+    private float pinchVisibleTop(int page) {
+        FeedState state = feeds[page];
+        UniversalRecyclerView list = state.list;
+        int[] at = new int[2];
+        list.getLocationInWindow(at);
+        float listY = at[1];
+        float top = getHeaderHeight();
+        if (fragmentView != null) {
+            fragmentView.getLocationInWindow(at);
+            top += at[1] - listY;
+        } else {
+            top -= listY;
+        }
+        View pill = state.newPostsPill, button = state.newPostsContent;
+        if (pill != null && button != null && Boolean.TRUE.equals(state.newPostsPillVisible) && button.isAttachedToWindow()) {
+            // the button's resting place (the accent pill, not its glass island): its appearing slide and scale left out
+            pill.getLocationInWindow(at);
+            float pillTop = at[1] - pill.getTranslationY() + pill.getHeight() * (pill.getScaleY() - 1f) / 2f;
+            float bottom = pillTop + button.getTop() + button.getHeight() - listY;
+            top = Math.max(top, bottom);
+        }
+        return top + dp(6);
     }
 
     private boolean isRowSwipeCandidate(boolean forward) {
@@ -2454,6 +3255,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         MorphValue row;
         int top;
         float from;
+        // [NEWS-PINCH] The pinched row's rule: the point of the row under the fingers (a share of its height) stays
+        // under them while it morphs, kept within the uncovered area as the mode heads for Expanded (applyAnchor).
+        boolean pinch;
+        float focal, frac, fromValue, fromTop, fromBottom, visibleTop, visibleBottom;
     }
 
     /** A 0..1 value on the morph's spring; a new target turns it around where it is. */
@@ -2466,6 +3271,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         float value, target;
         private SpringAnimation spring;
         private boolean rising, arrived;
+        // [NEWS-PINCH] held by the fingers: the value follows them, and the morph counts as running until it lands
+        private boolean tracking;
 
         MorphValue(float value, float target) {
             this.value = value;
@@ -2473,10 +3280,36 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
 
         boolean isRunning() {
-            return spring != null && spring.isRunning();
+            return tracking || spring != null && spring.isRunning();
+        }
+
+        /** [NEWS-PINCH] Takes the value out of its spring and puts it where the fingers are; the target stays. */
+        void track(float to) {
+            tracking = true;
+            if (spring != null && spring.isRunning()) spring.cancel(); // its end sees the value running: nothing lands
+            if (value == to) return;
+            value = to;
+            onMorphFrame();
+        }
+
+        /** [NEWS-PINCH] Lets the fingers' value go to a target, at their speed (value per second). */
+        void release(float to, float velocity) {
+            if (!tracking) {
+                animateTo(to);
+                return;
+            }
+            tracking = false;
+            if (value == to) {
+                target = to;
+                onMorphEnd();
+                return;
+            }
+            animateTo(to);
+            if (spring.isRunning()) spring.setStartVelocity(velocity);
         }
 
         void animateTo(float to) {
+            tracking = false;
             target = to;
             if (spring == null) {
                 spring = new SpringAnimation(new FloatValueHolder(value));
@@ -2520,6 +3353,21 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         private float swipeDownX, swipeDownY, swipeOffset;
         private boolean swipeCandidate, swiping, swipeReached, swipeExpands;
         private ValueAnimator swipeReturn;
+        private float drawnCollapse = -1;
+
+        /**
+         * [NEWS-FEED] The search pill follows the first row as drawn: removals, folds and morphs move it with no onScrolled.
+         */
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (page != SEARCH && pager != null && page == pager.getCurrentPosition()) {
+                final float collapse = searchFieldCollapse(page);
+                if (collapse != drawnCollapse) {
+                    drawnCollapse = collapse;
+                    updateSearchField();
+                }
+            }
+            super.dispatchDraw(canvas);
+        }
 
         FeedList(Context context, int page, Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems, Utilities.Callback5<UItem, View, Integer, Float, Float> onClick, Utilities.Callback5Return<UItem, View, Integer, Float, Float, Boolean> onLongClick) {
             super(context, currentAccount, classGuid, fillItems, onClick, onLongClick, resourceProvider);
@@ -2534,6 +3382,19 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
         @Override public float getExpandProgress(MessageObject message) {
             return expandProgress(page, message);
+        }
+
+        // [NEWS-TRANSLATE] For you only
+        @Override public int getTranslateState(MessageObject message) {
+            return page == 0 ? translator.state(message.messageOwner) : NewsTranslator.STATE_NONE;
+        }
+
+        @Override public String getTranslateFrom(MessageObject message) {
+            return page == 0 ? translator.sourceLanguage(message.messageOwner) : null;
+        }
+
+        @Override public void toggleTranslation(MessageObject message) {
+            if (page == 0) translator.toggleOriginal(message.messageOwner);
         }
 
         @Override public float getShowMoreProgress(MessageObject message) {
@@ -2676,7 +3537,146 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             return swipeCandidate || swiping;
         }
 
+        // MARK: [NEWS-PINCH] pinch out = Expanded, pinch in = Compact, and anywhere in between while the fingers hold it
+        // The span's ratio that takes the mode all the way (a log scale: out and in are alike).
+        private static final float PINCH_FULL = 2.2f;
+        // Let go past this share of the way, the mode switches; else it returns. A flick switches it sooner, as a fling
+        // scrolls: the fingers parting or closing at PINCH_FLING_DP per second, having moved PINCH_FLING_MIN_DP at least.
+        private static final float PINCH_COMMIT = .35f;
+        private static final int PINCH_FLING_DP = 300, PINCH_FLING_MIN_DP = 12;
+        private boolean pinching, pinchCancelSent, pinchHeld;
+        private float pinchFromSpan, pinchFromValue, pinchFocalShift, pinchStartSpan;
+        private VelocityTracker pinchTracker;
+
+        private float pinchSpan(MotionEvent e, int skip) {
+            float x0 = 0, y0 = 0;
+            int found = 0;
+            for (int i = 0; i < e.getPointerCount() && found < 2; i++) {
+                if (i == skip) continue;
+                if (found == 0) {
+                    x0 = e.getX(i);
+                    y0 = e.getY(i);
+                } else {
+                    return (float) Math.hypot(e.getX(i) - x0, e.getY(i) - y0);
+                }
+                found++;
+            }
+            return 0f;
+        }
+
+        /** The fingers' centre (the first two, but `skip`), in the list. */
+        private float pinchFocal(MotionEvent e, int skip) {
+            float sum = 0;
+            int found = 0;
+            for (int i = 0; i < e.getPointerCount() && found < 2; i++) {
+                if (i == skip) continue;
+                sum += e.getY(i);
+                found++;
+            }
+            return found > 0 ? sum / found : 0f;
+        }
+
+        /** The fingers hold the mode from here: where they are now counts as where the mode is. */
+        private void holdPinch(MotionEvent e, int skip, boolean begin) {
+            float focal = pinchFocal(e, skip);
+            if (begin) {
+                beginPinch(page, focal);
+                pinchFocalShift = 0f;
+                if (pinchTracker == null) pinchTracker = VelocityTracker.obtain();
+                pinchTracker.clear();
+                pinchTracker.addMovement(e);
+                pinchStartSpan = pinchSpan(e, skip);
+            } else {
+                // another finger: the point the row keeps stays where it was
+                Anchor anchor = anchors[page];
+                pinchFocalShift = anchor != null && anchor.pinch ? anchor.focal - focal : 0f;
+            }
+            pinchHeld = true;
+            pinchFromSpan = Math.max(dp(16), pinchSpan(e, skip));
+            pinchFromValue = mode.value;
+        }
+
+        private void movePinch(MotionEvent e) {
+            float span = pinchSpan(e, -1);
+            if (span <= 0) return;
+            float value = pinchFromValue + (float) (Math.log(span / pinchFromSpan) / Math.log(PINCH_FULL));
+            value = Math.max(0f, Math.min(1f, value));
+            pinchTo(page, value, pinchFocal(e, -1) + pinchFocalShift);
+        }
+
+        /**
+         * How fast the two fingers part (positive) or close, in pixels per second: their velocities (VelocityTracker, as
+         * a fling's) across the line between them.
+         */
+        private float pinchSpanVelocity(MotionEvent e) {
+            if (pinchTracker == null || e.getPointerCount() < 2) return 0f;
+            pinchTracker.computeCurrentVelocity(1000);
+            int a = e.getPointerId(0), b = e.getPointerId(1);
+            float dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0), length = (float) Math.hypot(dx, dy);
+            if (length <= 0) return 0f;
+            float vx = pinchTracker.getXVelocity(b) - pinchTracker.getXVelocity(a), vy = pinchTracker.getYVelocity(b) - pinchTracker.getYVelocity(a);
+            return (vx * dx + vy * dy) / length;
+        }
+
+        /** The fingers let go: the mode lands at the end they took it toward (or flicked it to), or goes back. */
+        private void letGoPinch(MotionEvent e) {
+            if (!pinchHeld) return;
+            pinchHeld = false;
+            float spanVelocity = pinchSpanVelocity(e), span = Math.max(dp(16), pinchSpan(e, -1));
+            // the mode's own speed, for the spring: d(log span) / dt over the full ratio's log
+            float velocity = (float) (spanVelocity / span / Math.log(PINCH_FULL));
+            float from = mode.target, toward = from > .5f ? -1f : 1f;
+            float travelled = (mode.value - from) * toward;
+            float flick = spanVelocity * toward, moved = (span - pinchStartSpan) * toward;
+            boolean commit;
+            if (flick >= dp(PINCH_FLING_DP)) commit = moved >= dp(PINCH_FLING_MIN_DP) || travelled >= PINCH_COMMIT;
+            else if (flick <= -dp(PINCH_FLING_DP)) commit = false;
+            else commit = travelled >= PINCH_COMMIT;
+            endPinch(page, commit ? from < .5f : from > .5f, velocity);
+        }
+
+        /** @return true while the gesture is a pinch: no scroll, no click, the pagers keep still. */
+        private boolean handlePinch(MotionEvent e) {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                pinching = pinchCancelSent = pinchHeld = false;
+                return false;
+            }
+            if (action == MotionEvent.ACTION_POINTER_DOWN && !pinching && e.getPointerCount() == 2 && !swiping && !isFullPageLoading(page)) {
+                if (pinchSpan(e, -1) < dp(16)) return false;
+                pinching = true;
+                swipeCandidate = false;
+                stopScroll();
+                cancelClickRunnables(true);
+                getParent().requestDisallowInterceptTouchEvent(true);
+                holdPinch(e, -1, true);
+                return true;
+            }
+            if (!pinching) return false;
+            if (pinchTracker != null) pinchTracker.addMovement(e);
+            if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                // a finger back after letting go holds the mode again; a third one changes the span it counts from
+                if (e.getPointerCount() == 2 && !pinchHeld) holdPinch(e, -1, true);
+                else if (pinchHeld) holdPinch(e, -1, false);
+            } else if (action == MotionEvent.ACTION_MOVE && e.getPointerCount() >= 2) {
+                if (pinchHeld) movePinch(e);
+            } else if (action == MotionEvent.ACTION_POINTER_UP) {
+                if (e.getPointerCount() == 2) letGoPinch(e);
+                else if (pinchHeld) holdPinch(e, e.getActionIndex(), false);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                letGoPinch(e);
+                pinching = false;
+                if (pinchTracker != null) {
+                    pinchTracker.recycle();
+                    pinchTracker = null;
+                }
+            }
+            // with one finger left the gesture stays the pinch's
+            return true;
+        }
+
         @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (handlePinch(e)) return true;
             if (handleSwipe(e)) return true;
             return super.onInterceptTouchEvent(e);
         }
@@ -2709,6 +3709,17 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
+            if (handlePinch(e)) {
+                if (!pinchCancelSent) {
+                    // the list saw the gesture begin: let it forget it
+                    pinchCancelSent = true;
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.onTouchEvent(cancel);
+                    cancel.recycle();
+                }
+                return true;
+            }
             if (swiping) {
                 handleSwipe(e);
                 return true;
@@ -2826,7 +3837,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         field.editText.setHint(getString(R.string.Search));
         field.editText.setContentDescription(getString(R.string.Search));
         // As on the chat list, the pill is the field: focusing it opens search, typing searches.
-        field.setupBlurredBackground(getBaseSimpleGlass().factory.create(field).setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider)));
+        field.setupBlurredBackground(getBaseSimpleGlass().factory.create(field).setColorProvider(headerGlassColors(false)));
         field.setBlurredBackgroundVisibility(0f);
         field.editText.setOnFocusChangeListener((v, hasFocus) -> {
             if (hasFocus) openSearch();
@@ -2871,6 +3882,26 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     /** As in the chat list: the pill rides up with the feed and fades as it passes under the header. */
+    /**
+     * [NEWS-HEADER] The top-panel glass with a denser white in Day (85% / 90% instead of 76% / 85%), so pictures under the header tint it less.
+     */
+    private org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider headerGlassColors(boolean tabs) {
+        return new org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder(resourceProvider)
+            .setBackgroundColor((r, isDark) -> {
+                final boolean liquid = org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS);
+                final float alpha = isDark ? (liquid ? .85f : .76f) : (liquid ? .90f : .85f);
+                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
+                final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
+                return BlurredBackgroundProviderImpl.solveSrcColor(colorBg, colorTarget, alpha);
+            })
+            .setStrokeColorTop(0x11000000, 0x06FFFFFF)
+            .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
+            .setShadowColor(0x20000000, 0x04FFFFFF)
+            .setShadowLayer(AndroidUtilities.dpf2(tabs ? 1.75f : 2.667f), 0, AndroidUtilities.dpf2(tabs ? .6f : .85f))
+            .setStrokeWidth(AndroidUtilities.dpf2(.4f), AndroidUtilities.dpf2(.4f))
+            .build();
+    }
+
     private void updateSearchField() {
         if (searchField == null || pager == null) return;
         int current = pager.getCurrentPosition();
@@ -2942,7 +3973,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
         };
         view.setBlurredBackground(getBaseSimpleGlass().factory.create(view)
-            .setColorProvider(BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider))
+            .setColorProvider(headerGlassColors(true))
             .setRadius(dp(18))
             .setPadding(dp(6.666f)));
         view.setPadding(0, dp(7), 0, dp(7));
@@ -2974,6 +4005,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         view.finishAddingTabs(false);
         view.selectTabWithId(0, 1f);
         return view;
+    }
+
+    private static boolean hasPostRows(ArrayList<UItem> items) {
+        for (UItem item : items) if (item.object instanceof MessageObject) return true;
+        return false;
     }
 
     private boolean hasMessageItems(FeedState state) {
@@ -3118,6 +4154,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
+            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
             state.openRefreshInFlight = false;
             if (state.loading && state.refreshing) return;
 
@@ -3241,39 +4278,59 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         getConnectionsManager().bindRequestToGuid(requestId, classGuid);
     }
 
+    private GlassSourceColor whiteIslandSource;
+    private BlurredBackgroundDrawableViewFactory whiteIslandFactory;
+
+    /** The Save Interests island's white glass (also the New posts button's): one source for both. */
+    private BlurredBackgroundDrawableViewFactory whiteIslandFactory() {
+        if (whiteIslandFactory == null) {
+            GlassSourceColor source = whiteIslandSource = saveInterestsBlurSource = new GlassSourceColor();
+            source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            whiteIslandFactory = new BlurredBackgroundDrawableViewFactory(source);
+        }
+        return whiteIslandFactory;
+    }
+
+    /** [NEWS-NEW-POSTS] the island's filled accent pill */
+    private android.graphics.drawable.Drawable newPostsPillBackground() {
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(19), getThemedColor(Theme.key_featuredStickers_addButton),
+            Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_buttonText), .18f));
+    }
+
     private void createNewPostsPill(Context context, int page) {
         FeedState state = feeds[page];
         FrameLayout container = new FrameLayout(context);
         container.setClipChildren(false);
         container.setClipToPadding(false);
 
-        ProfileActivity.Button2 pill = new ProfileActivity.Button2(context);
-        BlurredBackgroundDrawable background = getBaseSimpleGlass().factory.create(pill,
-                BlurredBackgroundProviderImpl.topPanel(resourceProvider));
+        // [NEWS-NEW-POSTS] a white glass island around the accent pill with a white label
+        ProfileActivity.Button2 pill = new NewPostsPill(context);
+        BlurredBackgroundDrawable background = whiteIslandFactory().create(pill,
+                new BlurredBackgroundColorProviderThemed(resourceProvider, Theme.key_windowBackgroundWhite));
         background.setPadding(dp(8));
-        background.setRadius(dp(18));
+        background.setRadius(dp(22));
         pill.setBackground(background);
-        pill.setPadding(dp(8), dp(8), dp(8), dp(8));
-        ScaleStateListAnimator.apply(pill, .06f, 1.5f);
+        pill.setPadding(dp(11), dp(11), dp(11), dp(11));
+        ScaleStateListAnimator.apply(pill, .02f, 1.2f);
 
-        int accentColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
+        int labelColor = getThemedColor(Theme.key_featuredStickers_buttonText);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.HORIZONTAL);
         content.setGravity(Gravity.CENTER_VERTICAL);
         content.setPadding(dp(14), 0, dp(16), 0);
         content.setDuplicateParentStateEnabled(true);
-        content.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accentColor, 0.14f), 18, 18));
+        content.setBackground(newPostsPillBackground());
 
         ImageView arrow = new ImageView(context);
         arrow.setImageResource(R.drawable.news_arrow_up);
-        arrow.setColorFilter(new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN));
+        arrow.setColorFilter(new PorterDuffColorFilter(labelColor, PorterDuff.Mode.SRC_IN));
         content.addView(arrow, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL));
 
         TextView text = new TextView(context);
-        text.setTextSize(16);
+        text.setTextSize(14);
         text.setTypeface(AndroidUtilities.bold());
         text.setSingleLine(true);
-        text.setTextColor(accentColor);
+        text.setTextColor(labelColor);
         text.setText(getString(R.string.NewsNewPosts));
         content.addView(text, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 5, 0, 0, 0));
 
@@ -3291,6 +4348,25 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         state.newPostsPillVisible = false;
     }
 
+    /** [NEWS-NEW-POSTS] Its glass island is over the feed as the header's and the tab bar's pills: a lifted post passes under it. */
+    private static class NewPostsPill extends ProfileActivity.Button2 implements ItemOptions.ScrimOccluder {
+        private final Path occlusion = new Path();
+        private final android.graphics.Matrix occlusionMatrix = new android.graphics.Matrix();
+
+        NewPostsPill(Context context) {
+            super(context);
+        }
+
+        @Override
+        public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
+            if (getAlpha() <= 0 || !(getBackground() instanceof BlurredBackgroundDrawable)) return;
+            // placed by its (transformed) top-left: its appearing scale applies about it
+            occlusionMatrix.setScale(getScaleX(), getScaleY());
+            ((BlurredBackgroundDrawable) getBackground()).getPath().transform(occlusionMatrix, occlusion);
+            shapes.run(occlusion);
+        }
+    }
+
     private float getNewPostsPillTop(int page) {
         float collapse = searchFieldCollapse(page);
         float searchBottom = getSearchFieldTop() + dp(DialogsActivity.SEARCH_FIELD_HEIGHT) - dp(4) - collapse;
@@ -3301,7 +4377,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (page != 0 && page != 1) return;
         FeedState state = feeds[page];
         if (state.newPostsPillContainer == null) return;
-        state.newPostsPillContainer.setTranslationY(getNewPostsPillTop(page));
+        state.newPostsPillContainer.setTranslationY(getNewPostsPillTop(page) - dp(4));
     }
 
     /** Port of Telegram iOS NewsForYouNewPosts.noteVisible: posts wholly on screen and below are marked seen. */

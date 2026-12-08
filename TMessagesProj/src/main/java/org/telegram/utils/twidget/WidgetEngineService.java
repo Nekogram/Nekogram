@@ -79,9 +79,6 @@ public class WidgetEngineService extends Service {
     public static final int SESSIONS_PER_PROCESS = 4;
     /** The bind's extra: the process runs every widget (before Android 10, low-RAM devices, `widgets_processes` 1). */
     public static final String EXTRA_SHARED = "shared";
-    // A session's threads (twidget-bridge.cpp, WidgetHost): its engine's, its validator's, the host's, `control` and the
-    // recorder; and the validator made ahead of the first session (warmup).
-    private static final int THREADS_PER_SESSION = 5, THREADS_AHEAD = 1;
 
     /**
      * This is an engine's process: ApplicationLoader starts nothing of the client here. The app has no other isolated
@@ -330,7 +327,7 @@ public class WidgetEngineService extends Service {
     private static long createdAt, libraryMs;
     // The filter is on (or the process said it cannot have one): set by the first bind.
     private static boolean filterDone;
-    // A process of one widget's: its filter refuses to start threads.
+    // A process of one widget's: it ends itself when the client unbinds.
     private static volatile boolean noThreads;
 
     @Override
@@ -364,18 +361,16 @@ public class WidgetEngineService extends Service {
 
     @Override
     public boolean onUnbind(Intent intent) {
-        // The client is gone, and the system kills an isolated process it no longer binds. A process that may not start
-        // threads ends itself first: the service's stop starts one (QueuedWork's, on some Android versions), which
-        // would end it with a crash instead.
+        // The client is gone, and the system kills an isolated process it no longer binds. A process of one widget's ends
+        // itself first, at once, rather than going through the service's stop.
         if (noThreads) exitNow(0);
         return false;
     }
 
     /**
-     * The process's threads, then its seccomp filter, before the binder that every session comes through is handed out:
-     * everything widget code could reach runs under the filter. A process of one widget's (not `shared`) starts here
-     * every thread it will need, its sessions' among them, and its filter refuses to start more; a shared one runs any
-     * number of sessions and keeps starting their threads.
+     * The bundles, then the seccomp filter, before the binder that every session comes through is handed out: everything
+     * widget code could reach runs under the filter. Sessions start their threads under it as they need them, in a
+     * process of one widget's (not `shared`) as in a shared one.
      */
     private static synchronized void filter(boolean shared, String[] probes, AssetManager assets) {
         if (filterDone) return;
@@ -396,9 +391,12 @@ public class WidgetEngineService extends Service {
         // The memory watcher's first look, now: the allocator counts the CPUs from a file.
         android.os.Debug.getNativeHeapAllocatedSize();
         long bundles = SystemClock.uptimeMillis() - start;
-        int reserved = shared ? 0 : WidgetSandboxNative.reserveThreads(SESSIONS_PER_PROCESS * THREADS_PER_SESSION + THREADS_AHEAD);
-        long threads = SystemClock.uptimeMillis() - start - bundles;
-        int seccomp = installSeccomp(SECCOMP_ENFORCE && !(SECCOMP_AUDIT_PRIVATE && verbose), verbose, shared, Build.VERSION.SDK_INT);
+        long threads = 0;
+        // Threads may start after the filter in every engine process, not only the shared one: vendor frameworks start
+        // their own in an app process (per binder request, on a process state change) and do not survive a refusal,
+        // and a session starts its own as it needs them. Only bionic's thread start passes; a new process, exec and
+        // clone3 stay refused.
+        int seccomp = installSeccomp(SECCOMP_ENFORCE && !(SECCOMP_AUDIT_PRIVATE && verbose), verbose, true, Build.VERSION.SDK_INT);
         if (seccomp == 0) {
             selfTestProbes = probes;
             // From Android 10 once the file gate is there (files()).
@@ -417,8 +415,8 @@ public class WidgetEngineService extends Service {
             return;
         }
         if (verbose) Log.i(TAG, "engine up: " + (Build.VERSION.SDK_INT >= 24 ? createdAt - android.os.Process.getStartUptimeMillis() : -1)
-                + " ms from fork to onCreate, library " + libraryMs + " ms, bundles " + bundles + " ms, " + (shared ? "shared, threads as needed"
-                : reserved + " session threads in " + threads + " ms") + ", seccomp " + (SystemClock.uptimeMillis() - start - bundles - threads)
+                + " ms from fork to onCreate, library " + libraryMs + " ms, bundles " + bundles + " ms, " + (shared ? "shared" : "one widget's")
+                + ", threads as needed, seccomp " + (SystemClock.uptimeMillis() - start - bundles - threads)
                 + " ms" + (resources != null ? ", bundles from the app zygote" : ""));
     }
 

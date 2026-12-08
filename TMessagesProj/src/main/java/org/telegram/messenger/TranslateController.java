@@ -248,6 +248,96 @@ public class TranslateController extends BaseController {
         return notified;
     }
 
+    // MARK: [NEWS-TRANSLATE] a post opened from News translated
+
+    private static class NewsTranslation {
+        int editDate;
+        String from, to;
+        TLRPC.TL_textWithEntities text;
+    }
+
+    /** News's translations of the posts opened from it, by dialog and message: their chat shows them without asking again */
+    private final java.util.LinkedHashMap<String, NewsTranslation> newsTranslations = new java.util.LinkedHashMap<String, NewsTranslation>(16, .75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, NewsTranslation> eldest) {
+            return size() > 100;
+        }
+    };
+
+    /**
+     * A post News shows translated (from → to) is opened, or previewed, in its chat: its translation is kept for the
+     * chat's copies of the message, and a channel with no translation choice of its own (never turned on or off, never
+     * hidden) is translated, as long as Translate Entire Chats is on (Premium) and the language isn't on Do Not Translate.
+     */
+    public void openedNewsTranslation(MessageObject post, String from, String to) {
+        android.util.Log.d("NEWSTR", "opened " + (post == null ? null : post.getDialogId() + "_" + post.getId()) + " " + from + ">" + to + " text=" + (post != null && post.messageOwner.translatedText != null) + " tlang=" + (post == null ? null : post.messageOwner.translatedToLanguage) + " edit=" + (post == null ? 0 : post.messageOwner.edit_date));
+        if (post == null || post.messageOwner == null || TextUtils.isEmpty(from) || TextUtils.isEmpty(to) || from.equals(to)) return;
+        final TLRPC.Message m = post.messageOwner;
+        if (m.translatedText == null || TextUtils.isEmpty(m.translatedText.text) || !to.equals(m.translatedToLanguage)) return;
+        final long dialogId = post.getDialogId();
+        final NewsTranslation t = new NewsTranslation();
+        t.editDate = m.edit_date;
+        t.from = from;
+        t.to = to;
+        t.text = m.translatedText;
+        synchronized (newsTranslations) {
+            newsTranslations.put(dialogId + "_" + m.id, t);
+        }
+        android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
+        if (!getUserConfig().isPremium() || !isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
+        if (translatingDialogs.indexOfKey(dialogId) >= 0 || isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
+        synchronized (this) {
+            translatableDialogs.add(dialogId);
+            detectedDialogLanguage.put(dialogId, from);
+            // the chat goes on in the language News translated it into
+            if (!to.equals(getDialogTranslateTo(dialogId))) translateDialogLanguage.put(dialogId, to);
+            translatingDialogs.put(dialogId, true);
+        }
+        saveTranslatingDialogsCache();
+        // the chat's list preview, if it is this post
+        ArrayList<MessageObject> dialogMessages = messagesController.dialogMessage.get(dialogId);
+        if (dialogMessages != null) {
+            for (MessageObject dialogMessage : dialogMessages) {
+                if (dialogMessage != null && applyNewsTranslation(dialogMessage.messageOwner) && dialogMessage.updateTranslation()) {
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
+                }
+            }
+        }
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, true);
+    }
+
+    /**
+     * A copy of a post opened from News translated (not edited since) takes News's translation when its chat is
+     * translated into the same language, kept with the message; whether it took it. Any thread.
+     */
+    public boolean applyNewsTranslation(TLRPC.Message m) {
+        if (m == null || m.id <= 0) return false;
+        final NewsTranslation t;
+        synchronized (newsTranslations) {
+            if (newsTranslations.isEmpty()) return false;
+            t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
+        }
+        android.util.Log.d("NEWSTR", "apply " + MessageObject.getDialogId(m) + "_" + m.id + " found=" + (t != null) + " edit=" + m.edit_date + "/" + (t == null ? 0 : t.editDate) + " has=" + (m.translatedText != null) + " tlang=" + m.translatedToLanguage + " chatTo=" + getDialogTranslateTo(MessageObject.getDialogId(m)) + " translating=" + isTranslatingDialog(MessageObject.getDialogId(m)));
+        if (t == null || t.editDate != m.edit_date) return false;
+        if (m.translatedText != null && t.to.equals(m.translatedToLanguage)) return false;
+        // only into the language the chat is translated into
+        if (!t.to.equals(getDialogTranslateTo(MessageObject.getDialogId(m)))) return false;
+        m.translatedText = t.text;
+        m.translatedToLanguage = t.to;
+        m.translatedPoll = null;
+        if (m.originalLanguage == null) m.originalLanguage = t.from;
+        getMessagesStorage().updateMessageCustomParams(MessageObject.getDialogId(m), m);
+        return true;
+    }
+
+    /** debug: the News translation kept for this message, if any */
+    public TLRPC.TL_textWithEntities newsTranslationText(TLRPC.Message m) {
+        synchronized (newsTranslations) {
+            NewsTranslation t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
+            return t == null ? null : t.text;
+        }
+    }
+
     private int hash(MessageObject messageObject) {
         if (messageObject == null) {
             return 0;
@@ -720,6 +810,12 @@ public class TranslateController extends BaseController {
                             }
                         }
                     });
+                } else if (!(finalMessageObject.messageOwner.voiceTranscriptionOpen && finalMessageObject.messageOwner.voiceTranscriptionFinal) && applyNewsTranslation(finalMessageObject.messageOwner)) {
+                    // [NEWS-TRANSLATE] News has this post translated already
+                    if (keepReply) {
+                        keepReplyMessage(finalMessageObject);
+                    }
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, finalMessageObject);
                 } else {
                     pushToTranslate(finalMessageObject, language, (isTranscription, id, text, lang) -> {
                         if (finalMessageObject.getId() != id) {

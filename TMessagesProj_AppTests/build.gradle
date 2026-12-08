@@ -1,5 +1,5 @@
 apply plugin: 'com.android.application'
-apply plugin: 'test-generator'
+apply plugin: 'org.telegram.scheme-tests'
 apply plugin: 'org.telegram.build-app-plugin'
 
 repositories {

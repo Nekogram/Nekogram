@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.NotificationsController.TYPE_CHANNEL;
@@ -2490,6 +2491,7 @@ public class MessagesController extends BaseController implements NotificationCe
         appConfigFetcher.fetch(currentAccount, 0, config -> AndroidUtilities.runOnUIThread(() -> {
             if (config != null && config.config instanceof TLRPC.TL_jsonObject) {
                 applyAppConfig((TLRPC.TL_jsonObject) config.config);
+                SimBindController.getInstance(currentAccount).onAppConfig();
             }
             AndroidUtilities.cancelRunOnUIThread(loadAppConfigRunnable);
             AndroidUtilities.runOnUIThread(loadAppConfigRunnable, 4 * 60 * 1000 + 10);
@@ -4336,6 +4338,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (unconfirmedAuthController != null) {
             unconfirmedAuthController.cleanup();
         }
+        SimBindController.getInstance(currentAccount).cleanup();
 
         showFiltersTooltip = false;
 
@@ -8583,6 +8586,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         checkDeletingTask(false);
         checkReadTasks();
+        SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
             if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
@@ -14253,8 +14257,10 @@ public class MessagesController extends BaseController implements NotificationCe
             GramWalletStorage.wipeForUser(ApplicationLoader.applicationContext, currentAccount, getUserConfig().getClientUserId());
             unregistedPush();
             TLRPC.TL_auth_logOut req = new TLRPC.TL_auth_logOut();
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                getConnectionsManager().cleanup(false);
+            final ConnectionsManager connectionsManager = getConnectionsManager();
+            // the SIM binding diagnostics get one bounded upload while the session is still valid
+            SimBindController.getInstance(currentAccount).beforeLogout(() -> connectionsManager.sendRequest(req, (response, error) -> {
+                connectionsManager.cleanup(false);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (response instanceof TLRPC.TL_auth_loggedOut) {
                         if (((TLRPC.TL_auth_loggedOut) response).future_auth_token != null) {
@@ -14262,7 +14268,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 });
-            });
+            }));
         } else {
             getConnectionsManager().cleanup(type == 2);
         }
@@ -18423,6 +18429,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                             getMessagesStorage().updateMutedDialogsFiltersCounters();
                         }
+                    } else if (baseUpdate instanceof TL_account.updateSimBindState) {
+                        SimBindController.getInstance(currentAccount).processUpdate((TL_account.updateSimBindState) baseUpdate);
                     } else if (baseUpdate instanceof TL_update.TL_updateNewAuthorization) {
                         getUnconfirmedAuthController().processUpdate((TL_update.TL_updateNewAuthorization) baseUpdate);
                     } else if (baseUpdate instanceof TL_update.TL_updateNewBotConnection) {
@@ -18954,6 +18962,11 @@ public class MessagesController extends BaseController implements NotificationCe
                             .putLong("paidReactionsDialogId", paidReactionsPrivacy = upd.privacy.getDialogId())
                             .apply();
                         loadingArePaidReactionsAnonymous = false;
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadFeed) {
+                        // [NEWS] Added was read up to here (in another session, or this one's feed.readFeed)
+                        getNotificationCenter().postNotificationName(NotificationCenter.newsFeedRead, baseUpdate);
+                    } else if (baseUpdate instanceof TL_update.TL_updateForYouSettings) {
+                        org.telegram.ui.NewsSettings.apply(currentAccount, ((TL_update.TL_updateForYouSettings) baseUpdate).settings);
                     } else if (baseUpdate instanceof TL_update.TL_updateGroupCallChainBlocks) {
                         final VoIPService service = VoIPService.getSharedInstance();
                         if (service != null && service.conference != null) {

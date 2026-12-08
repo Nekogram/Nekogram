@@ -70,6 +70,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_DELETE_TRANSCRIPTIONS = 5;
     public static final int ID_LIVE_TEXT = 6;
     private static final int ID_SHOW_DETECTED = 8; // betas: tinylid's verdicts over a dictation
+    private static final int ID_PARAGRAPHS = 13; // tinypar: long on-device transcriptions in paragraphs
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
@@ -374,6 +375,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
             items.add(UItem.asCheck(ID_SHOW_DETECTED, "Show Detected Languages").setChecked(DictationAsr.isShowDetected())); // debugging: not translated
             items.add(UItem.asShadow(null));
         }
+        items.add(UItem.asCheck(ID_PARAGRAPHS, LocaleController.getString(R.string.SpeechToTextParagraphs)).setChecked(DictationAsr.isParagraphs()));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextParagraphsInfo)));
         updateRows();
     }
 
@@ -417,6 +420,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 break;
             case ID_SHOW_DETECTED:
                 DictationAsr.setShowDetected(!DictationAsr.isShowDetected());
+                break;
+            case ID_PARAGRAPHS:
+                DictationAsr.setParagraphs(!DictationAsr.isParagraphs());
                 break;
             case ID_DELETE:
                 DictationAsr.deleteAll();

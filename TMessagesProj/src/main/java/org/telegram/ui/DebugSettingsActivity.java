@@ -501,6 +501,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         ChatThemeController.getInstance(currentAccount).clearCache();
         getMessagesController().getMainSettings().edit().remove("peerColors").remove("profilePeerColors").apply();
         org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION]
+        NewsHints.resetAll(); // [NEWS] pinch to zoom, sources and translation cards show again
     }
 
     private void forgetAllHints() {
@@ -509,6 +510,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         editor.remove("archivehint").remove("proximityhint").remove("archivehint_l").remove("searchpostsnew").remove("speedhint").remove("gifhint").remove("reminderhint").remove("soundHint").remove("themehint").remove("bganimationhint").remove("filterhint").remove("n_0").remove("storyprvhint").remove("storyhint").remove("storyhint2").remove("storydualhint").remove("storysvddualhint").remove("stories_camera").remove("dualcam").remove("dualmatrix").remove("dual_available").remove("archivehint").remove("askNotificationsAfter").remove("askNotificationsDuration").remove("viewoncehint").remove("voicepausehint").remove("taptostorysoundhint").remove("nothanos").remove("voiceoncehint").remove("savedhint").remove("savedsearchhint").remove("savedsearchtaghint").remove("newppsms").remove("monetizationadshint").remove("seekSpeedHintShowed").remove("unsupport_video/av01").remove("statusgiftpage").remove("multistorieshint").remove("trimvoicehint").remove("taptostoryhighlighthint").remove("proxycheckstatusip").remove("callmiconstart").remove("showchattagsinfo").remove("language_showed2").remove("aihintshown").remove("savedmsgschatshint").remove("walletcardstickerhint").apply();
         HintsController.resetAll();
         org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION]
+        NewsHints.resetAll(); // [NEWS]
         SharedPrefsHelper.cleanupAccount(currentAccount);
         MessagesController.getEmojiSettings(currentAccount).edit().remove("featured_hidden").remove("emoji_featured_hidden").commit();
         MessagesController.getGlobalNotificationsSettings().edit().remove("disable_sharing_learn").remove("askedAboutFSILockscreen").apply();

@@ -11,11 +11,15 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -27,13 +31,16 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.OverScroller;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -1206,6 +1213,18 @@ public class ItemOptions {
         return this;
     }
 
+    // [NEWS-PREVIEW] The menu always under the card. A lifted card too tall to stand over it is not shrunk: it lifts whole
+    // with its top at the top inset, the menu at the bottom one, and a drag moves it up and down; where it goes under the
+    // menu or up past the top inset it fades out.
+    private boolean moveScrimScrollable;
+    /** On screen: how far the card can be moved up and how far it is; the line where it goes under the menu. */
+    private float moveScrimMaxScroll, moveScrimScroll, moveScrimClipY;
+    /** With {@link #allowMoveScrim()}: the menu always under the moved scrim; one too tall for both lifts whole and moves with a drag. */
+    public ItemOptions setMoveScrimScrollable() {
+        this.moveScrimScrollable = true;
+        return this;
+    }
+
     private void setScrimHidden(boolean hidden) {
         if (scrimView instanceof ScrimView) {
             ((ScrimView) scrimView).setScrimHidden(hidden);
@@ -1279,6 +1298,13 @@ public class ItemOptions {
     private boolean allowCenter;
     public ItemOptions allowCenter(boolean allow) {
         allowCenter = allow;
+        return this;
+    }
+
+    // [NEWS-SETTINGS] keep the menu under its anchor instead of flipping it above
+    private boolean forceBelow;
+    public ItemOptions forceBelow(boolean force) {
+        forceBelow = force;
         return this;
     }
 
@@ -1680,7 +1706,7 @@ public class ItemOptions {
                 Y = (int) (Math.min(y + scrimHeight, bottomLimit) - layout.getMeasuredHeight() + container.getY());
             }
         } else if (scrimView != null) {
-            if (forceTop || y + scrimHeight + layout.getMeasuredHeight() + dp(16) > bottomLimit) {
+            if (forceTop || !forceBelow && y + scrimHeight + layout.getMeasuredHeight() + dp(16) > bottomLimit) {
                 above = true;
                 // put above scrimView
                 y -= scrimHeight;
@@ -1713,6 +1739,7 @@ public class ItemOptions {
 //                dimView.moveToY = point[1];
 //            }
             final float scrimBottom = scrimViewBounds.bottom * moveScrimScale;
+            moveScrimMaxScroll = moveScrimScroll = 0;
             final float scrimRight = scrimViewBounds.right * (1f + moveScrimScale) / 2f;
             dimView.moveToY = moveScrimTop + (container.getHeight() - moveScrimTop - moveScrimBottom - (layout.getMeasuredHeight() + scrimBottom)) / 2f;
             menuAboveScrim = false;
@@ -1733,9 +1760,25 @@ public class ItemOptions {
                     if (maxTop >= limitTop) dimView.moveToY = Math.max(limitTop, Math.min(maxTop, cardTop));
                 }
             }
+            if (moveScrimScrollable) {
+                // [NEWS-PREVIEW] The menu always under the card. The card stays where it is if the menu fits under it, or
+                // moves up only as much as the menu needs. Too tall for both: its top at the top inset, the menu at the
+                // bottom one, and the rest of it reached by a drag.
+                final float menuHeight = layout.getMeasuredHeight();
+                final float limitTop = moveScrimTop, limitBottom = container.getHeight() - moveScrimBottom;
+                menuAboveScrim = false;
+                if (scrimBottom + menuHeight > limitBottom - limitTop) {
+                    dimView.moveToY = limitTop;
+                    moveScrimClipY = limitBottom - menuHeight;
+                    moveScrimMaxScroll = limitTop + scrimBottom - moveScrimClipY;
+                } else {
+                    dimView.moveToY = Math.max(limitTop, Math.min(limitBottom - menuHeight - scrimBottom, point[1]));
+                    moveScrimClipY = dimView.moveToY + scrimBottom;
+                }
+            }
             // [NEWS-ADS] A menu over the card keeps its bottom at the card: a shorter swipeback page shrinks toward it.
             if (menuAboveScrim && swipeback && !overridenSwipebackGravity && lastLayout != null) lastLayout.swipeBackGravityBottom = true;
-            Y = (int) (menuAboveScrim ? dimView.moveToY - layout.getMeasuredHeight() : dimView.moveToY + scrimBottom);
+            Y = (int) (moveScrimScrollable ? moveScrimClipY : menuAboveScrim ? dimView.moveToY - layout.getMeasuredHeight() : dimView.moveToY + scrimBottom);
             X = (int) (dimView.moveToX + scrimRight - layout.getMeasuredWidth() + dp(4));
             if (allowMoveScrimGravity == Gravity.LEFT) {
                 X = (int) (dimView.moveToX - dp(8));
@@ -1761,6 +1804,7 @@ public class ItemOptions {
                 .setHasPadding(true)
                 .setRadius(menuGlassRadius > 0 ? menuGlassRadius : dp(12));
             if (menuGlassShadowAlpha >= 0) bg.setShadowAlpha(menuGlassShadowAlpha);
+            menuGlassBg = bg;
 
             bg.setSourceOffset(X + this.translateX, Y + this.translateY);
             if (layout != lastLayout && layout instanceof LinearLayout && ((LinearLayout) layout).getChildCount() > 1) {
@@ -1804,6 +1848,10 @@ public class ItemOptions {
             installHoverReleaseListener();
         }
 
+        if (allowMoveScrim && moveScrimMaxScroll > 0 && dimView != null) {
+            installScrimScroll();
+        }
+
         if (followScrim) {
             installFollowListeners();
         }
@@ -1811,9 +1859,16 @@ public class ItemOptions {
         return this;
     }
 
+    // [NEWS-SETTINGS] the blurred glass follows setTranslationY
+    private BlurredBackgroundDrawable menuGlassBg;
+
     public void setTranslationY(float ty) {
         if (actionBarPopupWindow != null) {
             actionBarPopupWindow.update((int) offsetX, (int) (offsetY + ty), -1, -1);
+            if (menuGlassBg != null) {
+                menuGlassBg.setSourceOffset(offsetX, offsetY + ty);
+                menuGlassBg.invalidateSelf();
+            }
         }
     }
 
@@ -2092,7 +2147,8 @@ public class ItemOptions {
 
                 AndroidUtilities.removeFromParent(dimViewFinal);
                 container.getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
-                if (hideScrimUnder) {
+                // [NEWS-FEED] a row that left the list stays hidden to the end of its removal (its rebind shows it again)
+                if (hideScrimUnder && !dimViewFinal.leaving) {
                     setScrimHidden(false);
                     if (scrimView instanceof GiftSheet.GiftCell) {
                         ((GiftSheet.GiftCell) scrimView).invalidateCustom();
@@ -2178,6 +2234,77 @@ public class ItemOptions {
     private boolean dontDismiss;
     public void dontDismiss() {
         dontDismiss = true;
+    }
+
+    /**
+     * [NEWS-PREVIEW] The menu's window takes every touch while it shows (a touch outside it closes it): a tall card is
+     * moved from there. A drag outside the menu moves the card up and down and a fling carries on; a tap closes the
+     * menu as before.
+     */
+    private void installScrimScroll() {
+        final View.OnTouchListener previous = actionBarPopupWindow.getTouchInterceptor();
+        final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        final OverScroller scroller = new OverScroller(context);
+        final Runnable[] fling = new Runnable[1];
+        fling[0] = () -> {
+            if (dimView == null || !scroller.computeScrollOffset()) return;
+            moveScrimScroll = Math.max(0, Math.min(moveScrimMaxScroll, scroller.getCurrY()));
+            dimView.invalidate();
+            dimView.postOnAnimation(fling[0]);
+        };
+        actionBarPopupWindow.setTouchInterceptor(new View.OnTouchListener() {
+            private boolean tracking, dragging;
+            private float startY, lastY;
+            private VelocityTracker velocity;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                final DimView dim = dimView;
+                final int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    final boolean inMenu = e.getX() >= 0 && e.getX() < v.getWidth() && e.getY() >= 0 && e.getY() < v.getHeight();
+                    tracking = dim != null && !inMenu;
+                    if (tracking) {
+                        scroller.forceFinished(true);
+                        dragging = false;
+                        startY = lastY = e.getRawY();
+                        if (velocity != null) velocity.recycle();
+                        velocity = VelocityTracker.obtain();
+                        velocity.addMovement(e);
+                        return true;
+                    }
+                } else if (tracking) {
+                    if (velocity != null) velocity.addMovement(e);
+                    final float y = e.getRawY();
+                    if (action == MotionEvent.ACTION_MOVE) {
+                        if (!dragging && Math.abs(y - startY) > touchSlop) {
+                            dragging = true;
+                            lastY = y;
+                        }
+                        if (dragging && dim != null) {
+                            moveScrimScroll = Math.max(0, Math.min(moveScrimMaxScroll, moveScrimScroll + lastY - y));
+                            lastY = y;
+                            dim.invalidate();
+                        }
+                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        tracking = false;
+                        if (dragging && velocity != null && dim != null) {
+                            velocity.computeCurrentVelocity(1000);
+                            scroller.fling(0, (int) moveScrimScroll, 0, (int) -velocity.getYVelocity(), 0, 0, 0, (int) moveScrimMaxScroll);
+                            dim.postOnAnimation(fling[0]);
+                        } else if (action == MotionEvent.ACTION_UP && !dragging) {
+                            dismiss();
+                        }
+                        if (velocity != null) {
+                            velocity.recycle();
+                            velocity = null;
+                        }
+                    }
+                    return true;
+                }
+                return previous != null && previous.onTouch(v, e);
+            }
+        });
     }
 
     private View.OnTouchListener hoverReleaseListener;
@@ -2402,8 +2529,8 @@ public class ItemOptions {
             canvas.restore();
         }
 
-        /** Cuts the shapes the occluders draw over the content out of the scrim: it passes under them, visible around them. */
-        private void clipOutOccluders(Canvas canvas) {
+        /** The shapes the occluders draw over the content, in this view's coordinates; false when there are none. */
+        private boolean buildOcclusionPath() {
             occlusionPath.rewind();
             getLocationInWindow(dimLocation);
             for (View occluder : occluders) {
@@ -2412,11 +2539,72 @@ public class ItemOptions {
                 final float dx = occluderLocation[0] - dimLocation[0], dy = occluderLocation[1] - dimLocation[1];
                 ((ScrimOccluder) occluder).getScrimOcclusions(shape -> occlusionPath.addPath(shape, dx, dy));
             }
-            if (occlusionPath.isEmpty()) return;
+            return !occlusionPath.isEmpty();
+        }
+
+        private Paint occlusionPaint;
+
+        /**
+         * [NEWS-PREVIEW] Erases the occluders' shapes from the scrim drawn since {@code layer} by {@code amount}: a moving
+         * scrim comes out from under them and goes back under them gradually instead of at one frame.
+         */
+        private void eraseOccluders(Canvas canvas, int layer, float amount) {
+            if (occlusionPaint == null) {
+                occlusionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                occlusionPaint.setColor(0xFF000000);
+                occlusionPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+            }
+            occlusionPaint.setAlpha((int) (0xFF * amount));
+            canvas.drawPath(occlusionPath, occlusionPaint);
+            canvas.restoreToCount(layer);
+        }
+
+        /** Cuts the shapes the occluders draw over the content out of the scrim: it passes under them, visible around them. */
+        private void clipOutOccluders(Canvas canvas) {
+            if (!buildOcclusionPath()) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 canvas.clipOutPath(occlusionPath);
             } else {
                 canvas.clipPath(occlusionPath, android.graphics.Region.Op.DIFFERENCE);
+            }
+        }
+
+        private Paint cutFadePaint;
+        private LinearGradient cutFadeGradient;
+        private final Matrix cutFadeMatrix = new Matrix();
+
+        /**
+         * [NEWS-PREVIEW] Erases the card under the menu ({@code bottom}, in the card's px) and fades it out over the menu's
+         * top: shorter as less of the card is left under it, none once its bottom is over the menu. The same over the top
+         * inset ({@code top}) once it is moved up past it.
+         */
+        private void drawCutFade(Canvas canvas, float top, float bottom, float scale, float progress) {
+            if (progress <= 0) return;
+            final float overflowBottom = scrimView.getHeight() - bottom, overflowTop = top;
+            if (overflowBottom <= 0 && overflowTop <= 0) return;
+            if (cutFadePaint == null) {
+                cutFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                cutFadeGradient = new LinearGradient(0, 0, 0, 1, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP);
+                cutFadePaint.setShader(cutFadeGradient);
+                cutFadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+            }
+            cutFadePaint.setAlpha((int) (0xFF * progress));
+            final float margin = dp(16) / scale, maxFade = dp(56) / scale;
+            if (overflowBottom > 0) {
+                final float fade = Math.min(maxFade, overflowBottom);
+                cutFadeMatrix.reset();
+                cutFadeMatrix.postScale(1f, Math.max(1f, fade));
+                cutFadeMatrix.postTranslate(0, bottom - fade);
+                cutFadeGradient.setLocalMatrix(cutFadeMatrix);
+                canvas.drawRect(-margin, bottom - fade, scrimView.getWidth() + margin, scrimView.getHeight() + margin, cutFadePaint);
+            }
+            if (overflowTop > 0) {
+                final float fade = Math.min(maxFade, overflowTop);
+                cutFadeMatrix.reset();
+                cutFadeMatrix.postScale(1f, -Math.max(1f, fade));
+                cutFadeMatrix.postTranslate(0, top + fade);
+                cutFadeGradient.setLocalMatrix(cutFadeMatrix);
+                canvas.drawRect(-margin, -margin, scrimView.getWidth() + margin, top + fade, cutFadePaint);
             }
         }
 
@@ -2485,9 +2673,16 @@ public class ItemOptions {
                 canvas.drawBitmap(cachedBitmap, -viewAdditionalOffsets.left, -viewAdditionalOffsets.top, cachedBitmapPaint);
                 canvas.restore();
             } else if (scrimView != null && scrimView.getParent() instanceof View) {
+                // [NEWS-PREVIEW] A moving scrim is under the occluders only where it is in the content: in its place, and
+                // less as it lifts (more as it lands). Lifted, it is over everything, as the blur is.
+                final float occlusion = occluders == null ? 0f : allowMoveScrim ? 1f - (leaving ? 1f : dimProgress) : 1f;
+                int occlusionLayer = -1;
+                if (occlusion > 0f && occlusion < 1f && buildOcclusionPath()) {
+                    occlusionLayer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+                }
                 canvas.save();
                 if (occluders != null) {
-                    clipOutOccluders(canvas);
+                    if (occlusion >= 1f) clipOutOccluders(canvas);
                 } else if (clipTop < 1 || clipBottom != 0) {
                     if (allowMoveScrim) {
                         canvas.clipRect(-viewAdditionalOffsets.left, lerp(-viewAdditionalOffsets.top + point[1] - clipTop * (blur ? 1.0f - dimProgress : 1.0f) + 1, 0, dimProgress), getMeasuredWidth() + viewAdditionalOffsets.right, getMeasuredHeight() + viewAdditionalOffsets.bottom - clipBottom * (1f - dimProgress));
@@ -2503,7 +2698,7 @@ public class ItemOptions {
                 if (allowMoveScrim) {
                     getPointOnScreen(scrimView, pointContainer, point);
                     scrimX = lerp(point[0], moveToX, moveProgress);
-                    scrimY = lerp(point[1], moveToY, moveProgress);
+                    scrimY = lerp(point[1], moveToY - moveScrimScroll, moveProgress);
                     scrimScale = lerp(1f, moveScrimScale, moveProgress);
                     canvas.translate(scrimX, scrimY);
                     if (scrimScale != 1f) {
@@ -2523,6 +2718,14 @@ public class ItemOptions {
                 } else {
                     w = scrimView.getWidth();
                     h = scrimView.getHeight();
+                }
+
+                // [NEWS-PREVIEW] A card taller than the space over its menu fades out where it goes under the menu.
+                final boolean cut = allowMoveScrim && moveScrimMaxScroll > 0;
+                int cutLayer = -1;
+                if (cut) {
+                    final float margin = dp(16) / scrimScale; // the card's shadow
+                    cutLayer = canvas.saveLayer(-margin, -margin, scrimView.getWidth() + margin, scrimView.getHeight() + margin, null);
                 }
 
                 if (scrimViewBackground != null) {
@@ -2553,6 +2756,7 @@ public class ItemOptions {
                     }
                     scrimViewBackground.draw(canvas);
                 }
+                final int contentSave = canvas.save();
                 if (scrimViewPadding > 0 || scrimViewRoundRadius > 0) {
                     clipPath.rewind();
                     if (scrimView instanceof ScrimView) {
@@ -2604,8 +2808,14 @@ public class ItemOptions {
                     canvas.restore();
                 }
                 drawOverlays(canvas, scrimX, scrimY, scrimScale);
+                canvas.restoreToCount(contentSave);
+                if (cut) {
+                    drawCutFade(canvas, (moveScrimTop - scrimY) / scrimScale, (moveScrimClipY - scrimY) / scrimScale, scrimScale, moveProgress);
+                    canvas.restoreToCount(cutLayer);
+                }
                 if (leaving) canvas.restore();
                 canvas.restore();
+                if (occlusionLayer >= 0) eraseOccluders(canvas, occlusionLayer, occlusion);
             }
         }
     }

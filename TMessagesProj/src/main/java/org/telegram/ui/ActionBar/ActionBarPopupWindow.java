@@ -716,6 +716,19 @@ public class ActionBarPopupWindow extends PopupWindow {
         animationEnabled = value;
     }
 
+    // [NEWS-PREVIEW] kept, so another interceptor can run before it (PopupWindow has no getter)
+    private View.OnTouchListener touchInterceptor;
+
+    @Override
+    public void setTouchInterceptor(View.OnTouchListener l) {
+        touchInterceptor = l;
+        super.setTouchInterceptor(l);
+    }
+
+    public View.OnTouchListener getTouchInterceptor() {
+        return touchInterceptor;
+    }
+
     @SuppressWarnings("PrivateAPI")
     public void setLayoutInScreen(boolean value) {
         try {

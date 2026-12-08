@@ -105,6 +105,9 @@ public class AppGlobalConfig {
      */
     public final ConfigBoolean androidMtprotoEngine = ConfigBoolean.builder().name("android_mtproto_engine").defaultValue(BuildConfig.DEBUG_VERSION || BuildConfig.DEBUG_PRIVATE_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
+    /** account.reportSimBindDiagnostics accepts events from this account (scope, official API ID, cohort). Off while the key is absent. */
+    public final ConfigBoolean simBindDiagnostics = ConfigBoolean.builder().name("sim_bind_diagnostics").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+
     public final ConfigInt stargiftsCollectionsLimit = ConfigInt.builder().name("stargifts_collections_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt stargiftsCollectionGiftsLimit = ConfigInt.builder().name("stargifts_collection_gifts_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt storiesAlbumsLimit = ConfigInt.builder().name("stories_albums_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);

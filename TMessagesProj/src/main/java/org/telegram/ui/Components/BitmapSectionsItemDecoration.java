@@ -17,6 +17,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Region;
 import android.graphics.Shader;
 import android.view.View;
 
@@ -663,6 +664,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         if (recyclerView != parent || radius <= 0.0f) return;
         updateBackgroundColor();
         ensureBitmaps();
+        final int saveCount = clipOutContentAboveTops(canvas);
         collectingCornerVertices = drawBackground && drawingMode == RecyclerListView.SectionsDrawingMode.DRAW_VERTICES;
         if (collectingCornerVertices) beginCornerVertices();
         if (parent.isAnimating()) {
@@ -675,6 +677,24 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             collectingCornerVertices = false;
             flushCornerVertices(canvas);
         }
+        if (saveCount >= 0) canvas.restoreToCount(saveCount);
+    }
+
+    /**
+     * The content a section item draws above its top (RecyclerListView.SectionContentAboveTop) covers the rows behind it,
+     * the corners drawn over the children must not show through it. Returns the save count to restore, -1 if not clipped.
+     */
+    private int clipOutContentAboveTops(Canvas canvas) {
+        int saveCount = -1;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            final View child = parent.getChildAt(i);
+            final int above = RecyclerListView.getSectionContentAboveTop(child);
+            if (above <= 0) continue;
+            if (saveCount < 0) saveCount = canvas.save();
+            final float top = RecyclerListView.top(child);
+            canvas.clipRect(0.0f, top - above, parent.getWidth(), top, Region.Op.DIFFERENCE);
+        }
+        return saveCount;
     }
 
     private void drawStableCorners(Canvas canvas) {

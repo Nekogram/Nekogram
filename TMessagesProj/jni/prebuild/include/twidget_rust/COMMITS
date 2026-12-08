@@ -1,0 +1,4 @@
+arm64-v8a client=5763116d29de twidget=6c0228c33f71 widget-sandbox=e4601ae1873e nova=a0d05eaabffd
+armeabi-v7a client=5763116d29de twidget=6c0228c33f71 widget-sandbox=e4601ae1873e nova=a0d05eaabffd
+x86 client=5763116d29de twidget=6c0228c33f71 widget-sandbox=e4601ae1873e nova=a0d05eaabffd
+x86_64 client=5763116d29de twidget=6c0228c33f71 widget-sandbox=e4601ae1873e nova=a0d05eaabffd

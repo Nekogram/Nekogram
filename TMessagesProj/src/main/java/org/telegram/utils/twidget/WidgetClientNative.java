@@ -2,8 +2,9 @@ package org.telegram.utils.twidget;
 
 /**
  * What the client process runs of the widget engine's native code: widget-sandbox's gesture policy and twidget's CPU
- * filter pass (and the file gate's stat), compiled into the client library (jni/twidget/twidget-client.cpp), so this process never loads
- * libtwidget.so, the engine (Nova, the validator, the renderer) that only the isolated WidgetEngineService maps.
+ * filter pass, Rust in the client's bundle (jni/twidget/client, libtgrust.a), and the file gate's stat; their JNI is
+ * jni/twidget/twidget-client.cpp in the client library. So this process never loads libtwidget.so, the engine (Nova,
+ * the validator, the renderer) that only the isolated WidgetEngineService maps.
  * Neither piece reads widget code. Resolved by name; the client library is loaded at startup (NativeLoader).
  */
 final class WidgetClientNative {
@@ -13,7 +14,7 @@ final class WidgetClientNative {
     static native void filterPixels(
             android.graphics.Bitmap bitmap, int[] kind, float[] amount, float[] x, float[] y, int[] color, float scale);
 
-    // widget-sandbox's GestureArbiter (twidget/gesture_policy.h), one per WidgetGestureArbiter; UI thread.
+    // widget-sandbox's GestureArbiter (twidget_gesture), one per WidgetGestureArbiter, by id; UI thread.
     static native long arbiterCreate();
 
     static native void arbiterDestroy(long arbiter);

@@ -148,7 +148,8 @@ target_include_directories(tgnet PUBLIC
         openssl/include
         prebuild/include)
 # Every Rust library as one prebuilt static archive (prebuild/build_rust_bundle.sh): tlottie, tinyasr, tinylid,
-# Wallet Engine (gram-wallet) and the MTProto engine over a single copy of the Rust standard library. The engine runs
+# Wallet Engine (gram-wallet), the MTProto engine and the widgets' client share (twidget_client) over a single copy of
+# the Rust standard library. The engine runs
 # tgnet's sessions in engine mode (tgnet/EngineHost.h), chosen by the debug switch SharedConfig.mtprotoRustEngine.
 add_library(tgrust STATIC IMPORTED)
 set_target_properties(tgrust PROPERTIES
@@ -216,7 +217,8 @@ add_library(${NATIVE_LIB} SHARED
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it
 # (WidgetEngineService), the client never does. What the client needs of the same code (the gesture policy, the CPU
-# filter pass; no widget code reaches either) is compiled into the client library (twidget_client_sources).
+# filter pass; no widget code reaches either) is Rust in tgrust, with its JNI in the client library
+# (twidget_client_sources).
 include(twidget/twidget.cmake)
 add_library(twidget SHARED twidget/twidget-onload.cpp twidget/twidget-seccomp.cpp)
 twidget_target_sources(twidget)

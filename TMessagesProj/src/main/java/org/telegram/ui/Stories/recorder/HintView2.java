@@ -922,7 +922,12 @@ public class HintView2 extends View {
     }
 
     private void makeLayout(CharSequence text, int width) {
-        textLayout = new StaticLayout(text, textPaint, width, textLayoutAlignment, 1f, 0f, false);
+        float spacingAdd = 0;
+        if (lineHeight > 0) { // [TOOLTIP-GLASS]
+            final Paint.FontMetrics fm = textPaint.getFontMetrics();
+            spacingAdd = lineHeight - (fm.descent - fm.ascent);
+        }
+        textLayout = new StaticLayout(text, textPaint, width, textLayoutAlignment, 1f, spacingAdd, false);
         float left = width, right = 0;
         for (int i = 0; i < textLayout.getLineCount(); ++i) {
             left = Math.min(left, textLayout.getLineLeft(i));
@@ -962,7 +967,134 @@ public class HintView2 extends View {
     private LinearGradient flickerStrokeGradient;
     private long flickerStart;
 
+    // [TOOLTIP-GLASS] opt-in frosted backdrop: the source's content blurred behind the bubble, a dark fill, a rim and a shadow (Android 12+)
+    private View frostedSource;
+    private android.graphics.RenderNode frostedNode;
+    private float frostedBlur = -1;
+    private final int[] frostedLocA = new int[2], frostedLocB = new int[2];
+    private Paint frostedMask, frostedSrcIn, frostedFill, frostedRim, frostedShadow;
+    private final Path frostedShape = new Path();
+    public static final float FROSTED_BLUR_DP = 12f;
+    public static final int FROSTED_FILL = 0x80000000;
+    public static final float FROSTED_RIM_DP = .66f;
+    public static final int FROSTED_RIM = 0x1FFFFFFF;
+    public static final int FROSTED_SHADOW = 0x1F000000;
+
+    private float lineHeight;
+    private float frostedTipRadius = dpf2(2.5f), frostedFilletRadius = dpf2(4);
+
+    /** The text's line height in dp (0: the font's own). */
+    public HintView2 setLineHeight(float dp) {
+        lineHeight = dpf2(dp);
+        return this;
+    }
+
+    /** The frosted bubble's tail: its tip's rounding and the fillets into the body, in dp. */
+    public HintView2 setFrostedTail(float tipRadiusDp, float filletRadiusDp) {
+        frostedTipRadius = dpf2(tipRadiusDp);
+        frostedFilletRadius = dpf2(filletRadiusDp);
+        return this;
+    }
+
+    /**
+     * The frosted bubble as one shape: the body united with a rounded tail whose base runs into it through fillets.
+     */
+    private void buildFrostedShape(Path out) {
+        out.rewind();
+        out.addRoundRect(bounds, rounding, rounding, Path.Direction.CW);
+        if (direction != DIRECTION_TOP && direction != DIRECTION_BOTTOM) return;
+        final float sign = direction == DIRECTION_TOP ? -1f : 1f;
+        final float baseY = direction == DIRECTION_TOP ? bounds.top : bounds.bottom;
+        final float tipX = arrowX, tipY = baseY + sign * arrowHeight;
+        final float bl = tipX - arrowHalfWidth, br = tipX + arrowHalfWidth;
+        final float side = (float) Math.hypot(arrowHalfWidth, arrowHeight);
+        final float ux = arrowHalfWidth / side, uy = arrowHeight / side;
+        final float f = Math.min(frostedFilletRadius, side / 2f), t = Math.min(frostedTipRadius, side / 2f);
+        final Path tail = new Path();
+        tail.moveTo(bl - f, baseY);
+        tail.quadTo(bl, baseY, bl + ux * f, baseY + sign * uy * f);                // fillet into the body
+        tail.lineTo(tipX - ux * t, tipY - sign * uy * t);
+        tail.quadTo(tipX, tipY, tipX + ux * t, tipY - sign * uy * t);                // the rounded tip
+        tail.lineTo(br - ux * f, baseY + sign * uy * f);
+        tail.quadTo(br, baseY, br + f, baseY);                                        // fillet into the body
+        tail.lineTo(br + f, baseY - sign * dpf2(2));
+        tail.lineTo(bl - f, baseY - sign * dpf2(2));
+        tail.close();
+        out.op(tail, Path.Op.UNION);
+    }
+
+    /** Opt-in: the bubble frosts {@code source}'s content behind it (call {@link #invalidate()} when the source moves). */
+    public HintView2 setFrostedBackdrop(View source) {
+        frostedSource = source;
+        invalidate();
+        return this;
+    }
+
+    private boolean drawFrostedBackdrop(Canvas canvas, float alpha) {
+        if (frostedSource == null || Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated()
+            || frostedSource.getWidth() <= 0 || getWidth() <= 0 || boundsWithArrow.isEmpty()) return false;
+        final float blur = dpf2(FROSTED_BLUR_DP);
+        if (frostedNode == null) frostedNode = new android.graphics.RenderNode("hintFrosted");
+        if (frostedBlur != blur) {
+            frostedBlur = blur;
+            frostedNode.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+        }
+        final int ext = (int) (blur * 2) + 1;
+        final int l = boundsWithArrow.left - ext, t = boundsWithArrow.top - ext;
+        final int w = boundsWithArrow.width() + 2 * ext, h = boundsWithArrow.height() + 2 * ext;
+        frostedSource.getLocationInWindow(frostedLocA);
+        getLocationInWindow(frostedLocB);
+        frostedNode.setPosition(0, 0, w, h);
+        final android.graphics.RecordingCanvas rc = frostedNode.beginRecording(w, h);
+        rc.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        rc.translate(frostedLocA[0] - frostedLocB[0] - l, frostedLocA[1] - frostedLocB[1] - t);
+        frostedSource.draw(rc);
+        frostedNode.endRecording();
+        if (frostedMask == null) {
+            frostedMask = new Paint(Paint.ANTI_ALIAS_FLAG);
+            frostedSrcIn = new Paint();
+            frostedSrcIn.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+            frostedFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            frostedRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            frostedRim.setStyle(Paint.Style.STROKE);
+            frostedShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        }
+        buildFrostedShape(frostedShape);
+        final android.graphics.PathEffect pe = null;
+        // the shadow, under everything
+        frostedShadow.setPathEffect(pe);
+        frostedShadow.setColor(0x01000000);
+        frostedShadow.setShadowLayer(dpf2(8), 0, dpf2(4), Theme.multAlpha(FROSTED_SHADOW, alpha));
+        canvas.drawPath(frostedShape, frostedShadow);
+        // the blurred backdrop, cut to the bubble (body + tail) by an anti-aliased mask
+        frostedMask.setPathEffect(pe);
+        frostedMask.setColor(0xFF000000);
+        frostedMask.setAlpha((int) (0xFF * alpha));
+        final int sc = canvas.saveLayer(l, t, l + w, t + h, null);
+        canvas.drawPath(frostedShape, frostedMask);
+        canvas.saveLayer(l, t, l + w, t + h, frostedSrcIn);
+        canvas.translate(l, t);
+        canvas.drawRenderNode(frostedNode);
+        canvas.restoreToCount(sc);
+        // the dark fill over it
+        frostedFill.setPathEffect(pe);
+        frostedFill.setColor(Theme.multAlpha(FROSTED_FILL, alpha));
+        canvas.drawPath(frostedShape, frostedFill);
+        // the inner rim along the whole shape, as filled (corner effect applied)
+        frostedRim.setStrokeWidth(dpf2(FROSTED_RIM_DP) * 2f);
+        frostedRim.setColor(Theme.multAlpha(FROSTED_RIM, alpha));
+        canvas.save();
+        canvas.clipPath(frostedShape);
+        canvas.drawPath(frostedShape, frostedRim);
+        canvas.restore();
+        return true;
+    }
+
     protected void drawBgPath(Canvas canvas, float alpha) {
+        if (frostedSource != null && drawFrostedBackdrop(canvas, alpha)) {
+            drawFlicker(canvas);
+            return;
+        }
         if (glass != null) {
             glass.setAlpha(Math.max(1, (int) (0xFF * alpha)));
             glass.draw(canvas);

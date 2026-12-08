@@ -11945,8 +11945,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     /** The pages over the host's header: the top of this layout is not the top of a card. */
     @Override
-    public boolean hasSectionContentAboveTop() {
-        return pagesFullscreen && pagesVisibleOverscanTop > 0;
+    public int getSectionContentAboveTop() {
+        return pagesFullscreen ? Math.min(pagesVisibleOverscanTop, pagesOverscanTop) : 0;
     }
 
     private @Nullable GlassEngine pagesGlassEngine;

@@ -3,8 +3,8 @@ package org.telegram.utils.twidget;
 /**
  * widget-sandbox's gesture policy (docs/sdk-v1.md §5.5): who gets a press over a widget, the widget or the bubble.
  * The client's recognizers over one widget feed it the press with the widget's claim and act on its verdicts.
- * The rules are widget-sandbox's own C++ GestureArbiter (twidget/gesture_policy.h, checked against the shared
- * fixture on every platform), reached through the bridge, so the chat follows the same policy as the sandbox
+ * The rules are widget-sandbox's own GestureArbiter (the Rust crate twidget_gesture, checked against the shared
+ * fixture on every platform), reached through WidgetClientNative, so the chat follows the same policy as the sandbox
  * and the renderer that sends the widget its dblclick and contextmenu. UI thread.
  *
  * <p>Coordinates are CSS px from the widget's leading edge (the right one in a right-to-left UI) and its top;

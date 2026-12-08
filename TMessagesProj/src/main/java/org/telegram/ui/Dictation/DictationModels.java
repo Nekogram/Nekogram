@@ -1,5 +1,6 @@
 // [DICTATION] The on-device speech models' files, from the server (messages.getTranscriptionModels, layer 234): one
-// Document per tinyasr line (by its languages: these make DictationAsr's models and languages), tinylid ("tinylid") and the Silero VAD ("silero-vad"), each gzipped.
+// Document per tinyasr line (by its languages: these make DictationAsr's models and languages), tinylid ("tinylid"), the Silero VAD ("silero-vad")
+// and tinypar ("tinypar", tinyasr 8: the paragraphs of long transcriptions), each gzipped.
 // The list is asked for the speech library's version (tinyasr_version) once a day, after an app update, and from the speech settings,
 // and kept (with each entry's Document) for offline use. A Document downloads through FileLoader into the cache, is
 // unzipped into its place and the cache copy dropped; the Document's id is remembered with the file. A newer Document for
@@ -42,6 +43,7 @@ final class DictationModels {
 
     static final String LID = "tinylid";
     static final String VAD = "silero-vad";
+    static final String PAR = "tinypar";
     private static final long CHECK_PERIOD = 24 * 60 * 60 * 1000L;
     private static final long EMPTY_CHECK_PERIOD = 60 * 60 * 1000L; // none for this app yet: they may come any time
     private static final long MIN_FETCH_PERIOD = 60 * 1000L; // the method's flood limit: 20 a minute
@@ -120,9 +122,14 @@ final class DictationModels {
         final ArrayList<TLRPC.TL_transcriptionModel> l = cached();
         if (l == null) return false;
         for (TLRPC.TL_transcriptionModel m : l) {
-            if (!m.languages.isEmpty() && !m.languages.contains(LID) && !m.languages.contains(VAD)) return true;
+            if (isModel(m)) return true;
         }
         return false;
+    }
+
+    /** A tinyasr line's entry (not tinylid's, the VAD's or tinypar's). */
+    static boolean isModel(TLRPC.TL_transcriptionModel m) {
+        return !m.languages.isEmpty() && !m.languages.contains(LID) && !m.languages.contains(VAD) && !m.languages.contains(PAR);
     }
 
     /** The list known so far (null: never fetched). */
@@ -206,7 +213,7 @@ final class DictationModels {
         return latch;
     }
 
-    /** The list's entry with exactly {@code langs} (a tinyasr line's, or {@link #LID} / {@link #VAD}); null: none. */
+    /** The list's entry with exactly {@code langs} (a tinyasr line's, or {@link #LID} / {@link #VAD} / {@link #PAR}); null: none. */
     static TLRPC.TL_transcriptionModel find(ArrayList<TLRPC.TL_transcriptionModel> l, String... langs) {
         if (l == null) return null;
         final String[] want = langs.clone();

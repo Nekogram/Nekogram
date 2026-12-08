@@ -1,4 +1,4 @@
-// [DICTATION] JNI for tinyasr (speech recognition, en / ru / uk): org.telegram.ui.Dictation.DictationAsr
+// [DICTATION] JNI for tinyasr (speech recognition, with tinypar's paragraphs): org.telegram.ui.Dictation.DictationAsr
 #define _GNU_SOURCE
 #include <errno.h>
 #include <jni.h>
@@ -94,8 +94,10 @@ JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativePinFast(JNIEnv 
     if (pin_cores > 0 && pin_cores < all_cores) sched_setaffinity(0, sizeof(pin_set), &pin_set);
 }
 
-/** The recognizer (.tzf) and the VAD (.onnx) files → models, 0 on failure (the reason in the log). */
-JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeLoad(JNIEnv *env, jclass clazz, jstring asrPath, jstring vadPath) {
+/** The recognizer (.tzf) and the VAD (.onnx) files → models, 0 on failure (the reason in the log). paraPath: tinypar's
+ *  paragraph model (.tpar, tinyasr 8) bound to them, or null; when it can't be read or bound: 0 too (DictationAsr keeps
+ *  a copy with tinypar for voice messages alone, and without it that copy has no use). */
+JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeLoad(JNIEnv *env, jclass clazz, jstring asrPath, jstring vadPath, jstring paraPath) {
     size_t asr_len = 0, vad_len = 0;
     uint8_t *asr = read_file(env, asrPath, &asr_len);
     uint8_t *vad = read_file(env, vadPath, &vad_len);
@@ -108,6 +110,16 @@ JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeLoad(JNIEnv *e
         } else {
             init_cores();
             tinyasr_set_threads(m, (uint32_t) threads); // before any session or file of m runs
+            if (paraPath != NULL) {
+                size_t para_len = 0;
+                uint8_t *para = read_file(env, paraPath, &para_len);
+                if (para == NULL || !tinyasr_set_para(m, para, para_len, err, sizeof(err))) {
+                    __android_log_print(ANDROID_LOG_ERROR, "Dictation", "tinyasr_set_para: %s", para == NULL ? "unreadable" : err);
+                    tinyasr_free(m);
+                    m = NULL;
+                }
+                free(para); // copied by the library
+            }
             __android_log_print(ANDROID_LOG_DEBUG, "Dictation", "tinyasr: %d thread(s), pinned to %d of %d cores", threads, pin_cores, all_cores);
         }
     }

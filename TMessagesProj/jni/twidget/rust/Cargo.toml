@@ -1,0 +1,57 @@
+# The Rust half of libtwidget.so (jni/twidget/twidget.cmake): the widget's whole engine end in safe Rust, as ONE
+# static library, so the engine process has one Rust standard library: widget-sandbox's port (packages/rust: the
+# sandbox engine on Nova, the trusted validator, the served host's glue), twidget's renderer (rust/: the litehtml fork
+# and Gumbo ported, TwidgetCore's renderer, document, events, canvas, animations, compositor) and Nova (jni/twidget/
+# nova-safe, where the sandbox crates look for it). `twidget_rust` is the only crate here with `unsafe`: the C ABI
+# twidget-bridge.cpp calls (include/twidget_rust.h); the other `unsafe` linked is nova_meter's allocator. Built by
+# prebuild/build_twidget_rust.sh.
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "twidget_rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "BSD-3-Clause"
+publish = false
+
+[lib]
+# The static library is what the client links (prebuild/build_twidget_rust.sh runs `cargo rustc --crate-type
+# staticlib`, which gives the profile's fat LTO); the rlib is for this crate's tests.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+nova_meter = { path = "../nova-safe/nova_meter" }
+twidget_bundle_stamp = { path = "../widget-sandbox/packages/rust/crates/bundle_stamp" }
+twidget_compositor = { path = "../twidget/rust/crates/compositor" }
+twidget_document = { path = "../twidget/rust/crates/document" }
+twidget_encode = { path = "../twidget/rust/crates/encode" }
+twidget_engine = { path = "../widget-sandbox/packages/rust/crates/engine" }
+twidget_host = { path = "../widget-sandbox/packages/rust/crates/host" }
+twidget_intl = { path = "../widget-sandbox/packages/rust/crates/intl" }
+twidget_js = { path = "../widget-sandbox/packages/rust/crates/js" }
+twidget_json = { path = "../widget-sandbox/packages/rust/crates/json" }
+twidget_renderer = { path = "../twidget/rust/crates/renderer" }
+twidget_sdk_policy = { path = "../widget-sandbox/packages/rust/crates/sdk_policy" }
+twidget_server = { path = "../widget-sandbox/packages/rust/crates/server" }
+twidget_wire = { path = "../twidget/rust/crates/wire" }
+
+[dev-dependencies]
+twidget_testkit = { path = "../widget-sandbox/packages/rust/crates/testkit" }
+
+# nova-safe's own copies of crates.io crates with their `unsafe` removed: cargo applies a workspace's patches only
+# from the root, so nova-safe's are repeated here (as twidget's rust/ workspace repeats them).
+[patch.crates-io]
+bitflags = { path = "../nova-safe/oxc/vendor/bitflags" }
+cow-utils = { path = "../nova-safe/oxc/vendor/cow-utils" }
+num-traits = { path = "../nova-safe/num-traits" }
+unicode-id-start = { path = "../nova-safe/oxc/vendor/unicode-id-start" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# Nova catches a panic and ends only the script; this crate's entries catch theirs and stop only the renderer or the
+# session. Both need unwinding.
+panic = "unwind"

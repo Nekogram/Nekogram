@@ -1386,8 +1386,10 @@ bool ConnectionsManager::processRequestResult(Request *request, std::unique_ptr<
                 allowInitConnection = false;
                 isError = true;
                 static std::string sessionPasswordNeeded = "SESSION_PASSWORD_NEEDED";
+                // A session frozen until its SIM is confirmed stays authorized: no logout, no re-export.
+                static std::string simBindRequired = "SIM_BIND_REQUIRED";
 
-                if (implicitError->text.find(sessionPasswordNeeded) != std::string::npos) {
+                if (implicitError->text.find(sessionPasswordNeeded) != std::string::npos || implicitError->text.find(simBindRequired) != std::string::npos) {
                     //ignore this error
                 } else if (datacenter->getDatacenterId() == currentDatacenterId || datacenter->getDatacenterId() == movingToDatacenterId) {
                     if (request->connectionType & ConnectionTypeGeneric && currentUserId) {

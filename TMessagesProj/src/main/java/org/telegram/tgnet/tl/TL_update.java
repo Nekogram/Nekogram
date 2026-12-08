@@ -331,6 +331,21 @@ public class TL_update {
         }
     }
 
+    public static class TL_updateForYouSettings extends TLRPC.Update {
+        public static final int constructor = 0xb61725ae;
+
+        public TL_feed.FeedSettings settings;
+
+        public void readParams(InputSerializedData stream, boolean exception) {
+            settings = TL_feed.FeedSettings.TLdeserialize(stream, stream.readInt32(exception), exception);
+        }
+
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            settings.serializeToStream(stream);
+        }
+    }
+
     public static class TL_updateReadMonoForumInbox extends TLRPC.Update {
         public static final int constructor = 0x77b0e372;
 

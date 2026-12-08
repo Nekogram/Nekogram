@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [NEWS-SETTINGS] News Settings: three slider lines with knobs, paired with news_expanded / news_compact -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3.5,5.25L12.6,5.25M18.6,5.25L20.5,5.25M13.2,5.25A2.4,2.4 0,1 0,18,5.25A2.4,2.4 0,1 0,13.2,5.25Z"
+        android:strokeWidth="1.66"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M3.5,12L5.4,12M11.4,12L20.5,12M6,12A2.4,2.4 0,1 0,10.8,12A2.4,2.4 0,1 0,6,12Z"
+        android:strokeWidth="1.66"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M3.5,18.75L12.6,18.75M18.6,18.75L20.5,18.75M13.2,18.75A2.4,2.4 0,1 0,18,18.75A2.4,2.4 0,1 0,13.2,18.75Z"
+        android:strokeWidth="1.66"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>
