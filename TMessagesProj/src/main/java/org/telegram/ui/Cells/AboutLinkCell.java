@@ -229,6 +229,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             return false;
         }
 
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            rippleBackground.setHotspot(x, y);
+        }
+
         boolean result = false;
         if (textLayout != null || nextLinesLayouts != null) {
             if (event.getAction() == MotionEvent.ACTION_DOWN || pressedLink != null && event.getAction() == MotionEvent.ACTION_UP) {
