@@ -1343,7 +1343,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                     if (adapter.mMainView == textViewContainer || adapter.mMainView == richPreviewView) {
                         prevToLanguage = toLanguage;
                     }
-                    toLanguageTextView.setText(languageName(toLanguage = language));
+                    toLanguageTextView.setText(capitalFirst(languageName(toLanguage = language)));
                     adapter.updateMainView(reqRichMessage != null ? richLoadingPreviewView : loadingTextView);
                     setToLanguage(toLanguage);
                     translate();
@@ -1670,6 +1670,9 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         langCode = langCode.replace("_", "-").toLowerCase();
         try {
             Locale locale = localesByCode.get(langCode);
+            if (locale == null) {
+                locale = Locale.forLanguageTag(langCode);
+            }
             if (locale != null) {
                 String name = locale.getDisplayLanguage(inItsOwnLocale ? locale : displayLocale);
                 if (langCode.contains("-")) {
