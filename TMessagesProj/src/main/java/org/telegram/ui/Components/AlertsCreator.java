@@ -34,6 +34,7 @@ import android.graphics.Region;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.icu.util.Calendar;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -155,19 +156,16 @@ import org.telegram.ui.community.cells.CommunityBanGroupConfirmCell;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -177,6 +175,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import tw.nekomimi.nekogram.Extra;
+import tw.nekomimi.nekogram.helpers.CalendarHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 
 public class AlertsCreator {
@@ -1743,7 +1742,7 @@ public class AlertsCreator {
     }
 
     private static void updateDayPicker(NumberPicker dayPicker, NumberPicker monthPicker, NumberPicker yearPicker) {
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.set(Calendar.MONTH, monthPicker.getValue());
         calendar.set(Calendar.YEAR, yearPicker.getValue());
         dayPicker.setMinValue(1);
@@ -1751,7 +1750,7 @@ public class AlertsCreator {
     }
 
     private static void checkPickerDate(NumberPicker dayPicker, NumberPicker monthPicker, NumberPicker yearPicker) {
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(System.currentTimeMillis());
 
         int year, month;
@@ -4116,14 +4115,15 @@ public class AlertsCreator {
             }
         });
 
+        var months = CalendarHelper.getCurrentMonths();
         monthPicker.setMinValue(0);
-        monthPicker.setMaxValue(11);
+        monthPicker.setMaxValue(months.length - 1);
         linearLayout.addView(monthPicker, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 0.3f));
         monthPicker.setFormatter(value -> {
-            Calendar calendar = Calendar.getInstance();
+            Calendar calendar = CalendarHelper.getCalendar();
             calendar.set(Calendar.DAY_OF_MONTH, 1);
             calendar.set(Calendar.MONTH, value);
-            return calendar.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault());
+            return months[value];
         });
         monthPicker.setOnValueChangedListener((picker, oldVal, newVal) -> updateDayPicker(dayPicker, monthPicker, yearPicker));
         monthPicker.setOnScrollListener((view, scrollState) -> {
@@ -4132,7 +4132,7 @@ public class AlertsCreator {
             }
         });
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(System.currentTimeMillis());
         final int currentYear = calendar.get(Calendar.YEAR);
         yearPicker.setMinValue(currentYear + minYear);
@@ -4182,7 +4182,7 @@ public class AlertsCreator {
         int day = dayPicker.getValue();
         int hour = hourPicker.getValue();
         int minute = minutePicker.getValue();
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         long systemTime = System.currentTimeMillis();
         calendar.setTimeInMillis(systemTime);
@@ -4286,7 +4286,7 @@ public class AlertsCreator {
 
     public static long checkFormattedDateInput(ButtonWithCounterView button, NumberPicker dayPicker, NumberPicker monthPicker, NumberPicker hourPicker, NumberPicker minutePicker ) {
         final long systemTime = System.currentTimeMillis();
-        final Calendar calendar = Calendar.getInstance();
+        final Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(systemTime);
 
         final int currentYear = calendar.get(Calendar.YEAR);
@@ -4569,7 +4569,7 @@ public class AlertsCreator {
         linearLayout.setWeightSum(1.0f);
         container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         TextView buttonTextView = new TextView(context) {
             @Override
@@ -4586,7 +4586,7 @@ public class AlertsCreator {
             if (value == 0) {
                 return LocaleController.getString(R.string.MessageScheduleToday);
             } else {
-                final Calendar c = Calendar.getInstance();
+                final Calendar c = CalendarHelper.getCalendar();
                 final int nowYear = c.get(Calendar.YEAR);
                 c.add(Calendar.DAY_OF_YEAR, value);
                 final long date = c.getTimeInMillis();
@@ -4934,7 +4934,7 @@ public class AlertsCreator {
         linearLayout.setWeightSum(1.0f);
         container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         TextView buttonTextView = new TextView(context) {
             @Override
@@ -4951,7 +4951,7 @@ public class AlertsCreator {
             if (value == 0) {
                 return LocaleController.getString(R.string.MessageScheduleToday);
             } else {
-                Calendar c = Calendar.getInstance();
+                Calendar c = CalendarHelper.getCalendar();
                 int nowYear = c.get(Calendar.YEAR);
                 c.add(Calendar.DAY_OF_YEAR, value);
                 long date = c.getTimeInMillis();
@@ -5105,25 +5105,26 @@ public class AlertsCreator {
         linearLayout.setWeightSum(1.0f);
         container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         int minYear = calendar.get(Calendar.YEAR) - 149;
         calendar.setTimeInMillis(System.currentTimeMillis());
         int thisDay = calendar.get(Calendar.DAY_OF_MONTH);
         int thisMonth = calendar.get(Calendar.MONTH);
         int thisYear = calendar.get(Calendar.YEAR);
         final int undefinedYear = thisYear + 1;
+        var months = CalendarHelper.getCurrentMonths();
 
         Runnable check = () -> {
             if (yearPicker.getValue() == undefinedYear) {
                 dayPicker.setMinValue(1);
                 try {
-                    dayPicker.setMaxValue(YearMonth.of(2024, 1 + monthPicker.getValue()).lengthOfMonth());
+                    dayPicker.setMaxValue(CalendarHelper.getLengthOfMonth(2024, 1 + monthPicker.getValue()));
                 } catch (Exception e) {
                     FileLog.e(e);
                     dayPicker.setMaxValue(31);
                 }
                 monthPicker.setMinValue(0);
-                monthPicker.setMaxValue(11);
+                monthPicker.setMaxValue(months.length - 1);
             } else if (yearPicker.getValue() == thisYear) {
                 monthPicker.setMinValue(0);
                 monthPicker.setMaxValue(thisMonth);
@@ -5133,7 +5134,7 @@ public class AlertsCreator {
                 } else {
                     dayPicker.setMinValue(1);
                     try {
-                        dayPicker.setMaxValue(YearMonth.of(yearPicker.getValue(), 1 + monthPicker.getValue()).lengthOfMonth());
+                        dayPicker.setMaxValue(CalendarHelper.getLengthOfMonth(yearPicker.getValue(), 1 + monthPicker.getValue()));
                     } catch (Exception e) {
                         FileLog.e(e);
                         dayPicker.setMaxValue(31);
@@ -5142,13 +5143,13 @@ public class AlertsCreator {
             } else {
                 dayPicker.setMinValue(1);
                 try {
-                    dayPicker.setMaxValue(YearMonth.of(yearPicker.getValue(), 1 + monthPicker.getValue()).lengthOfMonth());
+                    dayPicker.setMaxValue(CalendarHelper.getLengthOfMonth(yearPicker.getValue(), 1 + monthPicker.getValue()));
                 } catch (Exception e) {
                     FileLog.e(e);
                     dayPicker.setMaxValue(31);
                 }
                 monthPicker.setMinValue(0);
-                monthPicker.setMaxValue(11);
+                monthPicker.setMaxValue(months.length - 1);
             }
         };
 
@@ -5172,27 +5173,11 @@ public class AlertsCreator {
         dayPicker.setOnScrollListener(onScrollListener);
 
         monthPicker.setMinValue(0);
-        monthPicker.setMaxValue(11);
+        monthPicker.setMaxValue(months.length - 1);
         monthPicker.setWrapSelectorWheel(false);
         linearLayout.addView(monthPicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f));
         monthPicker.setFormatter(value -> {
-            switch (value) {
-                case 0: return LocaleController.getString(R.string.January);
-                case 1: return LocaleController.getString(R.string.February);
-                case 2: return LocaleController.getString(R.string.March);
-                case 3: return LocaleController.getString(R.string.April);
-                case 4: return LocaleController.getString(R.string.May);
-                case 5: return LocaleController.getString(R.string.June);
-                case 6: return LocaleController.getString(R.string.July);
-                case 7: return LocaleController.getString(R.string.August);
-                case 8: return LocaleController.getString(R.string.September);
-                case 9: return LocaleController.getString(R.string.October);
-                case 10: return LocaleController.getString(R.string.November);
-                case 11:
-                default: {
-                    return LocaleController.getString(R.string.December);
-                }
-            }
+            return months[value];
         });
         monthPicker.setOnScrollListener(onScrollListener);
 
@@ -5330,7 +5315,7 @@ public class AlertsCreator {
         builder.setApplyBottomPadding(false);
 
         final long currentTime = System.currentTimeMillis();
-        final Calendar calendar = Calendar.getInstance();
+        final Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(currentTime);
         final int currentYear = calendar.get(Calendar.YEAR);
 
@@ -5545,7 +5530,7 @@ public class AlertsCreator {
         int day = dayPicker.getValue();
         int hour = hourPicker.getValue();
         int minute = minutePicker.getValue();
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         long systemTime = System.currentTimeMillis();
         calendar.setTimeInMillis(systemTime);
@@ -5659,7 +5644,7 @@ public class AlertsCreator {
         ThemeBind.textColor(closesInTextView, Theme.key_dialogTextGray2, resourcesProvider);
         closesInTextView.setGravity(Gravity.CENTER);
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         TextView buttonTextView = new TextView(context) {
             @Override
@@ -5678,7 +5663,7 @@ public class AlertsCreator {
             if (value == 0) {
                 return LocaleController.getString(R.string.MessageScheduleToday);
             } else {
-                Calendar c = Calendar.getInstance();
+                Calendar c = CalendarHelper.getCalendar();
                 int nowYear = c.get(Calendar.YEAR);
                 c.add(Calendar.DAY_OF_YEAR, value);
                 long date = c.getTimeInMillis();
@@ -5853,7 +5838,7 @@ public class AlertsCreator {
         linearLayout.setWeightSum(1.0f);
         container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
 
         TextView buttonTextView = new TextView(context) {
             @Override
@@ -5870,7 +5855,7 @@ public class AlertsCreator {
             if (value == 0) {
                 return LocaleController.getString(R.string.MessageScheduleToday);
             } else {
-                Calendar c = Calendar.getInstance();
+                Calendar c = CalendarHelper.getCalendar();
                 int nowYear = c.get(Calendar.YEAR);
                 c.add(Calendar.DAY_OF_YEAR, value);
                 long date = c.getTimeInMillis();
@@ -6431,7 +6416,7 @@ public class AlertsCreator {
     private static void checkCalendarDate(long minDate, NumberPicker dayPicker, NumberPicker monthPicker, NumberPicker yearPicker) {
         int month, year;
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(minDate);
         int minYear = calendar.get(Calendar.YEAR);
         int minMonth = calendar.get(Calendar.MONTH);
@@ -6445,7 +6430,8 @@ public class AlertsCreator {
         yearPicker.setMinValue(minYear);
         year = yearPicker.getValue();
 
-        monthPicker.setMaxValue(year == maxYear ? maxMonth : 11);
+        var months = CalendarHelper.getCurrentMonths();
+        monthPicker.setMaxValue(year == maxYear ? maxMonth : months.length - 1);
         monthPicker.setMinValue(year == minYear ? minMonth : 0);
         month = monthPicker.getValue();
 
@@ -6553,32 +6539,17 @@ public class AlertsCreator {
         };
         dayPicker.setOnValueChangedListener(onValueChangeListener);
 
+        var months = CalendarHelper.getCurrentMonths();
         monthPicker.setMinValue(0);
-        monthPicker.setMaxValue(11);
+        monthPicker.setMaxValue(months.length - 1);
         monthPicker.setWrapSelectorWheel(false);
         linearLayout.addView(monthPicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f));
         monthPicker.setFormatter(value -> {
-            switch (value) {
-                case 0: return LocaleController.getString(R.string.January);
-                case 1: return LocaleController.getString(R.string.February);
-                case 2: return LocaleController.getString(R.string.March);
-                case 3: return LocaleController.getString(R.string.April);
-                case 4: return LocaleController.getString(R.string.May);
-                case 5: return LocaleController.getString(R.string.June);
-                case 6: return LocaleController.getString(R.string.July);
-                case 7: return LocaleController.getString(R.string.August);
-                case 8: return LocaleController.getString(R.string.September);
-                case 9: return LocaleController.getString(R.string.October);
-                case 10: return LocaleController.getString(R.string.November);
-                case 11:
-                default: {
-                    return LocaleController.getString(R.string.December);
-                }
-            }
+            return months[value];
         });
         monthPicker.setOnValueChangedListener(onValueChangeListener);
 
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(minDate);
         int minYear = calendar.get(Calendar.YEAR);
         calendar.setTimeInMillis(System.currentTimeMillis());
@@ -8938,7 +8909,7 @@ public class AlertsCreator {
         container.addView(linearLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12));
 
         long currentTime = System.currentTimeMillis();
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(currentTime);
         int currentYear = calendar.get(Calendar.YEAR);
 

@@ -16,11 +16,12 @@
  */
 package org.telegram.messenger.time;
 
+import android.icu.util.TimeZone;
+
 import java.text.ParseException;
 import java.text.ParsePosition;
 import java.util.Date;
 import java.util.Locale;
-import java.util.TimeZone;
 
 /**
  * <p>DateParser is the "missing" interface for the parsing methods of 

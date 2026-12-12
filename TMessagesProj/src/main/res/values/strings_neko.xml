@@ -351,6 +351,7 @@
     <string name="InvalidPassQr">Invalid Passkey QR</string>
     <string name="HideNewsFromNav">Hide from bottom navigation</string>
     <string name="HideNewsForYou">Hide For you</string>
+    <string name="CalendarType">Calendar Type</string>
 
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Accessibility settings</string>

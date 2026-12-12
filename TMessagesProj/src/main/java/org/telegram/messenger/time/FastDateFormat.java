@@ -16,15 +16,16 @@
  */
 package org.telegram.messenger.time;
 
+import android.icu.util.Calendar;
+import android.icu.util.TimeZone;
+
 import java.text.DateFormat;
 import java.text.FieldPosition;
 import java.text.Format;
 import java.text.ParseException;
 import java.text.ParsePosition;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.TimeZone;
 
 /**
  * <p>FastDateFormat is a fast and thread-safe version of

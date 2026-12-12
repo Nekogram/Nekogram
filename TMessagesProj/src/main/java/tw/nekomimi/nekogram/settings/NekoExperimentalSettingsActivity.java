@@ -28,11 +28,13 @@ import java.util.Locale;
 import tw.nekomimi.nekogram.Extra;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AnalyticsHelper;
+import tw.nekomimi.nekogram.helpers.CalendarHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 
 public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
 
+    private final int calendarTypeRow = rowId++;
     private final int downloadSpeedBoostRow = rowId++;
     private final int localCustomEmojiRow = rowId++;
     private final int autoInlineBotRow = rowId++;
@@ -52,6 +54,7 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         items.add(UItem.asHeader(LocaleController.getString(R.string.Experiment)));
+        items.add(TextSettingsCellFactory.of(calendarTypeRow, LocaleController.getString(R.string.CalendarType), NekoConfig.calendarType).slug("calendarType"));
         if (!MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) {
             items.add(TextSettingsCellFactory.of(downloadSpeedBoostRow, LocaleController.getString(R.string.DownloadSpeedBoost), switch (NekoConfig.downloadSpeedBoost) {
                 case NekoConfig.BOOST_NONE ->
@@ -251,6 +254,13 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(NekoConfig.localCustomEmoji);
             }
+        } else if (id == calendarTypeRow) {
+            var types = CalendarHelper.getCalendarTypes();
+            showPopup(types, types.indexOf(NekoConfig.calendarType), item, view, i -> {
+                NekoConfig.setCalendarType(types.get(i));
+                listView.adapter.notifyItemChanged(position, PARTIAL);
+                showRestartBulletin();
+            });
         }
     }
 

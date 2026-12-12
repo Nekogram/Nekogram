@@ -16,11 +16,12 @@
  */
 package org.telegram.messenger.time;
 
+import android.icu.util.Calendar;
+import android.icu.util.TimeZone;
+
 import java.text.FieldPosition;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.TimeZone;
 
 /**
  * <p>DatePrinter is the "missing" interface for the format methods of 

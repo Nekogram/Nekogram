@@ -142,6 +142,7 @@ public class NekoConfig {
     public static boolean useSystemEmoji = false;
     public static boolean voiceEnhancements = false;
 
+    public static String calendarType = "gregorian";
     public static String cfAccountID = "";
     public static String cfApiToken = "";
     public static String externalTranslationProvider;
@@ -248,6 +249,7 @@ public class NekoConfig {
             unmuteVideosWithVolumeButtons = preferences.getBoolean("unmuteVideosWithVolumeButtons", true);
             useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);
             voiceEnhancements = preferences.getBoolean("voiceEnhancements", false);
+            calendarType = preferences.getString("calendarType", "gregorian");
             cfAccountID = preferences.getString("cfAccountID", "");
             cfApiToken = preferences.getString("cfApiToken", "");
             externalTranslationProvider = preferences.getString("externalTranslationProvider", null);
@@ -489,6 +491,9 @@ public class NekoConfig {
         }
         if (preferences.contains("voiceEnhancements")) {
             object.addProperty("voiceEnhancements", preferences.getBoolean("voiceEnhancements", false));
+        }
+        if (preferences.contains("calendarType")) {
+            object.addProperty("calendarType", preferences.getString("calendarType", "gregorian"));
         }
         if (preferences.contains("cfAccountID")) {
             object.addProperty("cfAccountID", preferences.getString("cfAccountID", ""));
@@ -749,6 +754,9 @@ public class NekoConfig {
         }
         if (object.has("voiceEnhancements")) {
             editor.putBoolean("voiceEnhancements", object.get("voiceEnhancements").getAsBoolean());
+        }
+        if (object.has("calendarType")) {
+            editor.putString("calendarType", object.get("calendarType").getAsString());
         }
         if (object.has("cfAccountID")) {
             editor.putString("cfAccountID", object.get("cfAccountID").getAsString());
@@ -1151,6 +1159,11 @@ public class NekoConfig {
     public static void toggleVoiceEnhancements() {
         voiceEnhancements = !voiceEnhancements;
         preferences.edit().putBoolean("voiceEnhancements", voiceEnhancements).apply();
+    }
+
+    public static void setCalendarType(String value) {
+        calendarType = value;
+        preferences.edit().putString("calendarType", value).apply();
     }
 
     public static void setCfAccountID(String value) {

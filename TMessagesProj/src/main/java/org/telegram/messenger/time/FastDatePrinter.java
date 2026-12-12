@@ -16,6 +16,9 @@
  */
 package org.telegram.messenger.time;
 
+import android.icu.util.Calendar;
+import android.icu.util.TimeZone;
+
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
@@ -23,14 +26,13 @@ import java.text.DateFormat;
 import java.text.DateFormatSymbols;
 import java.text.FieldPosition;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+
+import tw.nekomimi.nekogram.helpers.CalendarHelper;
 
 /**
  * <p>FastDatePrinter is a fast and thread-safe version of
@@ -429,9 +431,9 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      *
      * @return a new Calendar instance.
      */
-    private GregorianCalendar newCalendar() {
+    private Calendar newCalendar() {
         // hard code GregorianCalendar
-        return new GregorianCalendar(mTimeZone, mLocale);
+        return CalendarHelper.getCalendar();
     }
 
     /* (non-Javadoc)

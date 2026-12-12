@@ -19,6 +19,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.icu.text.RelativeDateTimeFormatter;
+import android.icu.util.Calendar;
 import android.os.Build;
 import android.os.SystemClock;
 import android.telephony.TelephonyManager;
@@ -56,7 +57,6 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collection;
 import java.util.Currency;
 import java.util.Date;
@@ -68,6 +68,7 @@ import java.util.Objects;
 import java.util.TimeZone;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.helpers.CalendarHelper;
 
 public class LocaleController {
 
@@ -2126,7 +2127,7 @@ public class LocaleController {
 
     public static String formatDateChat(long date, boolean checkYear) {
         try {
-            Calendar calendar = Calendar.getInstance();
+            Calendar calendar = CalendarHelper.getCalendar();
             calendar.setTimeInMillis(System.currentTimeMillis());
             int currentYear = calendar.get(Calendar.YEAR);
             date *= 1000;
@@ -2147,7 +2148,7 @@ public class LocaleController {
     }
     public static String formatSmallDateChat(long date, boolean full) {
         try {
-            Calendar calendar = Calendar.getInstance();
+            Calendar calendar = CalendarHelper.getCalendar();
             calendar.setTimeInMillis(System.currentTimeMillis());
             int currentYear = calendar.get(Calendar.YEAR);
             date *= 1000;
@@ -2169,7 +2170,7 @@ public class LocaleController {
     public static String formatDate(long date, boolean withToday) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2197,7 +2198,7 @@ public class LocaleController {
     public static String formatDateAudio(long date, boolean shortFormat) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2226,7 +2227,7 @@ public class LocaleController {
     public static String formatSeenDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2251,7 +2252,7 @@ public class LocaleController {
     public static String formatPmSeenDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2276,7 +2277,7 @@ public class LocaleController {
     public static String formatTodoCompletedDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2302,7 +2303,7 @@ public class LocaleController {
     public static String formatPmSentDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2327,7 +2328,7 @@ public class LocaleController {
     public static String formatPmEditedDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2352,7 +2353,7 @@ public class LocaleController {
     public static String formatPmFwdDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2396,7 +2397,7 @@ public class LocaleController {
     public static String formatShortDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             long timeInMillis = rightNow.getTimeInMillis();
@@ -2432,7 +2433,7 @@ public class LocaleController {
     public static String formatStoryDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             long timeInMillis = rightNow.getTimeInMillis();
@@ -2510,7 +2511,7 @@ public class LocaleController {
     public static String formatDateCallLog(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2535,7 +2536,7 @@ public class LocaleController {
     public static String formatStatusExpireDateTime(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2558,7 +2559,7 @@ public class LocaleController {
     public static String formatDateTime(long date, boolean useToday) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2597,7 +2598,7 @@ public class LocaleController {
     public static String formatLocationUpdateDate(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
@@ -2646,7 +2647,7 @@ public class LocaleController {
     public static String formatDateOnline(long date, boolean[] madeShorter) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int day = rightNow.get(Calendar.DAY_OF_YEAR);
             int year = rightNow.get(Calendar.YEAR);
             int hour = rightNow.get(Calendar.HOUR_OF_DAY);
@@ -2752,7 +2753,7 @@ public class LocaleController {
     }
 
     public static String formatStartsTime(long date, int type, boolean needToday) {
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = CalendarHelper.getCalendar();
         calendar.setTimeInMillis(System.currentTimeMillis());
         int currentYear = calendar.get(Calendar.YEAR);
         int currentDay = calendar.get(Calendar.DAY_OF_YEAR);
@@ -2790,7 +2791,7 @@ public class LocaleController {
     public static String formatYearMonthDay(long date, boolean alwaysShowYear) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
             int dateYear = rightNow.get(Calendar.YEAR);
@@ -2825,7 +2826,7 @@ public class LocaleController {
     public static String formatYearMont(long date, boolean alwaysShowYear) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
             int dateYear = rightNow.get(Calendar.YEAR);
@@ -2859,7 +2860,7 @@ public class LocaleController {
     public static String formatDateForBan(long date) {
         try {
             date *= 1000;
-            Calendar rightNow = Calendar.getInstance();
+            Calendar rightNow = CalendarHelper.getCalendar();
             int year = rightNow.get(Calendar.YEAR);
             rightNow.setTimeInMillis(date);
             int dateYear = rightNow.get(Calendar.YEAR);
@@ -2881,7 +2882,7 @@ public class LocaleController {
             if (Math.abs(System.currentTimeMillis() - date) >= 31536000000L) {
                 return getInstance().getFormatterYear().format(new Date(date));
             } else {
-                Calendar rightNow = Calendar.getInstance();
+                Calendar rightNow = CalendarHelper.getCalendar();
                 int day = rightNow.get(Calendar.DAY_OF_YEAR);
                 rightNow.setTimeInMillis(date);
                 int dateDay = rightNow.get(Calendar.DAY_OF_YEAR);
@@ -4707,7 +4708,7 @@ public class LocaleController {
         }
 
         if (forceFull) {
-            final Calendar calendar = Calendar.getInstance();
+            final Calendar calendar = CalendarHelper.getCalendar();
             calendar.setTimeInMillis(whenMillis);
             final boolean hasSeconds = calendar.get(Calendar.SECOND) != 0;
 
