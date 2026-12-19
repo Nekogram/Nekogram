@@ -35,6 +35,10 @@ public class AnalyticsHelper {
         preferences = application.getSharedPreferences("nekoanalytics", Application.MODE_PRIVATE);
         analyticsDisabled = !Extra.FORCE_ANALYTICS && preferences.getBoolean("analyticsDisabled", false);
         sendBugReport = Extra.FORCE_ANALYTICS || preferences.getBoolean("sendBugReport", true);
+        if (Extra.SENTRY_DSN == null || !Extra.SENTRY_DSN.startsWith("http")) {
+            // No Sentry DSN configured (local/personal build): skip analytics instead of crashing on startup.
+            analyticsDisabled = true;
+        }
         if (analyticsDisabled) {
             FileLog.d("Analytics: userId = disabled");
             return;
