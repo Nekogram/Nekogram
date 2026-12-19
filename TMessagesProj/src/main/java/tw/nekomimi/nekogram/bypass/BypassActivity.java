@@ -48,6 +48,8 @@ public abstract class BypassActivity extends Activity {
 
     private WebView webView;
     private String pendingLink;
+    private String currentLink;
+    private int recoveries;
     private Set<String> whitelist;
 
     /** Start page of the bypasser, e.g. https://bypass.city */
@@ -117,6 +119,8 @@ public abstract class BypassActivity extends Activity {
         if (raw != null) {
             Matcher m = URL_PATTERN.matcher(raw);
             pendingLink = m.find() ? m.group(1) : raw;
+            currentLink = pendingLink;
+            recoveries = 0;
         }
         webView.loadUrl(siteUrl());
     }
@@ -171,6 +175,20 @@ public abstract class BypassActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
                 Log.d(TAG, "error: " + request.getUrl() + " " + error.getDescription());
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                // Ad scripts can still replace the page (e.g. by submitting a form, which never reaches
+                // shouldOverrideUrlLoading). Jump back to the bypasser and fill the link in again.
+                if (url == null || url.contains(siteHost()) || url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return;
+                Log.d(TAG, "left site: " + url);
+                view.stopLoading();
+                if (isWhitelisted(url)) openExternal(url);
+                if (recoveries++ < 5) {
+                    pendingLink = currentLink;
+                    view.loadUrl(siteUrl());
+                }
             }
 
             @Override
