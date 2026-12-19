@@ -151,25 +151,20 @@ public abstract class BypassActivity extends Activity {
                 if (url.contains(siteHost())) return false;
                 if (url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return false;
 
-                // intent:// links (common in ads/redirects): only follow the browser fallback.
+                // intent:// links (common in ads/redirects): only act on the browser fallback, and only if it is
+                // whitelisted. Loading it into this view would replace the page with the advertisement.
                 if (url.startsWith("intent://")) {
                     try {
                         Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
                         String fallback = intent.getStringExtra("browser_fallback_url");
-                        if (fallback != null) view.loadUrl(fallback);
+                        if (fallback != null && isWhitelisted(fallback)) openExternal(fallback);
                     } catch (Exception ignore) {
                     }
                     return true;
                 }
 
                 // Whitelisted hosts open externally, everything else (ads) is blocked.
-                String lower = url.toLowerCase();
-                for (String entry : whitelist) {
-                    if (lower.contains(entry.toLowerCase())) {
-                        openExternal(url);
-                        return true;
-                    }
-                }
+                if (isWhitelisted(url)) openExternal(url);
                 return true;
             }
 
@@ -186,6 +181,14 @@ public abstract class BypassActivity extends Activity {
                 }
             }
         });
+    }
+
+    private boolean isWhitelisted(String url) {
+        String lower = url.toLowerCase();
+        for (String entry : whitelist) {
+            if (lower.contains(entry.toLowerCase())) return true;
+        }
+        return false;
     }
 
     private void openExternal(String url) {
