@@ -46983,6 +46983,10 @@ public class ChatActivity extends BaseFragment implements
         return span instanceof URLSpanUserMention ? "@" : span instanceof URLSpan && !(span instanceof FormattedDateSpan) ? ((URLSpan) span).getURL() : null;
     }
 
+    private boolean noforwardsForBypass(MessageObject messageObject) {
+        return isPeerNoForwards() || (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards);
+    }
+
     public void didLongPressLink(ChatMessageCell cell, MessageObject messageObject, CharacterStyle span, String str) {
         // An open from this menu is the tap's open_link / open_iv, under the same guard and hold.
         final Runnable feed = () -> { if (messageMetricsView != null) messageMetricsView.feedLink(messageObject, feedUrl(span)); };
@@ -47119,6 +47123,11 @@ public class ChatActivity extends BaseFragment implements
                 undoView.showWithAction(0, UndoView.ACTION_LINK_COPIED, null);
             }
         });
+
+        if (!isMail && !isHashtag && (str.startsWith("http://") || str.startsWith("https://")) && !noforwardsForBypass(messageObject)) {
+            options.add(R.drawable.msg_openin, "BypassCity", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassCityActivity.class, str));
+            options.add(R.drawable.msg_openin, "bypass.vip", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassVipActivity.class, str));
+        }
 
         options.add(R.drawable.msg_shareout, getString(R.string.ShareFile), () -> {
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
