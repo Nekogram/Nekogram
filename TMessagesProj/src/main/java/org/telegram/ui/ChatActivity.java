@@ -47124,9 +47124,10 @@ public class ChatActivity extends BaseFragment implements
             }
         });
 
-        if (!isMail && !isHashtag && (str.startsWith("http://") || str.startsWith("https://")) && !noforwardsForBypass(messageObject)) {
-            options.add(R.drawable.msg_openin, "BypassCity", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassCityActivity.class, str));
-            options.add(R.drawable.msg_openin, "bypass.vip", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassVipActivity.class, str));
+        if (!isMail && !isHashtag && !str.startsWith("@") && !str.startsWith("tg:") && !str.startsWith("video?") && !noforwardsForBypass(messageObject)) {
+            final String bypassLink = str.matches("(?i)^[a-z][a-z0-9+.-]*://.*") ? str : "https://" + str;
+            options.add(R.drawable.msg_openin, "BypassCity", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassCityActivity.class, bypassLink));
+            options.add(R.drawable.msg_openin, "bypass.vip", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(getParentActivity(), tw.nekomimi.nekogram.bypass.BypassVipActivity.class, bypassLink));
         }
 
         options.add(R.drawable.msg_shareout, getString(R.string.ShareFile), () -> {
