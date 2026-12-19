@@ -138,7 +138,17 @@ public abstract class BypassActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         WebView.setWebContentsDebuggingEnabled(true);
+        // Without multi-window support a window.open() pop-up (the ad scripts' favourite) is loaded into this very
+        // view, replacing the page. With it, onCreateWindow can simply refuse the pop-up.
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                Log.d(TAG, "popup blocked");
+                return false;
+            }
+
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
                 Log.d(TAG, "console: " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
@@ -152,7 +162,7 @@ public abstract class BypassActivity extends Activity {
                 String url = request.getUrl().toString();
                 Log.d(TAG, "navigate: " + url + " mainFrame=" + request.isForMainFrame() + " redirect=" + request.isRedirect());
                 // Stay in the app for the bypasser itself and for in-page schemes.
-                if (url.contains(siteHost())) return false;
+                if (isSiteUrl(url)) return false;
                 if (url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return false;
 
                 // intent:// links (common in ads/redirects): only act on the browser fallback, and only if it is
@@ -181,7 +191,7 @@ public abstract class BypassActivity extends Activity {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 // Ad scripts can still replace the page (e.g. by submitting a form, which never reaches
                 // shouldOverrideUrlLoading). Jump back to the bypasser and fill the link in again.
-                if (url == null || url.contains(siteHost()) || url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return;
+                if (url == null || isSiteUrl(url) || url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return;
                 Log.d(TAG, "left site: " + url);
                 view.stopLoading();
                 if (isWhitelisted(url)) openExternal(url);
@@ -193,12 +203,22 @@ public abstract class BypassActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (url != null && url.contains(siteHost()) && pendingLink != null) {
+                if (url != null && isSiteUrl(url) && pendingLink != null) {
                     inject(pendingLink);
                     pendingLink = null;
                 }
             }
         });
+    }
+
+    /** True only if the URL's actual host is the bypasser (ad URLs often carry it in a query parameter). */
+    private boolean isSiteUrl(String url) {
+        try {
+            String host = android.net.Uri.parse(url).getHost();
+            return host != null && (host.equals(siteHost()) || host.endsWith("." + siteHost()));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean isWhitelisted(String url) {
