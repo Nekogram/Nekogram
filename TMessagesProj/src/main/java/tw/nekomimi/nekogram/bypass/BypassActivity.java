@@ -267,10 +267,15 @@ public abstract class BypassActivity extends Activity {
 
     // --- whitelist ---
 
+    private static Set<String> defaultWhitelist() {
+        return new HashSet<>(Arrays.asList("bunkr.cr", "bunkr.pk", "dopaste.com", "drive.google.com", "gofile.io", "mediafire.com", "mega.nz", "oglockr.com", "t.me", "text.ladyleak.com"));
+    }
+
     private void loadWhitelist() {
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> defaults = new HashSet<>(Arrays.asList("bunkr.cr", "bunkr.pk", "dopaste.com", "drive.google.com", "gofile.io", "mediafire.com", "mega.nz", "oglockr.com", "t.me", "text.ladyleak.com"));
-        whitelist = new TreeSet<>(prefs.getStringSet(PREFS_KEY, defaults));
+        Set<String> saved = prefs.getStringSet(PREFS_KEY, null);
+        // Nothing saved yet, or an empty list: fall back to the defaults.
+        whitelist = new TreeSet<>(saved == null || saved.isEmpty() ? defaultWhitelist() : saved);
     }
 
     private void saveWhitelist() {
@@ -306,8 +311,9 @@ public abstract class BypassActivity extends Activity {
         });
         b.setNegativeButton("Clear all", (d, w) -> {
             whitelist.clear();
+            whitelist.addAll(defaultWhitelist());
             saveWhitelist();
-            Toast.makeText(this, "Whitelist cleared", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Whitelist reset to defaults", Toast.LENGTH_SHORT).show();
         });
         b.setNeutralButton("Close", null);
         b.show();
