@@ -269,7 +269,7 @@ public abstract class BypassActivity extends Activity {
 
     private void loadWhitelist() {
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> defaults = new HashSet<>(Arrays.asList("mega.nz", "mediafire.com", "drive.google.com"));
+        Set<String> defaults = new HashSet<>(Arrays.asList("bunkr.cr", "bunkr.pk", "dopaste.com", "drive.google.com", "gofile.io", "mediafire.com", "mega.nz", "oglockr.com", "t.me", "text.ladyleak.com"));
         whitelist = new TreeSet<>(prefs.getStringSet(PREFS_KEY, defaults));
     }
 

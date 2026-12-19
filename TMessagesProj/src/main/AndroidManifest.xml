@@ -593,20 +593,12 @@
             </intent-filter>
         </receiver>
 
-        <!-- Bypass.city / bypass.vip: each runs in its own process and task, so it can stay open next to Telegram. -->
+        <!-- Bypass.city: runs in its own process and task, so it can stay open next to Telegram. -->
         <activity
             android:name="tw.nekomimi.nekogram.bypass.BypassCityActivity"
             android:process=":bypasscity"
             android:taskAffinity="${applicationId}.bypasscity"
             android:label="BypassCity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity
-            android:name="tw.nekomimi.nekogram.bypass.BypassVipActivity"
-            android:process=":bypassvip"
-            android:taskAffinity="${applicationId}.bypassvip"
-            android:label="bypass.vip"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />

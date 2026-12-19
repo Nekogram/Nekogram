@@ -331,7 +331,6 @@ public class NewsLinks {
         if (!isMail && !isHashtag && !str.startsWith("@") && !str.startsWith("tg:")) {
             final String bypassLink = str.matches("(?i)^[a-z][a-z0-9+.-]*://.*") ? str : "https://" + str;
             options.add(R.drawable.msg_openin, "BypassCity", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(context, tw.nekomimi.nekogram.bypass.BypassCityActivity.class, bypassLink));
-            options.add(R.drawable.msg_openin, "bypass.vip", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(context, tw.nekomimi.nekogram.bypass.BypassVipActivity.class, bypassLink));
         }
 
         if (inAppBrowser && !isHashtag && !isMail && !str.startsWith("tg:") && fragment.getFragmentView() instanceof android.widget.FrameLayout) {
