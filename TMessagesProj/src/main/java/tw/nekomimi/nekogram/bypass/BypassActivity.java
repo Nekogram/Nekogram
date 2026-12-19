@@ -11,6 +11,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.util.Log;
+import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -35,6 +39,7 @@ import java.util.regex.Pattern;
  */
 public abstract class BypassActivity extends Activity {
 
+    private static final String TAG = "BypassActivity";
     public static final String EXTRA_LINK = "bypass_link";
 
     private static final Pattern URL_PATTERN = Pattern.compile("(https?://[^\\s]+)");
@@ -125,13 +130,26 @@ public abstract class BypassActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        // Consent banners (CMP) keep their state in third-party iframes/cookies.
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+        WebView.setWebContentsDebuggingEnabled(true);
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.d(TAG, "console: " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                // Stay in the app for the bypasser itself.
+                Log.d(TAG, "navigate: " + url + " mainFrame=" + request.isForMainFrame() + " redirect=" + request.isRedirect());
+                // Stay in the app for the bypasser itself and for in-page schemes.
                 if (url.contains(siteHost())) return false;
+                if (url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return false;
 
                 // intent:// links (common in ads/redirects): only follow the browser fallback.
                 if (url.startsWith("intent://")) {
@@ -153,6 +171,11 @@ public abstract class BypassActivity extends Activity {
                     }
                 }
                 return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                Log.d(TAG, "error: " + request.getUrl() + " " + error.getDescription());
             }
 
             @Override
