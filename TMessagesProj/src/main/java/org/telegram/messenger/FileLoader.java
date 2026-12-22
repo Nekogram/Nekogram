@@ -1514,7 +1514,7 @@ public class FileLoader extends BaseController {
             return null;
         }
         if (side > 160) {
-            side = 1080;
+            side = 1200;
         }
         int lastSide = 0;
         TLRPC.VideoSize closestObject = null;
