@@ -145,8 +145,38 @@ public abstract class BypassActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
-                Log.d(TAG, "popup blocked");
-                return false;
+                // A link with target="_blank" (or window.open from a tap) lands here. Catch its URL in a throw-away
+                // WebView: whitelisted links open externally, anything else (pop-up ads) is dropped.
+                final WebView popup = new WebView(BypassActivity.this);
+                popup.setWebViewClient(new WebViewClient() {
+                    private boolean handled;
+
+                    private boolean handle(WebView v, String url) {
+                        if (url == null || url.equals("about:blank")) return false;
+                        if (!handled) {
+                            handled = true;
+                            Log.d(TAG, "popup: " + url);
+                            if (isWhitelisted(url)) openExternal(url);
+                            v.stopLoading();
+                            v.post(v::destroy);
+                        }
+                        return true;
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                        return handle(v, r.getUrl().toString());
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
+                        handle(v, url);
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popup);
+                resultMsg.sendToTarget();
+                return true;
             }
 
             @Override
@@ -222,9 +252,19 @@ public abstract class BypassActivity extends Activity {
     }
 
     private boolean isWhitelisted(String url) {
-        String lower = url.toLowerCase();
+        String host;
+        try {
+            host = Uri.parse(url).getHost();
+        } catch (Exception e) {
+            return false;
+        }
+        if (host == null) return false;
+        host = host.toLowerCase();
         for (String entry : whitelist) {
-            if (lower.contains(entry.toLowerCase())) return true;
+            String e = entry.trim().toLowerCase();
+            if (e.isEmpty()) continue;
+            // Match the real host (or a subdomain of it), not just any text in the URL.
+            if (host.equals(e) || host.endsWith("." + e)) return true;
         }
         return false;
     }
