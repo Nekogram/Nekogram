@@ -138,47 +138,7 @@ public abstract class BypassActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         WebView.setWebContentsDebuggingEnabled(true);
-        // Without multi-window support a window.open() pop-up (the ad scripts' favourite) is loaded into this very
-        // view, replacing the page. With it, onCreateWindow can simply refuse the pop-up.
-        s.setSupportMultipleWindows(true);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
         webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
-                // A link with target="_blank" (or window.open from a tap) lands here. Catch its URL in a throw-away
-                // WebView: whitelisted links open externally, anything else (pop-up ads) is dropped.
-                final WebView popup = new WebView(BypassActivity.this);
-                popup.setWebViewClient(new WebViewClient() {
-                    private boolean handled;
-
-                    private boolean handle(WebView v, String url) {
-                        if (url == null || url.equals("about:blank")) return false;
-                        if (!handled) {
-                            handled = true;
-                            Log.d(TAG, "popup: " + url);
-                            if (isWhitelisted(url)) openExternal(url);
-                            v.stopLoading();
-                            v.post(v::destroy);
-                        }
-                        return true;
-                    }
-
-                    @Override
-                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                        return handle(v, r.getUrl().toString());
-                    }
-
-                    @Override
-                    public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
-                        handle(v, url);
-                    }
-                });
-                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                transport.setWebView(popup);
-                resultMsg.sendToTarget();
-                return true;
-            }
-
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
                 Log.d(TAG, "console: " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
