@@ -328,6 +328,11 @@ public class NewsLinks {
             }
         });
 
+        if (!isMail && !isHashtag && !str.startsWith("@") && !str.startsWith("tg:")) {
+            final String bypassLink = str.matches("(?i)^[a-z][a-z0-9+.-]*://.*") ? str : "https://" + str;
+            options.add(R.drawable.msg_openin, "BypassCity", () -> tw.nekomimi.nekogram.bypass.BypassActivity.launch(context, tw.nekomimi.nekogram.bypass.BypassCityActivity.class, bypassLink));
+        }
+
         if (inAppBrowser && !isHashtag && !isMail && !str.startsWith("tg:") && fragment.getFragmentView() instanceof android.widget.FrameLayout) {
             options.add(R.drawable.outline_saved_24, getString(R.string.WebBookmarkAdd), () -> {
                 ArticleViewer.addBookmark(str, currentAccount(), (android.widget.FrameLayout) fragment.getFragmentView(), null, resourcesProvider);

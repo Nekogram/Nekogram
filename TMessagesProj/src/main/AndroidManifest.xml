@@ -593,6 +593,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Bypass.city: runs in its own process and task, so it can stay open next to Telegram. -->
+        <activity
+            android:name="tw.nekomimi.nekogram.bypass.BypassCityActivity"
+            android:process=":bypasscity"
+            android:taskAffinity="${applicationId}.bypasscity"
+            android:label="BypassCity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <!-- The widget engine (HTML widgets' code): no permissions, files or network; one process for every widget. -->
         <service
             android:name="org.telegram.utils.twidget.WidgetEngineService"
