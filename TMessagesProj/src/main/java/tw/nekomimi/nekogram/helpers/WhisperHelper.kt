@@ -178,13 +178,13 @@ object WhisperHelper {
         fragment.showDialog(dialog)
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-            val accountId = editTextAccountId.text?.toString().orEmpty()
+            val accountId = editTextAccountId.text?.toString().orEmpty().trim()
             if (accountId.isNotEmpty() && accountId.length != 32) {
                 AndroidUtilities.shakeViewSpring(editTextAccountId, -6f)
                 BotWebViewVibrationEffect.APP_ERROR.vibrate()
                 return@setOnClickListener
             }
-            val apiToken = editTextApiToken.text?.toString().orEmpty()
+            val apiToken = editTextApiToken.text?.toString().orEmpty().trim()
             if (apiToken.isNotEmpty() && apiToken.length < 40) {
                 AndroidUtilities.shakeViewSpring(editTextApiToken, -6f)
                 BotWebViewVibrationEffect.APP_ERROR.vibrate()
