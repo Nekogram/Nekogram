@@ -12,6 +12,6 @@ public class ErrorDatabase {
         if (text.equals("FILE_REFERENCE_EXPIRED")) {
             return;
         }
-        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ApplicationLoader.applicationContext, text, Toast.LENGTH_SHORT).show());
+        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ApplicationLoader.applicationContext, method.getName() + ": " + text, Toast.LENGTH_SHORT).show());
     }
 }
