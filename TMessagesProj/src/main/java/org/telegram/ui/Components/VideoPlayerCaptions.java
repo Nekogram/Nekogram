@@ -14,7 +14,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Paint.Views.EditTextOutline;
 import org.telegram.ui.Dictation.DictationAsr;
@@ -34,7 +38,10 @@ import java.util.ArrayList;
  * user to turn them on ({@link #toggle}), and the model downloads then.
  *
  * The caption of the video's moment is shown centred, above whatever is at the bottom ({@link Host#getCaptionsBottom}),
- * the word being said highlighted as in a story's captions.
+ * the word being said highlighted as in a story's captions: up to two lines of what is said together.
+ *
+ * The language heard in a message's video is kept with the message ({@link TLRPC.Message#videoSpeechLanguage}): opened
+ * again, its captions start with no hearing first.
  */
 public class VideoPlayerCaptions {
 
@@ -53,15 +60,63 @@ public class VideoPlayerCaptions {
     }
 
     private static final String PREF = "asr_video_captions";
+    private static final String PREF_EXPLICIT = "asr_video_captions_explicit";
     private static final float TEXT_DP = 16;
+    private static final int LINES = 2; // of one caption
+    private static final float MAX_LINE_DP = 460; // a wide screen (unfolded, landscape): lines still read at a glance
 
-    /** The user wants captions on videos (one setting for all of them). */
+    // Recent messages that actually showed live captions during chat autoplay (up to 16): opening any of them
+    // in the player enables live captions there too unless the user explicitly turned captions off in the player.
+    private static final java.util.LinkedHashSet<String> AUTOPLAY_SHOWN = new java.util.LinkedHashSet<>();
+
+    /** The user wants captions on videos in the player (default Off until toggled On). */
     public static boolean isWanted() {
         return MessagesController.getGlobalMainSettings().getBoolean(PREF, false);
     }
 
+    /** Auto-playing videos in chat bubbles show live captions by default until the user explicitly turns them Off in the player. */
+    public static boolean isChatAutoplayWanted() {
+        final android.content.SharedPreferences prefs = MessagesController.getGlobalMainSettings();
+        return !prefs.getBoolean(PREF_EXPLICIT, false) || prefs.getBoolean(PREF, false);
+    }
+
     private static void setWanted(boolean wanted) {
-        MessagesController.getGlobalMainSettings().edit().putBoolean(PREF, wanted).apply();
+        MessagesController.getGlobalMainSettings().edit()
+            .putBoolean(PREF, wanted)
+            .putBoolean(PREF_EXPLICIT, true)
+            .apply();
+        if (!wanted) {
+            AUTOPLAY_SHOWN.clear();
+            ChatAutoplayCaptions.stopAll();
+        }
+    }
+
+    private static String autoplayKey(int account, MessageObject message) {
+        if (message == null || message.messageOwner == null) return null;
+        return account + "|" + message.getDialogId() + "|" + message.getId();
+    }
+
+    /** Records that {@code message} displayed live captions during chat autoplay, so opening it in the player enables them too. */
+    public static void markAutoplayShown(int account, MessageObject message) {
+        final String key = autoplayKey(account, message);
+        if (key == null) return;
+        synchronized (AUTOPLAY_SHOWN) {
+            AUTOPLAY_SHOWN.remove(key);
+            AUTOPLAY_SHOWN.add(key);
+            while (AUTOPLAY_SHOWN.size() > 16) {
+                final java.util.Iterator<String> it = AUTOPLAY_SHOWN.iterator();
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
+    public static boolean wasAutoplayShown(int account, MessageObject message) {
+        final String key = autoplayKey(account, message);
+        if (key == null) return false;
+        synchronized (AUTOPLAY_SHOWN) {
+            return AUTOPLAY_SHOWN.contains(key);
+        }
     }
 
     private final Host host;
@@ -73,6 +128,7 @@ public class VideoPlayerCaptions {
     private ArrayList<StoryCaptions.Segment> segments;
     private StoryCaptions.Segment current;
     private boolean shown;
+    private float lineWidth;
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -91,9 +147,10 @@ public class VideoPlayerCaptions {
 
     /**
      * The video being watched: a file on the device, or one being streamed (its audio is read through the loader as
-     * it's needed). Null: none.
+     * it's needed), of {@code message} (where the language heard in it is kept; null: a video of no message). Null:
+     * none.
      */
-    public void setVideo(int account, StoryCaptions.Source source) {
+    public void setVideo(int account, StoryCaptions.Source source, MessageObject message) {
         if (source != null && !DictationAsr.isLocalTranscriptionAvailable(account)) source = null;
         final String key = source == null ? null : source.key();
         if (TextUtils.equals(key, video)) return;
@@ -105,15 +162,78 @@ public class VideoPlayerCaptions {
         video = key;
         if (source != null) {
             final StoryCaptions[] self = new StoryCaptions[1];
-            self[0] = captions = new StoryCaptions(source, 0, 0, () -> {
+            final long document = message != null && message.getDocument() != null ? message.getDocument().id : 0;
+            final boolean autoStart = isWanted() || (isChatAutoplayWanted() && wasAutoplayShown(account, message));
+            self[0] = captions = new StoryCaptions(source, host::getVideoPosition, heardIn(message, document), heard -> keepHeard(account, message, document, heard), () -> {
                 if (captions != self[0]) return;
-                // its language has a model: offered; started by itself only when wanted and with nothing to download
-                if (isWanted() && captions.isModelReady()) start();
+                // its language has a model: offered; started by itself when wanted (or handed off from chat autoplay) and nothing to download
+                if (autoStart && captions.isModelReady()) start();
                 host.onCaptionsStateChanged();
             });
-            if (captions.isAvailable() && isWanted() && captions.isModelReady()) start(); // heard before
+            captions.setLookahead(LOOKAHEAD_CHUNKS);
+            if (message != null) {
+                captions.setContext(DictationAsr.contextFor(account, message.getDialogId(), message));
+            }
+            final StoryCaptions.Store store = createStore(account, message, document);
+            if (store != null) captions.setStore(store);
         }
         host.onCaptionsStateChanged();
+    }
+
+    /** What is heard in {@code message}'s video ({@code document}) can be kept with it (a message on the server). */
+    static boolean isKept(MessageObject message, long document) {
+        return message != null && message.messageOwner != null && document != 0 && message.getId() > 0 && !message.scheduled;
+    }
+
+    static StoryCaptions.Store createStore(int account, MessageObject message, long document) {
+        if (!isKept(message, document)) return null;
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        final long dialogId = message.getDialogId();
+        final int id = message.getId();
+        return new StoryCaptions.Store() {
+            @Override
+            public void load(Utilities.Callback<ArrayList<StoryCaptions.Kept>> done) {
+                storage.loadVideoCaptions(dialogId, id, document, done);
+            }
+
+            @Override
+            public void save(StoryCaptions.Kept chunk) {
+                storage.saveVideoCaption(dialogId, id, document, chunk);
+            }
+        };
+    }
+
+    // Bumped by "Delete all local transcriptions": what was heard before it ("<document>|<epoch>|<heard>"), in messages
+    // already in memory too, is not used, and is heard again.
+    private static final String EPOCH_KEY = "videoCaptionsEpoch";
+
+    private static int epoch() {
+        return MessagesController.getGlobalMainSettings().getInt(EPOCH_KEY, 0);
+    }
+
+    /** What was heard in videos (their languages, their captions) is forgotten: each is heard again when it's played. */
+    public static void forgetHeard() {
+        MessagesController.getGlobalMainSettings().edit().putInt(EPOCH_KEY, epoch() + 1).apply();
+        StoryCaptions.forgetHeard();
+        AUTOPLAY_SHOWN.clear();
+        ChatAutoplayCaptions.stopAll();
+    }
+
+    /** What was heard in {@code message}'s video ({@code document}) before, or null. */
+    static String heardIn(MessageObject message, long document) {
+        if (!isKept(message, document)) return null;
+        final String kept = message.messageOwner.videoSpeechLanguage;
+        final String prefix = document + "|" + epoch() + "|";
+        return kept != null && kept.startsWith(prefix) ? kept.substring(prefix.length()) : null;
+    }
+
+    /** What was heard in {@code message}'s video ({@code document}), kept with the message: not heard again next time. */
+    static void keepHeard(int account, MessageObject message, long document, String heard) {
+        if (!isKept(message, document)) return;
+        final String kept = document + "|" + epoch() + "|" + heard;
+        if (kept.equals(message.messageOwner.videoSpeechLanguage)) return;
+        message.messageOwner.videoSpeechLanguage = kept;
+        MessagesStorage.getInstance(account).updateMessageCustomParams(message.getDialogId(), message.messageOwner);
     }
 
     /** Speech in a language a speech model knows was heard in the video: live captions are offered. */
@@ -144,11 +264,8 @@ public class VideoPlayerCaptions {
         active = true;
         createView();
         final StoryCaptions engine = captions;
-        engine.setPosition(host::getVideoPosition);
-        engine.setLookahead(LOOKAHEAD_CHUNKS);
-        final TextPaint linePaint = new TextPaint(textView.getPaint());
-        final float lineWidth = (host.getContainer().getWidth() > 0 ? host.getContainer().getWidth() : AndroidUtilities.displaySize.x) - dp(32) - textView.getPaddingLeft() - textView.getPaddingRight();
-        engine.setLine(text -> linePaint.measureText(text, 0, text.length()), lineWidth * .96f);
+        lineWidth = 0; // this engine's lines: set now
+        updateLineWidth();
         toast = new CaptionsDownloadToast(textView.getContext(), host.getContainer(), host.getResourcesProvider(), engine.languageName(), () -> {
             // not after all: off, as if the item was pressed again
             if (captions == engine && active) toggle();
@@ -211,9 +328,20 @@ public class VideoPlayerCaptions {
         video = null;
     }
 
+    /** The captions' lines as wide as the container allows now (it turns, a foldable unfolds): the captions re-cut. */
+    private void updateLineWidth() {
+        final int width = host.getContainer().getWidth() > 0 ? host.getContainer().getWidth() : AndroidUtilities.displaySize.x;
+        final float line = Math.min(width - dp(32), dp(MAX_LINE_DP)) - textView.getPaddingLeft() - textView.getPaddingRight();
+        if (line == lineWidth || line <= 0) return;
+        lineWidth = line;
+        textView.setMaxWidth((int) Math.ceil(line) + textView.getPaddingLeft() + textView.getPaddingRight());
+        final TextPaint linePaint = new TextPaint(textView.getPaint());
+        if (captions != null) captions.setLines(text -> linePaint.measureText(text, 0, text.length()), line * .96f, LINES);
+    }
+
     private void createView() {
         if (textView != null) {
-            if (textView.getParent() == null) host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+            if (textView.getParent() == null) host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
             return;
         }
         // a story's captions' own text view: its frame behind the lines, the word being said highlighted
@@ -232,19 +360,23 @@ public class VideoPlayerCaptions {
         textView.setGravity(Gravity.CENTER);
         textView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         textView.setHorizontallyScrolling(false);
-        textView.setMaxLines(3);
-        if (Build.VERSION.SDK_INT >= 23) textView.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        textView.setMaxLines(LINES + 1); // a caption cut for two lines may break in three
+        if (Build.VERSION.SDK_INT >= 23) {
+            textView.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED); // two lines of about the same width
+            textView.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+        }
         textView.setPadding(dp(7), dp(7), dp(7), dp(7));
         textView.setFrameColor(0x7f000000); // white text on a dark frame, as dark as the player's controls
         textView.setTextColor(Color.WHITE);
         textView.setTallFrame(true);
         textView.setAlpha(0f);
         textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+        host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
     }
 
     /** The caption of the video's moment (asking for it to be made, if it isn't yet), in its place. */
     private void update() {
+        updateLineWidth();
         final long ms = host.getVideoPosition();
         if (captions != null) captions.isPendingAt(ms); // made where the video is first
         StoryCaptions.Segment now = null;
@@ -271,7 +403,9 @@ public class VideoPlayerCaptions {
             textView.animate().cancel();
             textView.animate().alpha(show ? 1f : 0f).setDuration(show ? 120 : 180).start();
         }
-        final float y = host.getCaptionsBottom() - dp(8) - textView.getHeight();
+        // by its bottom (laid out at the container's): a caption of another number of lines is in place at once, not a
+        // frame later when its new height is known
+        final float y = host.getCaptionsBottom() - dp(8) - host.getContainer().getHeight();
         if (textView.getTranslationY() != y) textView.setTranslationY(y);
     }
 }

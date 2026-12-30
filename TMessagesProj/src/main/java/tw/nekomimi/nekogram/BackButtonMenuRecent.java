@@ -23,7 +23,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_User;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -69,8 +70,8 @@ public class BackButtonMenuRecent {
         });
         options.addGap();
         for (var dialogId : dialogs) {
-            final TLRPC.Chat chat;
-            final TLRPC.User user;
+            final TLGen_Chat chat;
+            final TLGen_User user;
             if (dialogId < 0) {
                 chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 user = null;

@@ -25,7 +25,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -60,9 +60,9 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
     private boolean previewEnabled = true;
     private String dismissedMessage;
     private final ArrayList<CharSequence> foundUrls = new ArrayList<>();
-    private final HashMap<String, TLRPC.WebPage> linkPreviewCache = new HashMap<>();
+    private final HashMap<String, TLGen_WebPage> linkPreviewCache = new HashMap<>();
 
-    private TLRPC.WebPage loadedWebPage;
+    private TLGen_WebPage loadedWebPage;
     private int linkRequestId;
     private int linkRequestSerial;
 
@@ -103,11 +103,11 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
         if (id != NotificationCenter.didReceivedWebpagesInUpdates) return;
         if (loadedWebPage == null || account != currentAccount) return;
         @SuppressWarnings("unchecked")
-        final LongSparseArray<TLRPC.WebPage> map = (LongSparseArray<TLRPC.WebPage>) args[0];
+        final LongSparseArray<TLGen_WebPage> map = (LongSparseArray<TLGen_WebPage>) args[0];
         for (int i = 0; i < map.size(); i++) {
-            final TLRPC.WebPage wp = map.valueAt(i);
+            final TLGen_WebPage wp = map.valueAt(i);
             if (wp == null || wp.id != loadedWebPage.id) continue;
-            if (wp instanceof TLRPC.TL_webPageEmpty) {
+            if (wp instanceof TLGen_WebPage_webPageEmpty) {
                 final int prev = currentMode;
                 loadedWebPage = null;
                 cancelLinkRequest();
@@ -115,7 +115,7 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
                     currentMode = MODE_NONE;
                     if (modeChangeListener != null) modeChangeListener.onModeChanged(prev, MODE_NONE);
                 }
-            } else if (wp instanceof TLRPC.TL_webPage) {
+            } else if (wp instanceof TLGen_WebPage_webPage) {
                 loadedWebPage = wp;
                 final String url = foundUrls.isEmpty() ? "" : TextUtils.join(" ", foundUrls).toString();
                 if (!linkPreviewCache.containsKey(url)) linkPreviewCache.put(url, wp);
@@ -133,7 +133,7 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
         return currentMode;
     }
 
-    public TLRPC.WebPage getLoadedWebPage() {
+    public TLGen_WebPage getLoadedWebPage() {
         return loadedWebPage;
     }
 
@@ -265,7 +265,7 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
             switchLayouts(true);
         }
 
-        final TLRPC.WebPage cached = linkPreviewCache.get(message);
+        final TLGen_WebPage cached = linkPreviewCache.get(message);
         if (cached != null) {
             loadedWebPage = cached;
             bindLinkLoaded(current(), cached, message);
@@ -379,22 +379,22 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
     private void requestLinkPreview(String message) {
         cancelLinkRequest();
         if (message == null || message.isEmpty()) return;
-        final TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+        final TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
         req.message = message;
         final int serial = ++linkRequestSerial;
         linkRequestId = AccountInstance.getInstance(currentAccount).getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (serial != linkRequestSerial) return;
             linkRequestId = 0;
-            TLRPC.WebPage webpage = null;
-            if (response instanceof TL_account.webPagePreview) {
-                final TL_account.webPagePreview preview = (TL_account.webPagePreview) response;
+            TLGen_WebPage webpage = null;
+            if (response instanceof TLGen_messages_WebPagePreview) {
+                final TLGen_messages_WebPagePreview preview = (TLGen_messages_WebPagePreview) response;
                 MessagesController.getInstance(currentAccount).putUsers(preview.users, false);
                 MessagesController.getInstance(currentAccount).putChats(preview.chats, false);
                 if (preview.media instanceof TLRPC.TL_messageMediaWebPage) {
                     webpage = ((TLRPC.TL_messageMediaWebPage) preview.media).webpage;
                 }
             }
-            if (webpage instanceof TLRPC.TL_webPage) {
+            if (webpage instanceof TLGen_WebPage_webPage) {
                 if (linkPreviewCache.size() > 5) {
                     final Iterator<String> keys = linkPreviewCache.keySet().iterator();
                     while (keys.hasNext() && linkPreviewCache.size() > 5) {
@@ -405,9 +405,9 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
                 linkPreviewCache.put(message, webpage);
                 loadedWebPage = webpage;
                 bindLinkLoaded(current(), webpage, message);
-            } else if (webpage instanceof TLRPC.TL_webPagePending) {
+            } else if (webpage instanceof TLGen_WebPage_webPagePending) {
                 loadedWebPage = webpage;
-            } else if (webpage instanceof TLRPC.TL_webPageEmpty) {
+            } else if (webpage instanceof TLGen_WebPage_webPageEmpty) {
                 loadedWebPage = null;
                 final int prev = currentMode;
                 if (currentMode != MODE_NONE) {
@@ -464,7 +464,7 @@ public class ShareTopView extends FrameLayout implements NotificationCenter.Noti
         layout.container.setClickable(false);
     }
 
-    private void bindLinkLoaded(Layout layout, TLRPC.WebPage webPage, String url) {
+    private void bindLinkLoaded(Layout layout, TLGen_WebPage webPage, String url) {
         layout.icon.setImageResource(R.drawable.msg_link2);
         layout.icon.setVisibility(VISIBLE);
         layout.imagesContainer.setVisibility(GONE);

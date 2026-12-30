@@ -12,6 +12,7 @@ import org.json.JSONObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.utils.json.SafeJson;
 
 import java.net.URLEncoder;
 import java.util.ArrayList;
@@ -63,7 +64,7 @@ public class SearchEngine {
     public ArrayList<String> extractSuggestions(String json) {
         final ArrayList<String> array = new ArrayList<>();
         try {
-            JSONArray arr = new JSONArray(json);
+            JSONArray arr = SafeJson.parseArray(json);
             JSONArray suggs = arr.getJSONArray(1);
             for (int i = 0; i < suggs.length(); ++i) {
                 array.add(suggs.getString(i));
@@ -71,7 +72,7 @@ public class SearchEngine {
         } catch (Exception e) {
             FileLog.e(e, false);
             try {
-                JSONObject obj = new JSONObject(json);
+                JSONObject obj = SafeJson.parseObject(json);
                 JSONArray arr = obj.getJSONObject("gossip").getJSONArray("results");
                 for (int i = 0; i < arr.length(); ++i) {
                     array.add(arr.getJSONObject(i).getString("key"));
@@ -79,7 +80,7 @@ public class SearchEngine {
             } catch (Exception e2) {
                 FileLog.e(e2, false);
                 try {
-                    JSONArray arr = new JSONArray(json);
+                    JSONArray arr = SafeJson.parseArray(json);
                     for (int i = 0; i < arr.length(); ++i) {
                         String phrase = arr.getJSONObject(i).getString("phrase");
                         if (!TextUtils.isEmpty(phrase)) {

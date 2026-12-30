@@ -14,7 +14,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -22,7 +22,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 
 public class PremiumGiftHeaderCell extends LinearLayout {
-    private TLRPC.User user;
+    private TLGen_User user;
 
     private StarParticlesView.Drawable drawable;
 
@@ -86,7 +86,7 @@ public class PremiumGiftHeaderCell extends LinearLayout {
         invalidate();
     }
 
-    public void bind(TLRPC.User user) {
+    public void bind(TLGen_User user) {
         this.user = user;
 
         avatarDrawable.setInfo(user);

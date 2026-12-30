@@ -47,6 +47,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -76,7 +77,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
 
     protected ArrayList<PremiumPreviewFragment.PremiumFeatureData> premiumFeatures = new ArrayList<>();
     int currentAccount;
-    protected TLRPC.User user;
+    protected TLGen_User user;
     protected GiftPremiumBottomSheet.GiftTier giftTier;
     protected TL_stars.StarGift gift;
     boolean isOutboundGift;
@@ -110,7 +111,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
     public float startEnterFromScale;
     public View startEnterFromView;
     public View overrideTitleIcon;
-    public TLRPC.InputStickerSet statusStickerSet;
+    public TLGen_InputStickerSet statusStickerSet;
     public TLRPC.TL_emojiStatusCollectible emojiStatusCollectible;
     public boolean isEmojiStatus;
 
@@ -124,11 +125,11 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
     FrameLayout buttonContainer;
     FrameLayout bulletinContainer;
 
-    public PremiumPreviewBottomSheet(BaseFragment fragment, int currentAccount, TLRPC.User user, Theme.ResourcesProvider resourcesProvider) {
+    public PremiumPreviewBottomSheet(BaseFragment fragment, int currentAccount, TLGen_User user, Theme.ResourcesProvider resourcesProvider) {
         this(fragment, currentAccount, user, null, null, resourcesProvider);
     }
 
-    public PremiumPreviewBottomSheet(BaseFragment fragment, int currentAccount, TLRPC.User user, GiftPremiumBottomSheet.GiftTier gift, TL_stars.StarGift stargift, Theme.ResourcesProvider resourcesProvider) {
+    public PremiumPreviewBottomSheet(BaseFragment fragment, int currentAccount, TLGen_User user, GiftPremiumBottomSheet.GiftTier gift, TL_stars.StarGift stargift, Theme.ResourcesProvider resourcesProvider) {
         super(fragment, false, false, false, resourcesProvider);
         fixNavigationBar();
         this.fragment = fragment;
@@ -364,7 +365,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                     public void onClick(@NonNull View view) {}
                 }, index, index + replaceWith.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 titleView[1].setOnLinkPressListener(l -> {
-                    ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>();
+                    ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>();
                     inputStickerSets.add(statusStickerSet);
                     BaseFragment overridenFragment = new BaseFragment() {
                         @Override

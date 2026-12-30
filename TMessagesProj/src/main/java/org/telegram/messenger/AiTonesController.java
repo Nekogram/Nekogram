@@ -3,8 +3,9 @@ package org.telegram.messenger;
 
 
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.messenger.utils.tlutils.TLInputAiComposeToneHelper;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.tl.TL_aicompose;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -13,7 +14,7 @@ public final class AiTonesController {
 
     public final int currentAccount;
 
-    public final ArrayList<TL_aicompose.AiComposeTone> tones = new ArrayList<>();
+    public final ArrayList<TLGen_AiComposeTone> tones = new ArrayList<>();
     public long hash;
 
     public boolean open;
@@ -35,19 +36,19 @@ public final class AiTonesController {
     public void request() {
         if (requestId >= 0) return;
         if (System.currentTimeMillis() - requestedTime < 30 * 60 * 1000) return;
-        final TL_aicompose.getTones req = new TL_aicompose.getTones();
+        final TLMethod_aicompose_getTones req = new TLMethod_aicompose_getTones();
         req.hash = hash;
         requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (tones, error) -> {
             requestId = -1;
             requestedTime = System.currentTimeMillis();
-            if (tones instanceof TL_aicompose.TL_tones) {
+            if (tones instanceof TLGen_aicompose_Tones_tones) {
                 MessagesController.getInstance(currentAccount).putUsers(tones.users, false);
                 this.tones.clear();
-                this.tones.addAll(((TL_aicompose.TL_tones) tones).tones);
-                this.hash = ((TL_aicompose.TL_tones) tones).hash;
+                this.tones.addAll(((TLGen_aicompose_Tones_tones) tones).tones);
+                this.hash = ((TLGen_aicompose_Tones_tones) tones).hash;
                 save();
                 notifyUpdate();
-            } else if (tones instanceof TL_aicompose.TL_tonesNotModified) {
+            } else if (tones instanceof TLGen_aicompose_Tones_tonesNotModified) {
 
             } else {
 
@@ -77,11 +78,11 @@ public final class AiTonesController {
                 final String base64 = MessagesController.getInstance(currentAccount).getMainSettings().getString("ai_styles", null);
                 if (base64 != null) {
                     final SerializedData data = new SerializedData(Base64.getDecoder().decode(base64));
-                    final TL_aicompose.Tones tones = TL_aicompose.Tones.TLdeserialize(data, data.readInt32(true), true);
-                    if (tones instanceof TL_aicompose.TL_tones) {
-                        hash = ((TL_aicompose.TL_tones) tones).hash;
+                    final TLGen_aicompose_Tones tones = TLGen_aicompose_Tones.TLdeserialize(data, data.readInt32(true), true);
+                    if (tones instanceof TLGen_aicompose_Tones_tones) {
+                        hash = ((TLGen_aicompose_Tones_tones) tones).hash;
                         this.tones.clear();
-                        this.tones.addAll(((TL_aicompose.TL_tones) tones).tones);
+                        this.tones.addAll(((TLGen_aicompose_Tones_tones) tones).tones);
                     }
                 }
             } catch (Exception e) {
@@ -92,7 +93,7 @@ public final class AiTonesController {
     }
 
     private void save() {
-        final TL_aicompose.TL_tones tones = new TL_aicompose.TL_tones();
+        final TLGen_aicompose_Tones_tones tones = new TLGen_aicompose_Tones_tones();
         tones.hash = hash;
         tones.tones.addAll(this.tones);
         final SerializedData data = new SerializedData(tones.getObjectSize());
@@ -102,9 +103,9 @@ public final class AiTonesController {
             .apply();
     }
 
-    public void edit(TL_aicompose.TL_aiComposeTone tone) {
+    public void edit(TLGen_AiComposeTone_aiComposeTone tone) {
         for (int i = 0; i < tones.size(); ++i) {
-            if (tones.get(i) instanceof TL_aicompose.TL_aiComposeTone && ((TL_aicompose.TL_aiComposeTone) tones.get(i)).id == tone.id) {
+            if (tones.get(i) instanceof TLGen_AiComposeTone_aiComposeTone && ((TLGen_AiComposeTone_aiComposeTone) tones.get(i)).id == tone.id) {
                 tones.set(i, tone);
                 notifyUpdate();
                 break;
@@ -115,34 +116,34 @@ public final class AiTonesController {
     public int getSavedTonesCount() {
         int count = 0;
         for (int i = 0; i < tones.size(); ++i) {
-            if (tones.get(i) instanceof TL_aicompose.TL_aiComposeTone) {
+            if (tones.get(i) instanceof TLGen_AiComposeTone_aiComposeTone) {
                 count++;
             }
         }
         return count;
     }
 
-    public void remove(TL_aicompose.AiComposeTone tone) {
+    public void remove(TLGen_AiComposeTone tone) {
         tones.remove(tone);
         save();
         notifyUpdate();
     }
 
-    public void unsave(TL_aicompose.AiComposeTone tone) {
+    public void unsave(TLGen_AiComposeTone tone) {
         remove(tone);
 
-        final TL_aicompose.saveTone req = new TL_aicompose.saveTone();
-        req.tone = TL_aicompose.InputAiComposeTone.from(tone);
+        final TLMethod_aicompose_saveTone req = new TLMethod_aicompose_saveTone();
+        req.tone = TLInputAiComposeToneHelper.of(tone);
         req.unsave = true;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
     }
 
-    public void add(TL_aicompose.AiComposeTone tone) {
+    public void add(TLGen_AiComposeTone tone) {
         boolean has = false;
-        if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-            final long id = ((TL_aicompose.TL_aiComposeTone) tone).id;
+        if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+            final long id = ((TLGen_AiComposeTone_aiComposeTone) tone).id;
             for (int i = 0; i < tones.size(); ++i) {
-                if (tones.get(i) instanceof TL_aicompose.TL_aiComposeTone && ((TL_aicompose.TL_aiComposeTone) tones.get(i)).id == id) {
+                if (tones.get(i) instanceof TLGen_AiComposeTone_aiComposeTone && ((TLGen_AiComposeTone_aiComposeTone) tones.get(i)).id == id) {
                     has = true;
                     break;
                 }

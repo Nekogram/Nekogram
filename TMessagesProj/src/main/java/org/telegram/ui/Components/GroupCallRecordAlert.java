@@ -32,7 +32,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -47,7 +47,7 @@ public class GroupCallRecordAlert extends BottomSheet {
     private float pageOffset;
     private int currentPage;
 
-    public GroupCallRecordAlert(Context context, TLRPC.Chat chat, boolean hasVideo) {
+    public GroupCallRecordAlert(Context context, TLGen_Chat chat, boolean hasVideo) {
         super(context, false);
 
         int color = Theme.getColor(Theme.key_voipgroup_inviteMembersBackground);

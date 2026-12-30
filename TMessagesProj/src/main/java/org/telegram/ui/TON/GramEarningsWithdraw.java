@@ -12,9 +12,9 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -121,12 +121,12 @@ public class GramEarningsWithdraw {
         }
     }
 
-    private static void loadStatus(int currentAccount, Utilities.Callback2<TLRPC.TL_starsRevenueStatus, TLRPC.TL_error> done) {
-        final TLRPC.TL_payments_getStarsRevenueStats req = new TLRPC.TL_payments_getStarsRevenueStats();
+    private static void loadStatus(int currentAccount, Utilities.Callback2<TLGen_StarsRevenueStatus, TLRPC.TL_error> done) {
+        final TLMethod_payments_getStarsRevenueStats req = new TLMethod_payments_getStarsRevenueStats();
         req.ton = true;
-        req.peer = new TLRPC.TL_inputPeerSelf();
+        req.peer = new TLGen_InputPeer_inputPeerSelf();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() ->
-            done.run(res instanceof TLRPC.TL_payments_starsRevenueStats ? ((TLRPC.TL_payments_starsRevenueStats) res).status : null, err)));
+            done.run(res instanceof TLGen_payments_StarsRevenueStats ? ((TLGen_payments_StarsRevenueStats) res).status : null, err)));
     }
 
     // ===== Paying with Gram Earnings =====
@@ -199,7 +199,7 @@ public class GramEarningsWithdraw {
      *                           user (FEATURE_DISABLED): the caller may continue with the Fragment withdrawal; null
      *                           shows an explanation instead
      */
-    public static void show(BaseFragment fragment, long amount, Utilities.Callback2<TLRPC.InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment) {
+    public static void show(BaseFragment fragment, long amount, Utilities.Callback2<TLGen_InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment) {
         if (fragment == null || fragment.getContext() == null) return;
         new AlertDialog.Builder(fragment.getContext(), fragment.getResourceProvider())
             .setTitle(formatString(R.string.GramEarningsWithdrawTitle, GramWallet.formatGramsWithUnit(amount)))
@@ -217,8 +217,8 @@ public class GramEarningsWithdraw {
     private static final boolean[] withdrawing = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
 
     /** @param onWithdrawn instead of the history animation and the toast: a purchase waits for the Grams */
-    private static void withdraw(BaseFragment fragment, long amount, TLRPC.InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment,
-                                 Utilities.Callback2<TLRPC.InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment, Runnable onWithdrawn) {
+    private static void withdraw(BaseFragment fragment, long amount, TLGen_InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment,
+                                 Utilities.Callback2<TLGen_InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment, Runnable onWithdrawn) {
         final int currentAccount = fragment.getCurrentAccount();
         if (withdrawing[currentAccount]) return;
         withdrawing[currentAccount] = true;
@@ -245,19 +245,19 @@ public class GramEarningsWithdraw {
         return true;
     }
 
-    private static void doWithdraw(BaseFragment fragment, long amount, TLRPC.InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment,
-                                   Utilities.Callback2<TLRPC.InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment, Runnable onWithdrawn) {
+    private static void doWithdraw(BaseFragment fragment, long amount, TLGen_InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment,
+                                   Utilities.Callback2<TLGen_InputCheckPasswordSRP, TwoStepVerificationActivity> fallbackToFragment, Runnable onWithdrawn) {
         final int currentAccount = fragment.getCurrentAccount();
         final ConnectionsManager connections = ConnectionsManager.getInstance(currentAccount);
-        final TL_account.getTmpPassword tmpReq = new TL_account.getTmpPassword();
-        tmpReq.password = password != null ? password : new TLRPC.TL_inputCheckPasswordEmpty();
+        final TLMethod_account_getTmpPassword tmpReq = new TLMethod_account_getTmpPassword();
+        tmpReq.password = password != null ? password : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
         tmpReq.period = 60;
         connections.sendRequest(tmpReq, (tmpResponse, tmpError) -> AndroidUtilities.runOnUIThread(() -> {
             if (tmpError != null) {
                 if ("SRP_ID_INVALID".equals(tmpError.text)) {
-                    connections.sendRequest(new TL_account.getPassword(), (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
+                    connections.sendRequest(new TLMethod_account_getPassword(), (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error2 == null) {
-                            final TL_account.Password currentPassword = (TL_account.Password) response2;
+                            final TLGen_account_Password currentPassword = (TLGen_account_Password) response2;
                             passwordFragment.setCurrentPasswordInfo(null, currentPassword);
                             TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                             doWithdraw(fragment, amount, passwordFragment.getNewSrpPassword(), passwordFragment, fallbackToFragment, onWithdrawn);
@@ -289,10 +289,10 @@ public class GramEarningsWithdraw {
                 BulletinFactory.showError(tmpError);
                 return;
             }
-            final TLRPC.TL_payments_withdrawStarsRevenueToWallet req = new TLRPC.TL_payments_withdrawStarsRevenueToWallet();
+            final TLMethod_payments_withdrawStarsRevenueToWallet req = new TLMethod_payments_withdrawStarsRevenueToWallet();
             req.ton = true; // the server ignores amount and always withdraws the whole available balance
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(UserConfig.getInstance(currentAccount).getClientUserId());
-            req.tmp_password = ((TL_account.tmpPassword) tmpResponse).tmp_password;
+            req.tmp_password = ((TLGen_account_TmpPassword) tmpResponse).tmp_password;
             connections.sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 withdrawing[currentAccount] = false;
                 final boolean featureDisabled = error != null && ("API_WITHDRAWAL_FEATURE_DISABLED".equals(error.text) || "FEATURE_DISABLED".equals(error.text));
@@ -431,7 +431,7 @@ public class GramEarningsWithdraw {
     }
 
     private static boolean isCandidate(Tracked t, TL_stars.StarsTransaction tx) {
-        return tx != null && tx.id != null && tx.peer instanceof TL_stars.TL_starsTransactionPeerFragment
+        return tx != null && tx.id != null && tx.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment
             && tx.amount != null && tx.amount.amount < 0 && tx.date >= t.startedAt - MATCH_SLACK_SECONDS
             && !remembered(t.account).contains(tx.id);
     }
@@ -444,15 +444,15 @@ public class GramEarningsWithdraw {
             notifyHistory(t.account);
             return;
         }
-        final TL_stars.TL_payments_getStarsTransactions req = new TL_stars.TL_payments_getStarsTransactions();
+        final TLMethod_payments_getStarsTransactions req = new TLMethod_payments_getStarsTransactions();
         req.ton = true;
-        req.peer = new TLRPC.TL_inputPeerSelf();
+        req.peer = new TLGen_InputPeer_inputPeerSelf();
         req.offset = "";
         req.limit = 10;
         ConnectionsManager.getInstance(t.account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (tracked[t.account] != t) return;
-            if (res instanceof TL_stars.StarsStatus) {
-                final TL_stars.StarsStatus status = (TL_stars.StarsStatus) res;
+            if (res instanceof TLGen_payments_StarsStatus) {
+                final TLGen_payments_StarsStatus status = (TLGen_payments_StarsStatus) res;
                 MessagesController.getInstance(t.account).putUsers(status.users, false);
                 MessagesController.getInstance(t.account).putChats(status.chats, false);
                 TL_stars.StarsTransaction row = null;

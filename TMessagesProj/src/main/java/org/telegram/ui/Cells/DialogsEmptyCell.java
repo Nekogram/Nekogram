@@ -28,7 +28,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -330,7 +330,7 @@ public class DialogsEmptyCell extends LinearLayout {
                 totalHeight -= ((BlurredRecyclerView) getParent()).blurTopPadding;
             }
 
-            ArrayList<TLRPC.RecentMeUrl> arrayList = MessagesController.getInstance(currentAccount).hintDialogs;
+            ArrayList<TLGen_RecentMeUrl> arrayList = MessagesController.getInstance(currentAccount).hintDialogs;
             if (!arrayList.isEmpty()) {
                 totalHeight -= AndroidUtilities.dp(72) * arrayList.size() + arrayList.size() - 1 + AndroidUtilities.dp(12 + 38);
             }

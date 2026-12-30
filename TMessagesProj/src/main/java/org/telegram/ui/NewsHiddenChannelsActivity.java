@@ -11,8 +11,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ManageChatUserCell;
 import org.telegram.ui.Components.BulletinFactory;
@@ -65,7 +64,7 @@ public class NewsHiddenChannelsActivity extends UniversalFragment {
         // after a restart the channel may only be in the local database
         for (Long chatId : hidden) {
             if (getMessagesController().getChat(chatId) != null) continue;
-            TLRPC.Chat chat = getMessagesStorage().getChatSync(chatId);
+            TLGen_Chat chat = getMessagesStorage().getChatSync(chatId);
             if (chat != null) getMessagesController().putChat(chat, true);
         }
         load(true);
@@ -84,7 +83,7 @@ public class NewsHiddenChannelsActivity extends UniversalFragment {
         if (loading || endReached) return;
         loading = true;
         final String q = TextUtils.isEmpty(query) ? null : query;
-        TL_feed.TL_feed_getHiddenChannels req = new TL_feed.TL_feed_getHiddenChannels();
+        TLMethod_feed_getHiddenChannels req = new TLMethod_feed_getHiddenChannels();
         req.query = q;
         req.offset = nextOffset == null ? "" : nextOffset;
         req.limit = PAGE;
@@ -93,15 +92,15 @@ public class NewsHiddenChannelsActivity extends UniversalFragment {
             requestId = 0;
             loading = false;
             if (!TextUtils.equals(q, TextUtils.isEmpty(query) ? null : query)) return;
-            if (!(response instanceof TL_feed.HiddenChannels)) {
+            if (!(response instanceof TLGen_feed_HiddenChannels)) {
                 endReached = true;
                 return;
             }
-            TL_feed.HiddenChannels result = (TL_feed.HiddenChannels) response;
+            TLGen_feed_HiddenChannels result = (TLGen_feed_HiddenChannels) response;
             getMessagesController().putUsers(result.users, false);
             getMessagesController().putChats(result.chats, false);
             if (first) hidden.clear();
-            for (TL_feed.HiddenChannel item : result.items) {
+            for (TLGen_feed_HiddenChannel item : result.items) {
                 long chatId = item.peer == null ? 0 : -DialogObject.getPeerDialogId(item.peer);
                 if (chatId > 0 && !hidden.contains(chatId)) hidden.add(chatId);
             }
@@ -253,7 +252,7 @@ public class NewsHiddenChannelsActivity extends UniversalFragment {
         if (onChanged != null) onChanged.run(count);
         listView.adapter.update(true);
         updateSearchVisibility();
-        TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        TLGen_Chat chat = getMessagesController().getChat(chatId);
         final CharSequence toast = chat == null ? null :
             AndroidUtilities.replaceTags(LocaleController.formatString(R.string.NewsSettingsUnhidden, chat.title));
         if (count == 0) {
@@ -312,7 +311,7 @@ public class NewsHiddenChannelsActivity extends UniversalFragment {
                 if (click) menu.run(chatId, c);
                 return true;
             });
-            TLRPC.Chat chat = org.telegram.messenger.MessagesController.getInstance(UserConfig_currentAccount(listView)).getChat(chatId);
+            TLGen_Chat chat = org.telegram.messenger.MessagesController.getInstance(UserConfig_currentAccount(listView)).getChat(chatId);
             CharSequence status = chat != null && chat.participants_count > 0
                 ? LocaleController.formatPluralStringComma("Subscribers", chat.participants_count)
                 : getString(R.string.ChannelPublic);

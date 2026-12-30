@@ -67,10 +67,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tgnet.TLMethod;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -118,8 +116,8 @@ public class ChangeUsernameActivity extends BaseFragment {
     private CharSequence infoText;
 
     private String username = "";
-    private ArrayList<TLRPC.TL_username> notEditableUsernames = new ArrayList<>();
-    private ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
+    private ArrayList<TLGen_Username> notEditableUsernames = new ArrayList<>();
+    private ArrayList<TLGen_Username> usernames = new ArrayList<>();
     private ArrayList<String> loadingUsernames = new ArrayList<>();
 
     private long botId;
@@ -186,7 +184,7 @@ public class ChangeUsernameActivity extends BaseFragment {
         return botId != 0 ? botId : UserConfig.getInstance(currentAccount).getClientUserId();
     }
 
-    private TLRPC.User getUser() {
+    private TLGen_User getUser() {
         return botId != 0 ? MessagesController.getInstance(currentAccount).getUser(botId) : UserConfig.getInstance(currentAccount).getCurrentUser();
     }
 
@@ -215,7 +213,7 @@ public class ChangeUsernameActivity extends BaseFragment {
 
         doneButton = simpleActionBar.createDoneButton(done_button, LocaleController.getString(R.string.Save));
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
         if (user == null) {
             user = getUser();
         }
@@ -224,7 +222,7 @@ public class ChangeUsernameActivity extends BaseFragment {
             username = null;
             if (user.usernames != null) {
                 for (int i = 0; i < user.usernames.size(); ++i) {
-                    TLRPC.TL_username u = user.usernames.get(i);
+                    TLGen_Username u = user.usernames.get(i);
                     if (u != null && u.editable) {
                         username = u.username;
                         break;
@@ -274,7 +272,7 @@ public class ChangeUsernameActivity extends BaseFragment {
             @Override
             public void onItemClick(View view, int position) {
                 if (view instanceof UsernameCell) {
-                    TLRPC.TL_username username = ((UsernameCell) view).currentUsername;
+                    TLGen_Username username = ((UsernameCell) view).currentUsername;
                     if (username == null || ((UsernameCell) view).loading) {
                         return;
                     }
@@ -290,14 +288,14 @@ public class ChangeUsernameActivity extends BaseFragment {
                             boolean wasActive = username.active;
                             String reqUsername = username.username;
                             boolean reqActive = !username.active;
-                            TLObject req;
+                            TLMethod<?> req;
                             if (botId == 0) {
-                                TL_account.toggleUsername toggle = new TL_account.toggleUsername();
+                                TLMethod_account_toggleUsername toggle = new TLMethod_account_toggleUsername();
                                 toggle.username = reqUsername;
                                 toggle.active = reqActive;
                                 req = toggle;
                             } else {
-                                TL_bots.toggleUsername toggle = new TL_bots.toggleUsername();
+                                TLMethod_bots_toggleUsername toggle = new TLMethod_bots_toggleUsername();
                                 toggle.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
                                 toggle.username = reqUsername;
                                 toggle.active = reqActive;
@@ -307,7 +305,7 @@ public class ChangeUsernameActivity extends BaseFragment {
                             getConnectionsManager().sendRequest(req, (res, err) -> {
                                 AndroidUtilities.runOnUIThread(() -> {
                                     loadingUsernames.remove(reqUsername);
-                                    if (res instanceof TLRPC.TL_boolTrue) {
+                                    if (TLGen_Bool.boolTrue.is(res)) {
                                         toggleUsername(position, reqActive);
                                     } else if (err != null && "USERNAMES_ACTIVE_TOO_MUCH".equals(err.text)) {
                                         username.active = reqActive;
@@ -320,20 +318,20 @@ public class ChangeUsernameActivity extends BaseFragment {
                                     } else {
                                         toggleUsername(username, wasActive, true);
                                     }
-                                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
+                                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
                                     getMessagesController().updateUsernameActiveness(user, username.username, username.active);
 
                                     if (botId != 0 && usernames != null) {
                                         boolean allInactive = true;
-                                        for (TLRPC.TL_username thisUsername : usernames) {
+                                        for (TLGen_Username thisUsername : usernames) {
                                             if (thisUsername.active) {
                                                 allInactive = false;
                                                 break;
                                             }
                                         }
                                         if (allInactive) {
-                                            TLRPC.TL_username editableUsername = null;
-                                            for (TLRPC.TL_username thisUsername : usernames) {
+                                            TLGen_Username editableUsername = null;
+                                            for (TLGen_Username thisUsername : usernames) {
                                                 if (thisUsername.editable) {
                                                     editableUsername = thisUsername;
                                                     break;
@@ -374,11 +372,11 @@ public class ChangeUsernameActivity extends BaseFragment {
     }
 
 
-    public void toggleUsername(TLRPC.TL_username username, boolean newActive) {
+    public void toggleUsername(TLGen_Username username, boolean newActive) {
         toggleUsername(username, newActive, false);
     }
 
-    public void toggleUsername(TLRPC.TL_username username, boolean newActive, boolean shake) {
+    public void toggleUsername(TLGen_Username username, boolean newActive, boolean shake) {
         for (int i = 0; i < usernames.size(); ++i) {
             if (usernames.get(i) == username) {
                 toggleUsername(4 + i, newActive, shake);
@@ -395,7 +393,7 @@ public class ChangeUsernameActivity extends BaseFragment {
         if (position - 4 < 0 || position - 4 >= usernames.size()) {
             return;
         }
-        TLRPC.TL_username username = usernames.get(position - 4);
+        TLGen_Username username = usernames.get(position - 4);
         if (username == null) {
             return;
         }
@@ -509,7 +507,7 @@ public class ChangeUsernameActivity extends BaseFragment {
                     ((HeaderCell) holder.itemView).setText(position == 0 ? LocaleController.getString(botId != 0 ? R.string.BotSetPublicLinkHeader : R.string.SetUsernameHeader) : LocaleController.getString(R.string.UsernamesProfileHeader));
                     break;
                 case VIEW_TYPE_USERNAME:
-                    TLRPC.TL_username username = usernames.get(position - 4);
+                    TLGen_Username username = usernames.get(position - 4);
                     UsernameCell cell = (UsernameCell) holder.itemView;
                     if (username.editable) {
                         editableUsernameCell = cell;
@@ -596,7 +594,7 @@ public class ChangeUsernameActivity extends BaseFragment {
                 return;
             }
 
-            TLRPC.TL_username username = usernames.remove(index1);
+            TLGen_Username username = usernames.remove(index1);
             usernames.add(index2, username);
 
             notifyItemMoved(fromIndex, toIndex);
@@ -621,29 +619,29 @@ public class ChangeUsernameActivity extends BaseFragment {
                 usernames.add(this.usernames.get(i).username);
         }
 
-        TLObject req;
+        TLMethod<?> req;
         if (botId == 0) {
-            TL_account.reorderUsernames reorder = new TL_account.reorderUsernames();
+            TLMethod_account_reorderUsernames reorder = new TLMethod_account_reorderUsernames();
             reorder.order = usernames;
             req = reorder;
         } else {
-            TL_bots.reorderUsernames reorder = new TL_bots.reorderUsernames();
+            TLMethod_bots_reorderUsernames reorder = new TLMethod_bots_reorderUsernames();
             reorder.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
             reorder.order = usernames;
             req = reorder;
         }
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.TL_boolTrue) {}
+            if (TLGen_Bool.boolTrue.is(res)) {}
         });
         updateUser();
     }
 
     private void updateUser() {
-        ArrayList<TLRPC.TL_username> newUsernames = new ArrayList<>();
+        ArrayList<TLGen_Username> newUsernames = new ArrayList<>();
         newUsernames.addAll(notEditableUsernames);
         newUsernames.addAll(usernames);
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(getUserId());
         user.usernames = newUsernames;
         MessagesController.getInstance(currentAccount).putUser(user, false, true);
     }
@@ -973,10 +971,13 @@ public class ChangeUsernameActivity extends BaseFragment {
             }
         }
 
-        public TLRPC.TL_username currentUsername;
+        public TLGen_Username currentUsername;
         private boolean useDivider;
         private long botId;
         private AnimatedFloat useDividerAlpha = new AnimatedFloat(this, 300, CubicBezierInterpolator.DEFAULT);
+
+        /** The drag handle is drawn. */
+        public boolean reorderable = true;
 
         private float activeViewTextColorT;
         private ValueAnimator activeViewTextColorAnimator;
@@ -985,11 +986,11 @@ public class ChangeUsernameActivity extends BaseFragment {
         public boolean editable;
         private AnimatedFloat activeFloat = new AnimatedFloat(this, 400, CubicBezierInterpolator.EASE_OUT_QUINT);
 
-        public void set(TLRPC.TL_username username, boolean useDivider, boolean animated) {
+        public void set(TLGen_Username username, boolean useDivider, boolean animated) {
             set(username, useDivider, animated, 0);
         }
 
-        public void set(TLRPC.TL_username username, boolean useDivider, boolean animated, long botId) {
+        public void set(TLGen_Username username, boolean useDivider, boolean animated, long botId) {
             currentUsername = username;
             this.useDivider = useDivider;
             this.botId = botId;
@@ -1145,6 +1146,9 @@ public class ChangeUsernameActivity extends BaseFragment {
                 Theme.dividerPaint.setAlpha(wasAlpha);
             }
 
+            if (!reorderable) {
+                return;
+            }
             dragPaint.setColor(Theme.getColor(Theme.key_stickers_menu));
             dragPaint.setAlpha((int) (dragPaint.getAlpha() * activeValue));
             AndroidUtilities.rectTmp.set(getWidth() - dp(37), dp(25), getWidth() - dp(21), dp(25 + 2));
@@ -1352,12 +1356,12 @@ public class ChangeUsernameActivity extends BaseFragment {
             lastCheckName = name;
             final String nameFinal = name;
             checkRunnable = () -> {
-                TL_account.checkUsername req = new TL_account.checkUsername();
+                TLMethod_account_checkUsername req = new TLMethod_account_checkUsername();
                 req.username = nameFinal;
                 checkReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     checkReqId = 0;
                     if (lastCheckName != null && lastCheckName.equals(nameFinal)) {
-                        if (error == null && response instanceof TLRPC.TL_boolTrue) {
+                        if (error == null && TLGen_Bool.boolTrue.is(response)) {
                             if (statusTextView != null) {
                                 statusTextView.setText(LocaleController.formatString("UsernameAvailable", R.string.UsernameAvailable, nameFinal));
                                 statusTextView.setTag(Theme.key_windowBackgroundWhiteGreenText);
@@ -1412,7 +1416,7 @@ public class ChangeUsernameActivity extends BaseFragment {
             shakeIfOff();
             return;
         }
-        TLRPC.User user = getUser();
+        TLGen_User user = getUser();
         if (getParentActivity() == null || user == null) {
             return;
         }
@@ -1427,20 +1431,20 @@ public class ChangeUsernameActivity extends BaseFragment {
 
         final AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
 
-        final TL_account.updateUsername req = new TL_account.updateUsername();
+        final TLMethod_account_updateUsername req = new TLMethod_account_updateUsername();
         req.username = username;
 
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (error == null) {
-                final TLRPC.User user1 = (TLRPC.User) response;
+                final TLGen_User user1 = (TLGen_User) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
                         progressDialog.dismiss();
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    ArrayList<TLRPC.User> users = new ArrayList<>();
+                    ArrayList<TLGen_User> users = new ArrayList<>();
                     users.add(user1);
                     MessagesController.getInstance(currentAccount).putUsers(users, false);
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(users, null, false, true);

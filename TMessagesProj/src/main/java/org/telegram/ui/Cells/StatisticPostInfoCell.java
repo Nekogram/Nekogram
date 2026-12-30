@@ -33,6 +33,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -59,10 +60,10 @@ public class StatisticPostInfoCell extends FrameLayout {
     private final StoriesUtilities.AvatarStoryParams storyAvatarParams = new StoriesUtilities.AvatarStoryParams(false);
     private final Theme.ResourcesProvider resourcesProvider;
     private StatisticActivity.RecentPostInfo postInfo;
-    private final TLRPC.ChatFull chat;
+    private final TLGen_ChatFull chat;
     private boolean needDivider;
 
-    public StatisticPostInfoCell(Context context, TLRPC.ChatFull chat, Theme.ResourcesProvider resourcesProvider) {
+    public StatisticPostInfoCell(Context context, TLGen_ChatFull chat, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.chat = chat;
         this.resourcesProvider = resourcesProvider;
@@ -208,7 +209,7 @@ public class StatisticPostInfoCell extends FrameLayout {
             imageView.setScaleX(0.96f);
             imageView.setScaleY(0.96f);
         } else {
-            TLRPC.Chat currentChat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(chat.id);
+            TLGen_Chat currentChat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(chat.id);
             avatarDrawable.setInfo(currentChat);
             imageView.setForUserOrChat(currentChat, avatarDrawable);
             imageView.setRoundRadius(AndroidUtilities.dp(46) >> 1);

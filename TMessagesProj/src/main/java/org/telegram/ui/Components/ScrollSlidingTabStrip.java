@@ -51,6 +51,7 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.HashMap;
@@ -331,7 +332,7 @@ public class ScrollSlidingTabStrip extends HorizontalScrollView {
         return tab;
     }
 
-    public void addStickerTab(TLRPC.Chat chat) {
+    public void addStickerTab(TLGen_Chat chat) {
         String key = "chat" + chat.id;
         final int position = tabCount++;
 

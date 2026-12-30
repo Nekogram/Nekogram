@@ -1,0 +1,30 @@
+Subject: Read the chapters of one MOV text track
+
+Not upstream as of master f2cd33c924. A chap atom may list any number of
+tracks, four bytes each, the same one again or others over the same
+samples, and mov_read_chapters() read all the samples of every entry
+into chapters with the same ids, each of which searches the chapters
+made so far. Only the first text track listed makes chapters now.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 46976a6..ddaae60 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -10729,6 +10729,7 @@ static void mov_read_chapters(AVFormatContext *s)
+     int64_t cur_pos;
+     int i, j;
+     int chapter_track;
++    int text_tracks = 0;
+ 
+     for (j = 0; j < mov->nb_chapter_tracks; j++) {
+         AVStream *st = NULL;
+@@ -10763,7 +10764,8 @@ static void mov_read_chapters(AVFormatContext *s)
+                 if (ff_add_attached_pic(s, st, sc->pb, NULL, sample->size) < 0)
+                     goto finish;
+             }
+-        } else {
++        // chapters come from one text track, later ones repeat its ids
++        } else if (!text_tracks++) {
+             st->codecpar->codec_type = AVMEDIA_TYPE_DATA;
+             st->codecpar->codec_id = AV_CODEC_ID_BIN_DATA;
+             st->discard = AVDISCARD_ALL;

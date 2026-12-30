@@ -1,0 +1,52 @@
+Subject: Cross a run of discarded entries once in the index search
+
+Not upstream as of master 6dcf0b21bd. ff_index_search_timestamp() walks
+forward from each midpoint to the next entry that is not flagged
+AVINDEX_DISCARD_FRAME. When every entry up to the upper bound is
+discarded, the bound moves down by one entry and the next step walks the
+same run again, so one search took time with the square of the run. A
+MOV file of 300 KB with one key frame and an edit list that discards the
+other 300,000 samples took 10 to 22 seconds for a seek, and one of 1 MB
+took 73 seconds for a seek to the start. The run found to be all
+discarded is remembered and a walk that enters it goes straight to its
+end; the results are the same.
+
+diff --git a/libavformat/seek.c b/libavformat/seek.c
+index 8287548..578c888 100644
+--- a/libavformat/seek.c
++++ b/libavformat/seek.c
+@@ -132,8 +132,10 @@ int av_add_index_entry(AVStream *st, int64_t pos, int64_t timestamp,
+ int ff_index_search_timestamp(const AVIndexEntry *entries, int nb_entries,
+                               int64_t wanted_timestamp, int flags)
+ {
+-    int a, b, m;
++    int a, b, m, first;
+     int64_t timestamp;
++    // entries from run_start up to run_end are known to be all discarded
++    int run_start = nb_entries, run_end = -1;
+ 
+     a = -1;
+     b = nb_entries;
+@@ -145,14 +147,21 @@ int ff_index_search_timestamp(const AVIndexEntry *entries, int nb_entries,
+     while (b - a > 1) {
+         m         = (a + b) >> 1;
+ 
++        first     = m;
++
+         // Search for the next non-discarded packet.
+         while ((entries[m].flags & AVINDEX_DISCARD_FRAME) && m < b && m < nb_entries - 1) {
+-            m++;
++            // inside that run the walk would only reach its end, so go there
++            m = (m >= run_start && b <= run_end) ? FFMIN(b, nb_entries - 1) : m + 1;
+             if (m == b && entries[m].timestamp >= wanted_timestamp) {
+                 m = b - 1;
+                 break;
+             }
+         }
++        if (entries[m].flags & AVINDEX_DISCARD_FRAME) {
++            run_start = first;
++            run_end   = b;
++        }
+ 
+         timestamp = entries[m].timestamp;
+         if (timestamp >= wanted_timestamp)

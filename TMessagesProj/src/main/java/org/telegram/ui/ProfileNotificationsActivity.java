@@ -48,6 +48,7 @@ import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -145,10 +146,10 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
     @Override
     public boolean onFragmentCreate() {
         if (DialogObject.isUserDialog(dialogId)) {
-            ArrayList<TLRPC.TL_topPeer> topPeers = getMediaDataController().hints;
+            ArrayList<TLGen_TopPeer> topPeers = getMediaDataController().hints;
             for (int i = 0; i < topPeers.size(); ++i) {
-                TLRPC.Peer peer = topPeers.get(i).peer;
-                if (peer instanceof TLRPC.TL_peerUser && peer.user_id == dialogId) {
+                TLGen_Peer peer = topPeers.get(i).peer;
+                if (peer instanceof TLGen_Peer_peerUser && peer.user_id == dialogId) {
                     isInTop5Peers = i < 5;
                     break;
                 }
@@ -189,7 +190,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
         priorityInfoRow = rowCount++;
         boolean isChannel;
         if (DialogObject.isChatDialog(dialogId)) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             isChannel = ChatObject.isChannel(chat) && !chat.megagroup;
         } else {
             isChannel = false;
@@ -298,13 +299,13 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                     SharedPreferences.Editor editor = preferences.edit();
                     editor.putBoolean("custom_" + key, true);
 
-                    TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(dialogId);
+                    TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(dialogId);
                     if (notificationsEnabled) {
                         editor.putInt("notify2_" + key, 0);
                         if (topicId == 0) {
                             MessagesStorage.getInstance(currentAccount).setDialogFlags(dialogId, 0);
                             if (dialog != null) {
-                                dialog.notify_settings = new TLRPC.TL_peerNotifySettings();
+                                dialog.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
                             }
                         }
                     } else {
@@ -313,7 +314,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                             NotificationsController.getInstance(currentAccount).removeNotificationsForDialog(dialogId);
                             MessagesStorage.getInstance(currentAccount).setDialogFlags(dialogId, 1);
                             if (dialog != null) {
-                                dialog.notify_settings = new TLRPC.TL_peerNotifySettings();
+                                dialog.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
                                 dialog.notify_settings.mute_until = Integer.MAX_VALUE;
                             }
                         }
@@ -345,12 +346,12 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                 ForumUtilities.setTopicIcon(avatarContainer.getAvatarImageView(), forumTopic, false, true, resourcesProvider);
                 simpleActionBar.setTitle(forumTopic.title);
             } else {
-                TLRPC.Chat chatLocal = getMessagesController().getChat(-dialogId);
+                TLGen_Chat chatLocal = getMessagesController().getChat(-dialogId);
                 avatarContainer.setChatAvatar(chatLocal);
                 simpleActionBar.setTitle(chatLocal.title);
             }
         } else {
-            TLRPC.User user = getMessagesController().getUser(dialogId);
+            TLGen_User user = getMessagesController().getUser(dialogId);
             if (user != null) {
                 avatarContainer.setUserAvatar(user);
                 simpleActionBar.setTitle(ContactsController.formatName(user.first_name, user.last_name));

@@ -9,6 +9,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 
 import me.vkryl.android.animator.FactorAnimator;
@@ -20,7 +21,10 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private final VariableFloat keyboardVisibility = new VariableFloat(0);
     private final VariableRect insetsMaxRect = new VariableRect();
     private final VariableRect insetsImeRect = new VariableRect();
-    private final AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
+    // a chat opened while the keyboard hides (e.g. from search) must get its messages right away
+    private final AnimationNotificationsLocker locker = new AnimationNotificationsLocker(new int[]{
+        NotificationCenter.messagesDidLoad
+    });
 
     private final KeyboardState keyboardState = new KeyboardState(this::onKeyboardStateChanged);
     private final Runnable onUpdateListener;

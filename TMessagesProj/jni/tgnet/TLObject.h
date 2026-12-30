@@ -22,9 +22,6 @@ public:
     virtual void serializeToStream(NativeByteBuffer *stream);
     virtual TLObject *deserializeResponse(NativeByteBuffer *stream, uint32_t constructor, int32_t instanceNum, bool &error);
     uint32_t getObjectSize();
-    virtual bool isNeedLayer();
-
-    fillParamsFunc initFunc;
 };
 
 #endif

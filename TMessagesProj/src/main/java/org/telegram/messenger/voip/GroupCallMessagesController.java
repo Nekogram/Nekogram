@@ -13,12 +13,11 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.json.TLJsonBuilder;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.json.TLJsonParser;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -35,7 +34,7 @@ public class GroupCallMessagesController extends BaseController {
         void onPopGroupCallMessage();
     }
 
-    public void processUpdate(TL_update.TL_updateGroupCallMessage update) {
+    public void processUpdate(TLGen_Update_updateGroupCallMessage update) {
         final long callId = update.call.id;
         final long fromId = DialogObject.getPeerDialogId(update.message.from_id);
         final long id = update.message.id;
@@ -58,7 +57,7 @@ public class GroupCallMessagesController extends BaseController {
         AndroidUtilities.runOnUIThread(() -> pushMessageToList(callId, message));
     }
 
-    public void processUpdate(TL_update.TL_updateGroupCallEncryptedMessage update) {
+    public void processUpdate(TLGen_Update_updateGroupCallEncryptedMessage update) {
         final long callId = update.call.id;
         final long fromId = DialogObject.getPeerDialogId(update.from_id);
         final byte[] encrypted = update.encrypted_message;
@@ -67,14 +66,14 @@ public class GroupCallMessagesController extends BaseController {
         }
 
         Utilities.globalQueue.postRunnable(() -> {
-            TLRPC.TL_groupCallMessage result = null;
+            TLRPC.TL_groupCallMessage_layer216 result = null;
             try {
                 final byte[] decrypted = groupCallMessageDecrypt(callId, fromId, encrypted);
                 if (decrypted != null && decrypted.length <= 8192) {
                     final String jsonString = new String(decrypted);
                     final JSONObject jsonObject = new JSONObject(jsonString);
 
-                    result = TLRPC.TL_groupCallMessage.TLJsonDeserialize(new TLJsonParser(jsonObject));
+                    result = TLRPC.TL_groupCallMessage_layer216.TLJsonDeserialize(new TLJsonParser(jsonObject));
                 }
             } catch (Exception | StackOverflowError e) {
                 FileLog.e(e);
@@ -84,7 +83,7 @@ public class GroupCallMessagesController extends BaseController {
                 final GroupCallMessage message = new GroupCallMessage(currentAccount, fromId, result.random_id, result.message);
                 AndroidUtilities.runOnUIThread(() -> pushMessageToList(callId, message));
             } else {
-                result = new TLRPC.TL_groupCallMessage();
+                result = new TLRPC.TL_groupCallMessage_layer216();
                 result.message = new TLRPC.TL_textWithEntities();
                 result.message.text = LocaleController.getString(R.string.GroupCalMessageDecryptionError);
                 final GroupCallMessage message = new GroupCallMessage(currentAccount, fromId, 0, result.message);
@@ -93,14 +92,14 @@ public class GroupCallMessagesController extends BaseController {
         });
     }
 
-    public boolean sendCallMessage(long sendAsPeerId, TLRPC.TL_textWithEntities message, long callId, TLRPC.InputGroupCall inputGroupCall) {
+    public boolean sendCallMessage(long sendAsPeerId, TLRPC.TL_textWithEntities message, long callId, TLGen_InputGroupCall inputGroupCall) {
         VoIPService service = VoIPService.getSharedInstance();
         if (service == null || service.getAccount() != currentAccount) {
             return false;
         }
 
         final long randomId = getSendMessagesHelper().getNextRandomId();
-        final TLObject request;
+        final TLMethod<?> request;
         if (service.isConference()) {
             if (service.conference == null || service.conference.groupCall == null) return false;
             if (service.conference.groupCall.id != callId) return false;
@@ -108,7 +107,7 @@ public class GroupCallMessagesController extends BaseController {
             final long localCallId = service.conference.getCallId();
             if (localCallId == -1) return false;
 
-            final TLRPC.TL_groupCallMessage callMessage = new TLRPC.TL_groupCallMessage();
+            final TLRPC.TL_groupCallMessage_layer216 callMessage = new TLRPC.TL_groupCallMessage_layer216();
             callMessage.message = message;
             callMessage.random_id = randomId;
 
@@ -124,12 +123,12 @@ public class GroupCallMessagesController extends BaseController {
                 return false;
             }
 
-            final TL_phone.sendGroupCallEncryptedMessage req = new TL_phone.sendGroupCallEncryptedMessage();
+            final TLMethod_phone_sendGroupCallEncryptedMessage req = new TLMethod_phone_sendGroupCallEncryptedMessage();
             req.call = inputGroupCall;
             req.encrypted_message = encrypted;
             request = req;
         } else {
-            final TL_phone.sendGroupCallMessage req = new TL_phone.sendGroupCallMessage();
+            final TLMethod_phone_sendGroupCallMessage req = new TLMethod_phone_sendGroupCallMessage();
             req.call = inputGroupCall;
             req.message = message;
             req.random_id = randomId;
@@ -149,23 +148,21 @@ public class GroupCallMessagesController extends BaseController {
         getConnectionsManager().sendRequest(request, (response, error) -> {
             AndroidUtilities.cancelRunOnUIThread(markMessageAsDelayed);
             sendingGroupCallMessage.setIsSendDelayed(false);
-            if (response instanceof TLRPC.Bool) {
-                if (response instanceof TLRPC.TL_boolTrue) {
-                    sendingGroupCallMessage.setIsSendConfirmed(true);
-                } else {
-                    sendingGroupCallMessage.setIsSendError(true);
-                }
-            } else if (response instanceof TLRPC.Updates) {
+            if (TLGen_Bool.boolTrue.is(response)) {
+                sendingGroupCallMessage.setIsSendConfirmed(true);
+            } else if (TLGen_Bool.boolFalse.is(response)) {
+                sendingGroupCallMessage.setIsSendError(true);
+            } else if (response instanceof TLGen_Updates) {
                 sendingGroupCallMessage.setIsSendConfirmed(true);
                 // the server echoes our message back, skip it (sent as a channel/chat it isn't from our user id)
-                final TLRPC.Updates updates = (TLRPC.Updates) response;
-                final ArrayList<TLRPC.Update> list = new ArrayList<>(updates.updates);
+                final TLGen_Updates updates = (TLGen_Updates) response;
+                final ArrayList<TLGen_Update> list = new ArrayList<>(updates.updates);
                 if (updates.update != null) {
                     list.add(updates.update);
                 }
-                for (TLRPC.Update update : list) {
-                    if (update instanceof TL_update.TL_updateGroupCallMessage) {
-                        final TL_update.TL_updateGroupCallMessage u = (TL_update.TL_updateGroupCallMessage) update;
+                for (TLGen_Update update : list) {
+                    if (update instanceof TLGen_Update_updateGroupCallMessage) {
+                        final TLGen_Update_updateGroupCallMessage u = (TLGen_Update_updateGroupCallMessage) update;
                         if (u.call != null && u.call.id == callId && u.message != null && DialogObject.getPeerDialogId(u.message.from_id) == sendAsPeerId) {
                             final String key = callId + "_" + u.message.id;
                             if (sentMessageIds.add(key)) {
@@ -174,7 +171,7 @@ public class GroupCallMessagesController extends BaseController {
                         }
                     }
                 }
-                getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                getMessagesController().processUpdates((TLGen_Updates) response, false);
             }
             AndroidUtilities.runOnUIThread(sendingGroupCallMessage::notifyStateUpdate);
         });

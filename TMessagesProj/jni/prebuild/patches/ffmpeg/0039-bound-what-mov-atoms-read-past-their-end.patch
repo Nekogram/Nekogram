@@ -1,0 +1,58 @@
+Subject: Bound what MOV atoms read past their end by the input size
+
+Not upstream as of master f2cd33c924. Most table parsers read the number
+of entries their atom declares, whatever its size, and mov_read_default()
+only seeks back after such an overread. A chain of small atoms that each
+declare a table as long as the rest of the file was read once per atom,
+which took quadratic time. The overread bytes are summed now, each
+overread counted up to the size of the input, and a file that reads more
+of them than it is long is rejected. A version 0 sgpd atom has no entry
+length, mov_read_sgpd() took one from zero and skipped four gigabytes
+past its end for every entry; it skips nothing now.
+
+diff --git a/libavformat/isom.h b/libavformat/isom.h
+index 18c2fe4..b7130b5 100644
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -372,6 +372,7 @@ typedef struct MOVContext {
+     uint8_t *pssh_side_data;
+     unsigned int pssh_side_data_allocated;
+     int atom_depth;
++    int64_t overread;       ///< bytes read past the end of atoms
+     unsigned int aax_mode;  ///< 'aax' file has been detected
+     uint8_t file_key[20];
+     uint8_t file_iv[20];
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 1536e92..08341ec 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -4140,7 +4140,8 @@ static int mov_read_sgpd(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         if (grouping_type == MKTAG('s','y','n','c')) {
+             const uint8_t nal_unit_type = avio_r8(pb) & 0x3f;
+             sc->sgpd_sync[i] = nal_unit_type;
+-            description_length -= 1;
++            // version 0 gives no length, the entry is this one byte
++            description_length -= !!description_length;
+         }
+         avio_skip(pb, description_length);
+     }
+@@ -10577,9 +10578,19 @@ static int mov_read_default(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+             if (left > 0) /* skip garbage at atom end */
+                 avio_skip(pb, left);
+             else if (left < 0) {
++                int64_t size = avio_size(c->fc->pb);
++
+                 av_log(c->fc, AV_LOG_WARNING,
+                        "overread end of atom '%s' by %"PRId64" bytes\n",
+                        av_fourcc2str(a.type), -left);
++                // a chain of atoms that read on to the end takes quadratic time
++                if (size > 0) {
++                    c->overread = av_sat_add64(c->overread, FFMIN(-left, size));
++                    if (c->overread > size) {
++                        c->atom_depth --;
++                        return AVERROR_INVALIDDATA;
++                    }
++                }
+                 avio_seek(pb, left, SEEK_CUR);
+             }
+         }

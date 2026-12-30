@@ -13,7 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.TableColumnBalancer;
@@ -32,7 +32,7 @@ public class RichTableCellGrid extends ViewGroup {
     private int[] rowStarts = new int[0];
 
     public interface CellSelectionProvider {
-        boolean isSelected(TL_iv.pageTableCell cell);
+        boolean isSelected(TLGen_PageTableCell cell);
     }
 
     private CellSelectionProvider selectionProvider;
@@ -116,7 +116,7 @@ public class RichTableCellGrid extends ViewGroup {
         return model;
     }
 
-    public RichTableCellHost hostForAnchor(TL_iv.pageTableCell anchor) {
+    public RichTableCellHost hostForAnchor(TLGen_PageTableCell anchor) {
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child instanceof RichTableCellHost && ((RichTableCellHost) child).cell == anchor) {
@@ -133,7 +133,7 @@ public class RichTableCellGrid extends ViewGroup {
         }
         if (model == null) return;
         for (int i = 0, n = model.anchors().size(); i < n; i++) {
-            final TL_iv.pageTableCell cell = model.anchors().get(i);
+            final TLGen_PageTableCell cell = model.anchors().get(i);
             final RichTableCellHost host = new RichTableCellHost(getContext(), resourcesProvider);
             host.setCompact(model.block.compact);
             host.bind(cell);
@@ -333,14 +333,14 @@ public class RichTableCellGrid extends ViewGroup {
         drawHandleDots(canvas);
     }
 
-    private TL_iv.pageTableCell activeCell() {
+    private TLGen_PageTableCell activeCell() {
         if (model == null || model.rowCount == 0 || model.colCount == 0) return null;
-        final TL_iv.pageTableCell f = findFocusedCell();
+        final TLGen_PageTableCell f = findFocusedCell();
         if (f != null) return f;
         if (selectionProvider == null) return null;
-        TL_iv.pageTableCell best = null;
+        TLGen_PageTableCell best = null;
         int bestR = Integer.MAX_VALUE, bestC = Integer.MAX_VALUE;
-        for (TL_iv.pageTableCell c : model.anchors()) {
+        for (TLGen_PageTableCell c : model.anchors()) {
             if (!selectionProvider.isSelected(c)) continue;
             final int r = model.anchorRowOf(c), col = model.anchorColOf(c);
             if (r < bestR || (r == bestR && col < bestC)) { bestR = r; bestC = col; best = c; }
@@ -420,7 +420,7 @@ public class RichTableCellGrid extends ViewGroup {
 
     private void computeHandlesState() {
         leftBulge = bottomBulge = false;
-        final TL_iv.pageTableCell ac = activeCell();
+        final TLGen_PageTableCell ac = activeCell();
         if (ac == null) return;
         final int aR = model.anchorRowOf(ac), aC = model.anchorColOf(ac);
         if (aR < 0 || aC < 0) return;
@@ -576,7 +576,7 @@ public class RichTableCellGrid extends ViewGroup {
             final int firstRow = firstSelectedRow(), lastRow = lastSelectedRow();
             final int firstCol = firstSelectedCol(), lastCol = lastSelectedCol();
             if (firstRow < 0 || firstCol < 0) return;
-            final TL_iv.pageTableCell ac = activeCell();
+            final TLGen_PageTableCell ac = activeCell();
             final boolean combinedRow = useCombinedRowHandle();
             final int activeRow = ac == null ? firstRow : model.anchorRowOf(ac);
             final int activeRowEnd = ac == null ? activeRow + 1
@@ -597,7 +597,7 @@ public class RichTableCellGrid extends ViewGroup {
             for (int i = -1; i <= 1; i++) canvas.drawCircle(cx + i * step, by, radius, dotPaint);
             return;
         }
-        final TL_iv.pageTableCell ac = activeCell();
+        final TLGen_PageTableCell ac = activeCell();
         if (ac == null) return;
         final int aR = model.anchorRowOf(ac), aC = model.anchorColOf(ac);
         if (aR < 0 || aC < 0) return;
@@ -616,7 +616,7 @@ public class RichTableCellGrid extends ViewGroup {
             final int first = firstSelectedRow(), last = lastSelectedRow();
             return first >= 0 && gy >= rowStarts[first] && gy < rowStarts[last + 1] ? first : -1;
         }
-        final TL_iv.pageTableCell ac = activeCell();
+        final TLGen_PageTableCell ac = activeCell();
         if (ac == null) return -1;
         final int aR = model.anchorRowOf(ac);
         if (aR < 0) return -1;
@@ -639,7 +639,7 @@ public class RichTableCellGrid extends ViewGroup {
             final int first = firstSelectedCol(), last = lastSelectedCol();
             return first >= 0 && gx >= colStarts[first] && gx < colStarts[last + 1] ? first : -1;
         }
-        final TL_iv.pageTableCell ac = activeCell();
+        final TLGen_PageTableCell ac = activeCell();
         if (ac == null) return -1;
         final int aC = model.anchorColOf(ac);
         if (aC < 0) return -1;
@@ -654,7 +654,7 @@ public class RichTableCellGrid extends ViewGroup {
         return lastSelectedCol();
     }
 
-    public TL_iv.pageTableCell findFocusedCell() {
+    public TLGen_PageTableCell findFocusedCell() {
         final View f = findFocus();
         ViewParent p = f == null ? null : f.getParent();
         while (p != null && p != this) {
@@ -704,7 +704,7 @@ public class RichTableCellGrid extends ViewGroup {
 
     private boolean hasAnySelection() {
         if (model == null || selectionProvider == null) return false;
-        for (TL_iv.pageTableCell c : model.anchors()) {
+        for (TLGen_PageTableCell c : model.anchors()) {
             if (selectionProvider.isSelected(c)) return true;
         }
         return false;

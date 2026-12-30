@@ -3,7 +3,7 @@ package tw.nekomimi.nekogram.helpers;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_PeerSettings;
 
 import java.util.Calendar;
 import java.util.HashMap;
@@ -39,7 +39,7 @@ public class RegDateHelper {
         });
     }
 
-    public static void setRegDate(long dialogId, TLRPC.PeerSettings settings) {
+    public static void setRegDate(long dialogId, TLGen_PeerSettings settings) {
         if (settings == null || settings.registration_month == null) {
             return;
         }

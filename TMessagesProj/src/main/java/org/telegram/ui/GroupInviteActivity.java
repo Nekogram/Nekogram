@@ -26,7 +26,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -52,7 +52,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
 
     private long chatId;
     private boolean loading;
-    private TLRPC.TL_chatInviteExported invite;
+    private TLGen_ExportedChatInvite invite;
 
     private int linkRow;
     private int linkInfoRow;
@@ -172,7 +172,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull info = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull info = (TLGen_ChatFull) args[0];
             int guid = (int) args[1];
             if (info.id == chatId && guid == classGuid) {
                 invite = getMessagesController().getExportedInvite(chatId);
@@ -198,11 +198,11 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
 
     private void generateLink(final boolean newRequest) {
         loading = true;
-        TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+        TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
         req.peer = getMessagesController().getInputPeer(-chatId);
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                invite = (TLRPC.TL_chatInviteExported) response;
+                invite = (TLGen_ExportedChatInvite) response;
                 if (newRequest) {
                     if (getParentActivity() == null) {
                         return;
@@ -280,7 +280,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
                     if (position == shadowRow) {
                         privacyCell.setText("");
                     } else if (position == linkInfoRow) {
-                        TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                        TLGen_Chat chat = getMessagesController().getChat(chatId);
                         if (ChatObject.isChannel(chat) && !chat.megagroup) {
                             privacyCell.setText(LocaleController.getString(R.string.ChannelLinkInfo));
                         } else {

@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -30,22 +30,22 @@ final class ConfigLongSetImpl extends ConfigEntry implements ConfigLongSet {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonArray)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonArray)) {
             return false;
         }
-        final TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) json;
+        final TLGen_JSONValue_jsonArray array = (TLGen_JSONValue_jsonArray) json;
         final HashSet<Long> newValue = new HashSet<>();
         for (int a = 0, N = array.value.size(); a < N; a++) {
-            final TLRPC.JSONValue item = array.value.get(a);
-            if (item instanceof TLRPC.TL_jsonNumber) {
-                final double number = ((TLRPC.TL_jsonNumber) item).value;
+            final TLGen_JSONValue item = array.value.get(a);
+            if (item instanceof TLGen_JSONValue_jsonNumber) {
+                final double number = ((TLGen_JSONValue_jsonNumber) item).value;
                 if (number == Math.rint(number) && Math.abs(number) < 9.223372036854775807E18) {
                     newValue.add((long) number);
                 }
-            } else if (item instanceof TLRPC.TL_jsonString) {
+            } else if (item instanceof TLGen_JSONValue_jsonString) {
                 // Ids past 2^53 come as strings: a JSON number would lose their low digits.
-                final Long id = parse(((TLRPC.TL_jsonString) item).value);
+                final Long id = parse(((TLGen_JSONValue_jsonString) item).value);
                 if (id != null) {
                     newValue.add(id);
                 }

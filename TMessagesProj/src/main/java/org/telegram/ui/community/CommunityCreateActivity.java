@@ -25,7 +25,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.utils.DrawableUtils;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -69,13 +69,13 @@ public class CommunityCreateActivity extends BaseFragment implements Notificatio
         }
     }
     private long dialogId;
-    private TLRPC.Chat currentChat;
-    private TLRPC.User currentUser;
+    private TLGen_Chat currentChat;
+    private TLGen_User currentUser;
 
     private FrameLayout containerView;
     private UniversalRecyclerView listView;
     private CommunityHeaderView communityHeaderView;
-    private ArrayList<TLRPC.Chat> joinedCommunities;
+    private ArrayList<TLGen_Chat> joinedCommunities;
 
     private NotificationCenter.ObserversGroup observersGroup;
 
@@ -164,8 +164,8 @@ public class CommunityCreateActivity extends BaseFragment implements Notificatio
 
         if (joinedCommunities != null && !joinedCommunities.isEmpty()) {
             items.add(UItem.asHeader(3, getString(R.string.CommunityAddToExistingCommunity)));
-            for (TLRPC.Chat community : joinedCommunities) {
-                TLRPC.ChatFull chatFull = getMessagesController().getChatFull(community.id);
+            for (TLGen_Chat community : joinedCommunities) {
+                TLGen_ChatFull chatFull = getMessagesController().getChatFull(community.id);
                 UItem item = UItem.asProfileCell(community);
                 item.id = Long.hashCode(community.id);
                 item.subtext = chatFull != null ? formatPluralString("Chats", chatFull.linked_peers != null ? chatFull.linked_peers.size() : 0) : getString(R.string.Loading);
@@ -180,14 +180,14 @@ public class CommunityCreateActivity extends BaseFragment implements Notificatio
                 getString(R.string.CommunityNewCommunityTitle), null,
                 getString(R.string.CommunityNewCommunityNameHint), null, Integer.MAX_VALUE,
                 getString(R.string.Create), resourceProvider, name -> {
-                    final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+                    final TLGen_Chat chat = getMessagesController().getChat(-dialogId);
                     showDialog(new CommunityAddOptionsSheet(getContext(), null, dialogId,
                         isHidden -> createNewCommunity(name, isHidden)));
             });
         }
-        if (item.object instanceof TLRPC.Chat) {
-            final TLRPC.Chat community = (TLRPC.Chat) item.object;
-            final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        if (item.object instanceof TLGen_Chat) {
+            final TLGen_Chat community = (TLGen_Chat) item.object;
+            final TLGen_Chat chat = getMessagesController().getChat(-dialogId);
             showDialog(new CommunityAddOptionsSheet(getContext(), community, dialogId,
                 isHidden -> linkToCommunity(community.id, isHidden)));
         }
@@ -255,7 +255,7 @@ public class CommunityCreateActivity extends BaseFragment implements Notificatio
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             final int viewId = Long.hashCode(chatFull.id);
             final View view = listView.findViewByItemId(viewId);
             if (view instanceof ProfileSearchCell) {

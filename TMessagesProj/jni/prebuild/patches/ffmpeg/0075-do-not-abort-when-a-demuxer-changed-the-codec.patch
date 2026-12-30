@@ -1,0 +1,27 @@
+Subject: Don't abort when a demuxer changed the codec of an H.264 stream
+
+Not upstream as of master efe92f0475. has_decode_delay_been_guessed()
+asserts that the codec context of a stream marked as H.264 is an H.264 one
+too. A demuxer can change the codec of a stream and then fail before it
+asks for the context to be updated: an Ogg stream whose later header names
+H.264 and is then refused reached the assertion in
+avformat_find_stream_info() and aborted the process. Such a stream has no
+H.264 decoder to guess the delay with, so it is reported as guessed, like
+any other codec.
+
+diff --git a/libavformat/demux.c b/libavformat/demux.c
+index 05d38fa..d87b6c5 100644
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -785,7 +785,10 @@ static int has_decode_delay_been_guessed(AVStream *st)
+     if (st->codecpar->codec_id != AV_CODEC_ID_H264) return 1;
+     if (!sti->info) // if we have left find_stream_info then nb_decoded_frames won't increase anymore for stream copy
+         return 1;
+-    av_assert0(sti->avctx->codec_id == AV_CODEC_ID_H264 || (sti->avctx->codec_id == AV_CODEC_ID_NONE && !avcodec_is_open(sti->avctx)));
++    /* A demuxer can change the codec and then fail before flagging it. */
++    if (sti->avctx->codec_id != AV_CODEC_ID_H264 &&
++        (sti->avctx->codec_id != AV_CODEC_ID_NONE || avcodec_is_open(sti->avctx)))
++        return 1;
+ #if CONFIG_H264_DECODER
+     if (sti->avctx->has_b_frames && avcodec_is_open(sti->avctx) &&
+         avpriv_h264_has_num_reorder_frames(sti->avctx) == sti->avctx->has_b_frames)

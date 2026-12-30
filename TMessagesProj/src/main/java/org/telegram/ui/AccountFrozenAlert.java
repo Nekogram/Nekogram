@@ -22,7 +22,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -41,7 +41,7 @@ public class AccountFrozenAlert {
 
     public static boolean shown;
 
-    public static boolean isSpamBot(int currentAccount, TLRPC.User user) {
+    public static boolean isSpamBot(int currentAccount, TLGen_User user) {
         if (user == null) {
             return false;
         }

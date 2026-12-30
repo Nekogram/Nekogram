@@ -15,7 +15,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.Bulletin;
 
@@ -150,14 +150,14 @@ public class QuickShareSelectorOverlayLayout extends View {
         dialogs.add(selfUserId);
 
         if (config.suggestContacts) {
-            final ArrayList<TLRPC.TL_topPeer> hints = MediaDataController.getInstance(currentAccount).hints;
-            for (TLRPC.TL_topPeer peer : hints) {
+            final ArrayList<TLGen_TopPeer> hints = MediaDataController.getInstance(currentAccount).hints;
+            for (TLGen_TopPeer peer : hints) {
                 if (peer.peer.user_id == 0) {
                     continue;
                 }
 
                 long did = peer.peer.user_id;
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.peer.user_id);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.peer.user_id);
                 if (user != null) {
                     dialogs.add(did);
                 }
@@ -165,14 +165,14 @@ public class QuickShareSelectorOverlayLayout extends View {
         }
 
         /*if (!MessagesController.getInstance(currentAccount).dialogsForward.isEmpty()) {
-            TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogsForward.get(0);
+            TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogsForward.get(0);
             dialogs.add(dialog.id);
         }*/
         ArrayList<Long> archivedDialogs = new ArrayList<>();
-        ArrayList<TLRPC.Dialog> allDialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
+        ArrayList<TLGen_Dialog> allDialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
         for (int a = 0; a < allDialogs.size(); a++) {
-            TLRPC.Dialog dialog = allDialogs.get(a);
-            if (!(dialog instanceof TLRPC.TL_dialog)) {
+            TLGen_Dialog dialog = allDialogs.get(a);
+            if (!(dialog instanceof TLGen_Dialog_dialog)) {
                 continue;
             }
             if (dialog.id == selfUserId) {
@@ -180,7 +180,7 @@ public class QuickShareSelectorOverlayLayout extends View {
             }
             if (!DialogObject.isEncryptedDialog(dialog.id)) {
                 if (DialogObject.isUserDialog(dialog.id)) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
                     if (user != null && !UserObject.isBot(user) && !UserObject.isDeleted(user) && !UserObject.isService(user.id)) {
                         if (dialog.folder_id == 1) {
                             archivedDialogs.add(dialog.id);
@@ -189,7 +189,7 @@ public class QuickShareSelectorOverlayLayout extends View {
                         }
                     }
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
                     if (!(chat == null || chat.forum || ChatObject.isNotInChat(chat) || chat.gigagroup && !ChatObject.hasAdminRights(chat) || ChatObject.isChannel(chat) && !chat.creator && (chat.admin_rights == null || !chat.admin_rights.post_messages) && !chat.megagroup)) {
                         if (dialog.folder_id == 1) {
                             archivedDialogs.add(dialog.id);

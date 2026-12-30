@@ -11,15 +11,19 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_Chat_chat;
+import org.telegram.tlgen.TLGen_InputUser_inputUser;
+import org.telegram.tlgen.TLGen_User;
+import org.telegram.tlgen.TLGen_User_user;
+import org.telegram.tlgen.TLMethod_contacts_resolveUsername;
+import org.telegram.tlgen.TLMethod_users_getUsers;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.TopicsFragment;
 
-import java.util.ArrayList;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -61,10 +65,10 @@ public class UserHelper extends BaseController {
                 }
             }
             Bundle args = new Bundle();
-            if (peer instanceof TLRPC.User user) {
+            if (peer instanceof TLGen_User user) {
                 args.putLong("user_id", user.id);
                 callback.accept(new ProfileActivity(args));
-            } else if (peer instanceof TLRPC.Chat chat) {
+            } else if (peer instanceof TLGen_Chat chat) {
                 args.putLong("chat_id", chat.id);
                 if (ChatObject.isForum(chat)) {
                     callback.accept(new TopicsFragment(args));
@@ -92,7 +96,7 @@ public class UserHelper extends BaseController {
         }
     }
 
-    public void searchUser(long userId, Consumer<TLRPC.User> callback) {
+    public void searchUser(long userId, Consumer<TLGen_User> callback) {
         var user = getMessagesController().getUser(userId);
         if (user != null) {
             callback.accept(user);
@@ -101,7 +105,7 @@ public class UserHelper extends BaseController {
         searchDatabaseUser(userId, callback);
     }
 
-    private void searchDatabaseUser(long userId, Consumer<TLRPC.User> callback) {
+    private void searchDatabaseUser(long userId, Consumer<TLGen_User> callback) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             var dbUser = getMessagesStorage().getUser(userId);
             AndroidUtilities.runOnUIThread(() -> {
@@ -134,25 +138,24 @@ public class UserHelper extends BaseController {
     }
 
     private void validateUserAccessHash(long userId, long accessHash, Consumer<Boolean> callback) {
-        var req = new TLRPC.TL_users_getUsers();
-        var inputUser = new TLRPC.TL_inputUser();
+        var req = new TLMethod_users_getUsers();
+        var inputUser = new TLGen_InputUser_inputUser();
         inputUser.user_id = userId;
         inputUser.access_hash = accessHash;
         req.id.add(inputUser);
-        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof Vector<?> res && !res.objects.isEmpty()) {
-                //noinspection unchecked
-                var users = (ArrayList<TLRPC.User>) res.objects;
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
+            if (!res.objects.isEmpty()) {
+                var users = res.objects;
                 getMessagesController().putUsers(users, false);
                 getMessagesStorage().putUsersAndChats(users, null, true, true);
                 callback.accept(true);
             } else {
                 callback.accept(false);
             }
-        }));
+        });
     }
 
-    private void searchUserFallback(long userId, TLRPC.User fallback, Consumer<TLRPC.User> callback) {
+    private void searchUserFallback(long userId, TLGen_User fallback, Consumer<TLGen_User> callback) {
         searchUser(userId, user -> {
             if (user == null) {
                 callback.accept(fallback);
@@ -162,7 +165,7 @@ public class UserHelper extends BaseController {
         }, null, false);
     }
 
-    public void searchChat(long chatId, Consumer<TLRPC.Chat> callback) {
+    public void searchChat(long chatId, Consumer<TLGen_Chat> callback) {
         var chat = getMessagesController().getChat(chatId);
         if (chat != null) {
             callback.accept(chat);
@@ -171,15 +174,15 @@ public class UserHelper extends BaseController {
         searchChat(chatId, callback, null, false);
     }
 
-    void resolveUser(String username, long userId, Consumer<TLRPC.User> callback) {
+    void resolveUser(String username, long userId, Consumer<TLGen_User> callback) {
         resolvePeer(username, resolved -> callback.accept(getMessagesController().getUser(userId)));
     }
 
     private void resolvePeer(String username, Consumer<Boolean> callback) {
-        var req = new TLRPC.TL_contacts_resolveUsername();
+        var req = new TLMethod_contacts_resolveUsername();
         req.username = username;
-        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer res) {
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
+            if (error == null) {
                 getMessagesController().putUsers(res.users, false);
                 getMessagesController().putChats(res.chats, false);
                 getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
@@ -187,10 +190,10 @@ public class UserHelper extends BaseController {
             } else {
                 callback.accept(false);
             }
-        }));
+        });
     }
 
-    private void searchUser(long userId, Consumer<TLRPC.User> callback, ParsedPeer parsedPeer, boolean fallback) {
+    private void searchUser(long userId, Consumer<TLGen_User> callback, ParsedPeer parsedPeer, boolean fallback) {
         searchPeer(getUserInfoBot(fallback), userId, String.valueOf(userId), fakeUser -> {
             var user = getMessagesController().getUser(userId);
             if (user != null) {
@@ -207,7 +210,7 @@ public class UserHelper extends BaseController {
         });
     }
 
-    private void searchChat(long chatId, Consumer<TLRPC.Chat> callback, ParsedPeer parsedPeer, boolean fallback) {
+    private void searchChat(long chatId, Consumer<TLGen_Chat> callback, ParsedPeer parsedPeer, boolean fallback) {
         searchPeer(getUserInfoBot(fallback), chatId, String.valueOf(-1000000000000L - chatId), fakeChat -> {
             var chat = getMessagesController().getChat(chatId);
             if (chat != null) {
@@ -399,18 +402,18 @@ public class UserHelper extends BaseController {
         public String last_name;
         public String title;
 
-        public TLRPC.User toUser() {
+        public TLGen_User toUser() {
             if (first_name == null) return null;
-            var user = new TLRPC.TL_user();
+            var user = new TLGen_User_user();
             user.id = id;
             user.first_name = first_name;
             user.last_name = last_name;
             return user;
         }
 
-        public TLRPC.Chat toChat() {
+        public TLGen_Chat toChat() {
             if (title == null) return null;
-            var chat = new TLRPC.TL_chat();
+            var chat = new TLGen_Chat_chat();
             chat.id = id;
             chat.title = title;
             return chat;

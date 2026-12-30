@@ -1,0 +1,39 @@
+Subject: Check the channel count in the libopus decoder
+
+Not upstream and not among the Telegram Desktop patches, hence the number.
+libopus_decode() allocates the frame for the channels of the context, but
+libopus writes the number of channels its decoder was created with. A
+parser can change the layout of the context while the decoder stays open,
+and the samples were then written past the end of the frame. Such a packet
+is refused now.
+
+diff --git a/libavcodec/libopusdec.c b/libavcodec/libopusdec.c
+index fc2119b..c8c4f36 100644
+--- a/libavcodec/libopusdec.c
++++ b/libavcodec/libopusdec.c
+@@ -38,6 +38,7 @@
+ struct libopus_context {
+     AVClass *class;
+     OpusMSDecoder *dec;
++    int channels;
+     int pre_skip;
+ #ifndef OPUS_SET_GAIN
+     union { int i; double d; } gain;
+@@ -105,6 +106,7 @@ static av_cold int libopus_decode_init(AVCodecContext *avc)
+         mapping = mapping_arr;
+     }
+ 
++    opus->channels = channels;
+     opus->dec = opus_multistream_decoder_create(avc->sample_rate, channels,
+                                                 nb_streams, nb_coupled,
+                                                 mapping, &ret);
+@@ -163,6 +165,9 @@ static int libopus_decode(AVCodecContext *avc, AVFrame *frame,
+     struct libopus_context *opus = avc->priv_data;
+     int ret, nb_samples;
+ 
++    if (avc->ch_layout.nb_channels != opus->channels)
++        return AVERROR_INVALIDDATA;
++
+     frame->nb_samples = MAX_FRAME_SIZE;
+     if ((ret = ff_get_buffer(avc, frame, 0)) < 0)
+         return ret;

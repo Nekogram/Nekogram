@@ -42,7 +42,7 @@ public class ChatBigEmptyView extends LinearLayout {
         super(context);
         this.resourcesProvider = resourcesProvider;
 
-        setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(18), this, parent, getThemedPaint(Theme.key_paint_chatActionBackground)));
+        setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(18), this, parent, resourcesProvider));
         setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
         setOrientation(LinearLayout.VERTICAL);
 

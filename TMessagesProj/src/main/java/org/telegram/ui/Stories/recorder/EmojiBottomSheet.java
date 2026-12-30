@@ -78,6 +78,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -86,7 +87,6 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.ContextLinkCell;
 import org.telegram.ui.Cells.StickerSetNameCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
-import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.Bulletin;
@@ -95,7 +95,6 @@ import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CloseProgressDrawable2;
 import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.DrawingInBackgroundThreadDrawable;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.EmojiTabsStrip;
 import org.telegram.ui.Components.EmojiView;
@@ -104,7 +103,6 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingSpan;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
-import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.Reactions.ReactionImageHolder;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
@@ -194,9 +192,9 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 Object obj = adapter.getItem(position);
                 TLObject res = null;
                 TLRPC.Document document = null;
-                if (obj instanceof TLRPC.BotInlineResult) {
-                    res = (TLRPC.BotInlineResult) obj;
-                    document = ((TLRPC.BotInlineResult) obj).document;
+                if (obj instanceof TLGen_BotInlineResult) {
+                    res = (TLGen_BotInlineResult) obj;
+                    document = ((TLGen_BotInlineResult) obj).document;
                 } else if (obj instanceof TLRPC.Document) {
                     document = (TLRPC.Document) obj;
                 } else {
@@ -237,7 +235,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
         private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
             @Override
-            public void openSet(TLRPC.InputStickerSet set, boolean clearInputField) {
+            public void openSet(TLGen_InputStickerSet set, boolean clearInputField) {
 
             }
 
@@ -326,7 +324,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
         private static final int VIEW_TYPE_GIF = 2;
 
         private final ArrayList<TLRPC.Document> mygifs = new ArrayList<>();
-        private final ArrayList<TLRPC.BotInlineResult> gifs = new ArrayList<>();
+        private final ArrayList<TLGen_BotInlineResult> gifs = new ArrayList<>();
 
         private class GifAdapter extends RecyclerListView.SelectionAdapter {
 
@@ -366,8 +364,8 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     final Object obj = getItem(position);
                     if (obj instanceof TLRPC.Document) {
                         cell.setGif((TLRPC.Document) obj, false);
-                    } else if (obj instanceof TLRPC.BotInlineResult) {
-                        cell.setLink((TLRPC.BotInlineResult) obj, bot, true, false, false, true);
+                    } else if (obj instanceof TLGen_BotInlineResult) {
+                        cell.setLink((TLGen_BotInlineResult) obj, bot, true, false, false, true);
                     }
                 }
             }
@@ -447,7 +445,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
             private int currentReqId = -1;
             private String query;
-            private TLRPC.User bot;
+            private TLGen_User bot;
             private String offset;
             private boolean requestedBot;
             private boolean requesting = false;
@@ -474,16 +472,16 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(
                         MessagesController.getInstance(currentAccount).gifSearchBot
                     );
-                    if (object instanceof TLRPC.User) {
-                        bot = (TLRPC.User) object;
+                    if (object instanceof TLGen_User) {
+                        bot = (TLGen_User) object;
                     }
                 }
                 if (bot == null && !requestedBot) {
-                    TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                    TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                     req.username = MessagesController.getInstance(currentAccount).gifSearchBot;
                     currentReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                            TLRPC.TL_contacts_resolvedPeer response = (TLRPC.TL_contacts_resolvedPeer) res;
+                        if (res instanceof TLGen_contacts_ResolvedPeer) {
+                            TLGen_contacts_ResolvedPeer response = (TLGen_contacts_ResolvedPeer) res;
                             MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                             MessagesController.getInstance(currentAccount).putChats(response.chats, false);
                             MessagesStorage.getInstance(currentAccount).putUsersAndChats(response.users, response.chats, true, true);
@@ -497,20 +495,20 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     return;
                 }
 
-                TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+                TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot);
                 req.query = query == null ? "" : query;
                 final boolean emptyOffset = TextUtils.isEmpty(offset);
                 req.offset = offset == null ? "" : offset;
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
 
                 final String key = "gif_search_" + req.query + "_" + req.offset;
                 MessagesStorage.getInstance(currentAccount).getBotCache(key, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (!requesting) {
                         return;
                     }
-                    if (res instanceof TLRPC.messages_BotResults) {
-                        TLRPC.messages_BotResults response = (TLRPC.messages_BotResults) res;
+                    if (res instanceof TLGen_messages_BotResults) {
+                        TLGen_messages_BotResults response = (TLGen_messages_BotResults) res;
                         offset = response.next_offset;
 
                         if (emptyOffset) {
@@ -527,8 +525,8 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                             if (!requesting) {
                                 return;
                             }
-                            if (res2 instanceof TLRPC.messages_BotResults) {
-                                TLRPC.messages_BotResults response = (TLRPC.messages_BotResults) res2;
+                            if (res2 instanceof TLGen_messages_BotResults) {
+                                TLGen_messages_BotResults response = (TLGen_messages_BotResults) res2;
                                 MessagesStorage.getInstance(currentAccount).saveBotCache(key, response);
                                 offset = response.next_offset;
 
@@ -576,8 +574,8 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 TLRPC.Document document = null;
                 ArrayList<TLRPC.DocumentAttribute> attributes = null;
                 Object obj = adapter.getItem(i);
-                if (obj instanceof TLRPC.BotInlineResult) {
-                    TLRPC.BotInlineResult result = (TLRPC.BotInlineResult) obj;
+                if (obj instanceof TLGen_BotInlineResult) {
+                    TLGen_BotInlineResult result = (TLGen_BotInlineResult) obj;
                     document = result.document;
                     if (document != null) {
                         attributes = document.attributes;
@@ -871,7 +869,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
             private int lastAllSetsCount;
             private final HashMap<String, ArrayList<Long>> allEmojis = new HashMap<>();
-            private final HashMap<Long, ArrayList<TLRPC.TL_stickerPack>> packsBySet = new HashMap<>();
+            private final HashMap<Long, ArrayList<TLGen_StickerPack>> packsBySet = new HashMap<>();
             private final HashMap<Long, Object> setByDocumentId = new HashMap<>();
 
             private final ArrayList<TLRPC.TL_messages_stickerSet> allStickerSets = new ArrayList<>();
@@ -883,10 +881,10 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
             private int itemsCount = 0;
             private final SparseIntArray positionToSection = new SparseIntArray();
 
-            private final TLRPC.TL_inputStickerSetShortName staticEmojiInput;
+            private final TLGen_InputStickerSet_inputStickerSetShortName staticEmojiInput;
 
             public Adapter() {
-                staticEmojiInput = new TLRPC.TL_inputStickerSetShortName();
+                staticEmojiInput = new TLGen_InputStickerSet_inputStickerSetShortName();
                 staticEmojiInput.short_name = "StaticEmoji";
             }
 
@@ -996,20 +994,20 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     allStickerSets.add(set);
                 }
                 if (currentType == PAGE_TYPE_EMOJI) {
-                    ArrayList<TLRPC.StickerSetCovered> featuredSets = mediaDataController.getFeaturedEmojiSets();
+                    ArrayList<TLGen_StickerSetCovered> featuredSets = mediaDataController.getFeaturedEmojiSets();
                     if (featuredSets != null) {
                         for (int j = 0; j < featuredSets.size(); ++j) {
-                            TLRPC.StickerSetCovered setCovered = featuredSets.get(j);
+                            TLGen_StickerSetCovered setCovered = featuredSets.get(j);
                             TLRPC.TL_messages_stickerSet set;
-                            if (setCovered instanceof TLRPC.TL_stickerSetNoCovered) {
+                            if (setCovered instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                                 set = MediaDataController.getInstance(currentAccount).getStickerSet(MediaDataController.getInputStickerSet(setCovered.set), false);
                                 if (set == null) {
                                     continue;
                                 }
-                            } else if (setCovered instanceof TLRPC.TL_stickerSetFullCovered) {
+                            } else if (setCovered instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
                                 set = new TLRPC.TL_messages_stickerSet();
                                 set.set = setCovered.set;
-                                set.documents = ((TLRPC.TL_stickerSetFullCovered) setCovered).documents;
+                                set.documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) setCovered).documents;
                                 set.packs = packsBySet.get(set.set.id);
                                 if (set.packs == null) {
                                     HashMap<String, ArrayList<Long>> packs = new HashMap<>();
@@ -1033,7 +1031,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                                     }
                                     set.packs = new ArrayList<>();
                                     for (Map.Entry<String, ArrayList<Long>> e : packs.entrySet()) {
-                                        TLRPC.TL_stickerPack pack = new TLRPC.TL_stickerPack();
+                                        TLGen_StickerPack pack = new TLGen_StickerPack();
                                         pack.emoticon = e.getKey();
                                         pack.documents = e.getValue();
                                         set.packs.add(pack);
@@ -1159,7 +1157,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     return;
                 }
                 if (currentType == PAGE_TYPE_STICKERS && Emoji.fullyConsistsOfEmojis(query)) {
-                    final TLRPC.TL_messages_getStickers req = new TLRPC.TL_messages_getStickers();
+                    final TLMethod_messages_getStickers req = new TLMethod_messages_getStickers();
                     req.emoticon = query;
                     req.hash = 0;
                     int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1174,8 +1172,8 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                         itemsCount++; // pan
                         documents.add(null);
                         documentIds.add(0L);
-                        if (response instanceof TLRPC.TL_messages_stickers) {
-                            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+                        if (response instanceof TLGen_messages_Stickers_stickers) {
+                            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
                             documents.addAll(res.stickers);
                             itemsCount += res.stickers.size();
                         }
@@ -1249,17 +1247,17 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                                 }
                             }
                         }
-                        final ArrayList<TLRPC.StickerSetCovered> featuredStickers = mediaDataController.getFeaturedStickerSets();
+                        final ArrayList<TLGen_StickerSetCovered> featuredStickers = mediaDataController.getFeaturedStickerSets();
                         for (int i = 0; i < result.size(); ++i) {
                             MediaDataController.KeywordResult r = result.get(i);
                             if (r.emoji == null || r.emoji.startsWith("animated_")) {
                                 continue;
                             }
                             for (int j = 0; j < featuredStickers.size(); ++j) {
-                                TLRPC.StickerSetCovered set = featuredStickers.get(j);
+                                TLGen_StickerSetCovered set = featuredStickers.get(j);
                                 ArrayList<TLRPC.Document> documents = null;
-                                if (set instanceof TLRPC.TL_stickerSetFullCovered) {
-                                    documents = ((TLRPC.TL_stickerSetFullCovered) set).documents;
+                                if (set instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                                    documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents;
                                 } else if (!set.covers.isEmpty()) {
                                     documents = set.covers;
                                 } else if (set.cover != null) {
@@ -1876,7 +1874,6 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
             public ImageReceiver imageReceiver;
             private long documentId;
 
-            public ImageReceiver.BackgroundThreadDrawHolder[] backgroundThreadDrawHolder = new ImageReceiver.BackgroundThreadDrawHolder[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
             public ImageReceiver imageReceiverToDraw;
 
             private final ButtonBounce bounce = new ButtonBounce(this);
@@ -2119,9 +2116,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
         private final SparseArray<ArrayList<EmojiImageView>> viewsGroupedByLines = new SparseArray<>();
         private final ArrayList<ArrayList<EmojiImageView>> unusedArrays = new ArrayList<>();
-        private final ArrayList<DrawingInBackgroundLine> unusedLineDrawables = new ArrayList<>();
-        private final ArrayList<DrawingInBackgroundLine> lineDrawables = new ArrayList<>();
-        private final ArrayList<DrawingInBackgroundLine> lineDrawablesTmp = new ArrayList<>();
+        private final EmojiRowDrawer rowDrawer = new EmojiRowDrawer();
         private boolean invalidated;
 
         @Override
@@ -2182,59 +2177,24 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 }
             }
 
-            lineDrawablesTmp.clear();
-            lineDrawablesTmp.addAll(lineDrawables);
-            lineDrawables.clear();
-
             canvas.save();
             canvas.clipRect(0, getPaddingTop(), getWidth(), getHeight() - getPaddingBottom());
 
-            long time = System.currentTimeMillis();
             for (int i = 0; i < viewsGroupedByLines.size(); i++) {
                 ArrayList<EmojiImageView> arrayList = viewsGroupedByLines.valueAt(i);
                 EmojiImageView firstView = arrayList.get(0);
-                int position = getChildAdapterPosition(firstView);
-                DrawingInBackgroundLine drawable = null;
-                for (int k = 0; k < lineDrawablesTmp.size(); k++) {
-                    if (lineDrawablesTmp.get(k).position == position) {
-                        drawable = lineDrawablesTmp.get(k);
-                        lineDrawablesTmp.remove(k);
-                        break;
-                    }
-                }
-                if (drawable == null) {
-                    if (!unusedLineDrawables.isEmpty()) {
-                        drawable = unusedLineDrawables.remove(unusedLineDrawables.size() - 1);
-                    } else {
-                        drawable = new DrawingInBackgroundLine();
-                        drawable.setLayerNum(7);
-                    }
-                    drawable.position = position;
-                    drawable.onAttachToWindow();
-                }
-                lineDrawables.add(drawable);
-                drawable.imageViewEmojis = arrayList;
+                rowDrawer.imageViewEmojis = arrayList;
                 canvas.save();
                 canvas.translate(firstView.getLeft(), firstView.getY()/* + firstView.getPaddingTop()*/);
-                drawable.startOffset = firstView.getLeft();
+                rowDrawer.startOffset = firstView.getLeft();
                 int w = getMeasuredWidth() - firstView.getLeft() * 2;
                 int h = firstView.getMeasuredHeight();
                 if (w > 0 && h > 0) {
-                    drawable.draw(canvas, time, w, h, getAlpha());
+                    rowDrawer.draw(canvas, getAlpha());
                 }
                 canvas.restore();
             }
-
-            for (int i = 0; i < lineDrawablesTmp.size(); i++) {
-                if (unusedLineDrawables.size() < 3) {
-                    unusedLineDrawables.add(lineDrawablesTmp.get(i));
-                    lineDrawablesTmp.get(i).imageViewEmojis = null;
-                    lineDrawablesTmp.get(i).reset();
-                } else {
-                    lineDrawablesTmp.get(i).onDetachFromWindow();
-                }
-            }
-            lineDrawablesTmp.clear();
+            rowDrawer.imageViewEmojis = null;
 
             for (int i = 0; i < getChildCount(); ++i) {
                 View child = getChildAt(i);
@@ -2258,41 +2218,20 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
         private final ColorFilter whiteFilter = new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
 
-        public class DrawingInBackgroundLine extends DrawingInBackgroundThreadDrawable {
+        private class EmojiRowDrawer {
 
-            public int position;
-            public int startOffset;
+            int startOffset;
             ArrayList<EmojiImageView> imageViewEmojis;
-            ArrayList<EmojiImageView> drawInBackgroundViews = new ArrayList<>();
 
-            boolean lite = LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS);
-
-            @Override
-            public void draw(Canvas canvas, long time, int w, int h, float alpha) {
+            void draw(Canvas canvas, float alpha) {
                 if (imageViewEmojis == null) {
                     return;
                 }
-                boolean drawInUi = isAnimating() || imageViewEmojis.size() <= 4 || !lite;
-                if (!drawInUi) {
-                    for (int i = 0; i < imageViewEmojis.size(); ++i) {
-                        if (imageViewEmojis.get(i).getScale() != 1) {
-                            drawInUi = true;
-                            break;
-                        }
-                    }
-                }
-                if (drawInUi) {
-                    prepareDraw(System.currentTimeMillis());
-                    drawInUiThread(canvas, alpha);
-                    reset();
-                } else {
-                    super.draw(canvas, time, w, h, alpha);
-                }
+                prepareDraw(System.currentTimeMillis());
+                drawInUiThread(canvas, alpha);
             }
 
-            @Override
-            public void prepareDraw(long time) {
-                drawInBackgroundViews.clear();
+            private void prepareDraw(long time) {
                 for (int i = 0; i < imageViewEmojis.size(); i++) {
                     EmojiImageView imageView = imageViewEmojis.get(i);
                     if (imageView.notDraw) {
@@ -2306,77 +2245,13 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     if (imageView.drawable != null) {
                         imageView.drawable.setColorFilter(whiteFilter);
                     }
-                    imageView.backgroundThreadDrawHolder[threadIndex] = imageReceiver.setDrawInBackgroundThread(imageView.backgroundThreadDrawHolder[threadIndex], threadIndex);
-                    imageView.backgroundThreadDrawHolder[threadIndex].time = time;
                     imageView.imageReceiverToDraw = imageReceiver;
 
                     imageView.update(time);
-
-                    int topOffset = 0; // (int) (imageView.getHeight() * .03f);
-//                    int w = imageView.getWidth() - imageView.getPaddingLeft() - imageView.getPaddingRight();
-//                    int h = imageView.getHeight() - imageView.getPaddingTop() - imageView.getPaddingBottom();
-                    AndroidUtilities.rectTmp2.set(imageView.getPaddingLeft(), imageView.getPaddingTop(), imageView.getWidth() - imageView.getPaddingRight(), imageView.getHeight() - imageView.getPaddingBottom());
-                    if (imageReceiver != null) {
-                        final float aspectRatio = getAspectRatio(imageReceiver);
-                        if (aspectRatio < 1) {
-                            final float w = AndroidUtilities.rectTmp2.height() * aspectRatio;
-                            final int left = (int) (AndroidUtilities.rectTmp2.centerX() - w / 2);
-                            final int right = (int) (AndroidUtilities.rectTmp2.centerX() + w / 2);
-                            AndroidUtilities.rectTmp2.left = left;
-                            AndroidUtilities.rectTmp2.right = right;
-                        } else if (aspectRatio > 1) {
-                            final float h = AndroidUtilities.rectTmp2.width() / aspectRatio;
-                            final int top = (int) (AndroidUtilities.rectTmp2.centerY() - h / 2);
-                            final int bottom = (int) (AndroidUtilities.rectTmp2.centerY() + h / 2);
-                            AndroidUtilities.rectTmp2.top = top;
-                            AndroidUtilities.rectTmp2.bottom = bottom;
-                        }
-                    }
-                    AndroidUtilities.rectTmp2.offset(imageView.getLeft() + (int) imageView.getTranslationX() - startOffset, topOffset);
-                    imageView.backgroundThreadDrawHolder[threadIndex].setBounds(AndroidUtilities.rectTmp2);
-
-                    drawInBackgroundViews.add(imageView);
                 }
             }
 
-            private float getAspectRatio(ImageReceiver imageReceiver) {
-                if (imageReceiver == null) {
-                    return 1f;
-                }
-                RLottieDrawable rLottieDrawable = imageReceiver.getLottieAnimation();
-                if (rLottieDrawable != null && rLottieDrawable.getIntrinsicHeight() != 0) {
-                    return (float) rLottieDrawable.getIntrinsicWidth() / rLottieDrawable.getIntrinsicHeight();
-                }
-                AnimatedFileDrawable animatedDrawable = imageReceiver.getAnimation();
-                if (animatedDrawable != null && animatedDrawable.getIntrinsicHeight() != 0) {
-                    return (float) animatedDrawable.getIntrinsicWidth() / (float) animatedDrawable.getIntrinsicHeight();
-                }
-                Bitmap bitmap = imageReceiver.getBitmap();
-                if (bitmap != null) {
-                    return (float) bitmap.getWidth() / (float) bitmap.getHeight();
-                }
-                Drawable thumbDrawable = imageReceiver.getStaticThumb();
-                if (thumbDrawable != null && thumbDrawable.getIntrinsicHeight() != 0) {
-                    return (float) thumbDrawable.getIntrinsicWidth() / (float) thumbDrawable.getIntrinsicHeight();
-                }
-                return 1f;
-            }
-
-            @Override
-            public void drawInBackground(Canvas canvas) {
-                for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                    EmojiImageView imageView = drawInBackgroundViews.get(i);
-                    if (!imageView.notDraw) {
-                        if (imageView.drawable != null) {
-                            imageView.drawable.setColorFilter(whiteFilter);
-                        }
-                        imageView.imageReceiverToDraw.draw(canvas, imageView.backgroundThreadDrawHolder[threadIndex]);
-                    }
-                }
-            }
-
-            @Override
-            protected void drawInUiThread(Canvas canvas, float palpha) {
+            private void drawInUiThread(Canvas canvas, float palpha) {
                 if (imageViewEmojis != null) {
                     canvas.save();
                     canvas.translate(-startOffset, 0);
@@ -2428,18 +2303,6 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                     imageView.imageReceiver.draw(canvas);
                     canvas.restore();
                 }
-            }
-
-            @Override
-            public void onFrameReady() {
-                super.onFrameReady();
-                for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                    EmojiImageView imageView = drawInBackgroundViews.get(i);
-                    if (imageView.backgroundThreadDrawHolder[threadIndex] != null) {
-                        imageView.backgroundThreadDrawHolder[threadIndex].release();
-                    }
-                }
-                EmojiListView.this.invalidate();
             }
         }
 
@@ -3127,7 +2990,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 width = AndroidUtilities.dp(44);
                 height = AndroidUtilities.dp(36);
 
-                List<TLRPC.TL_availableReaction> availableReactions = MediaDataController.getInstance(currentAccount).getReactionsList();
+                List<TLGen_AvailableReaction> availableReactions = MediaDataController.getInstance(currentAccount).getReactionsList();
                 for (int i = 0; i < Math.min(availableReactions.size(), 8); i++) {
                     visibleReactions.add(ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(availableReactions.get(i)));
                 }

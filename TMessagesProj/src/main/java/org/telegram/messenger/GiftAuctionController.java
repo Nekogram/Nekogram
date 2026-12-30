@@ -11,9 +11,8 @@ import androidx.annotation.UiThread;
 
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_payments;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Gifts.AuctionBidSheet;
 import org.telegram.ui.Stars.StarsController;
 
@@ -78,8 +77,8 @@ public class GiftAuctionController extends BaseController {
             auction.resubscribe = null;
         }
 
-        final TL_payments.TL_getStarGiftAuctionState req = new TL_payments.TL_getStarGiftAuctionState();
-        final TL_stars.TL_inputStarGiftAuction inputStarGiftAuction = new TL_stars.TL_inputStarGiftAuction();
+        final TLMethod_payments_getStarGiftAuctionState req = new TLMethod_payments_getStarGiftAuctionState();
+        final TLGen_InputStarGiftAuction_inputStarGiftAuction inputStarGiftAuction = new TLGen_InputStarGiftAuction_inputStarGiftAuction();
         inputStarGiftAuction.gift_id = auction.giftId;
         req.auction = inputStarGiftAuction;
         req.version = auction.getVersion();
@@ -105,7 +104,7 @@ public class GiftAuctionController extends BaseController {
         });
     }
 
-    private void onGiftAuctionStateReceivedInternal(long giftId, TL_payments.TL_StarGiftAuctionState state) {
+    private void onGiftAuctionStateReceivedInternal(long giftId, TLGen_payments_StarGiftAuctionState state) {
         applyGiftAuctionStateAndPerformUpdate(state.gift, state.state, state.user_state);
 
         final AuctionInternal auction = auctions.get(giftId);
@@ -119,20 +118,20 @@ public class GiftAuctionController extends BaseController {
     }
 
 
-    public int requestGiftAuctionById(long giftId, Utilities.Callback2<TL_payments.TL_StarGiftAuctionState, TLRPC.TL_error> callback) {
-        TL_stars.TL_inputStarGiftAuction auction = new TL_stars.TL_inputStarGiftAuction();
+    public int requestGiftAuctionById(long giftId, Utilities.Callback2<TLGen_payments_StarGiftAuctionState, TLRPC.TL_error> callback) {
+        TLGen_InputStarGiftAuction_inputStarGiftAuction auction = new TLGen_InputStarGiftAuction_inputStarGiftAuction();
         auction.gift_id = giftId;
         return requestGiftAuctionInternal(auction, callback);
     }
 
-    public int requestGiftAuctionBySlug(String slug, Utilities.Callback2<TL_payments.TL_StarGiftAuctionState, TLRPC.TL_error> callback) {
-        TL_stars.TL_inputStarGiftAuctionSlug auction = new TL_stars.TL_inputStarGiftAuctionSlug();
+    public int requestGiftAuctionBySlug(String slug, Utilities.Callback2<TLGen_payments_StarGiftAuctionState, TLRPC.TL_error> callback) {
+        TLGen_InputStarGiftAuction_inputStarGiftAuctionSlug auction = new TLGen_InputStarGiftAuction_inputStarGiftAuctionSlug();
         auction.slug = slug;
         return requestGiftAuctionInternal(auction, callback);
     }
 
-    private int requestGiftAuctionInternal(TL_stars.InputStarGiftAuction auction, Utilities.Callback2<TL_payments.TL_StarGiftAuctionState, TLRPC.TL_error> callback) {
-        final TL_payments.TL_getStarGiftAuctionState req = new TL_payments.TL_getStarGiftAuctionState();
+    private int requestGiftAuctionInternal(TLGen_InputStarGiftAuction auction, Utilities.Callback2<TLGen_payments_StarGiftAuctionState, TLRPC.TL_error> callback) {
+        final TLMethod_payments_getStarGiftAuctionState req = new TLMethod_payments_getStarGiftAuctionState();
         req.auction = auction;
         req.version = 0;
 
@@ -161,8 +160,8 @@ public class GiftAuctionController extends BaseController {
 
     private final LongSparseArray<Boolean> upgrades = new LongSparseArray<>();
 
-    public void requestAuctionUpgrades(long giftId, Utilities.Callback<ArrayList<TL_stars.StarGiftAttribute>> callback) {
-        final TL_stars.getStarGiftUpgradeAttributes req = new TL_stars.getStarGiftUpgradeAttributes();
+    public void requestAuctionUpgrades(long giftId, Utilities.Callback<ArrayList<TLGen_StarGiftAttribute>> callback) {
+        final TLMethod_payments_getStarGiftUpgradeAttributes req = new TLMethod_payments_getStarGiftUpgradeAttributes();
         req.gift_id = giftId;
         getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (res != null) {
@@ -173,12 +172,12 @@ public class GiftAuctionController extends BaseController {
         });
     }
 
-    public static ArrayList<TL_stars.StarGiftAttribute> filterAttributes(ArrayList<TL_stars.StarGiftAttribute> attrs, boolean crafting) {
-        final ArrayList<TL_stars.StarGiftAttribute> result = new ArrayList<TL_stars.StarGiftAttribute>();
-        for (TL_stars.StarGiftAttribute attr : attrs) {
+    public static ArrayList<TLGen_StarGiftAttribute> filterAttributes(ArrayList<TLGen_StarGiftAttribute> attrs, boolean crafting) {
+        final ArrayList<TLGen_StarGiftAttribute> result = new ArrayList<TLGen_StarGiftAttribute>();
+        for (TLGen_StarGiftAttribute attr : attrs) {
             final boolean remove;
-            if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarity) {
-                remove = crafting && attr instanceof TL_stars.starGiftAttributeModel;
+            if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarity) {
+                remove = crafting && attr instanceof TLGen_StarGiftAttribute_starGiftAttributeModel;
             } else {
                 remove = !crafting;
             }
@@ -188,11 +187,11 @@ public class GiftAuctionController extends BaseController {
         return result;
     }
 
-    public static boolean hasAllAttributes(ArrayList<TL_stars.StarGiftAttribute> attrs) {
+    public static boolean hasAllAttributes(ArrayList<TLGen_StarGiftAttribute> attrs) {
         return (
-            findAttribute(attrs, TL_stars.starGiftAttributeModel.class) != null &&
-            findAttribute(attrs, TL_stars.starGiftAttributePattern.class) != null &&
-            findAttribute(attrs, TL_stars.starGiftAttributeBackdrop.class) != null
+            findAttribute(attrs, TLGen_StarGiftAttribute_starGiftAttributeModel.class) != null &&
+            findAttribute(attrs, TLGen_StarGiftAttribute_starGiftAttributePattern.class) != null &&
+            findAttribute(attrs, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class) != null
         );
     }
 
@@ -221,15 +220,15 @@ public class GiftAuctionController extends BaseController {
         auction.pendingBid = true;
 
 
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
-        final TLRPC.TL_inputInvoiceStarGiftAuctionBid invoice = new TLRPC.TL_inputInvoiceStarGiftAuctionBid();
+        final TLMethod_payments_getPaymentForm req = new TLMethod_payments_getPaymentForm();
+        final TLGen_InputInvoice_inputInvoiceStarGiftAuctionBid invoice = new TLGen_InputInvoice_inputInvoiceStarGiftAuctionBid();
         invoice.gift_id = giftId;
         invoice.bid_amount = amount;
         invoice.update_bid = hasBid;
 
         if (params != null)  {
             if (params.dialogId == 0) {
-                invoice.peer = new TLRPC.TL_inputPeerSelf();
+                invoice.peer = new TLGen_InputPeer_inputPeerSelf();
             } else {
                 invoice.peer = getMessagesController().getInputPeer(params.dialogId);
             }
@@ -237,7 +236,7 @@ public class GiftAuctionController extends BaseController {
             invoice.hide_name = params.hideName;
         } else if (!hasBid) {
             // default params
-            invoice.peer = new TLRPC.TL_inputPeerSelf();
+            invoice.peer = new TLGen_InputPeer_inputPeerSelf();
             invoice.hide_name = false;
         }
 
@@ -248,20 +247,20 @@ public class GiftAuctionController extends BaseController {
                 whenDone.run(false, err.text);
                 auction.pendingBid = false;
                 return;
-            } else if (!(res instanceof TLRPC.TL_payments_paymentFormStarGift)) {
+            } else if (!(res instanceof TLGen_payments_PaymentForm_paymentFormStarGift)) {
                 whenDone.run(false, "NO_PAYMENT_FORM");
                 auction.pendingBid = false;
                 return;
             }
 
-            final TLRPC.TL_payments_paymentFormStarGift form = (TLRPC.TL_payments_paymentFormStarGift) res;
-            TL_stars.TL_payments_sendStarsForm req2 = new TL_stars.TL_payments_sendStarsForm();
+            final TLGen_payments_PaymentForm_paymentFormStarGift form = (TLGen_payments_PaymentForm_paymentFormStarGift) res;
+            TLMethod_payments_sendStarsForm req2 = new TLMethod_payments_sendStarsForm();
             req2.form_id = form.form_id;
             req2.invoice = req.invoice;
             getConnectionsManager().sendRequestTyped(req2, AndroidUtilities::runOnUIThread, (res2, err2) -> {
                 auction.pendingBid = false;
-                if (res2 instanceof TLRPC.TL_payments_paymentResult) {
-                    final TLRPC.TL_payments_paymentResult paymentResult = (TLRPC.TL_payments_paymentResult) res2;
+                if (res2 instanceof TLGen_payments_PaymentResult_paymentResult) {
+                    final TLGen_payments_PaymentResult_paymentResult paymentResult = (TLGen_payments_PaymentResult_paymentResult) res2;
                     Utilities.stageQueue.postRunnable(() -> {
                         MessagesController.getInstance(currentAccount).processUpdates(paymentResult.updates, false);
                     });
@@ -307,7 +306,7 @@ public class GiftAuctionController extends BaseController {
     }
 
     public void requestUserAuctions() {
-        final TL_payments.TL_getStarGiftActiveAuctions req = new TL_payments.TL_getStarGiftActiveAuctions();
+        final TLMethod_payments_getStarGiftActiveAuctions req = new TLMethod_payments_getStarGiftActiveAuctions();
         req.hash = calculateUserAuctionsHash();
 
         getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) ->{
@@ -315,22 +314,22 @@ public class GiftAuctionController extends BaseController {
                 return;
             }
 
-            if (res instanceof TL_payments.TL_starGiftActiveAuctions) {
-                TL_payments.TL_starGiftActiveAuctions activeAuctions = (TL_payments.TL_starGiftActiveAuctions) res;
+            if (res instanceof TLGen_payments_StarGiftActiveAuctions_starGiftActiveAuctions) {
+                TLGen_payments_StarGiftActiveAuctions_starGiftActiveAuctions activeAuctions = (TLGen_payments_StarGiftActiveAuctions_starGiftActiveAuctions) res;
                 getMessagesController().putUsers(activeAuctions.users, false);
                 getMessagesController().putChats(activeAuctions.chats, false);
 
-                for (TL_stars.TL_StarGiftActiveAuctionState state : activeAuctions.auctions) {
+                for (TLGen_StarGiftActiveAuctionState state : activeAuctions.auctions) {
                     applyGiftAuctionStateAndPerformUpdate(state.gift, state.state, state.user_state);
                 }
 
-            } else if (res instanceof TL_payments.TL_starGiftActiveAuctionsNotModified) {
+            } else if (res instanceof TLGen_payments_StarGiftActiveAuctions_starGiftActiveAuctionsNotModified) {
 
             }
         });
     }
 
-    public void getOrRequestAcquiredGifts(long giftId, Utilities.Callback<List<TL_stars.TL_StarGiftAuctionAcquiredGift>> callback) {
+    public void getOrRequestAcquiredGifts(long giftId, Utilities.Callback<List<TLGen_StarGiftAuctionAcquiredGift>> callback) {
         final AuctionInternal auction = auctions.get(giftId);
         if (auction == null || auction.internalState == null) {
             callback.run(null);
@@ -338,7 +337,7 @@ public class GiftAuctionController extends BaseController {
         }
 
         if (auction.acquiredGifts == null || auction.internalState.auctionUserState.acquired_count != auction.acquiredGifts.size()) {
-            TL_payments.TL_getStarGiftAuctionAcquiredGifts req = new TL_payments.TL_getStarGiftAuctionAcquiredGifts();
+            TLMethod_payments_getStarGiftAuctionAcquiredGifts req = new TLMethod_payments_getStarGiftAuctionAcquiredGifts();
             req.gift_id = giftId;
 
             getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
@@ -375,7 +374,7 @@ public class GiftAuctionController extends BaseController {
     /* * */
 
     @UiThread
-    public void processUpdate(TL_update.TL_updateStarGiftAuctionState update) {
+    public void processUpdate(TLGen_Update_updateStarGiftAuctionState update) {
         final AuctionInternal auction = auctions.get(update.gift_id);
         if (auction == null || auction.internalState == null) {
             return;
@@ -389,7 +388,7 @@ public class GiftAuctionController extends BaseController {
     }
 
     @UiThread
-    public void processUpdate(TL_update.TL_updateStarGiftAuctionUserState update) {
+    public void processUpdate(TLGen_Update_updateStarGiftAuctionUserState update) {
         final AuctionInternal auction = auctions.get(update.gift_id);
         if (auction == null || auction.internalState == null) {
             return;
@@ -403,8 +402,8 @@ public class GiftAuctionController extends BaseController {
     }
 
     private void applyGiftAuctionStateAndPerformUpdate(TL_stars.StarGift gift,
-                                                       TL_stars.StarGiftAuctionState state,
-                                                       TL_stars.TL_StarGiftAuctionUserState user_state) {
+                                                       TLGen_StarGiftAuctionState state,
+                                                       TLGen_StarGiftAuctionUserState user_state) {
         final AuctionInternal auction = getOrCreateAuction(gift.id);
 
         boolean changed = false;
@@ -495,13 +494,13 @@ public class GiftAuctionController extends BaseController {
         public final long giftId;
 
         private Auction internalState;
-        private @Nullable ArrayList<TL_stars.StarGiftAttribute> previewAttributes;
+        private @Nullable ArrayList<TLGen_StarGiftAttribute> previewAttributes;
 
         private @Nullable Runnable resubscribe;
         private boolean subscription;
         private boolean pendingBid;
 
-        private @Nullable ArrayList<TL_stars.TL_StarGiftAuctionAcquiredGift> acquiredGifts;
+        private @Nullable ArrayList<TLGen_StarGiftAuctionAcquiredGift> acquiredGifts;
 
         private AuctionInternal(long giftId) {
             this.giftId = giftId;
@@ -556,18 +555,18 @@ public class GiftAuctionController extends BaseController {
         public final String giftAuctionSlug;
 
         public @NonNull TL_stars.StarGift gift;
-        public @NonNull TL_stars.StarGiftAuctionState auctionState;
-        public @NonNull TL_stars.TL_StarGiftAuctionUserState auctionUserState;
+        public @NonNull TLGen_StarGiftAuctionState auctionState;
+        public @NonNull TLGen_StarGiftAuctionUserState auctionUserState;
 
-        public @Nullable TL_stars.TL_starGiftAuctionState auctionStateActive;
-        public @Nullable TL_stars.TL_starGiftAuctionStateFinished auctionStateFinished;
-        public @Nullable ArrayList<TL_stars.StarGiftAttribute> previewAttributes;
+        public @Nullable TLGen_StarGiftAuctionState_starGiftAuctionState auctionStateActive;
+        public @Nullable TLGen_StarGiftAuctionState_starGiftAuctionStateFinished auctionStateFinished;
+        public @Nullable ArrayList<TLGen_StarGiftAttribute> previewAttributes;
 
         private Auction(
                 final int currentAccount,
                 @NonNull TL_stars.StarGift gift,
-                @NonNull TL_stars.StarGiftAuctionState auctionState,
-                @NonNull TL_stars.TL_StarGiftAuctionUserState auctionUserState) {
+                @NonNull TLGen_StarGiftAuctionState auctionState,
+                @NonNull TLGen_StarGiftAuctionUserState auctionUserState) {
 
             this.currentAccount = currentAccount;
             this.gift = gift;
@@ -651,7 +650,7 @@ public class GiftAuctionController extends BaseController {
                 return getMinimumBid();
             }
 
-            for (TL_stars.TL_AuctionBidLevel level : auctionStateActive.bid_levels) {
+            for (TLGen_AuctionBidLevel level : auctionStateActive.bid_levels) {
                 if (place <= level.pos) {
                     return level.amount;
                 }
@@ -669,7 +668,7 @@ public class GiftAuctionController extends BaseController {
             }
 
             int lastPos = 0;
-            for (TL_stars.TL_AuctionBidLevel level : auctionStateActive.bid_levels) {
+            for (TLGen_AuctionBidLevel level : auctionStateActive.bid_levels) {
                 if (bidAmount > level.amount || bidAmount == level.amount && bidDate <= level.date) {
                     return level.pos;
                 }
@@ -700,9 +699,9 @@ public class GiftAuctionController extends BaseController {
             return true;
         }
 
-        private boolean applyAuctionState(@NonNull TL_stars.StarGiftAuctionState state) {
-            if (state instanceof TL_stars.TL_starGiftAuctionState) {
-                final TL_stars.TL_starGiftAuctionState updatedState = (TL_stars.TL_starGiftAuctionState) state;
+        private boolean applyAuctionState(@NonNull TLGen_StarGiftAuctionState state) {
+            if (state instanceof TLGen_StarGiftAuctionState_starGiftAuctionState) {
+                final TLGen_StarGiftAuctionState_starGiftAuctionState updatedState = (TLGen_StarGiftAuctionState_starGiftAuctionState) state;
                 final int currentVersion = getVersion();
                 if (updatedState.version > currentVersion) {
                     auctionState = state;
@@ -710,17 +709,17 @@ public class GiftAuctionController extends BaseController {
                     onUpdateUserOrAuctionState();
                     return true;
                 }
-            } else if (state instanceof TL_stars.TL_starGiftAuctionStateFinished) {
+            } else if (state instanceof TLGen_StarGiftAuctionState_starGiftAuctionStateFinished) {
                 if (!isFinished()) {
                     auctionState = state;
-                    auctionStateFinished = (TL_stars.TL_starGiftAuctionStateFinished) state;
+                    auctionStateFinished = (TLGen_StarGiftAuctionState_starGiftAuctionStateFinished) state;
                     return true;
                 }
             }
             return false;
         }
 
-        private boolean applyUserState(@NonNull TL_stars.TL_StarGiftAuctionUserState state) {
+        private boolean applyUserState(@NonNull TLGen_StarGiftAuctionUserState state) {
             auctionUserState = state;
             onUpdateUserOrAuctionState();
             return true;

@@ -21,6 +21,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BottomSheetLayouted;
@@ -73,6 +74,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
     private final Runnable deadlineCheck = this::checkDeadline;
 
     private int notEnoughResId = R.string.GiftOnchainNotEnoughForFee;
+    private Runnable onQueued;
     private Runnable onSent;
     private Utilities.Callback<Boolean> onCompleted;
     private Runnable onBroadcast;
@@ -107,7 +109,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
                     return false;
                 }
             };
-            final boolean hasBackdrop = org.telegram.ui.Stars.StarsController.findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class) != null;
+            final boolean hasBackdrop = org.telegram.ui.Stars.StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class) != null;
             giftCell.setStarsGift(gift, false, false, false, hasBackdrop, false);
             giftCell.setImageSize(dp(90));
             giftCell.hidePrice();
@@ -126,6 +128,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         layout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 32, 8, 32, 0));
 
         tableView = new TableView(context, resourcesProvider);
+        tableView.setMaxTitleWidth(.4f);
         layout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, pad + 14, 18, pad + 14, 0));
 
         noteView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
@@ -266,6 +269,12 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         return BulletinFactory.of(bulletinContainer, resourcesProvider);
     }
 
+    /** Runs when the wallet begins to send, before it signs: from here on the payment may go through. */
+    public OnchainGiftConfirmSheet setOnQueued(Runnable onQueued) {
+        this.onQueued = onQueued;
+        return this;
+    }
+
     private Utilities.Callback<Utilities.Callback<GramWallet.PreparedMessage>> beforeSend;
     private boolean checkedBeforeSend;
 
@@ -375,6 +384,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             // queued, not signed yet: the sheet stays with its button loading until the server takes the signed
             // message, so a send that fails before that is told here and can be tried again
             queued = true;
+            if (onQueued != null) onQueued.run();
         }, success -> {
             if (queued) {
                 if (!success) {

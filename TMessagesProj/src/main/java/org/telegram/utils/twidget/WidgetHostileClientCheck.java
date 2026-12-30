@@ -260,7 +260,7 @@ final class WidgetHostileClientCheck {
         report("JSON nested 100,000 deep", t, true);
         // What org.json reads and JSON has not: a quote in a comment, or a '…' string, hid the nesting from a count
         // that knows only "…" strings. A storage commit of this kind was parsed on the UI thread.
-        String[] hidden = {"#\"\n", "//\"\n", "/*\"*/", "{'a':'\"',\"b\":", "['\\'', \"\", "};
+        String[] hidden = {"#\"\n", "//\"\n", "/*\"*/", "{'a':'\"',\"b\":", "['\\'', \"\", ", "[x\",", "{a=>\"' \",b:"};
         Tally lenient = new Tally();
         for (String prefix : hidden) {
             byte[] commit = (prefix + "{\"area\":\"local\",\"values\":{\"k\":" + deep + "}}").getBytes();

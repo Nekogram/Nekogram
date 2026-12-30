@@ -1,13 +1,12 @@
-// [VOICE-LIVE] A read-only tap on the voice recorder's PCM (both recorder paths: MediaController's AudioRecord loop and
-// AudioRecorderV2's AudioCapture). The live transcript (org.telegram.ui.VoiceLive) listens here instead of opening a second
-// microphone. No sink = one volatile read per chunk, nothing else.
+// [VOICE-LIVE] A read-only tap on the voice recorder's PCM (AudioRecorderV2's AudioCapture). The live transcript
+// (org.telegram.ui.VoiceLive) listens here instead of opening a second microphone. No sink = one volatile read per
+// chunk, nothing else.
 package org.telegram.messenger;
 
 import java.nio.ByteBuffer;
 
 public final class VoiceLiveTap {
 
-    public static final int SOURCE_LEGACY = 1;
     public static final int SOURCE_V2 = 2;
 
     public interface Sink {

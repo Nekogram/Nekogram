@@ -4,7 +4,6 @@ import static org.telegram.messenger.LocaleController.formatPluralString;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.web.AddressBarList.getLink;
 
-import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
@@ -14,8 +13,6 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -23,20 +20,18 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
-import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
-import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.NumberTextView;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.StickerEmptyView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -60,7 +55,6 @@ public class BookmarksFragment extends UniversalFragment {
     private ActionBarMenuItem gotoItem;
     private String query;
 
-    private NumberTextView selectedCount;
     public HashSet<Integer> selected = new HashSet<>();
 
     public boolean isSelected(MessageObject msg) {
@@ -129,7 +123,7 @@ public class BookmarksFragment extends UniversalFragment {
                     searchList.delete(new ArrayList<>(ids));
                 }
                 selected.clear();
-                actionBar.hideActionMode();
+                simpleActionBar.hideActionMode();
                 listView.adapter.update(true);
             })
             .setNegativeButton(getString(R.string.Cancel), null)
@@ -160,29 +154,33 @@ public class BookmarksFragment extends UniversalFragment {
     }
 
     @Override
-    public View createView(Context context) {
-        fragmentView = super.createView(context);
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
 
-        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite, getResourceProvider());
-        actionBar.setActionModeColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        ThemeBind.actionBarTitleColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-        ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_actionBarActionModeDefaultSelector, getResourceProvider(), false);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider(), false);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider(), true);
-        actionBar.setCastShadows(true);
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
+    public View createView(Context context) {
+        setHasOwnBackground(true);
+        fragmentView = super.createView(context);
+        ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray, getResourceProvider());
+        listView.setSections();
+
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    if (actionBar.isActionModeShowed()) {
-                        actionBar.hideActionMode();
-                        selected.clear();
-                        AndroidUtilities.forEachViews(listView, child -> {
-                            if (child instanceof AddressBarList.BookmarkView) {
-                                ((AddressBarList.BookmarkView) child).setChecked(false);
-                            }
-                        });
+                    if (simpleActionBar.isActionModeShowed()) {
+                        clearSelection();
                     } else {
                         finishFragment();
                     }
@@ -194,19 +192,11 @@ public class BookmarksFragment extends UniversalFragment {
             }
         });
 
-        final ActionBarMenu actionMode = actionBar.createActionMode();
-
-        selectedCount = new NumberTextView(actionMode.getContext());
-        selectedCount.setTextSize(18);
-        selectedCount.setTypeface(AndroidUtilities.bold());
-        selectedCount.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-        selectedCount.setOnTouchListener((v, event) -> true);
-        actionMode.addView(selectedCount, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 65, 0, 0, 0));
-
+        final SimpleActionBarMenu actionMode = simpleActionBar.createActionMode();
         gotoItem = actionMode.addItemWithWidth(R.id.menu_link, R.drawable.msg_message, AndroidUtilities.dp(54), getString(R.string.AccDescrGoToMessage));
         actionMode.addItemWithWidth(R.id.menu_delete, R.drawable.msg_delete, AndroidUtilities.dp(54), getString(R.string.Delete));
 
-        searchItem = actionBar.createMenu().addItem(0, R.drawable.outline_header_search, getResourceProvider()).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+        searchItem = simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, getResourceProvider()).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
             @Override
             public void onSearchExpand() {}
 
@@ -258,10 +248,6 @@ public class BookmarksFragment extends UniversalFragment {
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
         searchItem.setContentDescription(getString(R.string.Search));
-        EditTextBoldCursor editText = searchItem.getSearchField();
-        ThemeBind.textColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-        ThemeBind.hintTextColor(editText, Theme.key_player_time, getResourceProvider());
-        ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
 
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -336,7 +322,7 @@ public class BookmarksFragment extends UniversalFragment {
                 addedUrls.add(url);
                 final String domain = AndroidUtilities.getHostAuthority(url, true);
                 final WebMetadataCache.WebMetadata meta = WebMetadataCache.getInstance().get(domain);
-                final TLRPC.WebPage webpage = msg != null && msg.messageOwner != null && msg.messageOwner.media != null ? msg.messageOwner.media.webpage : null;
+                final TLGen_WebPage webpage = msg != null && msg.messageOwner != null && msg.messageOwner.media != null ? msg.messageOwner.media.webpage : null;
                 final String sitename = webpage != null && !TextUtils.isEmpty(webpage.site_name) ? webpage.site_name : (meta == null || TextUtils.isEmpty(meta.sitename) ? null : meta.sitename);
                 final String title = webpage != null && !TextUtils.isEmpty(webpage.title) ? webpage.title : null;
                 if (!matches(domain, query) && !matches(sitename, query) && !matches(title, query)) {
@@ -376,13 +362,34 @@ public class BookmarksFragment extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.instanceOf(AddressBarList.BookmarkView.Factory.class)) {
-            if (actionBar.isActionModeShowed()) {
+            if (simpleActionBar.isActionModeShowed()) {
                 clickSelect(item, view);
             } else {
                 finishFragment();
                 whenClicked.run(getLink((MessageObject) item.object2));
             }
         }
+    }
+
+    private void clearSelection() {
+        simpleActionBar.hideActionMode();
+        selected.clear();
+        AndroidUtilities.forEachViews(listView, child -> {
+            if (child instanceof AddressBarList.BookmarkView) {
+                ((AddressBarList.BookmarkView) child).setChecked(false);
+            }
+        });
+    }
+
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (simpleActionBar != null && simpleActionBar.isActionModeShowed()) {
+            if (invoked) {
+                clearSelection();
+            }
+            return false;
+        }
+        return super.onBackPressed(invoked);
     }
 
     public void clickSelect(UItem item, View view) {
@@ -395,11 +402,11 @@ public class BookmarksFragment extends UniversalFragment {
             setSelected(msg, true);
             cell.setChecked(true);
         }
-        selectedCount.setNumber(selected.size(), true);
+        simpleActionBar.setActionModeCount(selected.size(), simpleActionBar.isActionModeShowed());
         if (selected.isEmpty()) {
-            actionBar.hideActionMode();
+            simpleActionBar.hideActionMode();
         } else {
-            actionBar.showActionMode();
+            simpleActionBar.showActionMode();
         }
         AndroidUtilities.updateViewShow(gotoItem, selected.size() == 1, true, true);
     }
@@ -411,11 +418,6 @@ public class BookmarksFragment extends UniversalFragment {
             return true;
         }
         return false;
-    }
-
-    @Override
-    public boolean isLightStatusBar() {
-        return AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite)) > .721f;
     }
 
     private void updateWithOffset() {
@@ -432,25 +434,6 @@ public class BookmarksFragment extends UniversalFragment {
             listView.layoutManager.scrollToPositionWithOffset(position, offset);
         } else {
             listView.layoutManager.scrollToPositionWithOffset(0, 0);
-        }
-    }
-
-
-    @Override
-    public void onThemeColorsChanged() {
-        try {
-            super.onThemeColorsChanged();
-            if (actionBar != null) {
-                actionBar.setActionModeColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-            }
-            if (selectedCount != null) {
-                selectedCount.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-            }
-            if (searchItem != null && searchItem.getSearchField() != null) {
-                searchItem.getSearchField().setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
     }
 }

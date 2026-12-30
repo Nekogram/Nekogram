@@ -1,0 +1,41 @@
+Subject: Bound the MOV sample counts no table lists by the input size
+
+Not upstream as of master f2cd33c924. An stsz atom with one size for all
+samples declares their count without listing them, and the index of
+audio chunks is sized by the samples per chunk of an stsc entry, so a
+file of a few hundred bytes declared tens of millions of them and
+mov_build_index() allocated gigabytes. A sample takes at least a byte of
+the input, as mov_read_trun() already assumes, so both counts are cut to
+the size of the input. Tracks of other files, which enable_drefs allows,
+are left alone.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 08341ec..8d4f61d 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -5009,8 +5009,15 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
+     unsigned int stps_index = 0;
+     unsigned int i, j;
+     uint64_t stream_size = 0;
++    // other files, which enable_drefs allows, may hold more than this one
++    const int64_t input_size = mov->enable_drefs ? 0 : avio_size(mov->fc->pb);
++    int ret;
++
++    // samples of one size have no table, so only the input bounds them
++    if (input_size > 0 && sc->stsz_sample_size && sc->sample_count > input_size)
++        sc->sample_count = input_size;
+ 
+-    int ret = build_open_gop_key_points(st);
++    ret = build_open_gop_key_points(st);
+     if (ret < 0)
+         return;
+ 
+@@ -5223,6 +5230,8 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
+         }
+ 
+         av_log(mov->fc, AV_LOG_TRACE, "chunk count %u\n", total);
++        if (input_size > 0 && total > input_size)
++            total = input_size;
+         if (total >= UINT_MAX / sizeof(*sti->index_entries) - sti->nb_index_entries)
+             return;
+         if (av_reallocp_array(&sti->index_entries,

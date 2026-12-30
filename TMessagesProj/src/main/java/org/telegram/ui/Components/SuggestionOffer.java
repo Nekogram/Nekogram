@@ -20,7 +20,9 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -52,13 +54,16 @@ public class SuggestionOffer {
 
     public int height;
     public int width;
+    private final ServiceFill serviceFill;
 
-    public SuggestionOffer(int currentAccount, View cell, Theme.ResourcesProvider resourcesProvider) {
+    /** Fills with the service fill of the cell that draws it. */
+    public SuggestionOffer(int currentAccount, View cell, Theme.ResourcesProvider resourcesProvider, ServiceFill serviceFill) {
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = serviceFill;
     }
 
     public void update(MessageObject messageObject) {
-        final TLRPC.SuggestedPost suggestedPost = messageObject != null && messageObject.messageOwner != null ? messageObject.messageOwner.suggested_post : null;
+        final TLGen_SuggestedPost suggestedPost = messageObject != null && messageObject.messageOwner != null ? messageObject.messageOwner.suggested_post : null;
         if (suggestedPost == null) {
             return;
         }
@@ -185,18 +190,7 @@ public class SuggestionOffer {
         canvas.save();
         canvas.translate(sideMenuWidth / 2f, top);
 
-        final Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-        int oldAlpha = backgroundPaint.getAlpha();
-        backgroundPaint.setAlpha((int) (oldAlpha * alpha * bgAlpha));
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(15), dp(15), backgroundPaint);
-        backgroundPaint.setAlpha(oldAlpha);
-        if (resourcesProvider == null ? Theme.hasGradientService() : resourcesProvider.hasGradientService()) {
-            final Paint darkenPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider);
-            oldAlpha = darkenPaint.getAlpha();
-            darkenPaint.setAlpha((int) (oldAlpha * alpha * bgAlpha));
-            canvas.drawRect(AndroidUtilities.rectTmp, darkenPaint);
-            darkenPaint.setAlpha(oldAlpha);
-        }
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(15), dp(15), serviceFill.getPaint(ServiceType.ACTION, alpha * bgAlpha));
 
         int y = dp(PADDING_V);
         if (title != null) {

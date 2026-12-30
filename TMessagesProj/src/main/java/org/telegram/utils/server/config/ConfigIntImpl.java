@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.function.IntSupplier;
 
@@ -39,12 +39,12 @@ final class ConfigIntImpl extends ConfigEntry implements ConfigInt {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
         final double number;
-        if (json instanceof TLRPC.TL_jsonNumber) {
-            number = ((TLRPC.TL_jsonNumber) json).value;
-        } else if (valueForTrue != null && json instanceof TLRPC.TL_jsonBool) {
-            number = ((TLRPC.TL_jsonBool) json).value ? valueForTrue : 0;
+        if (json instanceof TLGen_JSONValue_jsonNumber) {
+            number = ((TLGen_JSONValue_jsonNumber) json).value;
+        } else if (valueForTrue != null && json instanceof TLGen_JSONValue_jsonBool) {
+            number = ((TLGen_JSONValue_jsonBool) json).value ? valueForTrue : 0;
         } else if (valueForTrue != null) {
             // a key the server sends either way: any other type counts as absent
             return applyAbsent(editor);

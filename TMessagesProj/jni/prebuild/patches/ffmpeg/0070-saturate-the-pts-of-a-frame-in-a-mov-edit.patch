@@ -1,0 +1,27 @@
+Subject: Saturate the pts of a frame in a MOV edit
+From: Kacper Michajłow <kasper93@gmail.com>
+Date: Sat, 5 Dec 2026 01:52:08 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/f22845804beb63788c67c435e6b34713ef8c4a12
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. The presentation time used for the smallest one of
+the track was added without a check.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index f8998b6..c99a1e6 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -4783,10 +4783,11 @@ static void mov_fix_index(MOVContext *mov, AVStream *st)
+                     }
+                 }
+             } else {
++                int64_t pts = av_sat_add64(edit_list_dts_counter, curr_ctts + msc->dts_shift);
+                 if (msc->min_corrected_pts < 0) {
+-                    msc->min_corrected_pts = edit_list_dts_counter + curr_ctts + msc->dts_shift;
++                    msc->min_corrected_pts = pts;
+                 } else {
+-                    msc->min_corrected_pts = FFMIN(msc->min_corrected_pts, edit_list_dts_counter + curr_ctts + msc->dts_shift);
++                    msc->min_corrected_pts = FFMIN(msc->min_corrected_pts, pts);
+                 }
+                 if (edit_list_start_encountered == 0) {
+                     edit_list_start_encountered = 1;

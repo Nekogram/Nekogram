@@ -11,9 +11,9 @@ import org.telegram.schemetests.tgnet.TlrpcLayer
  * The layer under test is TLRPC.LAYER, so switching the app's layer switches the tests with it.
  *
  * Build order, one way only:
- *   tgnet sources + tlscheme  ->  generateSchemeTests  ->  compile androidTest (hand-written + generated)
+ *   tgnet sources (+ generateTlMethods of TMessagesProj) + tlscheme  ->  generateSchemeTests  ->  compile androidTest (hand-written + generated)
  * The hand-written androidTest code is layered too: runtime (TlGen_Object, BaseSchemeTest, SchemeCase)
- * <- generated models and SchemeCases <- entry points (SchemeTest, NativeSchemeTest).
+ * <- generated models and SchemeCases <- entry points (SchemeTest).
  */
 class SchemeTestsPlugin : Plugin<Project> {
 
@@ -28,7 +28,9 @@ class SchemeTestsPlugin : Plugin<Project> {
             tgnetSources.from(
                 project.fileTree(tgnetDir.resolve("tl")) { include("**/*.java") },
                 tgnetDir.resolve("TLRPC.java"),
-                project.rootProject.file("TMessagesProj_AppStandalone/src/main/java/org/telegram/tgnet/TL_smsjobs.java"),
+                // resolved lazily: the other project can be configured after this one
+                project.files(project.provider { project.rootProject.project(":TMessagesProj").tasks.named("generateTlMethods") })
+                    .asFileTree.matching { include("**/TLGen_*.java") },
             )
             notLinkedReport.set(project.layout.projectDirectory.file("not_linked_classes.txt"))
         }

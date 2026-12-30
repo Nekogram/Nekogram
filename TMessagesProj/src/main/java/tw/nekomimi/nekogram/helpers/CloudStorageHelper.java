@@ -8,8 +8,8 @@ import com.google.gson.reflect.TypeToken;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.TLGen_DataJSON;
+import org.telegram.tlgen.TLMethod_bots_invokeWebViewCustomMethod;
 
 import java.lang.reflect.Type;
 import java.util.HashMap;
@@ -61,20 +61,20 @@ public class CloudStorageHelper extends AccountInstance {
             }
             return;
         }
-        var req = new TL_bots.invokeWebViewCustomMethod();
+        var req = new TLMethod_bots_invokeWebViewCustomMethod();
         req.bot = getMessagesController().getInputUser(user);
         req.custom_method = method;
-        req.params = new TLRPC.TL_dataJSON();
+        req.params = new TLGen_DataJSON();
         req.params.data = data;
-        getConnectionsManager().sendRequest(req, (res, error) -> AndroidUtilities.runOnUIThread(() -> {
+        getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
             if (error != null) {
                 callback.accept(null, error.text);
-            } else if (res instanceof TLRPC.TL_dataJSON dataJSON) {
+            } else if (res instanceof TLGen_DataJSON dataJSON) {
                 callback.accept(dataJSON.data, null);
             } else {
                 callback.accept(null, null);
             }
-        }));
+        });
     }
 
     public void setItem(String key, String value, @NonNull BiConsumer<String, String> callback) {

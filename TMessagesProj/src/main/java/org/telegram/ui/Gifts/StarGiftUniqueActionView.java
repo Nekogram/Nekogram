@@ -70,17 +70,6 @@ public class StarGiftUniqueActionView extends View {
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        int backgroundHeight = 0;
-        if (getParent() instanceof View) {
-            backgroundHeight = ((View) getParent()).getHeight();
-        }
-
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, 0, getY());
-        } else {
-            Theme.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, 0, getY());
-        }
-
         final int layoutW = (int) layout.getWidth();
         layoutX = (getWidth() - layoutW) / 2f;
 

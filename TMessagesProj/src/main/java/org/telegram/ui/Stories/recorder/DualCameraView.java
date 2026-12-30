@@ -31,7 +31,7 @@ import org.telegram.messenger.camera.CameraSession;
 import org.telegram.messenger.camera.CameraSessionWrapper;
 import org.telegram.messenger.camera.CameraView;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.util.Arrays;
@@ -138,14 +138,14 @@ public class DualCameraView extends CameraView {
         final boolean vendor = DualCameraView.dualAvailableDefault(ApplicationLoader.applicationContext, false);
         if (MessagesController.getInstance(UserConfig.selectedAccount).config.collectDeviceStats.get()) {
             try {
-                TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-                TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
+                TLMethod_help_saveAppLog req = new TLMethod_help_saveAppLog();
+                TLGen_InputAppEvent event = new TLGen_InputAppEvent();
                 event.time = ConnectionsManager.getInstance(UserConfig.selectedAccount).getCurrentTime();
                 event.type = "android_dual_camera";
-                TLRPC.TL_jsonObject obj = new TLRPC.TL_jsonObject();
-                TLRPC.TL_jsonObjectValue kv = new TLRPC.TL_jsonObjectValue();
+                TLGen_JSONValue_jsonObject obj = new TLGen_JSONValue_jsonObject();
+                TLGen_JSONObjectValue kv = new TLGen_JSONObjectValue();
                 kv.key = "device";
-                TLRPC.TL_jsonString str = new TLRPC.TL_jsonString();
+                TLGen_JSONValue_jsonString str = new TLGen_JSONValue_jsonString();
                 str.value = "" + Build.MANUFACTURER + Build.MODEL;
                 kv.value = str;
                 obj.value.add(kv);

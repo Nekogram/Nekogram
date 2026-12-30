@@ -24,6 +24,7 @@ import android.widget.RemoteViewsService;
 import androidx.collection.LongSparseArray;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
@@ -48,7 +49,7 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
     private AccountInstance accountInstance;
     private Paint roundPaint;
     private RectF bitmapRect;
-    private LongSparseArray<TLRPC.Dialog> dialogs = new LongSparseArray<>();
+    private LongSparseArray<TLGen_Dialog> dialogs = new LongSparseArray<>();
     private LongSparseArray<MessageObject> messageObjects = new LongSparseArray<>();
     private boolean deleted;
 
@@ -100,8 +101,8 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
         String name = "";
 
         TLRPC.FileLocation photoPath = null;
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         if (DialogObject.isUserDialog(id)) {
             user = accountInstance.getMessagesController().getUser(id);
             if (user != null) {
@@ -123,7 +124,7 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
             if (chat != null) {
                 if (ChatObject.isMonoForum(chat)) {
                     name = ForumUtilities.getMonoForumTitle(accountInstance.getCurrentAccount(), chat);
-                    TLRPC.Chat mfChat = accountInstance.getMessagesController().getChat(chat.linked_monoforum_id);
+                    TLGen_Chat mfChat = accountInstance.getMessagesController().getChat(chat.linked_monoforum_id);
                     if (mfChat != null) {
                         if (mfChat.photo != null && mfChat.photo.photo_small != null && mfChat.photo.photo_small.volume_id != 0 && mfChat.photo.photo_small.local_id != 0) {
                             photoPath = mfChat.photo.photo_small;
@@ -187,10 +188,10 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
         }
 
         MessageObject message = messageObjects.get(id);
-        TLRPC.Dialog dialog = dialogs.get(id);
+        TLGen_Dialog dialog = dialogs.get(id);
         if (message != null) {
-            TLRPC.User fromUser = null;
-            TLRPC.Chat fromChat = null;
+            TLGen_User fromUser = null;
+            TLGen_Chat fromChat = null;
             long fromId = message.getFromChatId();
             if (DialogObject.isUserDialog(fromId)) {
                 fromUser = accountInstance.getMessagesController().getUser(fromId);
@@ -201,8 +202,8 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
             CharSequence messageNameString;
             int textColor = mContext.getResources().getColor(R.color.widget_text);
             if (message.messageOwner instanceof TLRPC.TL_messageService) {
-                if (ChatObject.isChannel(chat) && (message.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear ||
-                        message.messageOwner.action instanceof TLRPC.TL_messageActionChannelMigrateFrom)) {
+                if (ChatObject.isChannel(chat) && (message.messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear ||
+                        message.messageOwner.action instanceof TLGen_MessageAction_messageActionChannelMigrateFrom)) {
                     messageString = "";
                 } else {
                     messageString = message.messageText;
@@ -387,15 +388,15 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
         if (accountInstance == null || !accountInstance.getUserConfig().isClientActivated()) {
             return;
         }
-        ArrayList<TLRPC.User> users = new ArrayList<>();
-        ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        ArrayList<TLGen_User> users = new ArrayList<>();
+        ArrayList<TLGen_Chat> chats = new ArrayList<>();
         LongSparseArray<TLRPC.Message> messages = new LongSparseArray<>();
         accountInstance.getMessagesStorage().getWidgetDialogs(appWidgetId, 0, dids, dialogs, messages, users, chats);
         accountInstance.getMessagesController().putUsers(users, true);
         accountInstance.getMessagesController().putChats(chats, true);
         messageObjects.clear();
         for (int a = 0, N = messages.size(); a < N; a++) {
-            MessageObject messageObject = new MessageObject(accountInstance.getCurrentAccount(), messages.valueAt(a), (LongSparseArray<TLRPC.User>) null, null, false, true);
+            MessageObject messageObject = new MessageObject(accountInstance.getCurrentAccount(), messages.valueAt(a), (LongSparseArray<TLGen_User>) null, null, false, true);
             messageObjects.put(messages.keyAt(a), messageObject);
         }
     }

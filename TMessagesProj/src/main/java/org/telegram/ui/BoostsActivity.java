@@ -42,6 +42,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -101,7 +102,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
     private final long dialogId;
     int currentAccount = UserConfig.selectedAccount;
 
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_premium_BoostsStatus boostsStatus;
     private ChannelBoostsController.CanApplyBoost canApplyBoost;
     private ScrollSlidingTextTabStrip boostsTabs;
 
@@ -115,7 +116,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
     private int selectedTab = TAB_BOOSTS;
     private LimitPreviewView limitPreviewView;
 
-    public void setBoostsStatus(TL_stories.TL_premium_boostsStatus boostsStatus) {
+    public void setBoostsStatus(TLGen_premium_BoostsStatus boostsStatus) {
         this.boostsStatus = boostsStatus;
         loadCanApplyBoosts();
     }
@@ -169,6 +170,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
                 case HEADER_VIEW_TYPE_TABS:
                     boostsTabs = new ScrollSlidingTextTabStrip(getContext(), resourceProvider);
                     boostsTabs.setColors(Theme.key_profile_tabSelectedLine, Theme.key_profile_tabSelectedText, Theme.key_profile_tabText, Theme.key_profile_tabSelector);
+                    boostsTabs.setCompactPills(true);
                     FrameLayout frameLayoutWrapper = new FrameLayout(getContext()) {
                         private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -278,7 +280,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
                 overviewCell.setPadding(dp(23), overviewCell.getPaddingTop(), dp(23), overviewCell.getPaddingBottom());
             } else if (holder.getItemViewType() == USER_VIEW_TYPE) {
                 TL_stories.Boost booster = items.get(position).booster;
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(booster.user_id);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(booster.user_id);
                 GiftedUserCell userCell = (GiftedUserCell) holder.itemView;
                 String str = booster.multiplier > 1
                         ? LocaleController.formatString("BoostsExpireOn", R.string.BoostsExpireOn, LocaleController.formatDate(booster.expires))
@@ -302,14 +304,14 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
                 linkActionView.setLink(items.get(position).title);
             } else if (holder.getItemViewType() == SHOW_PREPARED_GIVE_AWAY) {
                 ItemInternal item = items.get(position);
-                TL_stories.PrepaidGiveaway prepaidGiveaway = item.prepaidGiveaway;
+                TLGen_PrepaidGiveaway prepaidGiveaway = item.prepaidGiveaway;
                 GiveawayCell giveawayCell = (GiveawayCell) holder.itemView;
-                if (prepaidGiveaway instanceof TL_stories.TL_prepaidGiveaway) {
+                if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidGiveaway) {
                     String name = LocaleController.formatPluralString("BoostingTelegramPremiumCountPlural", prepaidGiveaway.quantity);
-                    String info = LocaleController.formatPluralString("BoostingSubscriptionsCountPlural", prepaidGiveaway.quantity, LocaleController.formatPluralString("PrepaidGiveawayMonths", ((TL_stories.TL_prepaidGiveaway) prepaidGiveaway).months));
+                    String info = LocaleController.formatPluralString("BoostingSubscriptionsCountPlural", prepaidGiveaway.quantity, LocaleController.formatPluralString("PrepaidGiveawayMonths", ((TLGen_PrepaidGiveaway_prepaidGiveaway) prepaidGiveaway).months));
                     giveawayCell.setData(prepaidGiveaway, name, info, 0, !item.isLast);
-                } else if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
-                    TL_stories.TL_prepaidStarsGiveaway starsGiveaway = (TL_stories.TL_prepaidStarsGiveaway) prepaidGiveaway;
+                } else if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
+                    TLGen_PrepaidGiveaway_prepaidStarsGiveaway starsGiveaway = (TLGen_PrepaidGiveaway_prepaidStarsGiveaway) prepaidGiveaway;
                     String name = LocaleController.formatPluralStringComma("BoostingStarsCountPlural", (int) starsGiveaway.stars);
                     String info = LocaleController.formatPluralString("AmongWinners", starsGiveaway.quantity);
                     giveawayCell.setData(prepaidGiveaway, name, info, 0, !item.isLast);
@@ -343,7 +345,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
 
     boolean usersLoading;
     private LinearLayout progressLayout;
-    private final TLRPC.Chat currentChat;
+    private final TLGen_Chat currentChat;
 
     public BoostsActivity(long dialogId) {
         this.dialogId = dialogId;
@@ -362,7 +364,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
             if (boostsStatus.prepaid_giveaways.size() > 0) {
                 items.add(new ItemInternal(HEADER_VIEW_TYPE_SMALL, LocaleController.getString(R.string.BoostingPreparedGiveaways)));
                 for (int i = 0; i < boostsStatus.prepaid_giveaways.size(); i++) {
-                    TL_stories.PrepaidGiveaway prepaidGiveaway = boostsStatus.prepaid_giveaways.get(i);
+                    TLGen_PrepaidGiveaway prepaidGiveaway = boostsStatus.prepaid_giveaways.get(i);
                     items.add(new ItemInternal(SHOW_PREPARED_GIVE_AWAY, prepaidGiveaway, i == boostsStatus.prepaid_giveaways.size() - 1));
                 }
                 items.add(new ItemInternal(DIVIDER_TEXT_VIEW_TYPE, LocaleController.getString(R.string.BoostingSelectPaidGiveaway)));
@@ -495,7 +497,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
     }
 
     private void loadOnlyBoosts(CountDownLatch latch, Runnable after) {
-        TL_stories.TL_premium_getBoostsList listReq = new TL_stories.TL_premium_getBoostsList();
+        TLMethod_premium_getBoostsList listReq = new TLMethod_premium_getBoostsList();
         listReq.limit = limitBoosts;
         listReq.offset = lastBoostsOffset;
         listReq.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
@@ -506,7 +508,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
             }
             if (response != null) {
                 limitBoosts = 20;
-                TL_stories.TL_premium_boostsList list = (TL_stories.TL_premium_boostsList) response;
+                TLGen_premium_BoostsList list = (TLGen_premium_BoostsList) response;
                 MessagesController.getInstance(currentAccount).putUsers(list.users, false);
                 lastBoostsOffset = list.next_offset;
                 boosters.addAll(list.boosts);
@@ -525,7 +527,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
     }
 
     private void loadOnlyGifts(CountDownLatch latch, Runnable after) {
-        TL_stories.TL_premium_getBoostsList listReq = new TL_stories.TL_premium_getBoostsList();
+        TLMethod_premium_getBoostsList listReq = new TLMethod_premium_getBoostsList();
         listReq.limit = limitGifts;
         listReq.gifts = true;
         listReq.offset = lastGiftsOffset;
@@ -537,7 +539,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
             }
             if (response != null) {
                 limitGifts = 20;
-                TL_stories.TL_premium_boostsList list = (TL_stories.TL_premium_boostsList) response;
+                TLGen_premium_BoostsList list = (TLGen_premium_BoostsList) response;
                 MessagesController.getInstance(currentAccount).putUsers(list.users, false);
                 lastGiftsOffset = list.next_offset;
                 gifts.addAll(list.boosts);
@@ -558,7 +560,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.boostByChannelCreated) {
-            TLRPC.Chat chat = (TLRPC.Chat) args[0];
+            TLGen_Chat chat = (TLGen_Chat) args[0];
             boolean isGiveaway = (boolean) args[1];
             List<BaseFragment> fragmentStack = getParentLayout().getFragmentStack();
             BaseFragment chatEditFragment = fragmentStack.size() >= 2 ? fragmentStack.get(fragmentStack.size() - 2) : null;
@@ -587,7 +589,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
             }
         } else if (id == NotificationCenter.chatWasBoostedByUser) {
             if (dialogId == (long) args[2]) {
-                boostsStatus = (TL_stories.TL_premium_boostsStatus) args[0];
+                boostsStatus = (TLGen_premium_BoostsStatus) args[0];
                 canApplyBoost = (ChannelBoostsController.CanApplyBoost) args[1];
             }
         }
@@ -611,7 +613,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
 
         String title;
         TL_stories.Boost booster;
-        TL_stories.PrepaidGiveaway prepaidGiveaway;
+        TLGen_PrepaidGiveaway prepaidGiveaway;
         boolean isLast;
         int tab;
 
@@ -627,7 +629,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
             this.tab = tab;
         }
 
-        public ItemInternal(int viewType, TL_stories.PrepaidGiveaway prepaidGiveaway, boolean isLast) {
+        public ItemInternal(int viewType, TLGen_PrepaidGiveaway prepaidGiveaway, boolean isLast) {
             super(viewType, true);
             this.prepaidGiveaway = prepaidGiveaway;
             this.isLast = isLast;

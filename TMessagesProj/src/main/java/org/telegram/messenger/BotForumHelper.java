@@ -16,11 +16,10 @@ import android.util.SparseIntArray;
 import androidx.annotation.Nullable;
 
 import org.telegram.messenger.utils.tlutils.TlUtils;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_forum;
-import org.telegram.tgnet.tl.TL_iv;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.TypingDotsDrawable;
@@ -67,7 +66,7 @@ public class BotForumHelper extends BaseController {
         return messageObject;
     }
 
-    private MessageObject createDraftMessage(long userId, int topicId, long randomId, int messageId, TL_iv.RichMessage rich_message) {
+    private MessageObject createDraftMessage(long userId, int topicId, long randomId, int messageId, TLGen_RichMessage rich_message) {
         TLRPC.Message message = new TLRPC.TL_message();
         message.dialog_id = userId;
         message.peer_id = getMessagesController().getPeer(userId);
@@ -104,11 +103,11 @@ public class BotForumHelper extends BaseController {
     private final DialogTopicIdKeyMap<Object> botTextDraftsByRandomIdsBlocklist = new DialogTopicIdKeyMap<>();
 
 
-    public void onBotForumDraftUpdate(long userId, int topicId, TLRPC.TL_sendMessageTextDraftAction action) {
+    public void onBotForumDraftUpdate(long userId, int topicId, TLGen_SendMessageAction_sendMessageTextDraftAction action) {
         onBotForumDraftUpdate(userId, topicId, action.random_id, action.text, action.can_stop, action.keep_on_stop);
     }
 
-    public void onBotForumDraftUpdate(long userId, int topicId, TLRPC.TL_sendMessageRichMessageDraftAction action) {
+    public void onBotForumDraftUpdate(long userId, int topicId, TLGen_SendMessageAction_sendMessageRichMessageDraftAction action) {
         onBotForumDraftUpdate(userId, topicId, action.random_id, action.rich_message, action.can_stop, action.keep_on_stop);
     }
 
@@ -164,7 +163,7 @@ public class BotForumHelper extends BaseController {
             new BotForumTextDraftUpdateNotification(userId, topicId, draftMessage.messageObject, isNew));
     }
 
-    private void onBotForumDraftUpdate(long userId, int topicId, long randomId, TL_iv.RichMessage text, boolean canStop, boolean keepOnStop) {
+    private void onBotForumDraftUpdate(long userId, int topicId, long randomId, TLGen_RichMessage text, boolean canStop, boolean keepOnStop) {
         FileLog.d("[BotForum] onDraftNewDraft (rich_message) " + userId + " " + topicId + " " + randomId);
         if (botTextDraftsByRandomIdsBlocklist.get(userId, topicId, randomId) != null) {
             FileLog.d("[BotForum] onDraftNewDraft (rich_message) ignore " + userId + " " + topicId + " " + randomId);
@@ -276,10 +275,10 @@ public class BotForumHelper extends BaseController {
                     new BotForumTextDraftDeleteNotification(userId, topicId, message.localMessageId));
             }
 
-            final TLRPC.TL_sendMessageStopDraftAction action = new TLRPC.TL_sendMessageStopDraftAction();
+            final TLGen_SendMessageAction_sendMessageStopDraftAction action = new TLGen_SendMessageAction_sendMessageStopDraftAction();
             action.random_id = randomId;
 
-            final TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
+            final TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
             req.peer = getMessagesController().getInputPeer(userId);
             req.action = action;
             if (topicId != 0) {
@@ -383,7 +382,7 @@ public class BotForumHelper extends BaseController {
 
         private Runnable selfDestruct;
         private TLRPC.TL_textWithEntities text;
-        private TL_iv.RichMessage richMessage;
+        private TLGen_RichMessage richMessage;
         private MessageObject messageObject;
 
         private BotDraftMessage(long userId, int topicId, long randomId, int localMessageId) {
@@ -397,25 +396,25 @@ public class BotForumHelper extends BaseController {
 
     /** Send message interceptors **/
 
-    public boolean beforeSendingFinalRequest(TLObject req, MessageObject msg, Runnable send) {
+    public boolean beforeSendingFinalRequest(TLMethod<?> req, MessageObject msg, Runnable send) {
         return beforeSendingFinalRequest(req, Collections.singletonList(msg), send);
     }
 
     // requests resent without a topic after topic creation failed; they must not be intercepted again
     private final Set<TLObject> sendWithoutTopic = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    public boolean beforeSendingFinalRequest(TLObject req, List<MessageObject> messages, Runnable send) {
+    public boolean beforeSendingFinalRequest(TLMethod<?> req, List<MessageObject> messages, Runnable send) {
         if (messages == null || messages.isEmpty()) return true;
         if (sendWithoutTopic.remove(req)) return true;
 
-        final TLRPC.InputPeer inputPeer = TlUtils.getInputPeerFromSendMessageRequest(req);
+        final TLGen_InputPeer inputPeer = TlUtils.getInputPeerFromSendMessageRequest(req);
         final long dialogId = DialogObject.getPeerDialogId(inputPeer);
 
         if (inputPeer == null || dialogId <= 0) {
             return true;
         }
 
-        final TLRPC.User user = getMessagesController().getUser(dialogId);
+        final TLGen_User user = getMessagesController().getUser(dialogId);
         if (!UserObject.isBotForumWithEditableTopics(user)) {
             return true;
         }
@@ -427,13 +426,13 @@ public class BotForumHelper extends BaseController {
 
         final long messageRandomId = TlUtils.getOrCalculateRandomIdFromSendMessageRequest(req);
 
-        final TLRPC.InputReplyTo inputReplyTo = TlUtils.getInputReplyToFromSendMessageRequest(req);
-        if (inputReplyTo instanceof TLRPC.TL_inputReplyToMessage) {
+        final TLGen_InputReplyTo inputReplyTo = TlUtils.getInputReplyToFromSendMessageRequest(req);
+        if (inputReplyTo instanceof TLGen_InputReplyTo_inputReplyToMessage) {
             return true;
         }
 
-        if (req instanceof TLRPC.TL_messages_forwardMessages) {
-            if (((TLRPC.TL_messages_forwardMessages) req).top_msg_id != 0) {
+        if (req instanceof TLMethod_messages_forwardMessages) {
+            if (((TLMethod_messages_forwardMessages) req).top_msg_id != 0) {
                 return true;
             }
         }
@@ -459,12 +458,12 @@ public class BotForumHelper extends BaseController {
                 AndroidUtilities.runOnUIThread(send);
                 return;
             }
-            if (req instanceof TLRPC.TL_messages_forwardMessages) {
-                TLRPC.TL_messages_forwardMessages request = (TLRPC.TL_messages_forwardMessages) req;
+            if (req instanceof TLMethod_messages_forwardMessages) {
+                TLMethod_messages_forwardMessages request = (TLMethod_messages_forwardMessages) req;
                 request.top_msg_id = topicId;
                 request.flags |= 512;
             } else {
-                final TLRPC.TL_inputReplyToMessage fixedReplyTo = new TLRPC.TL_inputReplyToMessage();
+                final TLGen_InputReplyTo_inputReplyToMessage fixedReplyTo = new TLGen_InputReplyTo_inputReplyToMessage();
                 fixedReplyTo.reply_to_msg_id = topicId;
                 TlUtils.setInputReplyToFromSendMessageRequest(req, fixedReplyTo);
             }
@@ -485,7 +484,7 @@ public class BotForumHelper extends BaseController {
     //  userId -> topicId
     private final LongSparseArray<List<MessagesStorage.IntCallback>> pendingBotTopics = new LongSparseArray<>();
 
-    private void performSendBotTopicCreate(final TLRPC.InputPeer inputPeer,
+    private void performSendBotTopicCreate(final TLGen_InputPeer inputPeer,
                                            final String title,
                                            final long randomId,
                                            final MessagesStorage.IntCallback onCreateTopic
@@ -502,7 +501,7 @@ public class BotForumHelper extends BaseController {
         callbacks.add(onCreateTopic);
         pendingBotTopics.put(dialogId, callbacks);
 
-        final TL_forum.TL_messages_createForumTopic req = new TL_forum.TL_messages_createForumTopic();
+        final TLMethod_messages_createForumTopic req = new TLMethod_messages_createForumTopic();
         final boolean titleMissing = TextUtils.isEmpty(title);
         req.title = titleMissing ? "#New Chat" : title;
         req.title_missing = true;
@@ -515,17 +514,17 @@ public class BotForumHelper extends BaseController {
                 return;
             }
 
-            // must be read before processUpdates, which removes TL_updateMessageID from updates.updates
+            // must be read before processUpdates, which removes updateMessageID from updates.updates
             int matchedId = 0, topicCreateId = 0;
-            for (TLRPC.Update update: updates.updates) {
-                if (update instanceof TL_update.TL_updateMessageID) {
-                    final TL_update.TL_updateMessageID updateMessageID = (TL_update.TL_updateMessageID) update;
+            for (TLGen_Update update: updates.updates) {
+                if (update instanceof TLGen_Update_updateMessageID) {
+                    final TLGen_Update_updateMessageID updateMessageID = (TLGen_Update_updateMessageID) update;
                     if (updateMessageID.random_id == randomId) {
                         matchedId = updateMessageID.id;
                     }
-                } else if (update instanceof TL_update.TL_updateNewMessage) {
-                    final TLRPC.Message newMessage = ((TL_update.TL_updateNewMessage) update).message;
-                    if (topicCreateId == 0 && newMessage != null && newMessage.action instanceof TLRPC.TL_messageActionTopicCreate
+                } else if (update instanceof TLGen_Update_updateNewMessage) {
+                    final TLRPC.Message newMessage = ((TLGen_Update_updateNewMessage) update).message;
+                    if (topicCreateId == 0 && newMessage != null && newMessage.action instanceof TLGen_MessageAction_messageActionTopicCreate
                             && MessageObject.getDialogId(newMessage) == dialogId) {
                         topicCreateId = newMessage.id;
                     }
@@ -543,7 +542,7 @@ public class BotForumHelper extends BaseController {
             final TLRPC.TL_forumTopic forumTopic = new TLRPC.TL_forumTopic();
             final TLRPC.TL_messageService message = new TLRPC.TL_messageService();
 
-            final TLRPC.TL_messageActionTopicCreate actionMessage = new TLRPC.TL_messageActionTopicCreate();
+            final TLGen_MessageAction_messageActionTopicCreate actionMessage = new TLGen_MessageAction_messageActionTopicCreate();
             actionMessage.title = title;
 
             message.action = actionMessage;
@@ -560,7 +559,7 @@ public class BotForumHelper extends BaseController {
             forumTopic.top_message = topicId;
             forumTopic.topMessage = message;
             forumTopic.from_id = getMessagesController().getPeer(getUserConfig().clientUserId);
-            forumTopic.notify_settings = new TLRPC.TL_peerNotifySettings();
+            forumTopic.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
             forumTopic.icon_color = 0;
             forumTopic.title_missing = true;
 

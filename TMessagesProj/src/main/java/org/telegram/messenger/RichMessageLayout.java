@@ -76,6 +76,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -120,7 +121,6 @@ import org.telegram.ui.Components.SquigglyLinesSpan;
 import org.telegram.ui.Components.TableLayout;
 import org.telegram.ui.Components.TextPaintImageReceiverSpan;
 import org.telegram.ui.Components.TextStyleSpan;
-import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 import org.telegram.ui.Components.URLSpanReplacement;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
@@ -149,7 +149,7 @@ public class RichMessageLayout {
 
     public final int currentAccount;
     public final MessageObject messageObject;
-    public TL_iv.RichMessage richMessage;
+    public TLGen_RichMessage richMessage;
     public boolean isPart;
 
     public static final int PART_MAX_HEIGHT_DP = 900;
@@ -281,7 +281,7 @@ public class RichMessageLayout {
             && TextUtils.equals(((RichWidgetBlock) a).embed.url, ((RichWidgetBlock) b).embed.url);
     }
 
-    public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
+    public boolean needsUpdate(TLGen_RichMessage newRichMessage, int maxWidth) {
         return (
             richMessage != newRichMessage ||
             fontSize != SharedConfig.fontSize ||
@@ -294,7 +294,7 @@ public class RichMessageLayout {
         this.resourcesProvider = resourcesProvider;
     }
 
-    public void checkQuoteLine(TLRPC.User currentUser, TLRPC.Chat currentChat) {
+    public void checkQuoteLine(TLGen_User currentUser, TLGen_Chat currentChat) {
         quoteLine.check(messageObject, currentUser, currentChat, resourcesProvider, ReplyMessageLine.TYPE_QUOTE);
         if (messageObject == null || messageObject.isOutOwner() || messageObject.shouldDrawWithoutBackground()
                 || hasCustomIncomingQuoteColor(currentUser, currentChat)) {
@@ -304,7 +304,7 @@ public class RichMessageLayout {
         quoteLine.setSimpleColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), dark);
     }
 
-    private boolean hasCustomIncomingQuoteColor(TLRPC.User currentUser, TLRPC.Chat currentChat) {
+    private boolean hasCustomIncomingQuoteColor(TLGen_User currentUser, TLGen_Chat currentChat) {
         if (messageObject.overrideLinkColor >= 0 || messageObject.overrideLinkPeerColor != null) {
             return true;
         }
@@ -316,10 +316,10 @@ public class RichMessageLayout {
                 && messageObject.messageOwner.fwd_from.from_id != null) {
             final long dialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id);
             if (dialogId < 0) {
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 return chat != null && hasCustomPeerColor(chat.color);
             } else {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 return user != null && hasCustomPeerColor(user.color);
             }
         }
@@ -330,10 +330,10 @@ public class RichMessageLayout {
             if (currentChat.signature_profiles) {
                 final long dialogId = messageObject.getFromChatId();
                 if (dialogId >= 0) {
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     return user != null && hasCustomPeerColor(user.color);
                 } else {
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     return chat != null && hasCustomPeerColor(chat.color);
                 }
             }
@@ -890,7 +890,7 @@ public class RichMessageLayout {
         return (textFlags &~ TEXT_FLAG_BLOCKS) | blockFlags;
     }
 
-    private void emitCaption(TL_iv.PageCaption caption, Rect padding, int textFlags) {
+    private void emitCaption(TLGen_PageCaption caption, Rect padding, int textFlags) {
         if (caption == null) return;
         final boolean hasText = caption.text != null && !(caption.text instanceof TL_iv.textEmpty);
         final boolean hasCredit = caption.credit != null && !(caption.credit instanceof TL_iv.textEmpty);
@@ -898,7 +898,7 @@ public class RichMessageLayout {
         final int flags = setBlockFlags(textFlags, TEXT_FLAG_BLOCK_CAPTION);
         final CharSequence text = hasText ? formatText(caption.text, flags) : null;
         final CharSequence credit = hasCredit ? formatText(caption.credit, flags) : null;
-        blocks.add(new RichCaptionBlock(this, padding, maxWidth, text, credit));
+        blocks.add(new RichCaptionBlock(this, new Rect(padding.left, padding.top + dp(6), padding.right, padding.bottom), maxWidth, text, credit));
     }
 
     private static boolean previousBlockIsParagraph(List<TL_iv.PageBlock> blocks, int index) {
@@ -952,7 +952,7 @@ public class RichMessageLayout {
             numTextPaint.setTextSize(dp(SharedConfig.fontSize));
             int maxNumWidth = dp(BULLET_LIST_MARKER_WIDTH_DP);
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListItem item = list.items.get(i);
+                final TLGen_PageListItem item = list.items.get(i);
                 int numWidth;
                 if (item.checkbox) {
                     numWidth = dp(26);
@@ -969,9 +969,9 @@ public class RichMessageLayout {
             }
 
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    final TL_iv.TL_pageListItemText itemText = (TL_iv.TL_pageListItemText) item;
+                final TLGen_PageListItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    final TLGen_PageListItem_pageListItemText itemText = (TLGen_PageListItem_pageListItemText) item;
 
                     final RichBlock block = new RichTextBlock(this, new Rect(listPadding), maxWidth, formatText(itemText.text, textFlags));
                     block.setListMarkerWidth(maxNumWidth);
@@ -982,8 +982,8 @@ public class RichMessageLayout {
                     }
                     markListItem(block, level, false, itemText.checkbox, itemText.checked);
                     blocks.add(block);
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    final TL_iv.TL_pageListItemBlocks itemBlocks = (TL_iv.TL_pageListItemBlocks) item;
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    final TLGen_PageListItem_pageListItemBlocks itemBlocks = (TLGen_PageListItem_pageListItemBlocks) item;
                     if (itemBlocks.blocks.isEmpty()) continue;
 
                     boolean gotFirstBlock = false;
@@ -1014,7 +1014,7 @@ public class RichMessageLayout {
             markerMeasurePaint.setTypeface(AndroidUtilities.bold());
             int maxNumWidth = dp(ORDERED_LIST_MARKER_WIDTH_DP);
             for (int i = 0; i < list.items.size(); i++) {
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
+                final TLGen_PageListOrderedItem item = list.items.get(i);
                 final String marker = orderedListMarker(list, item, i);
                 final int checkboxWidth = item.checkbox ? dp(26) : 0;
                 maxNumWidth = Math.max(maxNumWidth, (int) Math.ceil(markerMeasurePaint.measureText(marker))
@@ -1028,9 +1028,9 @@ public class RichMessageLayout {
             }
 
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    final TL_iv.TL_pageListOrderedItemText itemText = (TL_iv.TL_pageListOrderedItemText) item;
+                final TLGen_PageListOrderedItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemText itemText = (TLGen_PageListOrderedItem_pageListOrderedItemText) item;
 
                     final RichBlock block = new RichTextBlock(this, new Rect(listPadding), maxWidth, formatText(itemText.text, textFlags));
                     block.setListMarkerWidth(maxNumWidth);
@@ -1040,8 +1040,8 @@ public class RichMessageLayout {
                     }
                     markListItem(block, level, true, itemText.checkbox, itemText.checked);
                     blocks.add(block);
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    final TL_iv.TL_pageListOrderedItemBlocks itemBlocks = (TL_iv.TL_pageListOrderedItemBlocks) item;
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemBlocks itemBlocks = (TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item;
                     if (itemBlocks.blocks.isEmpty()) continue;
 
                     boolean gotFirstBlock = false;
@@ -1206,10 +1206,10 @@ public class RichMessageLayout {
                     message.dialog_id = messageObject.getDialogId();
                     message.peer_id = messageObject.messageOwner.peer_id;
                     if (message.peer_id == null) {
-                        message.peer_id = new TLRPC.TL_peerUser();
+                        message.peer_id = new TLGen_Peer_peerUser();
                         message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
                     }
-                    message.from_id = new TLRPC.TL_peerUser();
+                    message.from_id = new TLGen_Peer_peerUser();
                     message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
                     message.date = (int) (System.currentTimeMillis() / 1000);
                     message.message = "";
@@ -1283,7 +1283,7 @@ public class RichMessageLayout {
         return null;
     }
 
-    private static String orderedListMarker(TL_iv.pageBlockOrderedList list, TL_iv.PageListOrderedItem item, int index) {
+    private static String orderedListMarker(TL_iv.pageBlockOrderedList list, TLGen_PageListOrderedItem item, int index) {
         if (!TextUtils.isEmpty(item.num)) {
             return item.num.endsWith(".") ? item.num : item.num + ".";
         } else if (hasFlag(item.flags, TLObject.FLAG_3)) {
@@ -4353,17 +4353,17 @@ public class RichMessageLayout {
 
             int maxCols = 0;
             if (!block.rows.isEmpty()) {
-                final TL_iv.pageTableRow row0 = block.rows.get(0);
+                final TLGen_PageTableRow row0 = block.rows.get(0);
                 for (int c = 0; c < row0.cells.size(); ++c) {
-                    final TL_iv.pageTableCell cell = row0.cells.get(c);
+                    final TLGen_PageTableCell cell = row0.cells.get(c);
                     maxCols += (cell.colspan != 0 ? cell.colspan : 1);
                 }
             }
             for (int r = 0; r < block.rows.size(); ++r) {
-                final TL_iv.pageTableRow row = block.rows.get(r);
+                final TLGen_PageTableRow row = block.rows.get(r);
                 int cols = 0;
                 for (int c = 0; c < row.cells.size(); ++c) {
-                    final TL_iv.pageTableCell cell = row.cells.get(c);
+                    final TLGen_PageTableCell cell = row.cells.get(c);
                     final int colspan = (cell.colspan != 0 ? cell.colspan : 1);
                     final int rowspan = (cell.rowspan != 0 ? cell.rowspan : 1);
                     if (cell.text != null) {
@@ -4516,7 +4516,7 @@ public class RichMessageLayout {
         }
 
         @Override
-        public Text createTextLayout(TL_iv.pageTableCell cell, int maxWidth) {
+        public Text createTextLayout(TLGen_PageTableCell cell, int maxWidth) {
             if (cell == null) return null;
             final int flags = setBlockFlags(0, TEXT_FLAG_BLOCK_TABLE);
             final CharSequence formatted = root.formatText(cell.text, flags);
@@ -4612,7 +4612,7 @@ public class RichMessageLayout {
                     if (next != scrollX) {
                         scrollX = next;
                         placeTexts(layoutX, layoutY, layoutRow);
-                        view.invalidate();
+                        invalidateScroll();
                     }
                     if (!scroller.isFinished()) {
                         view.postOnAnimation(this);
@@ -4620,6 +4620,15 @@ public class RichMessageLayout {
                 }
             }
         };
+
+        // custom emojis may be drawn as an overlay by the parent, which needs a redraw too
+        private void invalidateScroll() {
+            if (view == null) return;
+            view.invalidate();
+            if (root.invalidateAnimatedEmojiInParent && view.getParent() instanceof View) {
+                ((View) view.getParent()).invalidate();
+            }
+        }
 
         private void ensureTouchConfig() {
             if (touchSlop == 0 && view != null) {
@@ -4716,7 +4725,7 @@ public class RichMessageLayout {
                     if (next != scrollX) {
                         scrollX = next;
                         placeTexts(layoutX, layoutY, layoutRow);
-                        if (view != null) view.invalidate();
+                        invalidateScroll();
                     }
                     return true;
                 }
@@ -5324,7 +5333,7 @@ public class RichMessageLayout {
 
         public final Text text;
         public final TL_keyboard.InlineButtonType type;
-        public final TL_keyboard.RichButtonStyle style;
+        public final TLGen_RichButtonStyle style;
         public final boolean isDisabled;
 
         // only set for buttons that came from a page block; inline buttons have no proto to report
@@ -5375,7 +5384,7 @@ public class RichMessageLayout {
                           CharSequence formattedText,
                           @Nullable TL_keyboard.PageButton pageButton,
                           TL_keyboard.InlineButtonType type,
-                          TL_keyboard.RichButtonStyle style,
+                          TLGen_RichButtonStyle style,
                           boolean isDisabled, boolean allowIcon,
                           boolean emojiFirst,
                           boolean emojiLast,
@@ -7667,10 +7676,14 @@ public class RichMessageLayout {
         private final RadialProgress2 radialProgress;
         private final SeekBar seekBar;
         private final TextPaint audioTimePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint infoPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
         private StaticLayout titleLayout;
+        private StaticLayout infoLayout;
         private StaticLayout durationLayout;
         private String lastTimeString;
+        private float toSeekBarProgress;
 
         private final int buttonX = dp(16);
         private final int buttonY = dp(4 + 5);
@@ -7683,7 +7696,9 @@ public class RichMessageLayout {
         private final RectF optionsHit = new RectF();
 
         private int buttonState;
+        private int miniButtonState = -1;
         private boolean buttonPressed;
+        private boolean miniButtonPressed;
         private boolean optionsPressed;
         private final int observerTag;
 
@@ -7696,7 +7711,7 @@ public class RichMessageLayout {
 
             radialProgress = new RadialProgress2(null);
             radialProgress.setCircleRadius(dp(24));
-            radialProgress.setProgressRect(buttonX, buttonY, buttonX + size, buttonY + size);
+            radialProgress.setProgressRect(buttonX - dp(2), buttonY - dp(2), buttonX + size + dp(2), buttonY + size + dp(2));
 
             seekBar = new SeekBar(null);
             seekBar.setDelegate(progress -> {
@@ -7717,29 +7732,40 @@ public class RichMessageLayout {
 
             String author = currentMessageObject != null ? currentMessageObject.getMusicAuthor(false) : null;
             String title = currentMessageObject != null ? currentMessageObject.getMusicTitle(false) : null;
-            if (!TextUtils.isEmpty(title) || !TextUtils.isEmpty(author)) {
-                SpannableStringBuilder stringBuilder;
-                if (!TextUtils.isEmpty(title) && !TextUtils.isEmpty(author)) {
-                    stringBuilder = new SpannableStringBuilder(String.format("%s - %s", author, title));
-                } else if (!TextUtils.isEmpty(title)) {
-                    stringBuilder = new SpannableStringBuilder(title);
-                } else {
-                    stringBuilder = new SpannableStringBuilder(author);
-                }
-                if (!TextUtils.isEmpty(author)) {
-                    final TypefaceSpan span = new TypefaceSpan(AndroidUtilities.bold());
-                    stringBuilder.setSpan(span, 0, author.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
-                }
-                audioTimePaint.setTextSize(dp(16));
-                final int titleWidth = seekBarWidth + dp(50);
-                final CharSequence stringFinal = TextUtils.ellipsize(stringBuilder, Theme.chat_audioTitlePaint, titleWidth, TextUtils.TruncateAt.END);
-                titleLayout = new StaticLayout(stringFinal, audioTimePaint, titleWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+            if (TextUtils.isEmpty(title)) {
+                title = author;
+                author = null;
+            }
+            final int textWidth = seekBarWidth + dp(50);
+            if (!TextUtils.isEmpty(title)) {
+                titlePaint.setTextSize(dp(16));
+                titlePaint.setTypeface(AndroidUtilities.bold());
+                final CharSequence titleFinal = TextUtils.ellipsize(title.replace('\n', ' '), titlePaint, textWidth, TextUtils.TruncateAt.END);
+                titleLayout = new StaticLayout(titleFinal, titlePaint, textWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                 seekBarY = buttonY + (size - dp(30)) / 2 + dp(11);
             } else {
                 titleLayout = null;
                 seekBarY = buttonY + (size - dp(30)) / 2;
             }
+            String info = AndroidUtilities.formatShortDuration(getDocumentDuration());
+            if (!TextUtils.isEmpty(author)) {
+                info += " · " + author.replace('\n', ' ');
+            }
+            infoPaint.setTextSize(dp(16));
+            final CharSequence infoFinal = TextUtils.ellipsize(info, infoPaint, textWidth, TextUtils.TruncateAt.END);
+            infoLayout = new StaticLayout(infoFinal, infoPaint, textWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             seekBar.setSize(seekBarWidth, dp(30));
+        }
+
+        private int getDocumentDuration() {
+            if (currentDocument == null) return 0;
+            for (int a = 0; a < currentDocument.attributes.size(); a++) {
+                final TLRPC.DocumentAttribute attribute = currentDocument.attributes.get(a);
+                if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
+                    return (int) attribute.duration;
+                }
+            }
+            return 0;
         }
 
         @Override
@@ -7777,17 +7803,11 @@ public class RichMessageLayout {
             if (!seekBar.isDragging()) {
                 seekBar.setProgress(currentMessageObject.audioProgress);
             }
-            int duration = 0;
+            final int duration;
             if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
                 duration = currentMessageObject.audioProgressSec;
             } else {
-                for (int a = 0; a < currentDocument.attributes.size(); a++) {
-                    final TLRPC.DocumentAttribute attribute = currentDocument.attributes.get(a);
-                    if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
-                        duration = (int) attribute.duration;
-                        break;
-                    }
-                }
+                duration = getDocumentDuration();
             }
             final String timeString = AndroidUtilities.formatShortDuration(duration);
             if (lastTimeString == null || !lastTimeString.equals(timeString)) {
@@ -7796,18 +7816,33 @@ public class RichMessageLayout {
                 final int timeWidth = (int) Math.ceil(audioTimePaint.measureText(timeString));
                 durationLayout = new StaticLayout(timeString, audioTimePaint, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             }
-            audioTimePaint.setColor(root.getThemedColor(root.isOut() ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn));
             if (view != null) view.invalidate();
+        }
+
+        private int getMiniIconForCurrentState() {
+            if (miniButtonState < 0) return MediaActionDrawable.ICON_NONE;
+            if (miniButtonState == 0) return MediaActionDrawable.ICON_DOWNLOAD;
+            return MediaActionDrawable.ICON_CANCEL;
         }
 
         public void updateButtonState(boolean animated) {
             final int currentAccount = root.currentAccount;
             final String fileName = FileLoader.getAttachFileName(currentDocument);
-            final File path = currentDocument == null ? null : FileLoader.getInstance(currentAccount).getPathToAttach(currentDocument, true);
-            final boolean fileExists = path != null && path.exists();
+            final boolean fileExists = currentDocument != null && (
+                FileLoader.getInstance(currentAccount).getPathToAttach(currentDocument, true).exists() ||
+                FileLoader.getInstance(currentAccount).getPathToAttach(currentDocument).exists()
+            );
             if (TextUtils.isEmpty(fileName)) {
+                miniButtonState = -1;
                 radialProgress.setIcon(MediaActionDrawable.ICON_NONE, false, false);
+                if (view != null) {
+                    radialProgress.setMiniIcon(MediaActionDrawable.ICON_NONE, true, false);
+                }
                 return;
+            }
+            miniButtonState = !fileExists && canStream() ? (FileLoader.getInstance(currentAccount).isLoadingFile(fileName) ? 1 : 0) : -1;
+            if (view != null) {
+                radialProgress.setMiniIcon(getMiniIconForCurrentState(), true, animated);
             }
             if (fileExists) {
                 DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
@@ -7824,6 +7859,10 @@ public class RichMessageLayout {
                     final boolean playing = MediaController.getInstance().isPlayingMessage(currentMessageObject);
                     buttonState = playing && !MediaController.getInstance().isMessagePaused() ? 1 : 0;
                     radialProgress.setIcon(getIconForCurrentState(), false, animated);
+                    if (miniButtonState == 1) {
+                        final Float progress = ImageLoader.getInstance().getFileProgress(fileName);
+                        radialProgress.setProgress(progress != null ? progress : 0, animated);
+                    }
                 } else if (!FileLoader.getInstance(currentAccount).isLoadingFile(fileName)) {
                     buttonState = 2;
                     radialProgress.setProgress(0, animated);
@@ -7838,10 +7877,37 @@ public class RichMessageLayout {
             updatePlayingMessageProgress();
         }
 
+        private void didPressedMiniButton() {
+            final int currentAccount = root.currentAccount;
+            if (miniButtonState == 0) {
+                miniButtonState = 1;
+                radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+                radialProgress.setProgress(0, false);
+                FileLoader.getInstance(currentAccount).loadFile(currentDocument, root.messageObject, FileLoader.PRIORITY_NORMAL_UP, 0);
+                if (view != null) view.invalidate();
+            } else if (miniButtonState == 1) {
+                if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
+                    MediaController.getInstance().cleanupPlayer(true, true);
+                }
+                miniButtonState = 0;
+                FileLoader.getInstance(currentAccount).cancelLoadFile(currentDocument);
+                radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+                if (view != null) view.invalidate();
+            }
+        }
+
         private void didPressedButton(boolean animated) {
             final int currentAccount = root.currentAccount;
             if (buttonState == 0) {
+                if (miniButtonState == 0) {
+                    FileLoader.getInstance(currentAccount).loadFile(currentDocument, root.messageObject, FileLoader.PRIORITY_NORMAL_UP, 0);
+                }
                 if (MediaController.getInstance().setPlaylist(root.audioMessages, currentMessageObject, 0, false, null)) {
+                    if (miniButtonState == 0) {
+                        miniButtonState = 1;
+                        radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
+                        radialProgress.setProgress(0, false);
+                    }
                     buttonState = 1;
                     radialProgress.setIcon(getIconForCurrentState(), false, animated);
                     if (view != null) view.invalidate();
@@ -7883,7 +7949,17 @@ public class RichMessageLayout {
                 root.isOut() ? Theme.key_chat_outMediaIconSelected : Theme.key_chat_inMediaIconSelected
             );
             radialProgress.setProgressColor(root.getThemedColor(root.isOut() ? Theme.key_chat_outFileProgress : Theme.key_chat_inFileProgress));
+            radialProgress.setMiniProgressBackgroundColor(root.getThemedColor(root.isOut() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader));
             radialProgress.draw(canvas);
+
+            final boolean showSeekbar = MediaController.getInstance().isPlayingMessage(currentMessageObject);
+            if (showSeekbar && toSeekBarProgress != 1f) {
+                toSeekBarProgress = Math.min(1f, toSeekBarProgress + 16f / 100f);
+                if (view != null) view.invalidate();
+            } else if (!showSeekbar && toSeekBarProgress != 0f) {
+                toSeekBarProgress = Math.max(0f, toSeekBarProgress - 16f / 100f);
+                if (view != null) view.invalidate();
+            }
 
             seekBar.setColors(
                 root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioSeekbar : Theme.key_chat_inAudioSeekbar),
@@ -7893,18 +7969,35 @@ public class RichMessageLayout {
                 root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioSeekbarSelected : Theme.key_chat_inAudioSeekbarSelected)
             );
 
-            canvas.save();
-            canvas.translate(seekBarX, seekBarY);
-            seekBar.draw(canvas);
-            canvas.restore();
+            if (toSeekBarProgress > 0f) {
+                if (toSeekBarProgress != 1f) {
+                    canvas.saveLayerAlpha(seekBarX, seekBarY, seekBarX + seekBarWidth + dp(24), seekBarY + dp(30), (int) (255 * toSeekBarProgress), Canvas.ALL_SAVE_FLAG);
+                } else {
+                    canvas.save();
+                }
+                canvas.translate(seekBarX, seekBarY);
+                seekBar.draw(canvas);
+                canvas.restore();
 
-            if (durationLayout != null) {
+                if (durationLayout != null) {
+                    audioTimePaint.setColor(root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioDurationText : Theme.key_chat_inAudioDurationText));
+                    audioTimePaint.setAlpha((int) (audioTimePaint.getAlpha() * toSeekBarProgress));
+                    canvas.save();
+                    canvas.translate(buttonX + dp(54), seekBarY + dp(6));
+                    durationLayout.draw(canvas);
+                    canvas.restore();
+                }
+            }
+            if (toSeekBarProgress < 1f && infoLayout != null) {
+                infoPaint.setColor(root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioDurationText : Theme.key_chat_inAudioDurationText));
+                infoPaint.setAlpha((int) (infoPaint.getAlpha() * (1f - toSeekBarProgress)));
                 canvas.save();
                 canvas.translate(buttonX + dp(54), seekBarY + dp(6));
-                durationLayout.draw(canvas);
+                infoLayout.draw(canvas);
                 canvas.restore();
             }
             if (titleLayout != null) {
+                titlePaint.setColor(root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioTitleText : Theme.key_chat_inAudioTitleText));
                 canvas.save();
                 canvas.translate(buttonX + dp(54), seekBarY - dp(16));
                 titleLayout.draw(canvas);
@@ -7962,7 +8055,22 @@ public class RichMessageLayout {
                 }
             }
 
-            final boolean seekHandled = seekBar.onTouch(act, x - seekBarX, y - seekBarY);
+            if (act == MotionEvent.ACTION_DOWN && miniButtonState >= 0 && Math.abs(x - (buttonX + size / 2f + dp(18))) <= dp(16) && Math.abs(y - (buttonY + size / 2f + dp(18))) <= dp(16)) {
+                miniButtonPressed = true;
+                return true;
+            }
+            if (miniButtonPressed) {
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    miniButtonPressed = false;
+                    if (act == MotionEvent.ACTION_UP) {
+                        if (view != null) view.playSoundEffect(SoundEffectConstants.CLICK);
+                        didPressedMiniButton();
+                    }
+                }
+                return true;
+            }
+
+            final boolean seekHandled = (toSeekBarProgress > 0f || seekBar.isDragging()) && seekBar.onTouch(act, x - seekBarX, y - seekBarY);
             if (seekHandled) {
                 if (act == MotionEvent.ACTION_DOWN) requestDisallowParentIntercept(true);
                 if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) requestDisallowParentIntercept(false);
@@ -7996,6 +8104,7 @@ public class RichMessageLayout {
                 radialProgress.setParent(view);
                 seekBar.setParent(view);
             }
+            toSeekBarProgress = MediaController.getInstance().isPlayingMessage(currentMessageObject) ? 1f : 0f;
             updateButtonState(false);
             NotificationCenter.getInstance(root.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
             NotificationCenter.getInstance(root.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -8042,7 +8151,7 @@ public class RichMessageLayout {
         @Override public void onProgressUpload(String fileName, long uploadedSize, long totalSize, boolean isEncrypted) {}
         @Override public void onProgressDownload(String fileName, long downloadSize, long totalSize) {
             radialProgress.setProgress(Math.min(1f, totalSize <= 0 ? 0 : downloadSize / (float) totalSize), true);
-            if (buttonState != 3) updateButtonState(true);
+            if (miniButtonState >= 0 ? miniButtonState != 1 : buttonState != 3) updateButtonState(true);
         }
     }
 
@@ -9892,14 +10001,14 @@ public class RichMessageLayout {
         }
 
         private boolean getCheckboxChecked() {
-            if (checkboxItem instanceof TL_iv.PageListItem) return ((TL_iv.PageListItem) checkboxItem).checked;
-            if (checkboxItem instanceof TL_iv.PageListOrderedItem) return ((TL_iv.PageListOrderedItem) checkboxItem).checked;
+            if (checkboxItem instanceof TLGen_PageListItem) return ((TLGen_PageListItem) checkboxItem).checked;
+            if (checkboxItem instanceof TLGen_PageListOrderedItem) return ((TLGen_PageListOrderedItem) checkboxItem).checked;
             return checkbox != null && checkbox.isChecked();
         }
 
         private void setCheckboxChecked(boolean value) {
-            if (checkboxItem instanceof TL_iv.PageListItem) ((TL_iv.PageListItem) checkboxItem).checked = value;
-            else if (checkboxItem instanceof TL_iv.PageListOrderedItem) ((TL_iv.PageListOrderedItem) checkboxItem).checked = value;
+            if (checkboxItem instanceof TLGen_PageListItem) ((TLGen_PageListItem) checkboxItem).checked = value;
+            else if (checkboxItem instanceof TLGen_PageListOrderedItem) ((TLGen_PageListOrderedItem) checkboxItem).checked = value;
         }
 
         private boolean canToggleCheckbox() {
@@ -10091,7 +10200,7 @@ public class RichMessageLayout {
         private Theme.ResourcesProvider resourcesProvider;
 
         private MessageObject messageObject;
-        private TL_iv.RichMessage richMessage;
+        private TLGen_RichMessage richMessage;
 
         private RichMessageLayout layout;
 
@@ -10146,7 +10255,7 @@ public class RichMessageLayout {
             this.textSelectionHelper = textSelectionHelper;
         }
 
-        public void set(TL_iv.RichMessage rich_message) {
+        public void set(TLGen_RichMessage rich_message) {
             if (richMessage == rich_message) return;
             richMessage = rich_message;
             if (messageObject == null) {
@@ -10322,7 +10431,7 @@ public class RichMessageLayout {
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 final PreviewView cell = (PreviewView) view;
-                cell.set((TL_iv.RichMessage) item.object);
+                cell.set((TLGen_RichMessage) item.object);
                 cell.setTranslationLoading(item.checked);
             }
 
@@ -10336,7 +10445,7 @@ public class RichMessageLayout {
                 return a.id == b.id && a.object == b.object && a.checked == b.checked;
             }
 
-            public static UItem of(TL_iv.RichMessage richMessage) {
+            public static UItem of(TLGen_RichMessage richMessage) {
                 final UItem item = UItem.ofFactory(Factory.class);
                 item.object = richMessage;
                 return item;

@@ -13,7 +13,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
@@ -22,12 +22,12 @@ import org.telegram.ui.Components.LayoutHelper;
 public class ChatCell extends BaseCell implements Theme.Colorable {
 
     public interface ChatDeleteListener {
-        void onChatDeleted(TLRPC.Chat chat);
+        void onChatDeleted(TLGen_Chat chat);
     }
 
     private final ImageView deleteImageView;
     private ChatDeleteListener chatDeleteListener;
-    private TLRPC.Chat chat;
+    private TLGen_Chat chat;
     private boolean removable;
 
     public ChatCell(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -55,11 +55,11 @@ public class ChatCell extends BaseCell implements Theme.Colorable {
         return false;
     }
 
-    public TLRPC.Chat getChat() {
+    public TLGen_Chat getChat() {
         return chat;
     }
 
-    public void setChat(TLRPC.Chat chat, int boosts, boolean removable, int participants_count) {
+    public void setChat(TLGen_Chat chat, int boosts, boolean removable, int participants_count) {
         this.removable = removable;
         this.chat = chat;
         avatarDrawable.setInfo(chat);

@@ -18,21 +18,26 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadataRetriever;
 import android.os.AsyncTask;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.spoilers.SpoilerEffect;
 
 import java.util.ArrayList;
 
@@ -105,6 +110,127 @@ public class VideoTimelineView extends View {
         }
     }
 
+    /** The video-message strip: only the kept block (fully rounded), white handle bars, the cut ends turning to dust
+     *  (drawn by {@link #vmDustHost}, which isn't clipped round the strip), a tick at the 1 s minimum and at the ends. */
+    public boolean vmStyle;
+    public View vmDustHost;
+    public final VideoMessageTrimDust vmDust = new VideoMessageTrimDust();
+    private final Paint vmHandlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path vmClip = new Path();
+    private int vmPictureFrames = -1;
+    private boolean vmAtLimit;
+
+    private float vmKeptL() {
+        final int width = getMeasuredWidth() - AndroidUtilities.dp(24);
+        return width * progressLeft;
+    }
+
+    private float vmKeptR() {
+        final int width = getMeasuredWidth() - AndroidUtilities.dp(24);
+        return width * progressRight + AndroidUtilities.dp(24);
+    }
+
+    /** The kept part of the strip as drawn (x in this view). */
+    public void vmKeptRange(RectF out) {
+        vmStripRect(out);
+        out.left = vmKeptL();
+        out.right = Math.max(out.left, vmKeptR());
+    }
+
+    private void vmStripRect(RectF out) {
+        final int topOffset = (getMeasuredHeight() - AndroidUtilities.dp(32)) >> 1;
+        out.set(0, topOffset, getMeasuredWidth(), getMeasuredHeight() - topOffset);
+    }
+
+    private void vmEnsurePicture() {
+        if (!framesLoaded || frames.isEmpty() || getMeasuredWidth() == 0 || vmPictureFrames == frames.size()) return;
+        final RectF strip = new RectF();
+        vmStripRect(strip);
+        final int cols = Math.max(1, Math.round(strip.width() / VideoMessageTrimDust.fineGrain()));
+        final int rows = Math.max(1, Math.round(strip.height() / VideoMessageTrimDust.fineGrain()));
+        vmDust.setCornerRadius(AndroidUtilities.dp(9));
+        try {
+            final Bitmap b = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888);
+            final Canvas c = new Canvas(b);
+            c.scale(cols / strip.width(), rows / strip.height());
+            c.translate(-strip.left, -strip.top);
+            final Path round = new Path();
+            round.addRoundRect(strip, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
+            c.clipPath(round); // the strip's ends are round: the grains there are clear
+            final Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            drawVmFrames(c, (int) strip.top, fp);
+            vmDust.setPicture(b, strip, vmKeptL(), vmKeptR());
+            b.recycle();
+            vmPictureFrames = frames.size();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void drawVmFrames(Canvas canvas, int topOffset, Paint paint) {
+        int offset = 0;
+        for (int a = 0; a < frames.size(); a++) {
+            final Bitmap bitmap = frames.get(a);
+            if (bitmap != null && !bitmap.isRecycled()) {
+                final int x = offset * (isRoundFrames ? frameWidth / 2 : frameWidth);
+                if (isRoundFrames) {
+                    rect2.set(x, topOffset, x + AndroidUtilities.dp(28), topOffset + AndroidUtilities.dp(32));
+                    canvas.drawBitmap(bitmap, rect1, rect2, paint);
+                } else {
+                    canvas.drawBitmap(bitmap, x, topOffset, paint);
+                }
+            }
+            offset++;
+        }
+    }
+
+    private Bitmap vmBlur;
+    private int vmBlurFrames = -1;
+    private final RectF vmBlurStrip = new RectF();
+
+    /** The strip's frames, small and blurred, for the duration pill's glass; null until the frames load. */
+    public Bitmap vmBlurredStrip(RectF outStrip) {
+        if (!framesLoaded || frames.isEmpty() || getMeasuredWidth() == 0) return null;
+        vmStripRect(vmBlurStrip);
+        if (vmBlur == null || vmBlurFrames != frames.size()) {
+            final int w = Math.max(8, (int) (vmBlurStrip.width() / 8f)), h = Math.max(4, (int) (vmBlurStrip.height() / 8f));
+            try {
+                if (vmBlur == null || vmBlur.getWidth() != w || vmBlur.getHeight() != h) {
+                    if (vmBlur != null) vmBlur.recycle();
+                    vmBlur = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                }
+                vmBlur.eraseColor(0);
+                final Canvas c = new Canvas(vmBlur);
+                c.scale(w / vmBlurStrip.width(), h / vmBlurStrip.height());
+                c.translate(-vmBlurStrip.left, -vmBlurStrip.top);
+                drawVmFrames(c, (int) vmBlurStrip.top, new Paint(Paint.FILTER_BITMAP_FLAG));
+                Utilities.stackBlurBitmap(vmBlur, 3);
+                vmBlurFrames = frames.size();
+            } catch (Throwable e) {
+                FileLog.e(e);
+                return null;
+            }
+        }
+        outStrip.set(vmBlurStrip);
+        return vmBlur;
+    }
+
+    private void vmTrimmed(boolean atLimit) {
+        vmEnsurePicture();
+        if (vmDust.setKept(vmKeptL(), vmKeptR()) && vmDustHost != null) vmDustHost.invalidate();
+        if (atLimit && !vmAtLimit) {
+            try {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Exception ignore) {}
+        }
+        vmAtLimit = atLimit;
+    }
+
+    /** The clip's full length, ms (0 until a path is set). */
+    public long getVideoLength() {
+        return videoLength;
+    }
+
     public float getLeftProgress() {
         return progressLeft;
     }
@@ -166,7 +292,8 @@ public class VideoTimelineView extends View {
                 pressDx = (int) (x - startX);
                 timeHintView.setTime((int) (videoLength / 1000f * progressLeft));
                 timeHintView.setCx(startX + getLeft() + AndroidUtilities.dp(4));
-                timeHintView.show(true);
+                timeHintView.show(!vmStyle);
+                if (vmStyle) vmEnsurePicture();
                 invalidate();
                 return true;
             } else if (endX - additionWidth <= x && x <= endX + additionWidth && y >= 0 && y <= getMeasuredHeight()) {
@@ -177,7 +304,8 @@ public class VideoTimelineView extends View {
                 pressDx = (int) (x - endX);
                 timeHintView.setTime((int) (videoLength / 1000f * progressRight));
                 timeHintView.setCx(endX + getLeft() - AndroidUtilities.dp(4));
-                timeHintView.show(true);
+                timeHintView.show(!vmStyle);
+                if (vmStyle) vmEnsurePicture();
                 invalidate();
                 return true;
             } else {
@@ -220,7 +348,8 @@ public class VideoTimelineView extends View {
                 }
                 timeHintView.setCx((width * progressLeft) + AndroidUtilities.dpf2(12) + getLeft() - AndroidUtilities.dp(4));
                 timeHintView.setTime((int) (videoLength / 1000f * progressLeft));
-                timeHintView.show(true);
+                timeHintView.show(!vmStyle);
+                if (vmStyle) vmTrimmed(progressLeft <= 0f || (minProgressDiff != 0 && progressRight - progressLeft <= minProgressDiff + 0.0001f));
                 if (delegate != null) {
                     delegate.onLeftProgressChanged(progressLeft);
                 }
@@ -244,8 +373,9 @@ public class VideoTimelineView extends View {
                 }
 
                 timeHintView.setCx((width * progressRight) + AndroidUtilities.dpf2(12) + getLeft() + AndroidUtilities.dp(4));
-                timeHintView.show(true);
+                timeHintView.show(!vmStyle);
                 timeHintView.setTime((int) (videoLength / 1000f * progressRight));
+                if (vmStyle) vmTrimmed(progressRight >= 1f || (minProgressDiff != 0 && progressRight - progressLeft <= minProgressDiff + 0.0001f));
                 if (delegate != null) {
                     delegate.onRightProgressChanged(progressRight);
                 }
@@ -271,12 +401,50 @@ public class VideoTimelineView extends View {
         invalidate();
     }
 
+    private int pathGeneration;
+
+    /** As setVideoPath, with the file opened off the main thread (the preview animates in meanwhile): the estimated
+     *  length until the real one is read. */
+    public void setVideoPathAsync(String path, long estimatedLengthMs) {
+        destroy(false);
+        progressLeft = 0.0f;
+        progressRight = 1.0f;
+        videoLength = estimatedLengthMs;
+        final int gen = pathGeneration;
+        Utilities.globalQueue.postRunnable(() -> {
+            final MediaMetadataRetriever r = new MediaMetadataRetriever();
+            long length = 0;
+            try {
+                r.setDataSource(path);
+                length = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            final long l = length;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (gen != pathGeneration) {
+                    try {
+                        r.release();
+                    } catch (Exception ignore) {
+                    }
+                    return;
+                }
+                synchronized (sync) {
+                    mediaMetadataRetriever = r;
+                }
+                if (l > 0) videoLength = l;
+                invalidate();
+            });
+        });
+        invalidate();
+    }
+
     public void setDelegate(VideoTimelineViewDelegate videoTimelineViewDelegate) {
         delegate = videoTimelineViewDelegate;
     }
 
     private void reloadFrames(int frameNum) {
-        if (mediaMetadataRetriever == null) {
+        if (mediaMetadataRetriever == null && (frameNum != 0 || keyframes.isEmpty())) {
             return;
         }
         if (frameNum == 0) {
@@ -298,6 +466,7 @@ public class VideoTimelineView extends View {
                     frames.add(keyframes.get((int) currentP));
                     currentP += step;
                 }
+                framesLoaded = true;
                 return;
             }
         }
@@ -358,6 +527,7 @@ public class VideoTimelineView extends View {
     }
 
     public void destroy(boolean recycle) {
+        pathGeneration++;
         synchronized (sync) {
             try {
                 if (mediaMetadataRetriever != null) {
@@ -387,6 +557,7 @@ public class VideoTimelineView extends View {
         }
         keyframes.clear();
         frames.clear();
+        vmBlurFrames = -1;
 
         if (currentTask != null) {
             currentTask.cancel(true);
@@ -403,6 +574,7 @@ public class VideoTimelineView extends View {
                 }
             }
         }
+        vmBlurFrames = -1;
         frames.clear();
         if (currentTask != null) {
             currentTask.cancel(true);
@@ -427,6 +599,10 @@ public class VideoTimelineView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (vmStyle) {
+            drawVm(canvas);
+            return;
+        }
         if (useClip) {
             canvas.save();
             if (path != null) {
@@ -478,6 +654,73 @@ public class VideoTimelineView extends View {
         } else {
             drawCorners(canvas, getMeasuredHeight() - topOffset * 2, getMeasuredWidth(), 0, topOffset);
         }
+    }
+
+    private SpoilerEffect vmFieldL, vmFieldR;
+    private final Path vmFieldClip = new Path();
+    private final RectF vmFieldRect = new RectF();
+
+    /** The trimmed-off length stays as a faint shimmering particle field in the strip's tone (the spoiler's look),
+     *  so the whole original length still reads. */
+    private static final boolean VM_TRIMMED_FIELD = false;
+
+    private void vmDrawTrimmedField(Canvas canvas, float l, float r, int top, float h) {
+        if (!VM_TRIMMED_FIELD) return;
+        vmStripRect(vmFieldRect);
+        final boolean left = l - vmFieldRect.left >= 1f, right = vmFieldRect.right - r >= 1f;
+        if (!left && !right) return;
+        if (vmFieldL == null) {
+            vmFieldL = new SpoilerEffect();
+            vmFieldR = new SpoilerEffect();
+            vmFieldL.setParentView(this);
+            vmFieldR.setParentView(this);
+        }
+        final int tone = vmDust.averageColor(0xFF8E8E93);
+        final int color = ColorUtils.setAlphaComponent(tone, 0x8C);
+        canvas.save();
+        vmFieldClip.rewind();
+        vmFieldClip.addRoundRect(vmFieldRect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), Path.Direction.CW);
+        canvas.clipPath(vmFieldClip);
+        if (left) {
+            vmFieldL.setColor(color);
+            vmFieldL.setBounds((int) vmFieldRect.left, top, (int) Math.ceil(l), (int) (top + h));
+            vmFieldL.draw(canvas);
+        }
+        if (right) {
+            vmFieldR.setColor(color);
+            vmFieldR.setBounds((int) r, top, (int) Math.ceil(vmFieldRect.right), (int) (top + h));
+            vmFieldR.draw(canvas);
+        }
+        canvas.restore();
+    }
+
+    private void drawVm(Canvas canvas) {
+        final int topOffset = (getMeasuredHeight() - AndroidUtilities.dp(32)) >> 1;
+        if (frames.isEmpty() && currentTask == null) {
+            reloadFrames(0);
+        }
+        if (frames.isEmpty()) return;
+        final float l = vmKeptL(), r = vmKeptR(), h = AndroidUtilities.dp(32);
+        AndroidUtilities.rectTmp.set(l, topOffset, Math.max(l + h, r), topOffset + h);
+        vmDrawTrimmedField(canvas, l, r, topOffset, h);
+        canvas.save();
+        vmClip.rewind();
+        vmClip.addRoundRect(AndroidUtilities.rectTmp, Math.min(h / 2f, AndroidUtilities.dp(9)), Math.min(h / 2f, AndroidUtilities.dp(9)), Path.Direction.CW); // the voice track's corners
+        canvas.clipPath(vmClip);
+        if (!framesLoaded) {
+            canvas.drawRect(AndroidUtilities.rectTmp, backgroundGrayPaint);
+        }
+        drawVmFrames(canvas, topOffset, null);
+        canvas.restore();
+        // white bars 10 dp in from the block's ends
+        vmHandlePaint.setColor(0xFFFFFFFF);
+        final float bw = AndroidUtilities.dpf2(3), bh = AndroidUtilities.dpf2(12), cy = topOffset + h / 2f;
+        final float in = AndroidUtilities.dpf2(10);
+        AndroidUtilities.rectTmp.set(l + in, cy - bh / 2f, l + in + bw, cy + bh / 2f);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, bw / 2f, bw / 2f, vmHandlePaint);
+        AndroidUtilities.rectTmp.set(r - in - bw, cy - bh / 2f, r - in, cy + bh / 2f);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, bw / 2f, bw / 2f, vmHandlePaint);
+        if (vmDust.isFlying() && vmDustHost != null) vmDustHost.invalidate();
     }
 
     private void drawCorners(Canvas canvas, int height, int width, int left, int top) {

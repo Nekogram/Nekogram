@@ -17,7 +17,7 @@ import org.telegram.ui.Components.UniversalRecyclerView;
  */
 class CollectibleFlickerCell extends FlickerLoadingView {
 
-    /** The height a gift tile of the grid was measured at last, for loading tiles without one on screen. */
+    /** The height a gift tile of the grid was measured at last, for the other tiles when there is none on screen. */
     static int lastGiftCellHeight;
 
     CollectibleFlickerCell(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -28,7 +28,7 @@ class CollectibleFlickerCell extends FlickerLoadingView {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int height = giftCellHeight();
+        final int height = giftCellHeight(this);
         if (height <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             return;
@@ -37,10 +37,10 @@ class CollectibleFlickerCell extends FlickerLoadingView {
     }
 
     /** The tallest gift tile laid out in the grid, else the last one measured, 0 without either. */
-    private int giftCellHeight() {
+    static int giftCellHeight(View tile) {
         int height = 0;
-        if (getParent() instanceof ViewGroup) {
-            final ViewGroup parent = (ViewGroup) getParent();
+        if (tile.getParent() instanceof ViewGroup) {
+            final ViewGroup parent = (ViewGroup) tile.getParent();
             for (int i = 0; i < parent.getChildCount(); i++) {
                 final View child = parent.getChildAt(i);
                 if (child instanceof WalletGiftCell && child.getMeasuredHeight() > 0) {

@@ -21,8 +21,8 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.WebFile;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.LayoutHelper;
@@ -157,7 +157,7 @@ public class RichMapCell extends RichBlockCell
     }
 
     public static boolean hasGeo(TL_iv.pageBlockMap map) {
-        return map != null && map.geo instanceof TLRPC.TL_geoPoint;
+        return map != null && map.geo instanceof TLGen_GeoPoint_geoPoint;
     }
 
     private void loadMapImage() {

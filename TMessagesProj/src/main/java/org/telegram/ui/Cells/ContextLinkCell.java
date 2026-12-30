@@ -48,6 +48,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CheckBox2;
@@ -105,8 +106,8 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
     private int descriptionY = AndroidUtilities.dp(27);
     private StaticLayout descriptionLayout;
 
-    private TLRPC.BotInlineResult inlineResult;
-    private TLRPC.User inlineBot;
+    private TLGen_BotInlineResult inlineResult;
+    private TLGen_User inlineBot;
     private TLRPC.Document documentAttach;
     private int currentDate;
     private TLRPC.Photo photoAttach;
@@ -203,7 +204,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
         TLRPC.PhotoSize currentPhotoObjectThumb = null;
         ArrayList<TLRPC.PhotoSize> photoThumbs = null;
         WebFile webFile = null;
-        TLRPC.TL_webDocument webDocument = null;
+        TLGen_WebDocument_webDocument webDocument = null;
         String urlLocation = null;
 
         if (documentAttach != null) {
@@ -266,29 +267,29 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
             }
         }
         if (inlineResult != null) {
-            if (inlineResult.content instanceof TLRPC.TL_webDocument) {
+            if (inlineResult.content instanceof TLGen_WebDocument_webDocument) {
                 if (inlineResult.type != null) {
                     if (inlineResult.type.startsWith("gif")) {
-                        if (inlineResult.thumb instanceof TLRPC.TL_webDocument && "video/mp4".equals(inlineResult.thumb.mime_type)) {
-                            webDocument = (TLRPC.TL_webDocument) inlineResult.thumb;
+                        if (inlineResult.thumb instanceof TLGen_WebDocument_webDocument && "video/mp4".equals(inlineResult.thumb.mime_type)) {
+                            webDocument = (TLGen_WebDocument_webDocument) inlineResult.thumb;
                         } else {
-                            webDocument = (TLRPC.TL_webDocument) inlineResult.content;
+                            webDocument = (TLGen_WebDocument_webDocument) inlineResult.content;
                         }
                         documentAttachType = DOCUMENT_ATTACH_TYPE_GIF;
                     } else if (inlineResult.type.equals("photo")) {
-                        if (inlineResult.thumb instanceof TLRPC.TL_webDocument) {
-                            webDocument = (TLRPC.TL_webDocument) inlineResult.thumb;
+                        if (inlineResult.thumb instanceof TLGen_WebDocument_webDocument) {
+                            webDocument = (TLGen_WebDocument_webDocument) inlineResult.thumb;
                         } else {
-                            webDocument = (TLRPC.TL_webDocument) inlineResult.content;
+                            webDocument = (TLGen_WebDocument_webDocument) inlineResult.content;
                         }
                     }
                 }
             }
-            if (webDocument == null && (inlineResult.thumb instanceof TLRPC.TL_webDocument)) {
-                webDocument = (TLRPC.TL_webDocument) inlineResult.thumb;
+            if (webDocument == null && (inlineResult.thumb instanceof TLGen_WebDocument_webDocument)) {
+                webDocument = (TLGen_WebDocument_webDocument) inlineResult.thumb;
             }
             if (webDocument == null && currentPhotoObject == null && currentPhotoObjectThumb == null) {
-                if (inlineResult.send_message instanceof TLRPC.TL_botInlineMessageMediaVenue || inlineResult.send_message instanceof TLRPC.TL_botInlineMessageMediaGeo) {
+                if (inlineResult.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaVenue || inlineResult.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaGeo) {
                     double lat = inlineResult.send_message.geo.lat;
                     double lon = inlineResult.send_message.geo._long;
                     if (MessagesController.getInstance(currentAccount).mapProvider == 2) {
@@ -482,8 +483,8 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
             TLRPC.TL_message message = new TLRPC.TL_message();
             message.out = true;
             message.id = -Utilities.random.nextInt();
-            message.peer_id = new TLRPC.TL_peerUser();
-            message.from_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
             message.date = (int) (System.currentTimeMillis() / 1000);
             message.message = "";
@@ -526,11 +527,11 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
         }
     }
 
-    public void setLink(TLRPC.BotInlineResult contextResult, TLRPC.User bot, boolean media, boolean divider, boolean shadow) {
+    public void setLink(TLGen_BotInlineResult contextResult, TLGen_User bot, boolean media, boolean divider, boolean shadow) {
         setLink(contextResult, bot, media, divider, shadow, false);
     }
 
-    public void setLink(TLRPC.BotInlineResult contextResult, TLRPC.User bot, boolean media, boolean divider, boolean shadow, boolean forceGif) {
+    public void setLink(TLGen_BotInlineResult contextResult, TLGen_User bot, boolean media, boolean divider, boolean shadow, boolean forceGif) {
         needDivider = divider;
         needShadow = shadow;
         inlineBot = bot;
@@ -559,7 +560,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
         updateButtonState(false, false);
     }
 
-    public TLRPC.User getInlineBot() {
+    public TLGen_User getInlineBot() {
         return inlineBot;
     }
 
@@ -611,7 +612,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
         return documentAttach;
     }
 
-    public TLRPC.BotInlineResult getBotInlineResult() {
+    public TLGen_BotInlineResult getBotInlineResult() {
         return inlineResult;
     }
 
@@ -748,7 +749,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
                 radialProgress.setProgress(0, false);
                 if (documentAttach != null) {
                     FileLoader.getInstance(currentAccount).loadFile(documentAttach, inlineResult, FileLoader.PRIORITY_NORMAL, 0);
-                } else if (inlineResult.content instanceof TLRPC.TL_webDocument) {
+                } else if (inlineResult.content instanceof TLGen_WebDocument_webDocument) {
                     FileLoader.getInstance(currentAccount).loadFile(WebFile.createWithWebDocument(inlineResult.content), FileLoader.PRIORITY_HIGH, 1);
                 }
                 buttonState = 4;
@@ -757,7 +758,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
             } else if (buttonState == 4) {
                 if (documentAttach != null) {
                     FileLoader.getInstance(currentAccount).cancelLoadFile(documentAttach);
-                } else if (inlineResult.content instanceof TLRPC.TL_webDocument) {
+                } else if (inlineResult.content instanceof TLGen_WebDocument_webDocument) {
                     FileLoader.getInstance(currentAccount).cancelLoadFile(WebFile.createWithWebDocument(inlineResult.content));
                 }
                 buttonState = 2;
@@ -841,7 +842,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
                 letterDrawable.draw(canvas);
             }
         } else {
-            if (inlineResult != null && (inlineResult.send_message instanceof TLRPC.TL_botInlineMessageMediaGeo || inlineResult.send_message instanceof TLRPC.TL_botInlineMessageMediaVenue)) {
+            if (inlineResult != null && (inlineResult.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaGeo || inlineResult.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaVenue)) {
                 int w = Theme.chat_inlineResultLocation.getIntrinsicWidth();
                 int h = Theme.chat_inlineResultLocation.getIntrinsicHeight();
                 int x = (int) (linkImageView.getImageX() + (linkImageView.getImageWidth() - w) / 2);
@@ -917,7 +918,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
                         if (documentAttach != null) {
                             fileName = FileLoader.getAttachFileName(documentAttach);
                             cacheFile = FileLoader.getInstance(currentAccount).getPathToAttach(documentAttach);
-                        } else if (inlineResult.content instanceof TLRPC.TL_webDocument) {
+                        } else if (inlineResult.content instanceof TLGen_WebDocument_webDocument) {
                             fileName = Utilities.MD5(inlineResult.content.url) + "." + ImageLoader.getHttpUrlExtension(inlineResult.content.url, documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC ? "mp3" : "ogg");
                             cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
                         }
@@ -930,13 +931,13 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
                                 currentPhotoObject = FileLoader.getClosestPhotoSizeWithSize(inlineResult.photo.sizes, AndroidUtilities.getPhotoSize(), true);
                                 fileName = FileLoader.getAttachFileName(currentPhotoObject);
                                 cacheFile = FileLoader.getInstance(currentAccount).getPathToAttach(currentPhotoObject);
-                            } else if (inlineResult.content instanceof TLRPC.TL_webDocument) {
+                            } else if (inlineResult.content instanceof TLGen_WebDocument_webDocument) {
                                 fileName = Utilities.MD5(inlineResult.content.url) + "." + ImageLoader.getHttpUrlExtension(inlineResult.content.url, FileLoader.getMimeTypePart(inlineResult.content.mime_type));
                                 cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
-                                if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF && inlineResult.thumb instanceof TLRPC.TL_webDocument && "video/mp4".equals(inlineResult.thumb.mime_type)) {
+                                if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF && inlineResult.thumb instanceof TLGen_WebDocument_webDocument && "video/mp4".equals(inlineResult.thumb.mime_type)) {
                                     fileName = null;
                                 }
-                            } else if (inlineResult.thumb instanceof TLRPC.TL_webDocument) {
+                            } else if (inlineResult.thumb instanceof TLGen_WebDocument_webDocument) {
                                 fileName = Utilities.MD5(inlineResult.thumb.url) + "." + ImageLoader.getHttpUrlExtension(inlineResult.thumb.url, FileLoader.getMimeTypePart(inlineResult.thumb.mime_type));
                                 cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
                             }
@@ -1023,7 +1024,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
         delegate = contextLinkCellDelegate;
     }
 
-    public TLRPC.BotInlineResult getResult() {
+    public TLGen_BotInlineResult getResult() {
         return inlineResult;
     }
 

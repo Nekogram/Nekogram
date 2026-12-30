@@ -14,6 +14,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -49,7 +50,7 @@ public class PollUtils {
         if (mediaPoll.poll.subscribers_only) {
             final long dialogId = messageOwner.fwd_from != null ?
                 DialogObject.getPeerDialogId(messageOwner.fwd_from.from_id) : messageObject.getDialogId();
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
 
 
             if (chat != null) {
@@ -117,7 +118,7 @@ public class PollUtils {
         if (BitwiseUtils.hasFlag(restrictedFlags, PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_FLAG)) {
             final long dialogId = messageOwner.fwd_from != null ?
                 DialogObject.getPeerDialogId(messageOwner.fwd_from.from_id) : messageObject.getDialogId();
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
 
             return AndroidUtilities.replaceTags(formatString(R.string.PollV2ToastOnlySubscribersCanVote, DialogObject.getShortName(chat)));
         }

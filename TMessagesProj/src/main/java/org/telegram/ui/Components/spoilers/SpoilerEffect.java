@@ -46,7 +46,6 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.CachedStaticLayout;
-import org.telegram.ui.Cells.BaseCell;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.TextStyleSpan;
@@ -518,8 +517,6 @@ public class SpoilerEffect extends Drawable {
             View v = mParent;
             if (v.getParent() != null && invalidateParent) {
                 ((View) v.getParent()).invalidate();
-            } else if (v instanceof BaseCell) {
-                ((BaseCell) v).invalidateLite();
             } else if (v != null) {
                 v.invalidate();
             }

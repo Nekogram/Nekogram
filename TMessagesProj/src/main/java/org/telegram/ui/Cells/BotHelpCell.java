@@ -54,7 +54,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ClipRoundedDrawable;
@@ -129,7 +129,7 @@ public class BotHelpCell extends View {
         setText(bot, 0, text, null, null, null);
     }
 
-    public void setText(boolean bot, long botId, String text, TLObject imageOrAnimation, TL_bots.BotInfo botInfo, String managerBotName) {
+    public void setText(boolean bot, long botId, String text, TLObject imageOrAnimation, TLGen_BotInfo botInfo, String managerBotName) {
         boolean photoVisible = imageOrAnimation != null;
         boolean textVisible = !TextUtils.isEmpty(text);
         if ((text == null || text.length() == 0) && TextUtils.isEmpty(managerBotName) && !photoVisible) {
@@ -352,6 +352,24 @@ public class BotHelpCell extends View {
         return 0;
     }
 
+    private android.graphics.Paint compactCardPaint, compactCardStroke;
+
+    /** Plain draws no incoming bubble: the bot card gets the service pill's surface, no outline. */
+    private void drawCompactCard(Canvas canvas, int x, int height) {
+        if (compactCardPaint == null) {
+            compactCardPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            compactCardStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            compactCardStroke.setStyle(android.graphics.Paint.Style.STROKE);
+        }
+        compactCardPaint.setColor(androidx.core.graphics.ColorUtils.compositeColors(Theme.getColor(Theme.key_chat_compact_actionBackground, resourcesProvider), Theme.getColor(Theme.key_chat_compact_background, resourcesProvider)));
+        compactCardStroke.setColor(Theme.getColor(Theme.key_chat_compact_glassOutline, resourcesProvider));
+        compactCardStroke.setStrokeWidth(AndroidUtilities.dpf2(.6f));
+        final float r = dp(SharedConfig.bubbleRadius);
+        final float h = compactCardStroke.getStrokeWidth() / 2f;
+        AndroidUtilities.rectTmp.set(x + h, h, x + width - h, height - h);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, compactCardPaint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.save();
@@ -375,7 +393,11 @@ public class BotHelpCell extends View {
         MessageDrawable drawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgInMedia);
         drawable.setTop((int) getY(), w, h, false, false);
         drawable.setBounds(x, 0, width + x, height);
-        drawable.draw(canvas);
+        if (Theme.isCompactMode(resourcesProvider)) {
+            drawCompactCard(canvas, x, height);
+        } else {
+            drawable.draw(canvas);
+        }
 
         if (selectorDrawable != null) {
             if (selectorDrawableRadius != SharedConfig.bubbleRadius) {

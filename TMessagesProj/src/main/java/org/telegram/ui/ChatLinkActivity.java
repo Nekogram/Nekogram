@@ -41,6 +41,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -72,13 +73,13 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
     private EmptyTextProgressView emptyView;
     private SearchAdapter searchAdapter;
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
-    private TLRPC.Chat waitingForFullChat;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
+    private TLGen_Chat waitingForFullChat;
     private AlertDialog waitingForFullChatProgressAlert;
     private boolean isChannel;
 
-    private ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+    private ArrayList<TLGen_Chat> chats = new ArrayList<>();
     private boolean loadingChats;
     private boolean waitingForChatCreate;
     private boolean chatsLoaded;
@@ -214,7 +215,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         }
         detailRow = rowCount++;
         if (!isChannel || chats.size() > 0 && info.linked_chat_id != 0) {
-            TLRPC.Chat chat = isChannel ? chats.get(0) : currentChat;
+            TLGen_Chat chat = isChannel ? chats.get(0) : currentChat;
             if (chat != null && (!ChatObject.isPublic(chat) || isChannel) && (chat.creator || chat.admin_rights != null && chat.admin_rights.ban_users)) {
                 joinToSendRow = rowCount++;
             }
@@ -252,7 +253,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == currentChatId) {
                 info = chatFull;
                 loadChats();
@@ -270,17 +271,17 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         } else if (id == NotificationCenter.updateInterfaces) {
             int updateMask = (Integer) args[0];
             if ((updateMask & MessagesController.UPDATE_MASK_CHAT) != 0 && currentChat != null) {
-                TLRPC.Chat newCurrentChat = getMessagesController().getChat(currentChat.id);
+                TLGen_Chat newCurrentChat = getMessagesController().getChat(currentChat.id);
                 if (newCurrentChat != null) {
                     currentChat = newCurrentChat;
                 }
                 if (chats.size() > 0) {
-                    TLRPC.Chat linkedChat = getMessagesController().getChat(chats.get(0).id);
+                    TLGen_Chat linkedChat = getMessagesController().getChat(chats.get(0).id);
                     if (linkedChat != null) {
                         chats.set(0, linkedChat);
                     }
                 }
-                final TLRPC.Chat chat = isChannel ? (chats.size() > 0 ? chats.get(0) : null) : currentChat;
+                final TLGen_Chat chat = isChannel ? (chats.size() > 0 ? chats.get(0) : null) : currentChat;
                 if (chat != null && joinToSendSettings != null) {
                     if (!joinRequestProgress) {
                         joinToSendSettings.setJoinRequest(chat.join_request);
@@ -388,7 +389,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             if (getParentActivity() == null) {
                 return;
             }
-            final TLRPC.Chat chat;
+            final TLGen_Chat chat;
             if (listView.getAdapter() == searchAdapter) {
                 chat = searchAdapter.getItem(position);
             } else if (position >= chatStartRow && position < chatEndRow) {
@@ -438,7 +439,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                     if (chats.isEmpty()) {
                         return;
                     }
-                    TLRPC.Chat c = chats.get(0);
+                    TLGen_Chat c = chats.get(0);
 
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                     String title;
@@ -455,12 +456,12 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                     builder.setPositiveButton(getString(R.string.DiscussionUnlink), (dialogInterface, i) -> {
                         if (!isChannel || info.linked_chat_id != 0) {
                             final AlertDialog[] progressDialog = new AlertDialog[]{new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER)};
-                            TLRPC.TL_channels_setDiscussionGroup req = new TLRPC.TL_channels_setDiscussionGroup();
+                            TLMethod_channels_setDiscussionGroup req = new TLMethod_channels_setDiscussionGroup();
                             if (isChannel) {
                                 req.broadcast = MessagesController.getInputChannel(currentChat);
-                                req.group = new TLRPC.TL_inputChannelEmpty();
+                                req.group = new TLGen_InputChannel_inputChannelEmpty();
                             } else {
-                                req.broadcast = new TLRPC.TL_inputChannelEmpty();
+                                req.broadcast = new TLGen_InputChannel_inputChannelEmpty();
                                 req.group = MessagesController.getInputChannel(currentChat);
                             }
                             int requestId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -501,8 +502,8 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         return fragmentView;
     }
 
-    private void showLinkAlert(TLRPC.Chat chat, boolean query) {
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(chat.id);
+    private void showLinkAlert(TLGen_Chat chat, boolean query) {
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(chat.id);
         if (chatFull == null) {
             if (query) {
                 getMessagesController().loadFullChat(chat.id, 0, true);
@@ -574,7 +575,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         showDialog(builder.create());
     }
 
-    private void linkChat(TLRPC.Chat chat, BaseFragment createFragment) {
+    private void linkChat(TLGen_Chat chat, BaseFragment createFragment) {
         if (chat == null) {
             return;
         }
@@ -588,7 +589,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             return;
         }
         final AlertDialog[] progressDialog = new AlertDialog[]{createFragment != null ? null : new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER)};
-        TLRPC.TL_channels_setDiscussionGroup req = new TLRPC.TL_channels_setDiscussionGroup();
+        TLMethod_channels_setDiscussionGroup req = new TLMethod_channels_setDiscussionGroup();
         req.broadcast = MessagesController.getInputChannel(currentChat);
         req.group = MessagesController.getInputChannel(chat);
         int requestId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -619,14 +620,14 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
         }, 500);
     }
 
-    public void setInfo(TLRPC.ChatFull chatFull) {
+    public void setInfo(TLGen_ChatFull chatFull) {
         info = chatFull;
     }
 
     private void loadChats() {
         if (info.linked_chat_id != 0) {
             chats.clear();
-            TLRPC.Chat chat = getMessagesController().getChat(info.linked_chat_id);
+            TLGen_Chat chat = getMessagesController().getChat(info.linked_chat_id);
             if (chat != null) {
                 chats.add(chat);
             }
@@ -638,15 +639,15 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             return;
         }
         loadingChats = true;
-        TLRPC.TL_channels_getGroupsForDiscussion req = new TLRPC.TL_channels_getGroupsForDiscussion();
+        TLMethod_channels_getGroupsForDiscussion req = new TLMethod_channels_getGroupsForDiscussion();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.messages_Chats) {
-                TLRPC.messages_Chats res = (TLRPC.messages_Chats) response;
+            if (response instanceof TLGen_messages_Chats) {
+                TLGen_messages_Chats res = (TLGen_messages_Chats) response;
                 getMessagesController().putChats(res.chats, false);
                 chats = res.chats;
-                Iterator<TLRPC.Chat> i = chats.iterator();
+                Iterator<TLGen_Chat> i = chats.iterator();
                 while (i.hasNext()) {
-                    TLRPC.Chat chat = i.next();
+                    TLGen_Chat chat = i.next();
                     if (ChatObject.isForum(chat) || ChatObject.isMonoForum(chat))
                         i.remove();
                 }
@@ -694,7 +695,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             messageTextView.setGravity(Gravity.CENTER);
             if (isChannel) {
                 if (info != null && info.linked_chat_id != 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(info.linked_chat_id);
+                    TLGen_Chat chat = getMessagesController().getChat(info.linked_chat_id);
                     if (chat != null) {
                         messageTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("DiscussionChannelGroupSetHelp2", R.string.DiscussionChannelGroupSetHelp2, chat.title)));
                     }
@@ -702,7 +703,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                     messageTextView.setText(getString(R.string.DiscussionChannelHelp3));
                 }
             } else {
-                TLRPC.Chat chat = getMessagesController().getChat(info.linked_chat_id);
+                TLGen_Chat chat = getMessagesController().getChat(info.linked_chat_id);
                 if (chat != null) {
                     messageTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("DiscussionGroupHelp", R.string.DiscussionGroupHelp, chat.title)));
                 }
@@ -721,7 +722,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
     private class SearchAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
-        private ArrayList<TLRPC.Chat> searchResult = new ArrayList<>();
+        private ArrayList<TLGen_Chat> searchResult = new ArrayList<>();
         private ArrayList<CharSequence> searchResultNames = new ArrayList<>();
         private Runnable searchRunnable;
 
@@ -747,7 +748,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             AndroidUtilities.runOnUIThread(() -> {
                 searchRunnable = null;
 
-                ArrayList<TLRPC.Chat> chatsCopy = new ArrayList<>(chats);
+                ArrayList<TLGen_Chat> chatsCopy = new ArrayList<>(chats);
 
                 Utilities.searchQueue.postRunnable(() -> {
                     String search1 = query.trim().toLowerCase();
@@ -764,11 +765,11 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                     if (search2 != null) {
                         search[1] = search2;
                     }
-                    ArrayList<TLRPC.Chat> resultArray = new ArrayList<>();
+                    ArrayList<TLGen_Chat> resultArray = new ArrayList<>();
                     ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
 
                     for (int a = 0; a < chatsCopy.size(); a++) {
-                        TLRPC.Chat chat = chatsCopy.get(a);
+                        TLGen_Chat chat = chatsCopy.get(a);
 
                         String name = chat.title.toLowerCase();
                         String tName = LocaleController.getInstance().getTranslitString(name);
@@ -786,7 +787,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                                 username = chat.username;
                             } else if (chat.usernames != null && !chat.usernames.isEmpty()) {
                                 for (int i = 0; i < chat.usernames.size(); ++i) {
-                                    TLRPC.TL_username u = chat.usernames.get(i);
+                                    TLGen_Username u = chat.usernames.get(i);
                                     if (u.active && u.username.startsWith(q)) {
                                         found = 2;
                                         username = u.username;
@@ -811,7 +812,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             });
         }
 
-        private void updateSearchResults(final ArrayList<TLRPC.Chat> chats, final ArrayList<CharSequence> names) {
+        private void updateSearchResults(final ArrayList<TLGen_Chat> chats, final ArrayList<CharSequence> names) {
             AndroidUtilities.runOnUIThread(() -> {
                 if (!searching) {
                     return;
@@ -840,7 +841,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
             super.notifyDataSetChanged();
         }
 
-        public TLRPC.Chat getItem(int i) {
+        public TLGen_Chat getItem(int i) {
             return searchResult.get(i);
         }
 
@@ -853,7 +854,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            TLRPC.Chat chat = searchResult.get(position);
+            TLGen_Chat chat = searchResult.get(position);
             String un = ChatObject.getPublicUsername(chat);
             CharSequence username = null;
             CharSequence name = searchResultNames.get(position);
@@ -918,7 +919,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                     view = new ManageChatTextCell(mContext);
                     break;
                 case 4:
-                    final TLRPC.Chat chat = isChannel ? chats.get(0) : currentChat;
+                    final TLGen_Chat chat = isChannel ? chats.get(0) : currentChat;
                     view = joinToSendSettings = new JoinToSendSettingsView(mContext, chat) {
                         private void migrateIfNeeded(Runnable onError, Runnable onSuccess) {
                             if (!ChatObject.isChannel(currentChat)) {
@@ -1009,7 +1010,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                 case 0:
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
                     userCell.setTag(position);
-                    TLRPC.Chat chat = chats.get(position - chatStartRow);
+                    TLGen_Chat chat = chats.get(position - chatStartRow);
                     String username;
                     userCell.setData(chat, null, TextUtils.isEmpty(username = ChatObject.getPublicUsername(chat)) ? null : "@" + username, position != chatEndRow - 1 || info.linked_chat_id != 0);
                     break;

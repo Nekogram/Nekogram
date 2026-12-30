@@ -7,7 +7,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.utils.twidget.WidgetMedia;
 import org.telegram.utils.twidget.WidgetSandboxMessage;
@@ -32,11 +32,11 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
     private int widthPx;
     private boolean shown;
 
-    public static boolean supports(TLRPC.BotInlineResult result) {
-        return result != null && result.send_message instanceof TLRPC.TL_botInlineMessageWidget;
+    public static boolean supports(TLGen_BotInlineResult result) {
+        return result != null && result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageWidget;
     }
 
-    public WidgetInlinePreview(View view, int account, TLRPC.BotInlineResult result, Theme.ResourcesProvider resourcesProvider) {
+    public WidgetInlinePreview(View view, int account, TLGen_BotInlineResult result, Theme.ResourcesProvider resourcesProvider) {
         this.view = view;
         this.resourcesProvider = resourcesProvider;
         url = WidgetMedia.previewUrl(account, result);

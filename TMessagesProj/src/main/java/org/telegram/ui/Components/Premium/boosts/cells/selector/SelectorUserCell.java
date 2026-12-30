@@ -22,8 +22,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CheckBox2;
@@ -49,9 +48,9 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
     private boolean hasVideoView;
     private final ImageView videoView;
     private boolean showCallButtons = true;
-    private TLRPC.User user;
-    private TLRPC.Chat chat;
-    private TL_stories.TL_myBoost boost;
+    private TLGen_User user;
+    private TLGen_Chat chat;
+    private TLGen_MyBoost boost;
     StatusBadgeComponent statusBadgeComponent;
 
     public SelectorUserCell(Context context, boolean needCheck, Theme.ResourcesProvider resourcesProvider, boolean isGreen) {
@@ -159,15 +158,15 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
         statusBadgeComponent.onDetachedFromWindow();
     }
 
-    public TLRPC.User getUser() {
+    public TLGen_User getUser() {
         return user;
     }
 
-    public TLRPC.Chat getChat() {
+    public TLGen_Chat getChat() {
         return chat;
     }
 
-    public TL_stories.TL_myBoost getBoost() {
+    public TLGen_MyBoost getBoost() {
         return boost;
     }
 
@@ -191,7 +190,7 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
         }
     }
 
-    public void setUser(TLRPC.User user) {
+    public void setUser(TLGen_User user) {
         optionsView.setVisibility(View.GONE);
         this.user = user;
         this.chat = null;
@@ -258,7 +257,7 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
         titleTextView.setRightDrawable(null);
     }
 
-    public void setChat(TLRPC.Chat chat, int participants_count) {
+    public void setChat(TLGen_Chat chat, int participants_count) {
         optionsView.setVisibility(View.GONE);
 
         this.chat = chat;
@@ -285,7 +284,7 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
         setCheckboxAlpha(participants_count > 200 ? .3f : 1f, false);
     }
 
-    public void setBoost(TL_stories.TL_myBoost boost) {
+    public void setBoost(TLGen_MyBoost boost) {
         optionsView.setVisibility(View.GONE);
 
         this.boost = boost;
@@ -369,12 +368,12 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             final SelectorUserCell cell = (SelectorUserCell) view;
-            cell.setUser((TLRPC.User) item.object);
+            cell.setUser((TLGen_User) item.object);
             cell.setChecked(item.checked, false);
             cell.setDivider(divider);
         }
 
-        public static UItem make(TLRPC.User user) {
+        public static UItem make(TLGen_User user) {
             final UItem item = UItem.ofFactory(Factory.class);
             item.object = user;
             return item;

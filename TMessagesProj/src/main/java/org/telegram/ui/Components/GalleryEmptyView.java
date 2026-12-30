@@ -17,7 +17,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
@@ -36,7 +36,7 @@ public class GalleryEmptyView extends LinearLayout {
 
     public GalleryEmptyView(Context context, int currentAccount, boolean forUser) {
         super(context);
-        TLRPC.TL_emojiList emojiList = AvatarConstructorPreviewCell.getOrCreateEmojiList(currentAccount, forUser);
+        TLGen_EmojiList_emojiList emojiList = AvatarConstructorPreviewCell.getOrCreateEmojiList(currentAccount, forUser);
 
         setOrientation(LinearLayout.VERTICAL);
 

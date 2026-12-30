@@ -1,10 +1,12 @@
 package org.telegram.ui.QrShare;
 
+import org.telegram.tlgen.*;
+
 /**
  * The collectible gift backdrops of the palette: name, centre, edge, pattern, light accent (text). The server palette
  * ({@link #apply}) replaces the built-in table, which is kept for a palette that has never been loaded.
  */
-final class Backdrops {
+public final class Backdrops {
     static String[] NAMES = {
         "Rosewood", "Carmine", "Fire Engine", "Seal Brown", "Chestnut", "Coral Red", "Strawberry", "Chocolate", "Mystic Pearl", "Burnt Sienna", "Tomato", "Cappuccino", "Copper", "Carrot Juice", "Persimmon", "Desert Sand", "Orange", "Caramel", "Old Gold", "Mustard", "Satin Gold", "Amber", "Pure Gold", "Light Olive", "Khaki Green", "Lemongrass", "Malachite", "Camo Green", "Pistachio", "Shamrock Green", "Dark Green", "Ranger Green", "Hunter Green", "Mint Green", "Emerald", "Pine Green", "Gunship Green", "Pacific Green", "Tactical Pine", "Jade Green", "Aquamarine", "Pacific Cyan", "Deep Cyan", "Turquoise", "Moonstone", "Sky Blue", "Azure Blue", "Gunmetal", "Celtic Blue", "Sapphire", "Silver Blue", "Indigo Dye", "French Blue", "Navy Blue", "Cobalt Blue", "Marine Blue", "Midnight Blue", "Neon Blue", "Cyberpunk", "Electric Indigo", "Lavender", "Grape", "French Violet", "English Violet", "Purple", "Electric Purple", "Dark Lilac", "Fandango", "Mexican Pink", "Burgundy", "Raspberry", "Black", "Onyx Black", "Rifle Green", "Battleship Grey", "Feldgrau", "Steel Grey", "Roman Silver", "Platinum", "Ivory White"
     };
@@ -45,6 +47,12 @@ final class Backdrops {
     /** The backdrop drawn with the screen's own tuned colours instead of the table's. */
     static final String TUNED_NAME = "Neon Blue";
 
+    /** The backdrop's centre, edge, pattern and text colours by its name, null if there is none. */
+    public static int[] colorsOf(String name) {
+        final int i = indexOfName(name);
+        return i < 0 ? null : new int[] { CENTER[i], EDGE[i], PATTERN[i], TEXT[i] };
+    }
+
     /** Index of the backdrop with the name, -1 if there is none. */
     static int indexOfName(String name) {
         for (int i = 0; i < NAMES.length; ++i) {
@@ -59,7 +67,7 @@ final class Backdrops {
      * Uses the server palette (its colours and ids), shown in the server's order. A palette without the default backdrop
      * is not taken, the screen needs it as its default.
      */
-    static boolean apply(java.util.List<org.telegram.tgnet.TLRPC.TL_shareThemeBackdropOption> list) {
+    static boolean apply(java.util.List<TLGen_ShareThemeBackdropOption> list) {
         if (list == null || list.isEmpty()) {
             return false;
         }
@@ -80,7 +88,7 @@ final class Backdrops {
         TEXT = new int[n];
         IDS = new int[n];
         for (int i = 0; i < n; ++i) {
-            final org.telegram.tgnet.TLRPC.TL_shareThemeBackdropOption o = list.get(i);
+            final TLGen_ShareThemeBackdropOption o = list.get(i);
             NAMES[i] = o.name;
             CENTER[i] = o.center_color | 0xFF000000;
             EDGE[i] = o.edge_color | 0xFF000000;

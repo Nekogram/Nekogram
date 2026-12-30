@@ -20,6 +20,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextDetailCell;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -221,11 +222,11 @@ public class ProfileBirthdayEffect extends View {
     }
 
     public static class BirthdayEffectFetcher {
-        public static BirthdayEffectFetcher of(int currentAccount, TLRPC.UserFull userInfo) {
+        public static BirthdayEffectFetcher of(int currentAccount, TLGen_UserFull userInfo) {
             return of(currentAccount, userInfo, null);
         }
 
-        public static BirthdayEffectFetcher of(int currentAccount, TLRPC.UserFull userInfo, BirthdayEffectFetcher old) {
+        public static BirthdayEffectFetcher of(int currentAccount, TLGen_UserFull userInfo, BirthdayEffectFetcher old) {
             if (!LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_STICKERS_CHAT) || !BirthdayController.isToday(userInfo)) {
                 if (old != null) {
                     old.detach(false);
@@ -277,7 +278,7 @@ public class ProfileBirthdayEffect extends View {
                     digits.add(n);
                 }
 
-                TLRPC.TL_inputStickerSetShortName inputStickerSetShortName = new TLRPC.TL_inputStickerSetShortName();
+                TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName = new TLGen_InputStickerSet_inputStickerSetShortName();
                 inputStickerSetShortName.short_name = numbersEmojipack;
                 MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetShortName, 0, false, set -> {
 
@@ -320,7 +321,7 @@ public class ProfileBirthdayEffect extends View {
 
             final String interaction = interactions[Utilities.random.nextInt(interactions.length)];
 
-            TLRPC.TL_inputStickerSetShortName inputStickerSetShortName2 = new TLRPC.TL_inputStickerSetShortName();
+            TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName2 = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSetShortName2.short_name = interactionsPack;
             MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetShortName2, 0, false, set -> {
                 TLRPC.Document document = SelectAnimatedEmojiDialog.findSticker(set, interaction);

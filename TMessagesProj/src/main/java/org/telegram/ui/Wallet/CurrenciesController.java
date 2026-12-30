@@ -21,7 +21,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.BillingUtilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Currency;
@@ -34,7 +34,7 @@ public class CurrenciesController {
     public final int currentAccount;
     private final GramWallet wallet;
     private boolean loadingCurrencyRates;
-    private TL_wallet.currencyRates currencyRates;
+    private TLGen_payments_CurrencyRates currencyRates;
     private String currencyRatesLanguage = "en";
     private String currencySetting;
 
@@ -66,13 +66,13 @@ public class CurrenciesController {
     }
 
     @Nullable
-    public TL_wallet.currencyRate getSelectedCurrencyRate() {
+    public TLGen_CurrencyRate getSelectedCurrencyRate() {
         final String currency = getCurrency();
         if (currencyRates == null) {
             return TextUtils.equals(currency, "USD") ? createFallbackUsdRate() : null;
         }
         for (int i = 0; i < currencyRates.rates.size(); ++i) {
-            final TL_wallet.currencyRate rate = currencyRates.rates.get(i);
+            final TLGen_CurrencyRate rate = currencyRates.rates.get(i);
             if (TextUtils.equals(rate.currency, currency)) {
                 return rate;
             }
@@ -86,10 +86,10 @@ public class CurrenciesController {
 
     public String getCurrencyTitle() {
         final String currency = getCurrency();
-        final TL_wallet.currencyRates currencyRates = getCurrencies();
+        final TLGen_payments_CurrencyRates currencyRates = getCurrencies();
         if (currencyRates != null) {
             for (int i = 0; i < currencyRates.rates.size(); ++i) {
-                final TL_wallet.currencyRate rate = currencyRates.rates.get(i);
+                final TLGen_CurrencyRate rate = currencyRates.rates.get(i);
                 if (TextUtils.equals(rate.currency, currency)) {
                     return TextUtils.isEmpty(rate.translatedTitle) ? rate.title : rate.translatedTitle;
                 }
@@ -112,7 +112,7 @@ public class CurrenciesController {
         }
         if (currencyRates == null) return 0.0;
         for (int i = 0; i < currencyRates.rates.size(); ++i) {
-            final TL_wallet.currencyRate rate = currencyRates.rates.get(i);
+            final TLGen_CurrencyRate rate = currencyRates.rates.get(i);
             if (TextUtils.equals(rate.currency, currency)) {
                 return rate.rate;
             }
@@ -121,11 +121,11 @@ public class CurrenciesController {
     }
 
     @Nullable
-    public TL_wallet.currencyRates getCurrencies() {
+    public TLGen_payments_CurrencyRates getCurrencies() {
         if (currencyRates == null) {
             if (loadingCurrencyRates) return null;
             loadingCurrencyRates = true;
-            ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TL_wallet.getCurrencyRates(), AndroidUtilities::runOnUIThread, (rates, err) -> {
+            ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TLMethod_payments_getCurrencyRates(), AndroidUtilities::runOnUIThread, (rates, err) -> {
                 if (err != null) {
                     FileLog.d("[gram-wallet] failed to load currency rates: " + err.text);
                     return;
@@ -147,7 +147,7 @@ public class CurrenciesController {
             if (!TextUtils.equals(currencyRatesLanguage, language)) {
                 final boolean translate = !TextUtils.equals(language, "en");
                 for (int i = 0; i < currencyRates.rates.size(); ++i) {
-                    final TL_wallet.currencyRate rate = currencyRates.rates.get(i);
+                    final TLGen_CurrencyRate rate = currencyRates.rates.get(i);
                     if (rate == null) {
                         continue;
                     }
@@ -183,12 +183,12 @@ public class CurrenciesController {
         return value;
     }
 
-    public ArrayList<TL_wallet.currencyRate> getHintCurrencies() {
-        final ArrayList<TL_wallet.currencyRate> result = new ArrayList<>();
-        final TL_wallet.currencyRates rates = getCurrencies();
-        TL_wallet.currencyRate usdRate = null, eurRate = null;
+    public ArrayList<TLGen_CurrencyRate> getHintCurrencies() {
+        final ArrayList<TLGen_CurrencyRate> result = new ArrayList<>();
+        final TLGen_payments_CurrencyRates rates = getCurrencies();
+        TLGen_CurrencyRate usdRate = null, eurRate = null;
         if (rates != null && rates.rates != null) {
-            for (TL_wallet.currencyRate rate : rates.rates) {
+            for (TLGen_CurrencyRate rate : rates.rates) {
                 if (rate != null && TextUtils.equals(rate.currency, "USD")) {
                     usdRate = rate;
                 } else if (rate != null && TextUtils.equals(rate.currency, "EUR")) {
@@ -213,7 +213,7 @@ public class CurrenciesController {
             if (TextUtils.equals(currencyCode, "USD") || TextUtils.equals(currencyCode, "EUR")) {
                 continue;
             }
-            for (TL_wallet.currencyRate rate : rates.rates) {
+            for (TLGen_CurrencyRate rate : rates.rates) {
                 if (rate != null && TextUtils.equals(rate.currency, currencyCode)) {
                     result.add(rate);
                     break;
@@ -223,8 +223,8 @@ public class CurrenciesController {
         return result;
     }
 
-    private TL_wallet.currencyRate createFallbackUsdRate() {
-        final TL_wallet.currencyRate rate = new TL_wallet.currencyRate();
+    private TLGen_CurrencyRate createFallbackUsdRate() {
+        final TLGen_CurrencyRate rate = new TLGen_CurrencyRate();
         rate.currency = "USD";
         rate.rate = 1.0;
         rate.title = LocaleController.getString(R.string.WalletCurrencyUSD);

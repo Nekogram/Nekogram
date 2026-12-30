@@ -22,6 +22,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -124,9 +125,11 @@ public final class DictationAsr {
             return name + ".tzf";
         }
 
+        /** {@code lang}: a base language ("ku"), or one of its variants as tinylid tells them apart ("ku-Sorani"). */
         public boolean has(String lang) {
+            final String b = base(lang);
             for (String l : langs) {
-                if (l.equals(lang)) return true;
+                if (l.equals(b)) return true;
             }
             return false;
         }
@@ -162,9 +165,9 @@ public final class DictationAsr {
                 if (n.endsWith(".tzf")) local.add(codesOfName(n.substring(0, n.length() - 4)));
             }
         }
-        final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
+        final ArrayList<TLGen_TranscriptionModel> list = DictationModels.cachedList();
         if (list != null) {
-            for (TLRPC.TL_transcriptionModel e : list) {
+            for (TLGen_TranscriptionModel e : list) {
                 if (!DictationModels.isModel(e)) continue;
                 final String[] tags = e.languages.toArray(new String[0]);
                 String[] name = tags; // a downloaded file with these codes keeps its name (order)
@@ -281,6 +284,7 @@ public final class DictationAsr {
 
     /** A code's base language: "uz-Latin-Russian" → "uz". */
     public static String base(String tag) {
+        if (tag == null) return null;
         final int i = tag.indexOf('-');
         return (i < 0 ? tag : tag.substring(0, i)).toLowerCase(Locale.ROOT);
     }
@@ -295,6 +299,13 @@ public final class DictationAsr {
     /** The variant of {@code lang} recognition uses with {@code m}: the one picked ({@link #setVariant}) if the model has
      *  it, else the model's first; {@code lang} itself for a model without variants of it. */
     public static String variant(Model m, String lang) {
+        final String b = base(lang);
+        if (b != null && !b.equals(lang)) { // a variant tinylid heard (Sorani, Kurmanji: languages of their own, not scripts): that one
+            for (String t : m.variants(b)) {
+                if (t.equalsIgnoreCase(lang)) return t;
+            }
+            lang = b;
+        }
         final String[] v = m.variants(lang);
         if (v.length == 0) return lang;
         final String picked = prefs().getString("asr_variant_" + lang, null);
@@ -451,6 +462,17 @@ public final class DictationAsr {
         return one;
     }
 
+    /** tinylid picks a dictation's language: with Auto-Detect, or among the languages picked when there are several of
+     *  them (as on iOS: one of them at a time, not all decoded together). */
+    public static boolean isLidPicking() {
+        if (isAutoDetect()) return true;
+        int n = 0;
+        for (String l : languages()) {
+            if (isLanguageEnabled(l) && ++n > 1) return true;
+        }
+        return false;
+    }
+
     /** Leaves Auto-Detect for {@code lang} alone (the others can be added by hand then). */
     public static void selectLanguage(String lang) {
         prefs().edit().putBoolean("asr_auto", false).putString("asr_langs", lang).apply();
@@ -502,6 +524,11 @@ public final class DictationAsr {
 
     private static File dir() {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), "tinyasr");
+    }
+
+    /** Silero VAD's file, there once a speech model was downloaded (tinylid hears a file's speech with it too). */
+    static File vadFile() {
+        return new File(dir(), VAD_FILE);
     }
 
     public static boolean isDownloaded(Model m) {
@@ -666,7 +693,7 @@ public final class DictationAsr {
      *  / auto-download): the settings show Update for it. */
     public static boolean hasUpdate(Model m) {
         if (m == null || !isDownloaded(m)) return false;
-        final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
+        final ArrayList<TLGen_TranscriptionModel> list = DictationModels.cachedList();
         return DictationModels.hasUpdate(DictationModels.find(list, m.tags), new File(dir(), m.file()))
             || DictationModels.hasUpdate(DictationModels.find(list, DictationModels.VAD), new File(dir(), VAD_FILE))
             || isParagraphs() && DictationModels.hasUpdate(DictationModels.find(list, DictationModels.PAR), new File(dir(), PAR_FILE));
@@ -746,6 +773,12 @@ public final class DictationAsr {
         @Override
         public String toString() {
             return model.name + ":" + langs;
+        }
+
+        /** What is recognized: the model and its codes for the languages, with the variants picked in the settings (an
+         *  Uzbek in Cyrillic, a Chinese in Traditional): text made of it is of another variant once this changes. */
+        public String recognized() {
+            return model.name + ":" + model.codes(langs);
         }
     }
 
@@ -839,6 +872,8 @@ public final class DictationAsr {
      * voice message, a call's captions) doesn't add its languages to the user's own speech.
      */
     private static Model modelFor(String lang, Route base, boolean file, boolean fetch) {
+        lang = base(lang); // tinylid's "ku-Sorani": Kurdish's model
+        if (!file && !isAutoDetect() && !isLanguageEnabled(lang)) return null; // languages picked: only those
         final List<String> cand = file ? null : base.candidates; // a voice message: not the keyboard's, no sibling rule
         if (base.model.has(lang) && allowed(lang, base.model, cand)) return base.model;
         final boolean dictation = !file && !fetch;
@@ -889,11 +924,12 @@ public final class DictationAsr {
      * The languages tinylid picks among in a dictation on {@code base} (for DictationLid.predict): the candidates (app,
      * keyboard…) and those of {@code lidLangs} with a route from here (see modelFor): the route's model's and the
      * downloaded models' — not a language whose model would have to be downloaded. The rest gives its probability to
-     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other".
+     * its closest one of these (uk heard on an en, ru keyboard: ru), else to "other". Languages picked in the settings
+     * (several, no Auto-Detect): those only, not the keyboard's.
      */
     public static String lidLanguages(String[] lidLangs, Route base) {
         final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-        if (base.candidates != null) out.addAll(base.candidates);
+        if (base.candidates != null && isAutoDetect()) out.addAll(base.candidates);
         if (lidLangs != null) {
             for (String l : lidLangs) {
                 if (!out.contains(l) && modelFor(l, base, false, false) != null) out.add(l);
@@ -910,10 +946,12 @@ public final class DictationAsr {
     /**
      * tinylid not sure (a short phrase): the languages tinyasr can take (see modelFor) that it gives at least 10%, in the
      * model holding most of their probability, plus {@code base}'s first language if that model has it. tinyasr decodes in
-     * each and keeps the surest.
+     * each and keeps the surest. Languages picked in the settings (several, no Auto-Detect): the likeliest one only.
      */
     public static Route routeAmong(String[] lidLangs, float[] probs, Route base) {
-        return routeAmong(lidLangs, probs, base, false);
+        final Route r = routeAmong(lidLangs, probs, base, false);
+        // languages picked: tinyasr in the likeliest one only (several decoded together lose to each other: ru → uk)
+        return r != null && !isAutoDetect() && r.langs.indexOf(',') >= 0 ? new Route(r.model, r.first(), r.candidates) : r;
     }
 
     private static Route routeAmong(String[] lidLangs, float[] probs, Route base, boolean file) {
@@ -942,8 +980,17 @@ public final class DictationAsr {
             b.append(lidLangs[i]);
         }
         final String current = base.first();
-        if (m.has(current) && !("," + b + ",").contains("," + current + ",")) b.append(',').append(current);
+        if (m.has(current) && !hasBase(b.toString(), current)) b.append(',').append(current);
         return new Route(m, b.toString(), base.candidates);
+    }
+
+    /** {@code langs} (comma-separated) has {@code lang}'s base language, as itself or a variant ("ku-Sorani" has "ku"). */
+    private static boolean hasBase(String langs, String lang) {
+        final String b = base(lang);
+        for (String l : langs.split(",")) {
+            if (base(l).equals(b)) return true;
+        }
+        return false;
     }
 
     /** {@code m} is loaded: a recognition can start on it at once. */
@@ -1059,7 +1106,7 @@ public final class DictationAsr {
         downloader.execute(() -> {
             boolean ok = true, changed = false;
             dir().mkdirs();
-            final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.list();
+            final ArrayList<TLGen_TranscriptionModel> list = DictationModels.list();
             // user 11-14: the VAD and the model at the same time (one after the other, the small VAD alone took ~2.3 s —
             // mostly the server's first-reply wait); model downloads stay one at a time, so the VAD is never fetched twice
             final java.util.concurrent.Future<Integer> vadF = vadDownloader.submit(() -> downloadFile(VAD_FILE, DictationModels.find(list, DictationModels.VAD), null, update));
@@ -1094,7 +1141,7 @@ public final class DictationAsr {
     }
 
     /** @return 1 downloaded, 0 up to date, -1 failed. A model's progress goes to {@code m}. */
-    private static int downloadFile(String file, TLRPC.TL_transcriptionModel entry, Model m, boolean update) {
+    private static int downloadFile(String file, TLGen_TranscriptionModel entry, Model m, boolean update) {
         final File f = new File(dir(), file);
         if (entry == null && !f.exists()) FileLog.d("Dictation: tinyasr: " + file + " isn't on the server");
         final long[] lastNotify = {0};
@@ -1120,7 +1167,7 @@ public final class DictationAsr {
         if (!isParagraphs()) return;
         vadDownloader.execute(() -> {
             if (!isParagraphs()) return;
-            final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.list(), DictationModels.PAR);
+            final TLGen_TranscriptionModel entry = DictationModels.find(DictationModels.list(), DictationModels.PAR);
             if (entry == null) return; // not on the server (an older tinyasr's list): no paragraphs
             dir().mkdirs();
             if (DictationModels.download(entry, new File(dir(), PAR_FILE), update, null) > 0) dropParagraphs();
@@ -1197,6 +1244,11 @@ public final class DictationAsr {
             if (m.handle != 0) m.users++;
             return m.handle;
         }
+    }
+
+    /** A handle {@link #acquireParagraphs} gave (0: none), released. */
+    private static void release(Model m, long handle) {
+        if (handle != 0) release(m);
     }
 
     private static void release(Model m) {
@@ -1279,6 +1331,12 @@ public final class DictationAsr {
             return uiSnapshot;
         }
 
+        private Context biasingContext;
+
+        public void setContext(Context context) {
+            this.biasingContext = context;
+        }
+
         public void start(int from) {
             new Thread(() -> run(from), "DictationAsr").start();
         }
@@ -1326,6 +1384,9 @@ public final class DictationAsr {
             final String codes = model.codes(langs); // the file's own codes: "uz" → the variant picked ("uz-Cyrl")
             final String start = codes.split(",")[0];
             final long s = nativeSessionNew(m, codes, start, beam(), !isHighPerformance());
+            if (s != 0 && biasingContext != null && !biasingContext.isEmpty()) {
+                nativeSessionSetContext(s, biasingContext.title, biasingContext.description, biasingContext.caption, 0f);
+            }
             FileLog.d("Dictation: tinyasr: session " + model.name + " in " + codes + " (from " + start + "), audio from " + (from / BYTES_PER_MS) + " ms");
             int pos = from;
             long busy = 0;
@@ -1379,17 +1440,36 @@ public final class DictationAsr {
             }
             final float[] pcm = new float[pcm16.length / 2];
             for (int i = 0; i < pcm.length; i++) pcm[i] = (short) ((pcm16[2 * i] & 0xff) | (pcm16[2 * i + 1] << 8)) / 32768f;
-            final long f = nativeFileNew(m, pcm, model.codes(langs), beam());
+            final long f = nativeFileNew(m, model.codes(langs), beam());
+            if (f != 0 && biasingContext != null && !biasingContext.isEmpty()) {
+                nativeFileSetContext(f, biasingContext.title, biasingContext.description, biasingContext.caption, 0f);
+            }
             try {
                 if (f == 0) return;
-                String piece;
-                while (!cancelled && (piece = nativeFileNext(f)) != null) {
-                    try {
-                        appendWords(committed, new JSONArray(piece), null);
-                    } catch (Exception e) {
-                        FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
+                for (int off = 0; !cancelled && off < pcm.length; off += FILE_CHUNK_SAMPLES) {
+                    final int len = Math.min(FILE_CHUNK_SAMPLES, pcm.length - off);
+                    nativeFilePush(f, pcm, off, len);
+                    String piece;
+                    while (!cancelled && (piece = nativeFileNext(f)) != null) {
+                        try {
+                            appendWords(committed, new JSONArray(piece), null);
+                        } catch (Exception e) {
+                            FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
+                        }
+                        post(null);
                     }
-                    post(null);
+                }
+                if (!cancelled) {
+                    nativeFileFinish(f);
+                    String piece;
+                    while (!cancelled && (piece = nativeFileNext(f)) != null) {
+                        try {
+                            appendWords(committed, new JSONArray(piece), null);
+                        } catch (Exception e) {
+                            FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
+                        }
+                        post(null);
+                    }
                 }
                 FileLog.d("Dictation: tinyasr: file pass in " + langs + ", " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms");
             } finally {
@@ -1658,29 +1738,199 @@ public final class DictationAsr {
      * without a verdict (no tinylid here, too little speech), {@code route}. A language tinylid doesn't know, or one no
      * model has, isn't transcribed: {@link FileListener#onUnknownLanguage}.
      */
-    /** The file → 16 kHz mono: an .ogg (Opus) voice message through {@link #nativeDecode}, anything else (a round video
-     *  message's .mp4) through the platform's decoder; null on an OutOfMemoryError (a long message): this transcription
-     *  fails, not the app. */
-    private static float[] decodeSafely(String path) {
+    /** Raw text context for OOV biasing: tinyasr extracts rare multi-piece words using the model's BPE vocab. */
+    public static final class Context {
+        public final String title;       // contact name, group name, or channel name (highest priority)
+        public final String description; // channel/group description or contact bio
+        public final String caption;     // video/media caption
+
+        public Context(String title, String description, String caption) {
+            this.title = title;
+            this.description = description;
+            this.caption = caption;
+        }
+
+        public boolean isEmpty() {
+            return TextUtils.isEmpty(title) && TextUtils.isEmpty(description) && TextUtils.isEmpty(caption);
+        }
+    }
+
+    /** Collects chat title (contact/group/channel name), description/bio, and optional message caption (with code
+     *  blocks, URLs, emails, phones, and bot commands stripped via {@link TLRPC.MessageEntity}) for context biasing. */
+    public static Context contextFor(int account, long dialogId, org.telegram.messenger.MessageObject message) {
+        final String caption = message != null && message.messageOwner != null
+            ? stripEntities(message.messageOwner.message, message.messageOwner.entities)
+            : (message != null && message.caption != null ? message.caption.toString() : null);
+        return contextFor(account, dialogId, caption);
+    }
+
+    /** Collects chat title (contact/group/channel name), description/bio, and optional media caption for context biasing. */
+    public static Context contextFor(int account, long dialogId, CharSequence caption) {
+        String title = null;
+        String description = null;
+        if (dialogId != 0) {
+            try {
+                final MessagesController mc = MessagesController.getInstance(account);
+                if (dialogId > 0) {
+                    final TLGen_User user = mc.getUser(dialogId);
+                    if (user != null) {
+                        final String name = org.telegram.messenger.ContactsController.formatName(user.first_name, user.last_name);
+                        final String uname = org.telegram.messenger.UserObject.getPublicUsername(user);
+                        title = !TextUtils.isEmpty(uname) ? (TextUtils.isEmpty(name) ? uname : name + " " + uname) : name;
+                    }
+                    final TLGen_UserFull full = mc.getUserFull(dialogId);
+                    if (full != null) description = full.about;
+                } else {
+                    final long chatId = -dialogId;
+                    final TLGen_Chat chat = mc.getChat(chatId);
+                    if (chat != null) {
+                        final String uname = org.telegram.messenger.ChatObject.getPublicUsername(chat);
+                        title = !TextUtils.isEmpty(uname) ? (TextUtils.isEmpty(chat.title) ? uname : chat.title + " " + uname) : chat.title;
+                    }
+                    final TLGen_ChatFull full = mc.getChatFull(chatId);
+                    if (full != null) description = full.about;
+                }
+            } catch (Throwable ignore) {}
+        }
+        final String cap = caption != null ? caption.toString() : null;
+        final Context ctx = new Context(stripNoise(title), stripNoise(description), stripNoise(cap));
+        return ctx.isEmpty() ? null : ctx;
+    }
+
+    /** Removes non-speech entities (code blocks, inline code, URLs, emails, phones, bot commands, bank cards). */
+    private static String stripEntities(String text, ArrayList<TLRPC.MessageEntity> entities) {
+        if (TextUtils.isEmpty(text) || entities == null || entities.isEmpty()) return text;
+        final int n = text.length();
+        final boolean[] drop = new boolean[n];
+        boolean any = false;
+        for (int i = 0; i < entities.size(); i++) {
+            final TLRPC.MessageEntity e = entities.get(i);
+            if (e instanceof TLRPC.TL_messageEntityPre
+                || e instanceof TLRPC.TL_messageEntityCode
+                || e instanceof TLRPC.TL_messageEntityUrl
+                || e instanceof TLRPC.TL_messageEntityEmail
+                || e instanceof TLRPC.TL_messageEntityPhone
+                || e instanceof TLRPC.TL_messageEntityBotCommand
+                || e instanceof TLRPC.TL_messageEntityBankCard) {
+                final int a = Math.max(0, Math.min(n, e.offset));
+                final int b = Math.max(a, Math.min(n, e.offset + e.length));
+                if (b > a) {
+                    java.util.Arrays.fill(drop, a, b, true);
+                    any = true;
+                }
+            }
+        }
+        if (!any) return text;
+        final StringBuilder out = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            out.append(drop[i] ? ' ' : text.charAt(i));
+        }
+        return out.toString();
+    }
+
+    private static final java.util.regex.Pattern NOISE_PATTERN = java.util.regex.Pattern.compile(
+        "(?is)```.*?```|`[^`]+`|\\b(?:https?://|www\\.|t\\.me/)\\S+|\\S+@\\S+\\.\\S+"
+    );
+
+    private static String stripNoise(String text) {
+        if (TextUtils.isEmpty(text)) return null;
+        final String cleaned = NOISE_PATTERN.matcher(text).replaceAll(" ").trim();
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    /** Incremental 16 kHz mono float audio source (decoded on demand in small chunks, never holding the whole file). */
+    public interface AudioSource extends AutoCloseable {
+        /** Reads up to {@code len} samples into {@code out[off..]}; returns samples read, or 0 on EOF. */
+        int read(float[] out, int off, int len) throws Exception;
+
+        @Override
+        void close();
+    }
+
+    private static final int FILE_CHUNK_SAMPLES = 48000; // 3 s at 16 kHz: bounded sliding window inside tinyasr, fast first words
+    private static final int LID_INITIAL_SECONDS = 6;    // decode only 6 s first for tinylid (~18 ms decode + ~40 ms LID)
+    private static final int LID_SECOND_SECONDS = 30;    // stepped fallback before 90 s when first 6 s isn't sure yet
+
+    /** Opens an incremental 16 kHz mono decoder: .ogg (Opus) via {@link #nativeDecodeOpen}, anything else (e.g. .mp4)
+     *  via {@link org.telegram.ui.Stories.recorder.StoryCaptions#openAudio}. */
+    private static AudioSource openAudioStream(String path) {
         try {
             final File f = new File(path);
             if (isOgg(path)) {
                 final int[] err = new int[3];
-                final float[] pcm = nativeDecode(path, err);
-                if (pcm == null) {
-                    FileLog.d("Dictation: tinyasr: nativeDecode failed err=" + err[0] + " errno=" + err[1] + " read=" + err[2] + " len=" + f.length());
+                final long handle = nativeDecodeOpen(path, err);
+                if (handle == 0) {
+                    FileLog.d("Dictation: tinyasr: nativeDecodeOpen failed err=" + err[0] + " errno=" + err[1] + " len=" + f.length());
+                    return null;
                 }
-                return pcm;
+                return new AudioSource() {
+                    private long h = handle;
+
+                    @Override
+                    public int read(float[] out, int off, int len) {
+                        final long cur = h;
+                        if (cur == 0) return 0;
+                        final int n = nativeDecodeRead(cur, out, off, len);
+                        return Math.max(0, n);
+                    }
+
+                    @Override
+                    public synchronized void close() {
+                        if (h != 0) {
+                            nativeDecodeClose(h);
+                            h = 0;
+                        }
+                    }
+                };
             }
-            final float[] pcm = org.telegram.ui.Stories.recorder.StoryCaptions.decodeAudio(f);
-            if (pcm == null) {
-                FileLog.d("Dictation: tinyasr: decodeAudio returned null (not ogg, exists=" + f.exists() + " canRead=" + f.canRead() + " len=" + f.length() + ")");
+            final AudioSource s = org.telegram.ui.Stories.recorder.StoryCaptions.openAudio(f);
+            if (s == null) {
+                FileLog.d("Dictation: tinyasr: openAudio returned null (not ogg, exists=" + f.exists() + " canRead=" + f.canRead() + " len=" + f.length() + ")");
             }
-            return pcm;
+            return s;
         } catch (Throwable e) {
-            FileLog.e("Dictation: tinyasr: decode failed", e);
+            FileLog.e("Dictation: tinyasr: openAudioStream failed", e);
             return null;
         }
+    }
+
+    /** Reads up to {@code targetTotal} samples from {@code stream} into {@code chunks} (5 s slices), returning true if EOF. */
+    private static boolean readPrefix(AudioSource stream, ArrayList<float[]> chunks, int[] totalSamples, int targetTotal, boolean[] cancelled) throws Exception {
+        while (!cancelled[0] && totalSamples[0] < targetTotal) {
+            final int want = Math.min(FILE_CHUNK_SAMPLES, targetTotal - totalSamples[0]);
+            final float[] buf = new float[want];
+            int got = 0;
+            while (!cancelled[0] && got < want) {
+                final int r = stream.read(buf, got, want - got);
+                if (r <= 0) {
+                    if (got > 0) {
+                        chunks.add(java.util.Arrays.copyOf(buf, got));
+                        totalSamples[0] += got;
+                    }
+                    return true;
+                }
+                got += r;
+            }
+            if (got > 0) {
+                chunks.add(got == buf.length ? buf : java.util.Arrays.copyOf(buf, got));
+                totalSamples[0] += got;
+            }
+        }
+        return false;
+    }
+
+    /** Copies buffered prefix chunks into a contiguous array for tinylid (at most {@link #LID_FILE_SECONDS} s). */
+    private static float[] concatPrefix(ArrayList<float[]> chunks, int totalSamples) {
+        final int n = Math.min(totalSamples, LID_FILE_SECONDS * 16000);
+        final float[] out = new float[n];
+        int at = 0;
+        for (int i = 0; i < chunks.size() && at < n; i++) {
+            final float[] c = chunks.get(i);
+            final int take = Math.min(c.length, n - at);
+            System.arraycopy(c, 0, out, at, take);
+            at += take;
+        }
+        return out;
     }
 
     /** The file starts as an Ogg stream does ("OggS"). */
@@ -1698,21 +1948,91 @@ public final class DictationAsr {
     }
 
     public static Runnable transcribeFile(String path, Route route, FileListener listener) {
+        return transcribeFile(path, route, null, listener);
+    }
+
+    public static Runnable transcribeFile(String path, Route route, Context context, FileListener listener) {
         final boolean[] cancelled = {false};
         DictationLid.ensureForFile(ApplicationLoader.applicationContext);
+        // the chat's model (tinylid's verdict, nearly always) loads, with tinypar, while the first chunks are decoded and heard
+        if (route != null && !isLoaded(route.model) && isDownloaded(route.model)) {
+            whenReady(route.model, ok -> {
+                if (ok) new Thread(() -> release(route.model, acquireParagraphs(route.model)), "DictationAsr").start();
+            });
+        }
         new Thread(() -> {
-            final float[] pcm = decodeSafely(path);
-            if (pcm == null) {
+            final long t0 = SystemClock.elapsedRealtime();
+            final AudioSource stream = openAudioStream(path);
+            if (stream == null) {
                 FileLog.d("Dictation: tinyasr: can't decode " + path);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!cancelled[0]) listener.onText(null, null, true);
                 });
                 return;
             }
-            final Route r = !cancelled[0] ? detectRoute(pcm, route) : route;
+            final ArrayList<float[]> prefix = new ArrayList<>();
+            final int[] totalSamples = {0};
+            boolean eof = false;
+            Route detected = route;
+            try {
+                eof = readPrefix(stream, prefix, totalSamples, LID_INITIAL_SECONDS * 16000, cancelled);
+                if (cancelled[0]) {
+                    stream.close();
+                    return;
+                }
+                if (totalSamples[0] == 0) {
+                    stream.close();
+                    FileLog.d("Dictation: tinyasr: empty audio " + path);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!cancelled[0]) listener.onText(null, null, true);
+                    });
+                    return;
+                }
+                FileLog.d("Dictation: tinyasr: first " + totalSamples[0] / 16 + " ms decoded in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+                final String[] sure = new String[1];
+                detected = detectRoute(concatPrefix(prefix, totalSamples[0]), route, sure);
+                if (!cancelled[0] && !eof && sure[0] == null && totalSamples[0] < LID_SECOND_SECONDS * 16000) {
+                    eof = readPrefix(stream, prefix, totalSamples, LID_SECOND_SECONDS * 16000, cancelled);
+                    if (!cancelled[0]) {
+                        detected = detectRoute(concatPrefix(prefix, totalSamples[0]), route, sure);
+                    }
+                }
+                if (!cancelled[0] && !eof && sure[0] == null && totalSamples[0] < LID_FILE_SECONDS * 16000) {
+                    eof = readPrefix(stream, prefix, totalSamples, LID_FILE_SECONDS * 16000, cancelled);
+                    if (!cancelled[0]) {
+                        detected = detectRoute(concatPrefix(prefix, totalSamples[0]), route, sure);
+                    }
+                }
+                // tinylid heard "other" (or nothing it's sure of, with no model for it), and one language is picked in the
+                // settings: that one (it hears some speakers' Sorani as "other")
+                final String single = detected == null && sure[0] == null ? singleLanguage() : null;
+                if (single != null && route != null) {
+                    detected = routeFor(single, route, true);
+                    FileLog.d("Dictation: tinylid: file, unknown language: the only one picked → " + detected);
+                }
+            } catch (Throwable e) {
+                FileLog.e("Dictation: tinyasr: prefix decode failed", e);
+                stream.close();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!cancelled[0]) listener.onText(null, null, true);
+                });
+                return;
+            }
+            if (cancelled[0]) {
+                stream.close();
+                return;
+            }
+            final Route r = detected;
+            final boolean prefixEof = eof;
+            if (prefixEof) stream.close();
+            final AudioSource remaining = prefixEof ? null : stream;
             AndroidUtilities.runOnUIThread(() -> {
-                if (cancelled[0]) return;
+                if (cancelled[0]) {
+                    if (remaining != null) remaining.close();
+                    return;
+                }
                 if (r == null) {
+                    if (remaining != null) remaining.close();
                     listener.onUnknownLanguage();
                     return;
                 }
@@ -1742,17 +2062,22 @@ public final class DictationAsr {
                         progress[0] = null;
                         listener.onDownload(null, false, 0, 0);
                     }
-                    if (cancelled[0]) return;
+                    if (cancelled[0]) {
+                        if (remaining != null) remaining.close();
+                        return;
+                    }
                     if (!ok) {
+                        if (remaining != null) remaining.close();
                         if (needsManualDownload(r.model)) listener.onModelMissing(r.first()); // tinylid may have picked a model that isn't here
                         else listener.onText(null, null, true);
                         return;
                     }
                     new Thread(() -> {
                         try {
-                            transcribe(pcm, r, listener, cancelled, true);
+                            transcribeStream(prefix, remaining, r, context, listener, cancelled, true);
                         } catch (Throwable e) {
                             FileLog.e("Dictation: tinyasr: transcription failed", e);
+                            if (remaining != null) remaining.close();
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (!cancelled[0]) listener.onText(null, null, true);
                             });
@@ -1771,11 +2096,50 @@ public final class DictationAsr {
      * no verdict (no tinylid here, too little speech), or a language no model has.
      */
     public static Route detectRoute(float[] pcm) {
+        return detectRoute(pcm, (String[]) null, null);
+    }
+
+    /**
+     * {@link #detectRoute(float[])}; {@code heardOut[0]}: what is worth remembering of the video it came from (see
+     * {@link #routeHeard}), when tinylid was sure — the route's languages ("ru,uk"), or "-" and its language no model
+     * has ("-fr", "-other") — else null (no verdict, or an unsure one: nothing to remember, it's heard again next
+     * time); {@code sureOut[0]}: whether tinylid was sure of the route's language (an unsure one: a guess, which more of
+     * the speech may correct).
+     */
+    public static Route detectRoute(float[] pcm, String[] heardOut, boolean[] sureOut) {
+        if (heardOut != null) heardOut[0] = null;
+        if (sureOut != null) sureOut[0] = false;
         DictationLid.ensureForFile(ApplicationLoader.applicationContext);
         final Route base = route(null);
         if (base == null || pcm == null || pcm.length == 0) return null;
-        final Route r = detectRoute(pcm, base);
-        return r == base ? null : r; // base: nothing heard, not a verdict
+        final String[] sure = new String[1];
+        final Route r = detectRoute(pcm, base, sure);
+        if (r == base) return null; // base: nothing heard, not a verdict
+        if (sure[0] != null && heardOut != null) heardOut[0] = r != null ? r.langs : "-" + sure[0];
+        if (sureOut != null) sureOut[0] = sure[0] != null && r != null;
+        return r;
+    }
+
+    /**
+     * What {@link #detectRoute(float[], String[])} heard in a video before → its route now (the models may have changed
+     * since: a language may have a model now, or another one). Null: none — {@code known[0]} says whether that is
+     * known (the languages heard have no model) or not (the server's model list isn't here yet: hear it again).
+     */
+    public static Route routeHeard(String heard, boolean[] known) {
+        known[0] = false;
+        if (TextUtils.isEmpty(heard)) return null;
+        final Route base = route(null);
+        if (base == null) return null;
+        known[0] = true;
+        final boolean none = heard.startsWith("-");
+        final String[] langs = (none ? heard.substring(1) : heard).split(",");
+        final Route first = routeFor(langs[0], base, true);
+        if (first == null || none && ("other".equals(langs[0]) || "nospeech".equals(langs[0]))) return null;
+        final StringBuilder b = new StringBuilder(first.langs);
+        for (int i = 1; i < langs.length; i++) {
+            if (first.model.has(langs[i]) && !hasBase(b.toString(), langs[i])) b.append(',').append(langs[i]);
+        }
+        return new Route(first.model, b.toString(), base.candidates);
     }
 
     /**
@@ -1783,18 +2147,45 @@ public final class DictationAsr {
      * user asked for it: a missing model downloads on any network ({@link #isDownloading}, {@link #progress}).
      */
     public static Runnable transcribe(float[] pcm, Route route, FileListener listener) {
+        return transcribe(pcm, route, null, listener);
+    }
+
+    public static Runnable transcribe(float[] pcm, Route route, Context context, FileListener listener) {
+        final ArrayList<float[]> chunks = new ArrayList<>(1);
+        if (pcm != null && pcm.length > 0) chunks.add(pcm);
+        return transcribe(chunks, null, route, context, listener);
+    }
+
+    /**
+     * Incremental {@code stream} (16 kHz mono, decoded on demand) → its text with word timings, piece by piece, on
+     * {@code route}; closes {@code stream} when finished or cancelled.
+     */
+    public static Runnable transcribe(AudioSource stream, Route route, FileListener listener) {
+        return transcribe(stream, route, null, listener);
+    }
+
+    public static Runnable transcribe(AudioSource stream, Route route, Context context, FileListener listener) {
+        return transcribe(null, stream, route, context, listener);
+    }
+
+    private static Runnable transcribe(ArrayList<float[]> prefix, AudioSource stream, Route route, Context context, FileListener listener) {
         final boolean[] cancelled = {false};
         whenReady(route.model, true, ok -> {
-            if (cancelled[0]) return;
+            if (cancelled[0]) {
+                if (stream != null) stream.close();
+                return;
+            }
             if (!ok) {
+                if (stream != null) stream.close();
                 listener.onText(null, null, true);
                 return;
             }
             new Thread(() -> {
                 try {
-                    transcribe(pcm, route, listener, cancelled, false); // captions: the plain model, no paragraphs
+                    transcribeStream(prefix, stream, route, context, listener, cancelled, false); // captions: the plain model, no paragraphs
                 } catch (Throwable e) {
                     FileLog.e("Dictation: tinyasr: transcription failed", e);
+                    if (stream != null) stream.close();
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!cancelled[0]) listener.onText(null, null, true);
                     });
@@ -1806,10 +2197,29 @@ public final class DictationAsr {
 
     private static final int LID_FILE_SECONDS = 90; // audio tinylid's speech (first 30 s of it) is looked for in
     private static final long LID_WAIT_MS = 30000; // tinylid not there yet: how long a voice message waits for it
+    // A voice message or a video with less speech than this: its language among those a dictation's is (see
+    // fileLidLanguages) — tinylid tells a few seconds apart from a hundred languages poorly; with more, from all of them.
+    private static final int LID_FILE_SHORT_MS = 5000;
+
+    /**
+     * A file's languages for tinylid when its speech is short: a dictation's in its chat — {@code base}'s candidates (the
+     * chat's server languages), else the keyboard's (then the device's, the app's…) — and the downloaded models' (see
+     * {@link #lidLanguages}).
+     */
+    private static String fileLidLanguages(Route base) {
+        final List<String> candidates = base.candidates != null && !base.candidates.isEmpty() ? base.candidates
+            : DictationLanguages.keyboard(ApplicationLoader.applicationContext);
+        return lidLanguages(DictationLid.languages(), new Route(base.model, base.langs, candidates));
+    }
 
     /** On a background thread: the route tinylid's verdict on the file gives; without a verdict, {@code fallback}; null
      *  when the verdict is a language nothing here can recognize ("other", or one no model has). */
     private static Route detectRoute(float[] pcm, Route fallback) {
+        return detectRoute(pcm, fallback, null);
+    }
+
+    /** {@code sureOut[0]}: tinylid's language when it was sure of it ("ru", "other"), else null. */
+    private static Route detectRoute(float[] pcm, Route fallback, String[] sureOut) {
         final int n = Math.min(pcm.length, LID_FILE_SECONDS * 16000);
         final byte[] pcm16 = new byte[n * 2];
         for (int i = 0; i < n; i++) {
@@ -1820,29 +2230,39 @@ public final class DictationAsr {
         final int[] speechMs = {0};
         final long t0 = SystemClock.elapsedRealtime();
         DictationLid.awaitLoad(LID_WAIT_MS); // the first time: still downloading / loading
-        final float[] probs = DictationLid.predictNow(pcm16, 500, speechMs);
+        final String shortLangs = fileLidLanguages(fallback);
+        final float[] probs = DictationLid.predictNow(pcm16, 500, speechMs, LID_FILE_SHORT_MS, shortLangs);
         final DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
         Route r = null;
         if (v != null && v.sure) {
+            if (sureOut != null) sureOut[0] = v.lang;
             r = routeFor(v.lang, fallback, true); // null: a language no model knows
         } else if (v != null && !("other".equals(v.lang) && v.p >= .6f)) {
             r = routeAmong(DictationLid.languages(), probs, fallback, true); // null: none of the likely ones has a model
         }
         if (r == null && (v == null || "nospeech".equals(v.lang))) r = fallback; // no verdict, or nothing said (older models)
-        FileLog.d("Dictation: tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + v
+        FileLog.d("Dictation: tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms"
+            + (speechMs[0] < LID_FILE_SHORT_MS && probs != null && !TextUtils.isEmpty(shortLangs) ? " among " + shortLangs : "") + ": " + v
             + " → " + (r != null ? r : "unknown language"));
         return r;
     }
 
     /** {@code paragraphs}: a voice message's text, on the copy of the model with tinypar when there is one
-     *  ({@link #acquireParagraphs}); else (a story's captions) the plain model. */
-    private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled, boolean paragraphs) {
+     *  ({@link #acquireParagraphs}); else (a story's captions) the plain model. Streams {@code prefix} (if any) followed
+     *  by {@code stream} (if any) in 5 s chunks, draining words after each push and always closing {@code stream}. */
+    private static void transcribeStream(ArrayList<float[]> prefix, AudioSource stream, Route route, Context context, FileListener listener, boolean[] cancelled, boolean paragraphs) {
+        if (paragraphs) org.telegram.ui.Components.ChatAutoplayCaptions.setForegroundTranscribing(true);
         pinToFastCores();
         final Model model = route.model;
         final long m = paragraphs ? acquireParagraphs(model) : acquire(model);
         final long t0 = SystemClock.elapsedRealtime();
-        final long f = m == 0 ? 0 : nativeFileNew(m, pcm, model.codes(route.langs), beam());
+        final long f = m == 0 ? 0 : nativeFileNew(m, model.codes(route.langs), beam());
+        if (f != 0 && context != null && !context.isEmpty()) {
+            nativeFileSetContext(f, context.title, context.description, context.caption, 0f);
+        }
         if (f == 0) {
+            if (paragraphs) org.telegram.ui.Components.ChatAutoplayCaptions.setForegroundTranscribing(false);
+            if (stream != null) stream.close();
             if (m != 0) release(model);
             FileLog.d("Dictation: tinyasr: can't transcribe");
             AndroidUtilities.runOnUIThread(() -> {
@@ -1852,22 +2272,63 @@ public final class DictationAsr {
         }
         final StringBuilder text = new StringBuilder();
         final ArrayList<Integer> timings = new ArrayList<>();
+        final boolean[] first = {true};
         try {
-            String piece;
-            while (!cancelled[0] && (piece = nativeFileNext(f)) != null) {
-                try {
-                    appendWords(text, new JSONArray(piece), timings);
-                } catch (Exception e) {
-                    FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
+            if (prefix != null) {
+                for (int i = 0; !cancelled[0] && i < prefix.size(); i++) {
+                    final float[] buf = prefix.set(i, null); // release each prefix chunk as soon as pushed
+                    if (buf == null || buf.length == 0) continue;
+                    for (int off = 0; !cancelled[0] && off < buf.length; off += FILE_CHUNK_SAMPLES) {
+                        final int len = Math.min(FILE_CHUNK_SAMPLES, buf.length - off);
+                        nativeFilePush(f, buf, off, len);
+                        drainFilePieces(f, t0, first, text, timings, listener, cancelled);
+                    }
                 }
-                post(listener, cancelled, text.toString(), timings, false);
+                prefix.clear();
+            }
+            if (stream != null && !cancelled[0]) {
+                final float[] buf = new float[FILE_CHUNK_SAMPLES];
+                while (!cancelled[0]) {
+                    final int n;
+                    try {
+                        n = stream.read(buf, 0, FILE_CHUNK_SAMPLES);
+                    } catch (Throwable e) {
+                        FileLog.e("Dictation: tinyasr: stream read failed", e);
+                        break;
+                    }
+                    if (n <= 0) break;
+                    nativeFilePush(f, buf, 0, n);
+                    drainFilePieces(f, t0, first, text, timings, listener, cancelled);
+                }
+            }
+            if (!cancelled[0]) {
+                nativeFileFinish(f);
+                drainFilePieces(f, t0, first, text, timings, listener, cancelled);
             }
             FileLog.d("Dictation: tinyasr: file " + route + " in " + nativeFileLang(f) + ", " + text.length() + " chars in " + (SystemClock.elapsedRealtime() - t0) + " ms");
         } finally {
+            if (paragraphs) org.telegram.ui.Components.ChatAutoplayCaptions.setForegroundTranscribing(false);
+            if (stream != null) stream.close();
             nativeFileFree(f);
             release(model);
         }
         post(listener, cancelled, text.toString(), timings, true);
+    }
+
+    private static void drainFilePieces(long f, long t0, boolean[] first, StringBuilder text, ArrayList<Integer> timings, FileListener listener, boolean[] cancelled) {
+        String piece;
+        while (!cancelled[0] && (piece = nativeFileNext(f)) != null) {
+            if (first[0]) {
+                first[0] = false;
+                FileLog.d("Dictation: tinyasr: file, first words in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+            }
+            try {
+                appendWords(text, new JSONArray(piece), timings);
+            } catch (Exception e) {
+                FileLog.e("Dictation: tinyasr: unreadable words (" + piece.length() + " chars): " + e.getClass().getSimpleName());
+            }
+            post(listener, cancelled, text.toString(), timings, false);
+        }
     }
 
     private static void post(FileListener listener, boolean[] cancelled, String text, ArrayList<Integer> timings, boolean done) {
@@ -1921,9 +2382,15 @@ public final class DictationAsr {
     private static native long nativeSessionNew(long models, String langs, String startLang, int beam, boolean lowCpu);
     private static native String nativeSessionPush(long session, byte[] pcm, int offset, int length);
     private static native String nativeSessionFinish(long session);
+    private static native void nativeSessionSetContext(long session, String title, String description, String caption, float score);
     private static native void nativeSessionFree(long session);
-    private static native float[] nativeDecode(String oggPath, int[] err);
-    private static native long nativeFileNew(long models, float[] pcm, String langs, int beam);
+    private static native long nativeDecodeOpen(String oggPath, int[] err);
+    private static native int nativeDecodeRead(long handle, float[] dst, int offset, int maxLen);
+    private static native void nativeDecodeClose(long handle);
+    private static native long nativeFileNew(long models, String langs, int beam);
+    private static native void nativeFileSetContext(long file, String title, String description, String caption, float score);
+    private static native void nativeFilePush(long file, float[] pcm, int offset, int length);
+    private static native void nativeFileFinish(long file);
     private static native String nativeFileNext(long file);
     private static native String nativeFileLang(long file);
     private static native void nativeFileFree(long file);

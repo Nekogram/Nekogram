@@ -9,7 +9,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import org.telegram.tgnet.InputSerializedData;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
 
 import java.util.function.BiFunction;
@@ -69,11 +68,11 @@ public class TlBinaryReader {
             return readBareVector(TlBinaryReader::readObject);
         }
 
-        if (constructor == TLRPC.TL_boolFalse.constructor) {
+        if (constructor == 0xbc799737) {
             return JSON_FALSE;
         }
 
-        if (constructor == TLRPC.TL_boolTrue.constructor) {
+        if (constructor == 0x997275b5) {
             return JSON_TRUE;
         }
 
@@ -81,7 +80,7 @@ public class TlBinaryReader {
             return JSON_TRUE;
         }
 
-        if (constructor == TLRPC.TL_null.constructor) {
+        if (constructor == 0x56730bcc) {
             return JsonNull.INSTANCE;
         }
 

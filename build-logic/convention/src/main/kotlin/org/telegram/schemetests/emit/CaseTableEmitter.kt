@@ -21,6 +21,9 @@ internal object CaseTableEmitter {
     /** Cases per generated function, far below the JVM 64 KB method limit. */
     private const val CHUNK = 100
 
+    /** Makes a TLObject of an enum. */
+    private val ENUM_OBJECT = ClassName("org.telegram.tgnet", "TLEnumObject")
+
     fun emit(cases: List<TestCase>, latestLayer: Int, outputDir: File) {
         val listType = LIST.parameterizedBy(Names.SCHEME_CASE)
         val table = TypeSpec.objectBuilder(Names.CASES_OBJECT)
@@ -67,7 +70,12 @@ internal object CaseTableEmitter {
             code.add("%T::class,\n", Names.modelClass(case.type, case.modelClassName))
             code.add("%L,\n", case.legacyLayer)
             for (cls in case.deserializers) {
-                code.add("%T::TLdeserialize,\n", ClassName(cls.packageName, cls.qualifiedName.split('.')))
+                val name = ClassName(cls.packageName, cls.qualifiedName.split('.'))
+                if (cls.enumIds == null) {
+                    code.add("%T::TLdeserialize,\n", name)
+                } else {
+                    code.add("{ stream, constructor, exception -> %T.TLdeserialize(stream, constructor, exception, %T::TLdeserialize) },\n", ENUM_OBJECT, name)
+                }
             }
             code.unindent().add("),\n")
         }

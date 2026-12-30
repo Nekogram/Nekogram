@@ -1,0 +1,64 @@
+Subject: Only accept Cues where the SeekHead lists them
+
+Not upstream as of master cb8406910e. The position of the Cues from the
+SeekHead is parsed at the first seek, when the header was already checked
+and the streams exist. Any top level element was accepted there: an Info
+element replaced the timestamp scale, and with a scale of zero
+matroska_parse_block() divided by zero, which stops the process with SIGFPE
+on x86. A Tracks element added tracks. Anything but Cues is skipped now.
+
+diff --git a/libavformat/matroskadec.c b/libavformat/matroskadec.c
+index 1f6cb96..d2c16a7 100644
+--- a/libavformat/matroskadec.c
++++ b/libavformat/matroskadec.c
+@@ -768,6 +768,11 @@ static EbmlSyntax matroska_segment[] = {
+     { 0 }   /* We don't want to go back to level 0, so don't add the parent. */
+ };
+ 
++static EbmlSyntax matroska_cues[] = {
++    { MATROSKA_ID_CUES, EBML_LEVEL1, 0, 0, 0, { .n = matroska_index } },
++    { 0 }
++};
++
+ static EbmlSyntax matroska_segments[] = {
+     { MATROSKA_ID_SEGMENT, EBML_NEST, 0, 0, 0, { .n = matroska_segment } },
+     { 0 }
+@@ -1920,7 +1925,7 @@ static void matroska_convert_tags(AVFormatContext *s)
+ }
+ 
+ static int matroska_parse_seekhead_entry(MatroskaDemuxContext *matroska,
+-                                         int64_t pos)
++                                         EbmlSyntax *syntax, int64_t pos)
+ {
+     uint32_t saved_id  = matroska->current_id;
+     int64_t before_pos = avio_tell(matroska->ctx->pb);
+@@ -1941,7 +1946,7 @@ static int matroska_parse_seekhead_entry(MatroskaDemuxContext *matroska,
+             matroska->num_levels++;
+             matroska->current_id                   = 0;
+ 
+-            ret = ebml_parse(matroska, matroska_segment, matroska);
++            ret = ebml_parse(matroska, syntax, matroska);
+             if (ret == LEVEL_ENDED) {
+                 /* This can only happen if the seek brought us beyond EOF. */
+                 ret = AVERROR_EOF;
+@@ -1985,7 +1990,8 @@ static void matroska_execute_seekhead(MatroskaDemuxContext *matroska)
+         if (id == MATROSKA_ID_CUES)
+             continue;
+ 
+-        if (matroska_parse_seekhead_entry(matroska, pos) < 0) {
++        if (matroska_parse_seekhead_entry(matroska, matroska_segment,
++                                          pos) < 0) {
+             // mark index as broken
+             matroska->cues_parsing_deferred = -1;
+             break;
+@@ -2037,7 +2043,9 @@ static void matroska_parse_cues(MatroskaDemuxContext *matroska) {
+     for (i = 0; i < matroska->num_level1_elems; i++) {
+         MatroskaLevel1Element *elem = &matroska->level1_elems[i];
+         if (elem->id == MATROSKA_ID_CUES && !elem->parsed) {
+-            if (matroska_parse_seekhead_entry(matroska, elem->pos) < 0)
++            /* The header is processed already, only accept Cues here. */
++            if (matroska_parse_seekhead_entry(matroska, matroska_cues,
++                                              elem->pos) < 0)
+                 matroska->cues_parsing_deferred = -1;
+             elem->parsed = 1;
+             break;

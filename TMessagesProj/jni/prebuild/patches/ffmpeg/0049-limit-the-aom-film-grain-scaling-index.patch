@@ -1,0 +1,33 @@
+Subject: Limit the AOM film grain scaling index to the bit depth
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 21 Nov 2026 07:02:36 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/e988a002db6f42c27162bc778272638bbbaa2a7c
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. A sample above the range of its bit depth indexed
+the scaling table past its end when the decoder applied the film grain.
+
+diff --git a/libavcodec/aom_film_grain_template.c b/libavcodec/aom_film_grain_template.c
+index b98639c..88f4c34 100644
+--- a/libavcodec/aom_film_grain_template.c
++++ b/libavcodec/aom_film_grain_template.c
+@@ -244,7 +244,8 @@ static void FUNC(fgy_32x32xn_c)(pixel *const dst_row, const pixel *const src_row
+ #define add_noise_y(x, y, grain)                                                \
+         src = (const pixel*)((const char*)src_row + (y) * stride) + (x) + bx;   \
+         dst = (pixel*)((char*)dst_row + (y) * stride) + (x) + bx;               \
+-        noise = round2(scaling[ *src ] * (grain), data->scaling_shift);         \
++        noise = round2(scaling[ *src & bitdepth_max ] * (grain),                \
++                       data->scaling_shift);                                    \
+         *dst = av_clip(*src + noise, min_value, max_value);
+ 
+         for (int y = ystart; y < bh; y++) {
+@@ -376,7 +377,8 @@ FUNC(fguv_32x32xn_c)(pixel *const dst_row, const pixel *const src_row,
+                                (data->uv_offset[uv] * (1 << bitdepth_min_8)),   \
+                                0, bitdepth_max );                               \
+             }                                                                   \
+-            noise = round2(scaling[ val ] * (grain), data->scaling_shift);      \
++            noise = round2(scaling[ val & bitdepth_max ] * (grain),             \
++                           data->scaling_shift);                                \
+             *dst = av_clip(*src + noise, min_value, max_value);
+ 
+         for (int y = ystart; y < bh; y++) {

@@ -53,6 +53,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
@@ -276,7 +277,7 @@ public class PreviewView extends FrameLayout {
             } else {
                 final TLRPC.Document audioDocument = messageObject.getDocument();
                 if (audioDocument != null && audioDocument.id != 0) {
-                    entry.audioDocument = new TLRPC.TL_inputDocument();
+                    entry.audioDocument = new TLGen_InputDocument_inputDocument();
                     entry.audioDocument.id = audioDocument.id;
                     entry.audioDocument.file_reference = audioDocument.file_reference;
                     entry.audioDocument.access_hash = audioDocument.access_hash;
@@ -1825,14 +1826,14 @@ public class PreviewView extends FrameLayout {
         if (dialogId == Long.MIN_VALUE) {
             return null;
         }
-        TLRPC.WallPaper wallpaper = null;
+        TLGen_WallPaper wallpaper = null;
         if (dialogId >= 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null) {
                 wallpaper = userFull.wallpaper;
             }
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null) {
                 wallpaper = chatFull.wallpaper;
             }
@@ -1840,7 +1841,7 @@ public class PreviewView extends FrameLayout {
         return getBackgroundDrawable(prevDrawable, currentAccount, wallpaper, isDark);
     }
 
-    public static Drawable getBackgroundDrawable(Drawable prevDrawable, int currentAccount, TLRPC.WallPaper wallpaper, boolean isDark) {
+    public static Drawable getBackgroundDrawable(Drawable prevDrawable, int currentAccount, TLGen_WallPaper wallpaper, boolean isDark) {
         if (wallpaper != null && TextUtils.isEmpty(ChatThemeController.getWallpaperEmoticon(wallpaper))) {
             return ChatBackgroundDrawable.getOrCreate(prevDrawable, wallpaper, isDark);
         }

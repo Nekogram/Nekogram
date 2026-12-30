@@ -2,21 +2,22 @@ package org.telegram.messenger;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Locale;
 
 public class WebFile extends TLObject {
 
-    public TLRPC.InputGeoPoint geo_point;
-    public TLRPC.InputPeer peer;
+    public TLGen_InputGeoPoint geo_point;
+    public TLGen_InputPeer peer;
     public int msg_id;
     public int w;
     public int h;
     public int zoom;
     public int scale;
     public String url;
-    public TLRPC.InputWebFileLocation location;
+    public TLGen_InputWebFileLocation location;
 
     public ArrayList<TLRPC.DocumentAttribute> attributes;
     public int size;
@@ -24,15 +25,15 @@ public class WebFile extends TLObject {
 
     public boolean noproxy;
 
-    public static WebFile createWithGeoPoint(TLRPC.GeoPoint point, int w, int h, int zoom, int scale) {
+    public static WebFile createWithGeoPoint(TLGen_GeoPoint point, int w, int h, int zoom, int scale) {
         return createWithGeoPoint(point.lat, point._long, point.access_hash, w, h, zoom, scale);
     }
 
     public static WebFile createWithGeoPoint(double lat, double _long, long access_hash, int w, int h, int zoom, int scale) {
         WebFile webFile = new WebFile();
-        TLRPC.TL_inputWebFileGeoPointLocation location = new TLRPC.TL_inputWebFileGeoPointLocation();
+        TLGen_InputWebFileLocation_inputWebFileGeoPointLocation location = new TLGen_InputWebFileLocation_inputWebFileGeoPointLocation();
         webFile.location = location;
-        location.geo_point = webFile.geo_point = new TLRPC.TL_inputGeoPoint();
+        location.geo_point = webFile.geo_point = new TLGen_InputGeoPoint_inputGeoPoint();
         location.access_hash = access_hash;
         webFile.geo_point.lat = lat;
         webFile.geo_point._long = _long;
@@ -46,11 +47,11 @@ public class WebFile extends TLObject {
         return webFile;
     }
 
-    public static WebFile createWithWebDocument(TLRPC.WebDocument webDocument) {
-        if (webDocument instanceof TLRPC.TL_webDocument) {
+    public static WebFile createWithWebDocument(TLGen_WebDocument webDocument) {
+        if (webDocument instanceof TLGen_WebDocument_webDocument) {
             final WebFile webFile = new WebFile();
-            final TLRPC.TL_webDocument document = (TLRPC.TL_webDocument) webDocument;
-            final TLRPC.TL_inputWebFileLocation location = new TLRPC.TL_inputWebFileLocation();
+            final TLGen_WebDocument_webDocument document = (TLGen_WebDocument_webDocument) webDocument;
+            final TLGen_InputWebFileLocation_inputWebFileLocation location = new TLGen_InputWebFileLocation_inputWebFileLocation();
             webFile.location = location;
             location.url = webFile.url = webDocument.url;
             location.access_hash = document.access_hash;
@@ -58,10 +59,10 @@ public class WebFile extends TLObject {
             webFile.mime_type = document.mime_type;
             webFile.attributes = document.attributes;
             return webFile;
-        } else if (webDocument instanceof TLRPC.TL_webDocumentNoProxy) {
+        } else if (webDocument instanceof TLGen_WebDocument_webDocumentNoProxy) {
             final WebFile webFile = new WebFile();
-            final TLRPC.TL_webDocumentNoProxy document = (TLRPC.TL_webDocumentNoProxy) webDocument;
-            final TLRPC.TL_inputWebFileLocation location = new TLRPC.TL_inputWebFileLocation();
+            final TLGen_WebDocument_webDocumentNoProxy document = (TLGen_WebDocument_webDocumentNoProxy) webDocument;
+            final TLGen_InputWebFileLocation_inputWebFileLocation location = new TLGen_InputWebFileLocation_inputWebFileLocation();
             webFile.location = location;
             location.url = webFile.url = webDocument.url;
             location.access_hash = document.access_hash;

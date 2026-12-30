@@ -12,10 +12,10 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public class NewsAds {
 
@@ -44,7 +44,7 @@ public class NewsAds {
     public static class Ad {
         /** The row's id in the list; local, as the ad's own id is its random_id bytes. */
         public final long id;
-        public final TLRPC.TL_sponsoredMessage message;
+        public final TLGen_SponsoredMessage message;
         public final String name, text, button, url, sponsorInfo, additionalInfo;
         /** Choices under the expanded ad, two per row (a restaurant's menu); null for none. The server sends none. */
         public final String[] inline = null;
@@ -55,7 +55,7 @@ public class NewsAds {
         public boolean hidden;
         boolean viewed;
 
-        Ad(TLRPC.TL_sponsoredMessage message) {
+        Ad(TLGen_SponsoredMessage message) {
             this.id = nextId++;
             this.message = message;
             this.name = message.title != null ? message.title : "";
@@ -117,13 +117,13 @@ public class NewsAds {
         public void load(int classGuid, Runnable onLoaded) {
             if (loading || exhausted || !pending.isEmpty()) return;
             loading = true;
-            TL_feed.TL_feed_getSponsoredMessages req = new TL_feed.TL_feed_getSponsoredMessages();
+            TLMethod_feed_getSponsoredMessages req = new TLMethod_feed_getSponsoredMessages();
             req.for_you = forYou;
             ConnectionsManager connections = ConnectionsManager.getInstance(account);
             requestId = connections.sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
                 requestId = -1;
                 loading = false;
-                if (!(res instanceof TLRPC.TL_messages_sponsoredMessages) || res.messages.isEmpty()) {
+                if (!(res instanceof TLGen_messages_SponsoredMessages_sponsoredMessages) || res.messages.isEmpty()) {
                     // No ads (or an error): nothing more this session.
                     exhausted = true;
                     return;
@@ -137,7 +137,7 @@ public class NewsAds {
                     spacingSet = true;
                     firstAfterPosts = Math.max(1, TLObject.hasFlag(res.flags, TLObject.FLAG_3) ? res.first_after_posts : between);
                 }
-                for (TLRPC.TL_sponsoredMessage message : res.messages) {
+                for (TLGen_SponsoredMessage message : res.messages) {
                     if (message != null) pending.add(new Ad(message));
                 }
                 if (onLoaded != null) onLoaded.run();
@@ -155,17 +155,29 @@ public class NewsAds {
             placed.clear();
         }
 
+        /** The posts of these keys left the feed: ads placed after them that no one has seen wait again, in their order. */
+        public void unplace(HashSet<String> keys) {
+            int at = 0;
+            for (int i = 0; i < placed.size(); i++) {
+                Ad ad = placed.get(i);
+                if (!keys.contains(ad.afterKey)) continue;
+                placed.remove(i--);
+                ad.afterKey = null;
+                if (!ad.viewed && !ad.hidden) pending.add(at++, ad);
+            }
+        }
+
         public void markViewed(Ad ad) {
             if (ad == null || ad.viewed) return;
             ad.viewed = true;
-            TLRPC.TL_messages_viewSponsoredMessage req = new TLRPC.TL_messages_viewSponsoredMessage();
+            TLMethod_messages_viewSponsoredMessage req = new TLMethod_messages_viewSponsoredMessage();
             req.random_id = ad.message.random_id;
             ConnectionsManager.getInstance(account).sendRequest(req, null);
         }
 
         public void markClicked(Ad ad, boolean media) {
             if (ad == null) return;
-            TLRPC.TL_messages_clickSponsoredMessage req = new TLRPC.TL_messages_clickSponsoredMessage();
+            TLMethod_messages_clickSponsoredMessage req = new TLMethod_messages_clickSponsoredMessage();
             req.random_id = ad.message.random_id;
             req.media = media;
             ConnectionsManager.getInstance(account).sendRequest(req, null);

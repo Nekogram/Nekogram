@@ -30,7 +30,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.voip.GroupCallMiniTextureView;
@@ -46,7 +46,7 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
     private final int currentAccount;
 
     private final ArrayList<ChatObject.VideoParticipant> videoParticipants = new ArrayList<>();
-    private final ArrayList<TLRPC.GroupCallParticipant> participants = new ArrayList<>();
+    private final ArrayList<TLGen_GroupCallParticipant> participants = new ArrayList<>();
 
     private ArrayList<GroupCallMiniTextureView> attachedRenderers;
     private GroupCallRenderersContainer renderersContainer;
@@ -85,7 +85,7 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
         ChatObject.VideoParticipant oldVideoParticipant = view.videoParticipant;
 
         ChatObject.VideoParticipant videoParticipant;
-        TLRPC.GroupCallParticipant participant;
+        TLGen_GroupCallParticipant participant;
         if (position < videoParticipants.size()) {
             videoParticipant = videoParticipants.get(position);
             participant = videoParticipants.get(position).participant;
@@ -148,15 +148,15 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
 
         AvatarDrawable avatarDrawable = new AvatarDrawable();
 
-        private TLRPC.User currentUser;
-        private TLRPC.Chat currentChat;
+        private TLGen_User currentUser;
+        private TLGen_Chat currentChat;
 
         private BackupImageView avatarImageView;
         boolean hasAvatar;
         long peerId;
 
         ChatObject.VideoParticipant videoParticipant;
-        TLRPC.GroupCallParticipant participant;
+        TLGen_GroupCallParticipant participant;
 
         Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -220,7 +220,7 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
             super.onMeasure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(80), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(80), MeasureSpec.EXACTLY));
         }
 
-        public void setParticipant(ChatObject.VideoParticipant videoParticipant, TLRPC.GroupCallParticipant participant) {
+        public void setParticipant(ChatObject.VideoParticipant videoParticipant, TLGen_GroupCallParticipant participant) {
             this.videoParticipant = videoParticipant;
             this.participant = participant;
             long lastPeerId = peerId;
@@ -375,7 +375,7 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
             return avatarImageView;
         }
 
-        public TLRPC.GroupCallParticipant getParticipant() {
+        public TLGen_GroupCallParticipant getParticipant() {
             return participant;
         }
 
@@ -589,7 +589,7 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
             return;
         }
         if (animated) {
-            ArrayList<TLRPC.GroupCallParticipant> oldParticipants = new ArrayList<>(participants);
+            ArrayList<TLGen_GroupCallParticipant> oldParticipants = new ArrayList<>(participants);
             ArrayList<ChatObject.VideoParticipant> oldVideoParticipants = new ArrayList<>(videoParticipants);
 
             participants.clear();
@@ -624,8 +624,8 @@ public class GroupCallFullscreenAdapter extends RecyclerListView.SelectionAdapte
                         return MessageObject.getPeerId(oldParticipants.get(oldItemPosition2).peer) == MessageObject.getPeerId(participants.get(newItemPosition2).peer);
                     }
 
-                    TLRPC.GroupCallParticipant oldParticipant;
-                    TLRPC.GroupCallParticipant newParticipant;
+                    TLGen_GroupCallParticipant oldParticipant;
+                    TLGen_GroupCallParticipant newParticipant;
                     if (oldItemPosition < oldVideoParticipants.size()) {
                         oldParticipant = oldVideoParticipants.get(oldItemPosition).participant;
                     } else {

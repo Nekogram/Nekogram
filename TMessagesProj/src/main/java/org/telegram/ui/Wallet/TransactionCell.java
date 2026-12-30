@@ -43,9 +43,9 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.WebFile;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -279,7 +279,7 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
             titleView.setText(getString(R.string.WalletKeyUpdate));
             subtitleView.setText(TextUtils.isEmpty(transaction.peer.address) ? getString(R.string.WalletUnknown) : addressFormatter.format(transaction.peer.address));
         } else if (transaction.peer instanceof TL_wallet.walletTransactionPeerUser) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(((TL_wallet.walletTransactionPeerUser) transaction.peer).user_id);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(((TL_wallet.walletTransactionPeerUser) transaction.peer).user_id);
             if (user != null) {
                 avatarView.setVisibility(View.VISIBLE);
                 avatarDrawable.setInfo(user);
@@ -292,7 +292,7 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
                 titleView.setText(addressTitle(addressFormatter, transaction.peer.address));
             }
         } else if (transaction.peer instanceof TL_wallet.walletTransactionPeerChannel) {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(transaction.peer.channel_id);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(transaction.peer.channel_id);
             if (chat != null) {
                 avatarView.setVisibility(View.VISIBLE);
                 avatarDrawable.setInfo(currentAccount, chat);
@@ -335,7 +335,7 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
             subtitleView.setText(CurrenciesController.capitalizeFirstLetter(peer.provider_name, Locale.getDefault()));
         } else if (transaction.peer instanceof TL_wallet.walletTransactionPeerStaking) {
             // a deposit goes out to the pool, both kinds of withdrawal come back from it
-            final boolean deposit = ((TL_wallet.walletTransactionPeerStaking) transaction.peer).action instanceof TL_wallet.walletStakingActionDeposit;
+            final boolean deposit = ((TL_wallet.walletTransactionPeerStaking) transaction.peer).action == TLGen_WalletStakingAction.walletStakingActionDeposit;
             incoming = !deposit;
             avatarView.setVisibility(View.GONE);
             setIconColor(deposit ? IconBackgroundColors.BLUE : IconBackgroundColors.GREEN);
@@ -407,7 +407,7 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
             nftThumbBackground = Theme.createRoundRectDrawable(dp(8), Theme.multAlpha(thumbColor, 0.10f));
             ThemeBind.custom(this, 100, ThemeBind.multAlpha(Theme.key_windowBackgroundWhiteGrayText, 0.10f), resourcesProvider, TransactionCell::getNftThumbBackgroundColor, TransactionCell::setNftThumbBackgroundColor);
             final CombinedDrawable thumb = new CombinedDrawable(nftThumbBackground, thumbIcon);
-            final TLRPC.WebDocument imageDocument = transaction.nft.image_small != null ? transaction.nft.image_small : transaction.nft.image != null ? transaction.nft.image : transaction.nft.image_small;
+            final TLGen_WebDocument imageDocument = transaction.nft.image_small != null ? transaction.nft.image_small : transaction.nft.image != null ? transaction.nft.image : transaction.nft.image_small;
             // A collectible gift is drawn on its backdrop whatever the peer: a fixed price sale purchase comes as a plain
             // transfer from the sale contract, and test NFTs have no image of their own.
             final boolean uniqueGift = transaction.nft.gift instanceof TL_stars.TL_starGiftUnique;
@@ -765,10 +765,10 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
                 dp(51) + (float) Math.sin(angle) * length, pendingPaint);
     }
 
-    private static CharSequence stakingSubtitle(TL_wallet.WalletStakingAction action) {
-        if (action instanceof TL_wallet.walletStakingActionDeposit) {
+    private static CharSequence stakingSubtitle(TLGen_WalletStakingAction action) {
+        if (action == TLGen_WalletStakingAction.walletStakingActionDeposit) {
             return getString(R.string.WalletStakingDeposit);
-        } else if (action instanceof TL_wallet.walletStakingActionWithdrawPending) {
+        } else if (action == TLGen_WalletStakingAction.walletStakingActionWithdrawPending) {
             return getString(R.string.WalletStakingRowRequested);
         }
         return getString(R.string.WalletStakingWithdrawal);

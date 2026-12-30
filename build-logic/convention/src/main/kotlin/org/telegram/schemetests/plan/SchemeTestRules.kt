@@ -80,7 +80,6 @@ class SchemeTestRules(
                     "updateChatParticipant",
                     "updateInlineBotCallbackQuery",
                     "updatePtsChanged",
-                    "updateSmsJob",
                     "updateBotGuestChatQuery",
                     "updateBotStarsSubscription"
                 ),

@@ -53,6 +53,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheetTabs;
 import org.telegram.ui.ActionBar.Theme;
@@ -732,7 +733,7 @@ public class AddressBarList extends FrameLayout {
 
         public void set(MessageObject messageObject, boolean withArrow, String query, boolean checked, boolean divider) {
             updateColors();
-            TLRPC.WebPage webPage = MessageObject.getMedia(messageObject) != null ? MessageObject.getMedia(messageObject).webpage : null;
+            TLGen_WebPage webPage = MessageObject.getMedia(messageObject) != null ? MessageObject.getMedia(messageObject).webpage : null;
             final String url = webPage != null ? webPage.url : getLink(messageObject);
             final String domain = AndroidUtilities.getHostAuthority(url, true);
             final WebMetadataCache.WebMetadata meta = WebMetadataCache.getInstance().get(domain);

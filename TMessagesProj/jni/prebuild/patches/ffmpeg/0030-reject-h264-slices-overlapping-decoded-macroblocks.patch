@@ -1,0 +1,52 @@
+Subject: Reject H.264 slices overlapping already decoded macroblocks
+From: Dale Curtis <dalecurtis@chromium.org>
+Date: Wed, 11 Nov 2026 03:57:13 +0000
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/921877e766e5ebc95dbc374a22824ae5a87ca964
+Backport to release/8.1, which does not have it as of 22b33bc196; applies
+unchanged. A packet of repeated slices no longer decodes the frame once
+per slice.
+
+diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
+index 8534881..e23914a 100644
+--- a/libavcodec/h264_slice.c
++++ b/libavcodec/h264_slice.c
+@@ -2740,6 +2740,14 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
+                              sl->mb_y, ER_MB_ERROR);
+                 return AVERROR_INVALIDDATA;
+             }
++            if (h->slice_table[sl->mb_x + sl->mb_y * h->mb_stride] != 0xFFFF) {
++                av_log(h->avctx, AV_LOG_ERROR, "Slice overlaps with previous at %d\n",
++                       sl->mb_x + sl->mb_y * h->mb_width);
++                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y)
++                    er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
++                                 sl->mb_x - 1, sl->mb_y, ER_MB_ERROR);
++                return AVERROR_INVALIDDATA;
++            }
+ 
+             ret = ff_h264_decode_mb_cabac(h, sl);
+ 
+@@ -2811,6 +2819,14 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
+                              sl->mb_y, ER_MB_ERROR);
+                 return AVERROR_INVALIDDATA;
+             }
++            if (h->slice_table[sl->mb_x + sl->mb_y * h->mb_stride] != 0xFFFF) {
++                av_log(h->avctx, AV_LOG_ERROR, "Slice overlaps with previous at %d\n",
++                       sl->mb_x + sl->mb_y * h->mb_width);
++                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y)
++                    er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
++                                 sl->mb_x - 1, sl->mb_y, ER_MB_ERROR);
++                return AVERROR_INVALIDDATA;
++            }
+ 
+             ret = ff_h264_decode_mb_cavlc(h, sl);
+ 
+@@ -2921,7 +2937,7 @@ int ff_h264_execute_decode_slices(H264Context *h)
+         h->postpone_filter = 0;
+ 
+         ret = decode_slice(avctx, &h->slice_ctx[0]);
+-        h->mb_y = h->slice_ctx[0].mb_y;
++        h->mb_y = FFMAX(h->mb_y, h->slice_ctx[0].mb_y);
+         if (ret < 0)
+             goto finish;
+     } else {

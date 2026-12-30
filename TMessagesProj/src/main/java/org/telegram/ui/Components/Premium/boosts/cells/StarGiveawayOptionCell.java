@@ -21,7 +21,7 @@ import org.telegram.messenger.BillingController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -83,10 +83,10 @@ public class StarGiveawayOptionCell extends FrameLayout {
         addView(radioButton, LayoutHelper.createFrame(20, 20, Gravity.LEFT | Gravity.CENTER_VERTICAL, 22, 0, 0, 0));
     }
 
-    private TL_stars.TL_starsGiveawayOption currentOption;
+    private TLGen_StarsGiveawayOption currentOption;
     private long currentOptionStarsPerUser;
 
-    public void setOption(TL_stars.TL_starsGiveawayOption option, int index, long per_user_stars, boolean selected, boolean needDivider) {
+    public void setOption(TLGen_StarsGiveawayOption option, int index, long per_user_stars, boolean selected, boolean needDivider) {
         final boolean animated = currentOption == option;
         radioButton.setChecked(selected, animated);
 
@@ -115,7 +115,7 @@ public class StarGiveawayOptionCell extends FrameLayout {
 
     }
 
-    public TL_stars.TL_starsGiveawayOption getOption() {
+    public TLGen_StarsGiveawayOption getOption() {
         return currentOption;
     }
 

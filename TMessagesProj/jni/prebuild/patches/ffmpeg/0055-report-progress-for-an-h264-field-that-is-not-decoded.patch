@@ -1,0 +1,22 @@
+Subject: Report progress for an H.264 field that is not decoded
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:24:23 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/a08f7b803eb6d1ce055e939240310fd630fb4301
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. A second field for a picture that was already output
+is dropped, and the frame threads that waited for it were never woken.
+
+diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
+index e23914a..ba5f174 100644
+--- a/libavcodec/h264_slice.c
++++ b/libavcodec/h264_slice.c
+@@ -1637,6 +1637,8 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
+                 /* This frame was already output, we cannot draw into it
+                  * anymore.
+                  */
++                ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX,
++                                          h->picture_structure==PICT_BOTTOM_FIELD);
+                 h->first_field = 1;
+                 h->cur_pic_ptr = NULL;
+             } else {

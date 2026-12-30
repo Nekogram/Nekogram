@@ -32,7 +32,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -73,11 +73,11 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
     public final static int FILTER_INDEX_VOICE = 4;
 
     public final static MediaFilterData[] filters = new MediaFilterData[]{
-            new MediaFilterData(R.drawable.search_media_filled, R.string.SharedMediaTab2, new TLRPC.TL_inputMessagesFilterPhotoVideo(), FILTER_TYPE_MEDIA),
-            new MediaFilterData(R.drawable.search_links_filled, R.string.SharedLinksTab2, new TLRPC.TL_inputMessagesFilterUrl(), FILTER_TYPE_LINKS),
-            new MediaFilterData(R.drawable.search_files_filled, R.string.SharedFilesTab2, new TLRPC.TL_inputMessagesFilterDocument(), FILTER_TYPE_FILES),
-            new MediaFilterData(R.drawable.search_music_filled, R.string.SharedMusicTab2, new TLRPC.TL_inputMessagesFilterMusic(), FILTER_TYPE_MUSIC),
-            new MediaFilterData(R.drawable.search_voice_filled, R.string.SharedVoiceTab2, new TLRPC.TL_inputMessagesFilterRoundVoice(), FILTER_TYPE_VOICE)
+            new MediaFilterData(R.drawable.search_media_filled, R.string.SharedMediaTab2, new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo(), FILTER_TYPE_MEDIA),
+            new MediaFilterData(R.drawable.search_links_filled, R.string.SharedLinksTab2, new TLGen_MessagesFilter_inputMessagesFilterUrl(), FILTER_TYPE_LINKS),
+            new MediaFilterData(R.drawable.search_files_filled, R.string.SharedFilesTab2, new TLGen_MessagesFilter_inputMessagesFilterDocument(), FILTER_TYPE_FILES),
+            new MediaFilterData(R.drawable.search_music_filled, R.string.SharedMusicTab2, new TLGen_MessagesFilter_inputMessagesFilterMusic(), FILTER_TYPE_MUSIC),
+            new MediaFilterData(R.drawable.search_voice_filled, R.string.SharedVoiceTab2, new TLGen_MessagesFilter_inputMessagesFilterRoundVoice(), FILTER_TYPE_VOICE)
     };
 
     private ArrayList<MediaFilterData> usersFilters = new ArrayList<>();
@@ -225,8 +225,8 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
         if (localUsers != null) {
             for (int i = 0; i < localUsers.size(); i++) {
                 Object object = localUsers.get(i);
-                if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     String title;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         title = LocaleController.getString(R.string.SavedMessages);
@@ -236,8 +236,8 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
                     MediaFilterData data = new MediaFilterData(R.drawable.search_users_filled, title, null, FILTER_TYPE_CHAT);
                     data.setUser(user);
                     usersFilters.add(data);
-                } else if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                } else if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     String title = chat.title;
                     if (chat.title.length() > 12) {
                         title = String.format("%s...", title.substring(0, 10));
@@ -668,11 +668,11 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
             MediaFilterData newItem = usersFilters.get(newItemPosition);
             if (oldItem.isSameType(newItem)) {
                 if (oldItem.filterType == FILTER_TYPE_CHAT) {
-                    if (oldItem.chat instanceof TLRPC.User && newItem.chat instanceof TLRPC.User) {
-                        return ((TLRPC.User) oldItem.chat).id == ((TLRPC.User) newItem.chat).id;
+                    if (oldItem.chat instanceof TLGen_User && newItem.chat instanceof TLGen_User) {
+                        return ((TLGen_User) oldItem.chat).id == ((TLGen_User) newItem.chat).id;
                     }
-                    if (oldItem.chat instanceof TLRPC.Chat && newItem.chat instanceof TLRPC.Chat) {
-                        return ((TLRPC.Chat) oldItem.chat).id == ((TLRPC.Chat) newItem.chat).id;
+                    if (oldItem.chat instanceof TLGen_Chat && newItem.chat instanceof TLGen_Chat) {
+                        return ((TLGen_Chat) oldItem.chat).id == ((TLGen_Chat) newItem.chat).id;
                     }
                 } else if (oldItem.filterType == FILTER_TYPE_DATE) {
                     return oldItem.title.equals(newItem.title);
@@ -748,8 +748,8 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_addButton), false);
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_buttonText), true);
             if (data.filterType == FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) data.chat;
+                if (data.chat instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) data.chat;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(AndroidUtilities.dp(32), R.drawable.chats_saved);
                         combinedDrawable.setIconSize(AndroidUtilities.dp(16), AndroidUtilities.dp(16));
@@ -760,8 +760,8 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
                         avatarImageView.getImageReceiver().setRoundRadius(AndroidUtilities.dp(16));
                         avatarImageView.getImageReceiver().setForUserOrChat(user, thumbDrawable);
                     }
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) data.chat;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) data.chat;
                     avatarImageView.getImageReceiver().setRoundRadius(AndroidUtilities.dp(ChatObject.isCommunity(chat) ? 10 : 16));
                     avatarImageView.getImageReceiver().setForUserOrChat(chat, thumbDrawable);
                 }
@@ -794,7 +794,7 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
         public int titleResId;
         private String title;
         public int filterType;
-        public TLRPC.MessagesFilter filter;
+        public TLGen_MessagesFilter filter;
         public TLObject chat;
         public DateData dateData;
         public boolean removable = true;
@@ -803,14 +803,14 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
             this.reaction = reaction;
         }
 
-        public MediaFilterData(int iconResFilled, String title, TLRPC.MessagesFilter filter, int filterType) {
+        public MediaFilterData(int iconResFilled, String title, TLGen_MessagesFilter filter, int filterType) {
             this.iconResFilled = iconResFilled;
             this.title = title;
             this.filter = filter;
             this.filterType = filterType;
         }
 
-        public MediaFilterData(int iconResFilled, int titleResId, TLRPC.MessagesFilter filter, int filterType) {
+        public MediaFilterData(int iconResFilled, int titleResId, TLGen_MessagesFilter filter, int filterType) {
             this.iconResFilled = iconResFilled;
             this.titleResId = titleResId;
             this.filter = filter;

@@ -1,0 +1,22 @@
+Subject: Pass a pending MPEG-4 context reinit to the next frame thread
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 05:56:07 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/ad535d485140b85533c3ac1cd08f3c5b401a0cdf
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. A size change that one frame thread had only noted
+was lost on the way to the next thread, which went on decoding into
+buffers of the old size.
+
+diff --git a/libavcodec/mpeg4videodec.c b/libavcodec/mpeg4videodec.c
+index e080c83..ece7f90 100644
+--- a/libavcodec/mpeg4videodec.c
++++ b/libavcodec/mpeg4videodec.c
+@@ -3924,6 +3924,7 @@ static int mpeg4_update_thread_context(AVCodecContext *dst,
+     s->cplx_estimation_trash_b   = s1->cplx_estimation_trash_b;
+     s->rgb                       = s1->rgb;
+     s->h.c.studio_profile        = s1->h.c.studio_profile;
++    s->h.c.context_reinit        = s1->h.c.context_reinit;
+ 
+     s->h.skipped_last_frame      = s1->h.skipped_last_frame;
+     s->h.padding_bug_score       = s1->h.padding_bug_score; // FIXME: racy

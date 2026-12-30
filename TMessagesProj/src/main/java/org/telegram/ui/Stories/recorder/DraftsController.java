@@ -24,6 +24,7 @@ import org.telegram.tgnet.AbstractSerializedData;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.io.File;
@@ -479,13 +480,13 @@ public class DraftsController {
 
         public String caption;
         public ArrayList<TLRPC.MessageEntity> captionEntities;
-        public final ArrayList<TLRPC.InputPrivacyRule> privacyRules = new ArrayList<>();
+        public final ArrayList<TLGen_InputPrivacyRule> privacyRules = new ArrayList<>();
 
         public String paintFilePath;
         public String paintEntitiesFilePath;
         public long averageDuration;
         public ArrayList<VideoEditedInfo.MediaEntity> mediaEntities;
-        public List<TLRPC.InputDocument> stickers;
+        public List<TLGen_InputDocument> stickers;
 
         private String filterFilePath;
         private MediaController.SavedFilterState filterState;
@@ -503,7 +504,7 @@ public class DraftsController {
         public TLRPC.TL_error error;
 
         public String audioPath;
-        public TLRPC.InputDocument audioDocument;
+        public TLGen_InputDocument audioDocument;
         public String audioAuthor, audioTitle;
         public long audioDuration;
         public long audioOffset;
@@ -520,7 +521,7 @@ public class DraftsController {
 
         public float videoVolume = 1f;
 
-        public TLRPC.InputPeer peer;
+        public TLGen_InputPeer peer;
 
         public long botId;
         public String botLang;
@@ -773,27 +774,27 @@ public class DraftsController {
             stream.writeString(paintEntitiesFilePath);
             stream.writeBool(isError);
             if (error == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 error.serializeToStream(stream);
             }
             stream.writeString(fullThumb);
 
             if (audioPath == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 stream.writeInt32(TLRPC.TL_documentAttributeAudio.constructor);
                 stream.writeString(audioPath);
                 if (audioAuthor == null) {
-                    stream.writeInt32(TLRPC.TL_null.constructor);
+                    stream.writeInt32(TLGen_Null.constructor);
                 } else {
-                    stream.writeInt32(TLRPC.TL_jsonString.constructor);
+                    stream.writeInt32(TLGen_JSONValue_jsonString.constructor);
                     stream.writeString(audioAuthor);
                 }
                 if (audioTitle == null) {
-                    stream.writeInt32(TLRPC.TL_null.constructor);
+                    stream.writeInt32(TLGen_Null.constructor);
                 } else {
-                    stream.writeInt32(TLRPC.TL_jsonString.constructor);
+                    stream.writeInt32(TLGen_JSONValue_jsonString.constructor);
                     stream.writeString(audioTitle);
                 }
                 stream.writeInt64(audioDuration);
@@ -806,11 +807,11 @@ public class DraftsController {
             if (peer != null) {
                 peer.serializeToStream(stream);
             } else {
-                new TLRPC.TL_inputPeerSelf().serializeToStream(stream);
+                new TLGen_InputPeer_inputPeerSelf().serializeToStream(stream);
             }
 
             if (TextUtils.isEmpty(roundPath)) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 stream.writeInt32(TLRPC.TL_documentAttributeVideo.constructor);
                 stream.writeString(roundPath);
@@ -826,13 +827,13 @@ public class DraftsController {
             stream.writeInt64(botId);
             stream.writeString(botLang == null ? "" : botLang);
             if (botEdit == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 botEdit.serializeToStream(stream);
             }
 
             if (collage == null || collage.parts.size() <= 1 || collageParts == null || collageParts.size() <= 1) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 stream.writeInt32(0xdeadbeef);
                 stream.writeString(collage.toString());
@@ -842,13 +843,13 @@ public class DraftsController {
             }
 
             if (crop == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 crop.serializeToStream(stream);
             }
 
             if (audioDocument == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 audioDocument.serializeToStream(stream);
             }
@@ -920,7 +921,7 @@ public class DraftsController {
             count = stream.readInt32(exception);
             privacyRules.clear();
             for (int i = 0; i < count; ++i) {
-                privacyRules.add(TLRPC.InputPrivacyRule.TLdeserialize(stream, stream.readInt32(exception), exception));
+                privacyRules.add(TLGen_InputPrivacyRule.TLdeserialize(stream, stream.readInt32(exception), exception));
             }
             stream.readBool(exception);
             paintFilePath = stream.readString(exception);
@@ -952,7 +953,7 @@ public class DraftsController {
                 if (stickers == null) {
                     stickers = new ArrayList<>();
                 }
-                stickers.add(TLRPC.InputDocument.TLdeserialize(stream, stream.readInt32(exception), exception));
+                stickers.add(TLGen_InputDocument.TLdeserialize(stream, stream.readInt32(exception), exception));
             }
             filterFilePath = stream.readString(exception);
             if (filterFilePath != null && filterFilePath.length() == 0) {
@@ -994,7 +995,7 @@ public class DraftsController {
             if (stream.remaining() > 0) {
                 isError = stream.readBool(exception);
                 magic = stream.readInt32(exception);
-                if (magic == TLRPC.TL_null.constructor) {
+                if (magic == TLGen_Null.constructor) {
                     error = null;
                 } else {
                     error = TLRPC.TL_error.TLdeserialize(stream, magic, exception);
@@ -1006,11 +1007,11 @@ public class DraftsController {
                 if (magic == TLRPC.TL_documentAttributeAudio.constructor) {
                     audioPath = stream.readString(exception);
                     magic = stream.readInt32(exception);
-                    if (magic == TLRPC.TL_jsonString.constructor) {
+                    if (magic == TLGen_JSONValue_jsonString.constructor) {
                         audioAuthor = stream.readString(exception);
                     }
                     magic = stream.readInt32(exception);
-                    if (magic == TLRPC.TL_jsonString.constructor) {
+                    if (magic == TLGen_JSONValue_jsonString.constructor) {
                         audioTitle = stream.readString(exception);
                     }
                     audioDuration = stream.readInt64(exception);
@@ -1021,7 +1022,7 @@ public class DraftsController {
                 }
             }
             if (stream.remaining() > 0) {
-                peer = TLRPC.InputPeer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                peer = TLGen_InputPeer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (stream.remaining() > 0) {
                 magic = stream.readInt32(exception);
@@ -1041,7 +1042,7 @@ public class DraftsController {
                 botId = stream.readInt64(exception);
                 botLang = stream.readString(exception);
                 magic = stream.readInt32(exception);
-                if (magic != TLRPC.TL_null.constructor) {
+                if (magic != TLGen_Null.constructor) {
                     botEdit = TLRPC.InputMedia.TLdeserialize(stream, magic, exception);
                 }
             }
@@ -1067,8 +1068,8 @@ public class DraftsController {
             }
             if (stream.remaining() > 0) {
                 magic = stream.readInt32(exception);
-                if (magic == TLRPC.TL_inputDocument.constructor) {
-                    audioDocument = TLRPC.InputDocument.TLdeserialize(stream, magic, exception);
+                if (magic == TLGen_InputDocument_inputDocument.constructor) {
+                    audioDocument = TLGen_InputDocument.TLdeserialize(stream, magic, exception);
                 }
             }
         }

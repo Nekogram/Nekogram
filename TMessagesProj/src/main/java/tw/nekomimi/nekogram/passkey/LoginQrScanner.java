@@ -6,7 +6,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_auth_Authorization;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.QrShare.QrScanOverlay;
 
@@ -32,7 +32,7 @@ public class LoginQrScanner {
 
     private QrScanOverlay scanOverlay;
 
-    public void showScanner(BaseFragment fragment, View button, BiConsumer<TLRPC.auth_Authorization, String> done) {
+    public void showScanner(BaseFragment fragment, View button, BiConsumer<TLGen_auth_Authorization, String> done) {
         if (scanOverlay != null) {
             return;
         }

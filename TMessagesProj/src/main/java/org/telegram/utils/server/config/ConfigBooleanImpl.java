@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 final class ConfigBooleanImpl extends ConfigEntry implements ConfigBoolean {
     private final boolean defaultValue;
@@ -25,11 +25,11 @@ final class ConfigBooleanImpl extends ConfigEntry implements ConfigBoolean {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonBool)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonBool)) {
             return false;
         }
-        final boolean newValue = ((TLRPC.TL_jsonBool) json).value;
+        final boolean newValue = ((TLGen_JSONValue_jsonBool) json).value;
         if (newValue == value) {
             return false;
         }

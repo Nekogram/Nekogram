@@ -37,6 +37,7 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -44,6 +45,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -98,7 +100,28 @@ public class TagEditCell extends LinearLayout {
         final Drawable drawable = PreviewView.getBackgroundDrawable(null, currentAccount, dialogId, Theme.isCurrentThemeDark());
         chatView.setBackgroundImage(drawable, false);
 
+        // the preview is a bubble with placeholder lines: it stays a bubble whatever the message style
         messageCell = new ChatMessageCell(context, currentAccount) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                SharedConfig.pushBubbles();
+                try { super.onMeasure(widthMeasureSpec, heightMeasureSpec); } finally { SharedConfig.popBubbles(); }
+            }
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                SharedConfig.pushBubbles();
+                try { super.onLayout(changed, left, top, right, bottom); } finally { SharedConfig.popBubbles(); }
+            }
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                SharedConfig.pushBubbles();
+                try { super.draw(canvas); } finally { SharedConfig.popBubbles(); }
+            }
+            @Override
+            public void setMessageObject(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat) {
+                SharedConfig.pushBubbles();
+                try { super.setMessageObject(messageObject, groupedMessages, bottomNear, topNear, firstInChat); } finally { SharedConfig.popBubbles(); }
+            }
             @Override
             public boolean isPressed() {
                 return false;
@@ -208,7 +231,7 @@ public class TagEditCell extends LinearLayout {
         return true;
     }
 
-    public void set(TLRPC.User user, String rank, boolean admin, boolean owner, Utilities.Callback<String> onRankEdited) {
+    public void set(TLGen_User user, String rank, boolean admin, boolean owner, Utilities.Callback<String> onRankEdited) {
         final TLRPC.TL_message message = new TLRPC.TL_message();
         message.from_id = MessagesController.getInstance(currentAccount).getPeer(user.id);
         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -225,11 +248,13 @@ public class TagEditCell extends LinearLayout {
         sb.setSpan(new LineSpan((int) Math.min(AndroidUtilities.displaySize.x * 0.44f, dp(160))), 2, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         messageObject.messageText = sb;
 
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         messageCell.isChat = chat != null;
         messageCell.isMegagroup = ChatObject.isChannel(chat) && chat.megagroup;
 
+        SharedConfig.pushBubbles();
         messageObject.generateLayout(null);
+        SharedConfig.popBubbles();
         messageCell.setMessageObject(messageObject, null, false, false, false);
 
         avatarDrawable.setInfo(user);
@@ -267,9 +292,9 @@ public class TagEditCell extends LinearLayout {
         }
     }
 
-    public static void showSheet(Context context, int currentAccount, long dialogId, TLRPC.User user, String rank, boolean admin, boolean owner, Theme.ResourcesProvider resourcesProvider) {
+    public static void showSheet(Context context, int currentAccount, long dialogId, TLGen_User user, String rank, boolean admin, boolean owner, Theme.ResourcesProvider resourcesProvider) {
         final MessagesController m = MessagesController.getInstance(currentAccount);
-        final TLRPC.Chat chat = m.getChat(-dialogId);
+        final TLGen_Chat chat = m.getChat(-dialogId);
         final BottomSheet.Builder b = new BottomSheet.Builder(context, true, resourcesProvider);
 
         final LinearLayout layout = new LinearLayout(context);
@@ -330,7 +355,7 @@ public class TagEditCell extends LinearLayout {
 
             AndroidUtilities.hideKeyboard(cell.editTextCell);
 
-            final TLRPC.TL_messages_editChatParticipantRank req = new TLRPC.TL_messages_editChatParticipantRank();
+            final TLMethod_messages_editChatParticipantRank req = new TLMethod_messages_editChatParticipantRank();
             req.peer = m.getInputPeer(dialogId);
             req.participant = MessagesController.getInputPeer(user);
             req.rank = currentRank[0];
@@ -365,9 +390,9 @@ public class TagEditCell extends LinearLayout {
         });
     }
 
-    public static void showInfoSheet(Context context, int currentAccount, long dialogId, TLRPC.User user, String rank, boolean admin, boolean owner, boolean admin_can_edit, Theme.ResourcesProvider resourcesProvider) {
+    public static void showInfoSheet(Context context, int currentAccount, long dialogId, TLGen_User user, String rank, boolean admin, boolean owner, boolean admin_can_edit, Theme.ResourcesProvider resourcesProvider) {
         final MessagesController m = MessagesController.getInstance(currentAccount);
-        final TLRPC.Chat chat = m.getChat(-dialogId);
+        final TLGen_Chat chat = m.getChat(-dialogId);
         if (chat == null) return;
         final BottomSheet.Builder b = new BottomSheet.Builder(context, true, resourcesProvider);
 
@@ -421,6 +446,26 @@ public class TagEditCell extends LinearLayout {
 
         for (int i = 0; i < 2; ++i) {
             final ChatMessageCell messageCell = new ChatMessageCell(context, currentAccount) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    SharedConfig.pushBubbles();
+                    try { super.onMeasure(widthMeasureSpec, heightMeasureSpec); } finally { SharedConfig.popBubbles(); }
+                }
+                @Override
+                protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                    SharedConfig.pushBubbles();
+                    try { super.onLayout(changed, left, top, right, bottom); } finally { SharedConfig.popBubbles(); }
+                }
+                @Override
+                public void draw(@NonNull Canvas canvas) {
+                    SharedConfig.pushBubbles();
+                    try { super.draw(canvas); } finally { SharedConfig.popBubbles(); }
+                }
+                @Override
+                public void setMessageObject(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat) {
+                    SharedConfig.pushBubbles();
+                    try { super.setMessageObject(messageObject, groupedMessages, bottomNear, topNear, firstInChat); } finally { SharedConfig.popBubbles(); }
+                }
                 @Override
                 public void updateTranslation() {/* NO-OP */}
                 @Override
@@ -505,7 +550,9 @@ public class TagEditCell extends LinearLayout {
             messageCell.isChat = chat != null;
             messageCell.isMegagroup = ChatObject.isChannel(chat) && chat.megagroup;
 
+            SharedConfig.pushBubbles();
             messageObject.generateLayout(null);
+            SharedConfig.popBubbles();
             messageCell.setMessageObject(messageObject, null, false, false, false);
             messageCell.setTranslationX(-dp(140));
         }

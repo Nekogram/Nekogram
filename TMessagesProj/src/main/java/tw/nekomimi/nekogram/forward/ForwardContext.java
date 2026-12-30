@@ -7,6 +7,7 @@ import androidx.collection.LongSparseArray;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Dialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
@@ -46,7 +47,7 @@ public interface ForwardContext {
             }
 
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (showToast && parentChatActivity != null) {
                     AndroidUtilities.runOnUIThread(() -> {
                         var undoView = parentChatActivity.getUndoView();

@@ -172,8 +172,10 @@ public class OutputSurface implements SurfaceTexture.OnFrameAvailableListener {
     @Override
     public void onFrameAvailable(SurfaceTexture st) {
         synchronized (mFrameSyncObject) {
+            // Runs on frameAvailableThread, where a throw would kill the app; a frame that came after an
+            // awaitNewImage timeout lands here.
             if (mFrameAvailable) {
-                throw new RuntimeException("mFrameAvailable already set, frame could be dropped");
+                FileLog.e("mFrameAvailable already set, frame could be dropped");
             }
             mFrameAvailable = true;
             mFrameSyncObject.notifyAll();

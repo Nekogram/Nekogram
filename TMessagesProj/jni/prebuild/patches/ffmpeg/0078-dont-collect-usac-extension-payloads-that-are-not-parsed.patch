@@ -1,0 +1,34 @@
+Subject: Don't collect USAC extension payloads that are not parsed
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Thu, 17 Dec 2026 05:00:48 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/15e2ce76b43b2acc864c6b0203393dcf097f1071
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/38e3ad8a39ca197d652bd51ec50ec1fcc0818499
+Backport to release/8.1, which has neither as of aa9f7a5289; the two
+changes are in one patch. The length of an extension payload was not
+checked against the packet, and fragments without an end were collected
+without a limit: an MP4 of 90 KB took 3.3 GB of memory.
+
+diff --git a/libavcodec/aac/aacdec_usac.c b/libavcodec/aac/aacdec_usac.c
+index 0f6da98..67fd92c 100644
+--- a/libavcodec/aac/aacdec_usac.c
++++ b/libavcodec/aac/aacdec_usac.c
+@@ -2009,6 +2009,18 @@ static int parse_ext_ele(AACDecContext *ac, AACUsacElemConfig *e,
+         pl_frag_end = get_bits1(gb); /* usacExtElementStop */
+     }
+ 
++    if (get_bits_left(gb) < 8LL * len) {
++        av_log(ac->avctx, AV_LOG_ERROR,
++               "Extension payload of %"PRIu32" bytes is not in the frame\n", len);
++        return AVERROR_INVALIDDATA;
++    }
++
++    if (!(pl_frag_start && pl_frag_end) &&
++        e->ext.type != ID_EXT_ELE_AUDIOPREROLL) {
++        skip_bits_long(gb, 8 * len);
++        return 0;
++    }
++
+     if (pl_frag_start)
+         e->ext.pl_data_offset = 0;
+ 

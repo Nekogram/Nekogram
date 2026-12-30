@@ -20,6 +20,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -205,7 +206,7 @@ public abstract class BaseLocationAdapter extends AdapterWithDiffUtils {
                         }
                         if (addressBuilder.length() > 0) {
                             TLRPC.TL_messageMediaVenue streetLocation = new TLRPC.TL_messageMediaVenue();
-                            streetLocation.geo = new TLRPC.TL_geoPoint();
+                            streetLocation.geo = new TLGen_GeoPoint_geoPoint();
                             streetLocation.geo.lat = lat;
                             streetLocation.geo._long = _long;
                             streetLocation.query_id = -1;
@@ -217,7 +218,7 @@ public abstract class BaseLocationAdapter extends AdapterWithDiffUtils {
                     } else {
                         if (streetBuilder != null && streetBuilder.length() > 0) {
                             TLRPC.TL_messageMediaVenue streetLocation = new TLRPC.TL_messageMediaVenue();
-                            streetLocation.geo = new TLRPC.TL_geoPoint();
+                            streetLocation.geo = new TLGen_GeoPoint_geoPoint();
                             streetLocation.geo.lat = lat;
                             streetLocation.geo._long = _long;
                             streetLocation.query_id = -1;
@@ -296,7 +297,7 @@ public abstract class BaseLocationAdapter extends AdapterWithDiffUtils {
 
                         if (!onlyCountry && !cities.contains(cityBuilder.toString())) {
                             TLRPC.TL_messageMediaVenue cityLocation = new TLRPC.TL_messageMediaVenue();
-                            cityLocation.geo = new TLRPC.TL_geoPoint();
+                            cityLocation.geo = new TLGen_GeoPoint_geoPoint();
                             cityLocation.geo.lat = lat;
                             cityLocation.geo._long = _long;
                             cityLocation.query_id = -1;
@@ -338,7 +339,7 @@ public abstract class BaseLocationAdapter extends AdapterWithDiffUtils {
 
                         if (countryBuilder.length() > 0 && !countries.contains(countryBuilder.toString())) {
                             TLRPC.TL_messageMediaVenue countryLocation = new TLRPC.TL_messageMediaVenue();
-                            countryLocation.geo = new TLRPC.TL_geoPoint();
+                            countryLocation.geo = new TLGen_GeoPoint_geoPoint();
                             countryLocation.geo.lat = lat;
                             countryLocation.geo._long = _long;
                             countryLocation.query_id = -1;

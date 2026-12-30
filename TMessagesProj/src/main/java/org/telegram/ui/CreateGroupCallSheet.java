@@ -21,9 +21,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -116,10 +114,10 @@ public class CreateGroupCallSheet extends BottomSheetWithRecyclerListView {
             UItem item = adapter.getItem(position - 1);
             if (item != null && item.object != null) {
                 final long did;
-                if (item.object instanceof TLRPC.User) {
-                    did = ((TLRPC.User) item.object).id;
-                } else if (item.object instanceof TLRPC.Chat) {
-                    did = ((TLRPC.Chat) item.object).id;
+                if (item.object instanceof TLGen_User) {
+                    did = ((TLGen_User) item.object).id;
+                } else if (item.object instanceof TLGen_Chat) {
+                    did = ((TLGen_Chat) item.object).id;
                 } else {
                     return;
                 }
@@ -179,16 +177,16 @@ public class CreateGroupCallSheet extends BottomSheetWithRecyclerListView {
         final HashSet<Long> inviteUsers = new HashSet<>();
         inviteUsers.addAll(selectedParticipants);
 
-        final TL_phone.createConferenceCall req = new TL_phone.createConferenceCall();
+        final TLMethod_phone_createConferenceCall req = new TLMethod_phone_createConferenceCall();
         req.random_id = Utilities.random.nextInt();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.Updates) {
-                final TLRPC.Updates updates = (TLRPC.Updates) res;
+            if (res instanceof TLGen_Updates) {
+                final TLGen_Updates updates = (TLGen_Updates) res;
                 MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
                 MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
 
-                TLRPC.GroupCall groupCall = null;
-                for (TL_update.TL_updateGroupCall upd : findUpdates(updates, TL_update.TL_updateGroupCall.class)) {
+                TLGen_GroupCall groupCall = null;
+                for (TLGen_Update_updateGroupCall upd : findUpdates(updates, TLGen_Update_updateGroupCall.class)) {
                     groupCall = upd.call;
                 }
 
@@ -201,13 +199,13 @@ public class CreateGroupCallSheet extends BottomSheetWithRecyclerListView {
                     button.setLoading(false);
                     return;
                 }
-                final TLRPC.TL_inputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+                final TLGen_InputGroupCall_inputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
                 inputGroupCall.id = groupCall.id;
                 inputGroupCall.access_hash = groupCall.access_hash;
                 dismiss();
                 VoIPHelper.joinConference(LaunchActivity.instance, currentAccount, inputGroupCall, video, groupCall, inviteUsers);
-            } else if (res instanceof TL_phone.groupCall) {
-                final TL_phone.groupCall r = (TL_phone.groupCall) res;
+            } else if (res instanceof TLGen_phone_GroupCall) {
+                final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                 if (LaunchActivity.instance == null) {
@@ -215,7 +213,7 @@ public class CreateGroupCallSheet extends BottomSheetWithRecyclerListView {
                     button.setLoading(false);
                     return;
                 }
-                final TLRPC.TL_inputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+                final TLGen_InputGroupCall_inputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
                 inputGroupCall.id = r.call.id;
                 inputGroupCall.access_hash = r.call.access_hash;
                 dismiss();
@@ -246,7 +244,7 @@ public class CreateGroupCallSheet extends BottomSheetWithRecyclerListView {
             items.add(UItem.asHeader(getString(R.string.GroupCallCreateAddMembers)));
             for (int i = 0; i < participants.size(); ++i) {
                 final long did = participants.get(i);
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                 if (user == null) return;
                 items.add(SelectorUserCell.Factory.make(user).setChecked(selectedParticipants.contains(did)));
             }

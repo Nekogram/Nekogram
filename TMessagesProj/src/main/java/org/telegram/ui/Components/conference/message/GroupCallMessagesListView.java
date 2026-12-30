@@ -21,7 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.voip.GroupCallMessage;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 
@@ -227,7 +227,7 @@ public class GroupCallMessagesListView extends RecyclerView {
         return super.dispatchTouchEvent(ev);
     }
 
-    public void setGroupCall(int currentAccount, TLRPC.InputGroupCall call) {
+    public void setGroupCall(int currentAccount, TLGen_InputGroupCall call) {
         adapter.setGroupCall(currentAccount, call);
     }
 

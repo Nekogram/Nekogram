@@ -15,7 +15,7 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
@@ -42,7 +42,7 @@ public class VoipCoverEmoji {
     private boolean isShown;
     private ValueAnimator diffXAnimator;
 
-    public VoipCoverEmoji(TLRPC.User user, View parent, int size) {
+    public VoipCoverEmoji(TLGen_User user, View parent, int size) {
         this.parent = parent;
         this.size = size;
         allowAnimations = LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS);

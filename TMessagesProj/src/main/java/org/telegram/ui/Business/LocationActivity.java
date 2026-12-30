@@ -37,8 +37,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.WebFile;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -283,7 +282,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         if (valueSet) return;
 
         final long selfId = getUserConfig().getClientUserId();
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(selfId);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(selfId);
         if (userFull == null) {
             getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, getClassGuid());
             return;
@@ -325,8 +324,8 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private TLRPC.TL_businessLocation currentLocation;
-    private TLRPC.GeoPoint geo;
+    private TLGen_BusinessLocation currentLocation;
+    private TLGen_GeoPoint geo;
     private String address;
     private boolean mapAddress;
 
@@ -334,7 +333,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         if ((geo != null || !TextUtils.isEmpty(address)) != (currentLocation != null)) {
             return true;
         }
-        if ((geo != null || !TextUtils.isEmpty(address)) != (currentLocation != null && !(currentLocation.geo_point instanceof TLRPC.TL_geoPointEmpty))) {
+        if ((geo != null || !TextUtils.isEmpty(address)) != (currentLocation != null && !(currentLocation.geo_point instanceof TLGen_GeoPoint_geoPointEmpty))) {
             return true;
         }
         if (!TextUtils.equals(address, currentLocation != null ? currentLocation.address : "")) {
@@ -343,7 +342,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         if ((geo != null) != (currentLocation != null && currentLocation.geo_point != null)) {
             return true;
         }
-        if (geo != null && (currentLocation == null || currentLocation.geo_point == null || !(currentLocation.geo_point instanceof TLRPC.TL_geoPointEmpty) && (geo.lat != currentLocation.geo_point.lat || geo._long != currentLocation.geo_point._long))) {
+        if (geo != null && (currentLocation == null || currentLocation.geo_point == null || !(currentLocation.geo_point instanceof TLGen_GeoPoint_geoPointEmpty) && (geo.lat != currentLocation.geo_point.lat || geo._long != currentLocation.geo_point._long))) {
             return true;
         }
         return false;
@@ -378,25 +377,23 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         }
 
         doneButton.setLoading(true, true);
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        TL_account.updateBusinessLocation req = new TL_account.updateBusinessLocation();
+        TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        TLMethod_account_updateBusinessLocation req = new TLMethod_account_updateBusinessLocation();
         if (!empty) {
             if (geo != null) {
-                req.flags |= 2;
-                req.geo_point = new TLRPC.TL_inputGeoPoint();
+                req.geo_point = new TLGen_InputGeoPoint_inputGeoPoint();
                 req.geo_point.lat = geo.lat;
                 req.geo_point._long = geo._long;
             }
-            req.flags |= 1;
             req.address = address;
 
             if (userFull != null) {
                 userFull.flags2 |= 2;
-                userFull.business_location = new TLRPC.TL_businessLocation();
+                userFull.business_location = new TLGen_BusinessLocation();
                 userFull.business_location.address = address;
                 if (geo != null) {
                     userFull.business_location.flags |= 1;
-                    userFull.business_location.geo_point = new TLRPC.TL_geoPoint();
+                    userFull.business_location.geo_point = new TLGen_GeoPoint_geoPoint();
                     userFull.business_location.geo_point.lat = geo.lat;
                     userFull.business_location.geo_point._long = geo._long;
                 }
@@ -412,7 +409,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             if (err != null) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.showError(err);
-            } else if (res instanceof TLRPC.TL_boolFalse) {
+            } else if (TLGen_Bool.boolFalse.is(res)) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
             } else {
@@ -478,8 +475,8 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             builder.setMessage(LocaleController.getString(R.string.BusinessLocationClearMessage));
             builder.setPositiveButton(LocaleController.getString(R.string.Remove), (di, w) -> {
                 doneButton.setLoading(true, true);
-                TLRPC.UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-                TL_account.updateBusinessLocation req = new TL_account.updateBusinessLocation();
+                TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                TLMethod_account_updateBusinessLocation req = new TLMethod_account_updateBusinessLocation();
                 if (userFull != null) {
                     userFull.business_location = null;
                     userFull.flags2 &=~ 2;
@@ -488,7 +485,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                     doneButton.setLoading(false, true);
                     if (err != null) {
                         BulletinFactory.showError(err);
-                    } else if (res instanceof TLRPC.TL_boolFalse) {
+                    } else if (TLGen_Bool.boolFalse.is(res)) {
                         BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
                     } else {
                         finishFragment();
@@ -503,7 +500,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private void showLocationAlert() {
         org.telegram.ui.LocationActivity fragment = new org.telegram.ui.LocationActivity(ChatAttachAlertLocationLayout.LOCATION_TYPE_BIZ);
         if (geo != null) {
-            TLRPC.TL_channelLocation initialLocation = new TLRPC.TL_channelLocation();
+            TLGen_ChannelLocation_channelLocation initialLocation = new TLGen_ChannelLocation_channelLocation();
             initialLocation.address = address;
             initialLocation.geo_point = geo;
             fragment.setInitialLocation(initialLocation);
@@ -535,9 +532,9 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                     List<Address> addresses = geocoder.getFromLocationName(address, 1);
                     if (!addresses.isEmpty()) {
                         Address geoAddress = addresses.get(0);
-                        TLRPC.TL_channelLocation initialLocation = new TLRPC.TL_channelLocation();
+                        TLGen_ChannelLocation_channelLocation initialLocation = new TLGen_ChannelLocation_channelLocation();
                         initialLocation.address = address;
-                        initialLocation.geo_point = new TLRPC.TL_geoPoint();
+                        initialLocation.geo_point = new TLGen_GeoPoint_geoPoint();
                         initialLocation.geo_point.lat = geoAddress.getLatitude();
                         initialLocation.geo_point._long = geoAddress.getLongitude();
                         fragment.setInitialLocation(initialLocation);

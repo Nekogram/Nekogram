@@ -46,6 +46,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -105,6 +106,9 @@ public final class BulletinFactory {
     public static String errorText(String code) {
         if ("STARGIFT_ALREADY_TRANSFERRED".equals(code)) {
             return LocaleController.getString(R.string.GiftErrorAlreadyTransferred);
+        }
+        if ("COLLECTIBLE_INVALID".equals(code) || "COLLECTIBLE_NOT_FOUND".equals(code)) {
+            return LocaleController.getString(R.string.FragmentCollectibleErrorNotFound);
         }
         return LocaleController.formatString(R.string.UnknownErrorCode, code);
     }
@@ -734,7 +738,7 @@ public final class BulletinFactory {
         return create(layout, Bulletin.DURATION_PROLONG);
     }
 
-    public Bulletin createUsersAddedBulletin(ArrayList<TLRPC.User> users, TLRPC.Chat chat) {
+    public Bulletin createUsersAddedBulletin(ArrayList<TLGen_User> users, TLGen_Chat chat) {
         CharSequence text;
         if (users == null || users.size() == 0) {
             text = null;
@@ -864,8 +868,8 @@ public final class BulletinFactory {
     public static final int CONTAINS_EMOJI_IN_TOPIC = 1;
     public static final int CONTAINS_EMOJI_IN_STORY = 2;
 
-    public Bulletin createContainsEmojiBulletin(TLRPC.Document document, int type, Utilities.Callback<TLRPC.InputStickerSet> openSet) {
-        TLRPC.InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
+    public Bulletin createContainsEmojiBulletin(TLRPC.Document document, int type, Utilities.Callback<TLGen_InputStickerSet> openSet) {
+        TLGen_InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
         if (inputStickerSet == null) {
             return null;
         }
@@ -1337,10 +1341,10 @@ public final class BulletinFactory {
                 layout.setAnimation(R.raw.saved_messages, 30, 30);
             } else {
                 if (DialogObject.isChatDialog(did)) {
-                    TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
                     text = AndroidUtilities.replaceTags(LocaleController.formatString("InvLinkToGroup", R.string.InvLinkToGroup, chat.title));
                 } else {
-                    TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
+                    TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
                     text = AndroidUtilities.replaceTags(LocaleController.formatString("InvLinkToUser", R.string.InvLinkToUser, UserObject.getFirstName(user)));
                 }
                 layout.setAnimation(R.raw.forward, 30, 30);
@@ -1445,7 +1449,7 @@ public final class BulletinFactory {
                 };
 
                 if (DialogObject.isChatDialog(did)) {
-                    TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
                     if (messagesCount <= 1) {
                         if (fragment != null) {
                             text = AndroidUtilities.replaceSingleTag(LocaleController.formatString(R.string.FwdMessageToGroup, chat.title), -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, onClick);
@@ -1460,7 +1464,7 @@ public final class BulletinFactory {
                         }
                     }
                 } else {
-                    final TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
+                    final TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(did);
                     if (messagesCount <= 1) {
                         final @StringRes int res = hasUndoButton ? R.string.FwdMessageToUserShort : R.string.FwdMessageToUser;
                         if (fragment != null) {
@@ -1524,7 +1528,7 @@ public final class BulletinFactory {
     }
 
     @CheckResult
-    public static Bulletin createRemoveFromChatBulletin(BaseFragment fragment, TLRPC.User user, String chatName) {
+    public static Bulletin createRemoveFromChatBulletin(BaseFragment fragment, TLGen_User user, String chatName) {
         final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(fragment.getParentActivity(), fragment.getResourceProvider());
         layout.setAnimation(R.raw.ic_ban, "Hand");
         String name;

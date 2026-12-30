@@ -25,7 +25,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -170,7 +170,7 @@ public class TimezoneSelector extends BaseFragment implements NotificationCenter
         }
         boolean empty = true;
         for (int i = 0; i < controller.getTimezones().size(); ++i) {
-            TLRPC.TL_timezone timezone = controller.getTimezones().get(i);
+            TLGen_Timezone timezone = controller.getTimezones().get(i);
             CharSequence name = controller.getTimezoneName(timezone, false);
             if (filter) {
                 String timezoneQuery = AndroidUtilities.translitSafe(timezone.name).toLowerCase().replace("/", " ");
@@ -208,7 +208,7 @@ public class TimezoneSelector extends BaseFragment implements NotificationCenter
             if (item.id < 0 || item.id >= controller.getTimezones().size()) {
                 return;
             }
-            TLRPC.TL_timezone timezone = controller.getTimezones().get(item.id);
+            TLGen_Timezone timezone = controller.getTimezones().get(item.id);
             useSystem = false;
             currentTimezone = timezone.id;
             if (whenTimezoneSelected != null) {

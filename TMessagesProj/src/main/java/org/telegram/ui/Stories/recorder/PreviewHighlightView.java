@@ -28,7 +28,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.LayoutHelper;
@@ -50,7 +50,7 @@ public class PreviewHighlightView extends FrameLayout {
 
         this.currentAccount = currentAccount;
 
-        TLRPC.User me = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User me = UserConfig.getInstance(currentAccount).getCurrentUser();
 
         top = new FrameLayout(getContext()) {
             private RectF rectF = new RectF();

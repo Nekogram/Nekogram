@@ -22,7 +22,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -34,7 +34,7 @@ import java.util.ArrayList;
 
 public class StickersArchiveAlert extends AlertDialog.Builder {
 
-    private ArrayList<TLRPC.StickerSetCovered> stickerSets;
+    private ArrayList<TLGen_StickerSetCovered> stickerSets;
 
     private int scrollOffsetY;
     private int reqId;
@@ -42,10 +42,10 @@ public class StickersArchiveAlert extends AlertDialog.Builder {
     private int currentType;
     private BaseFragment parentFragment;
 
-    public StickersArchiveAlert(Context context, BaseFragment baseFragment, ArrayList<TLRPC.StickerSetCovered> sets) {
+    public StickersArchiveAlert(Context context, BaseFragment baseFragment, ArrayList<TLGen_StickerSetCovered> sets) {
         super(context);
 
-        TLRPC.StickerSetCovered set = sets.get(0);
+        TLGen_StickerSetCovered set = sets.get(0);
         if (set.set.masks) {
             currentType = MediaDataController.TYPE_MASK;
             setTitle(LocaleController.getString(R.string.ArchivedMasksAlertTitle));

@@ -17,8 +17,7 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -106,7 +105,7 @@ public class GreetMessagesActivity extends BaseFragment implements NotificationC
         if (valueSet) return;
 
         final long selfId = getUserConfig().getClientUserId();
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(selfId);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(selfId);
         if (userFull == null) {
             getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, getClassGuid());
             return;
@@ -172,18 +171,17 @@ public class GreetMessagesActivity extends BaseFragment implements NotificationC
         }
 
         doneButton.setLoading(true, true);
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        TL_account.updateBusinessGreetingMessage req = new TL_account.updateBusinessGreetingMessage();
+        TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        TLMethod_account_updateBusinessGreetingMessage req = new TLMethod_account_updateBusinessGreetingMessage();
         if (enabled) {
-            req.message = new TL_account.TL_inputBusinessGreetingMessage();
+            req.message = new TLGen_InputBusinessGreetingMessage();
             req.message.shortcut_id = reply.id;
             req.message.recipients = recipientsHelper.getInputValue();
             req.message.no_activity_days = inactivityDays;
-            req.flags |= 1;
 
             if (userFull != null) {
                 userFull.flags2 |= 4;
-                userFull.business_greeting_message = new TL_account.TL_businessGreetingMessage();
+                userFull.business_greeting_message = new TLGen_BusinessGreetingMessage();
                 userFull.business_greeting_message.shortcut_id = reply.id;
                 userFull.business_greeting_message.recipients = recipientsHelper.getValue();
                 userFull.business_greeting_message.no_activity_days = inactivityDays;
@@ -199,7 +197,7 @@ public class GreetMessagesActivity extends BaseFragment implements NotificationC
             if (err != null) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.showError(err);
-            } else if (res instanceof TLRPC.TL_boolFalse) {
+            } else if (TLGen_Bool.boolFalse.is(res)) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
             } else {
@@ -230,7 +228,7 @@ public class GreetMessagesActivity extends BaseFragment implements NotificationC
     }
 
 
-    public TL_account.TL_businessGreetingMessage currentValue;
+    public TLGen_BusinessGreetingMessage currentValue;
 
     public boolean enabled;
     public boolean exclude;

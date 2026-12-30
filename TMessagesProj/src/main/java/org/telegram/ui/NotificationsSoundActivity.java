@@ -48,7 +48,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
 import org.telegram.messenger.ringtone.RingtoneUploader;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -327,8 +327,8 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
 
                 for (int i = 0; i < documentsToRemove.size(); i++) {
                     TLRPC.Document document = documentsToRemove.get(i);
-                    TL_account.saveRingtone req = new TL_account.saveRingtone();
-                    req.id = new TLRPC.TL_inputDocument();
+                    TLMethod_account_saveRingtone req = new TLMethod_account_saveRingtone();
+                    req.id = new TLGen_InputDocument_inputDocument();
                     req.id.id = document.id;
                     req.id.access_hash = document.access_hash;
                     req.id.file_reference = document.file_reference;
@@ -367,12 +367,12 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                     ForumUtilities.setTopicIcon(avatarContainer.getAvatarImageView(), forumTopic, false, true, resourcesProvider);
                     simpleActionBar.setTitle(forumTopic.title);
                 } else {
-                    TLRPC.Chat chatLocal = getMessagesController().getChat(-dialogId);
+                    TLGen_Chat chatLocal = getMessagesController().getChat(-dialogId);
                     avatarContainer.setChatAvatar(chatLocal);
                     simpleActionBar.setTitle(chatLocal.title);
                 }
             } else {
-                TLRPC.User user = getMessagesController().getUser(dialogId);
+                TLGen_User user = getMessagesController().getUser(dialogId);
                 if (user != null) {
                     avatarContainer.setUserAvatar(user);
                     simpleActionBar.setTitle(ContactsController.formatName(user.first_name, user.last_name));

@@ -40,6 +40,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.NestedScrollingParent;
 import androidx.core.view.NestedScrollingParentHelper;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -55,19 +56,22 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
-import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.AlertDialog;
-import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.SelectAnimatedEmojiDialog;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
 import java.util.Objects;
@@ -97,7 +101,6 @@ public class AvatarConstructorFragment extends BaseFragment {
     boolean expandWithKeyboard;
     ValueAnimator expandAnimator;
 
-    protected ActionBar overlayActionBar;
 
     Delegate delegate;
     private BackgroundSelectView backgroundSelectView;
@@ -151,7 +154,6 @@ public class AvatarConstructorFragment extends BaseFragment {
             new int[] { 0xFF8F6655, 0xFF68443F }
     };
     public boolean finishOnDone = true;
-    private ActionBarMenuItem setPhotoItem;
     private BottomSheet bottomSheet;
     final ImageUpdater.AvatarFor avatarFor;
     boolean isLandscapeMode;
@@ -167,55 +169,25 @@ public class AvatarConstructorFragment extends BaseFragment {
     @Override
     public View createView(Context context) {
         hasOwnBackground = true;
-        actionBar.setBackgroundDrawable(null);
-        actionBar.setCastShadows(false);
-        actionBar.setAddToContainer(false);
-        actionBar.setOccupyStatusBar(true);
-        ThemeBind.actionBarTitleColor(actionBar, Theme.key_windowBackgroundWhiteBlackText);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, false);
-        ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_listSelector, false);
-        actionBar.setBackButtonDrawable(new BackDrawable(false));
-        actionBar.setAllowOverlayTitle(false);
-        actionBar.setTitle(getString(R.string.PhotoEditor));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getString(R.string.PhotoEditor));
+        simpleActionBar.setTitlesAlpha(0);
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
                     discardEditor();
-                }
-            }
-        });
-        actionBar.getTitleTextView().setAlpha(0);
-
-        overlayActionBar = new ActionBar(getContext());
-        overlayActionBar.setCastShadows(false);
-        overlayActionBar.setAddToContainer(false);
-        overlayActionBar.setOccupyStatusBar(true);
-        overlayActionBar.setClipChildren(false);
-        int selectorColor = ColorUtils.setAlphaComponent(Color.WHITE, 60);
-        overlayActionBar.setItemsColor(Color.WHITE, false);
-
-        overlayActionBar.setBackButtonDrawable(new BackDrawable(false));
-        overlayActionBar.setAllowOverlayTitle(false);
-        overlayActionBar.setItemsBackgroundColor(selectorColor, false);
-        ActionBarMenu menuOverlay = overlayActionBar.createMenu();
-        menuOverlay.setClipChildren(false);
-        setPhotoItem = menuOverlay.addItem(1, avatarFor != null && avatarFor.type == TYPE_SUGGEST_PHOTO_FOR_USER ?
-                getString(R.string.SuggestPhoto) :
-                getString(R.string.SetPhoto)
-        );
-        setPhotoItem.setBackground(Theme.createSelectorDrawable(selectorColor, Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE));
-        overlayActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    discardEditor();
-                }
-                if (id == 1) {
+                } else if (id == DONE_BUTTON) {
                     onDonePressed();
                 }
             }
         });
+        doneButton = simpleActionBar.createDoneButton(DONE_BUTTON, avatarFor != null && avatarFor.type == TYPE_SUGGEST_PHOTO_FOR_USER ?
+            getString(R.string.SuggestPhoto) :
+            getString(R.string.SetPhoto)
+        );
+        doneButton.setActive(true, false);
+        doneButton.setShown(false, false);
 
         linearLayout = new LinearLayout(getContext()) {
             @Override
@@ -270,7 +242,7 @@ public class AvatarConstructorFragment extends BaseFragment {
                     int newMargin;
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                     if (keyboardVisible) {
-                        newMargin = -selectAnimatedEmojiDialog.getTop() + actionBar.getMeasuredHeight() + dp(8);
+                        newMargin = -selectAnimatedEmojiDialog.getTop() + simpleActionBar.getMeasuredHeight() + dp(8);
                     } else {
                         newMargin = 0;
                     }
@@ -286,16 +258,20 @@ public class AvatarConstructorFragment extends BaseFragment {
 
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                if (child == overlayActionBar) {
-                    return true;
-                }
-                if (child == actionBar && keyboardVisibleProgress > 0) {
-                    actionBarPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    actionBarPaint.setAlpha((int) (255 * keyboardVisibleProgress));
-                    canvas.drawRect(0, 0, child.getMeasuredWidth(), child.getMeasuredHeight(), actionBarPaint);
-                    getParentLayout().drawHeaderShadow(canvas, (int) (255 * keyboardVisibleProgress), child.getMeasuredHeight());
+                if (child == simpleActionBar && !isLandscapeMode) {
+                    // over the avatar, see dispatchDraw
+                    return false;
                 }
                 return super.drawChild(canvas, child, drawingTime);
+            }
+
+            private void drawHeaderCover(Canvas canvas) {
+                if (keyboardVisibleProgress > 0) {
+                    // with the keyboard the search goes up under the header: the header covers what is above it
+                    actionBarPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    actionBarPaint.setAlpha((int) (255 * keyboardVisibleProgress));
+                    canvas.drawRect(0, 0, getMeasuredWidth(), simpleActionBar.getMeasuredHeight(), actionBarPaint);
+                }
             }
 
             @Override
@@ -303,6 +279,7 @@ public class AvatarConstructorFragment extends BaseFragment {
                 int count = canvas.save();
                 super.dispatchDraw(canvas);
                 if (!isLandscapeMode) {
+                    drawHeaderCover(canvas);
                     if (!drawForBlur) {
                         canvas.save();
                         float x = linearLayout.getX() + previewView.getX();
@@ -312,6 +289,7 @@ public class AvatarConstructorFragment extends BaseFragment {
                         y = lerp(y, yKeyboardVisible, keyboardVisibleProgress);
                         canvas.translate(x, y);
                         previewView.draw(canvas);
+                        previewView.setCapturePosition(x, y);
                         AndroidUtilities.rectTmp.set(x, y - additionalH / 2f * progressToExpand, x + previewView.getMeasuredWidth(), y + previewView.getMeasuredHeight() + additionalH / 2f * progressToExpand);
                         float cx = x + previewView.cx;
                         float cy = y + previewView.cy;
@@ -320,20 +298,16 @@ public class AvatarConstructorFragment extends BaseFragment {
                     }
                     canvas.restoreToCount(count);
 
-
-                    float alpha = previewView.expandProgress.get() * (1f - (colorPickerPreviewView.getVisibility() == View.VISIBLE ? colorPickerPreviewView.getAlpha() : 0));
-                    if (alpha != 0) {
-                        overlayActionBar.setVisibility(View.VISIBLE);
-                        count = canvas.save();
-                        canvas.translate(overlayActionBar.getX(), overlayActionBar.getY());
-
-                        if (alpha != 1) {
-                            canvas.saveLayerAlpha(0, 0, overlayActionBar.getMeasuredWidth(), overlayActionBar.getMeasuredHeight(), (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
+                    // the header goes away under the blurred screen of the color picker, the avatar stays over it
+                    final float headerAlpha = 1f - (colorPickerPreviewView.getVisibility() == View.VISIBLE ? colorPickerPreviewView.getAlpha() : 0);
+                    if (headerAlpha > 0 && !drawForBlur) {
+                        if (headerAlpha < 1) {
+                            canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), simpleActionBar.getBottom(), (int) (255 * headerAlpha));
                         }
-                        overlayActionBar.draw(canvas);
-                        canvas.restoreToCount(count);
-                    } else {
-                        overlayActionBar.setVisibility(View.GONE);
+                        super.drawChild(canvas, simpleActionBar, getDrawingTime());
+                        if (headerAlpha < 1) {
+                            canvas.restore();
+                        }
                     }
                 }
                 if (colorPickerInAnimatoin) {
@@ -395,7 +369,6 @@ public class AvatarConstructorFragment extends BaseFragment {
                 return isScrolling || super.onTouchEvent(event) || maybeScroll;
             }
         };
-        nestedSizeNotifierLayout.setFitsSystemWindows(true);
         ThemeBind.backgroundColor(nestedSizeNotifierLayout, Theme.key_windowBackgroundGray);
 
 
@@ -462,7 +435,7 @@ public class AvatarConstructorFragment extends BaseFragment {
             }
 
             protected void onEmojiSelected(View view, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
-//                final TLRPC.TL_inputStickerSetShortName inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+//                final TLGen_InputStickerSet_inputStickerSetShortName inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
 //                inputStickerSet.short_name = avatarsPack;
 //                final TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, false);
 //                boolean isFree = false;
@@ -475,7 +448,7 @@ public class AvatarConstructorFragment extends BaseFragment {
 //                    }
 //                }
                 boolean isFree = false;
-                final TLRPC.TL_emojiList emojiList = forUser ? MediaDataController.getInstance(currentAccount).profileAvatarConstructorDefault : MediaDataController.getInstance(currentAccount).groupAvatarConstructorDefault;
+                final TLGen_EmojiList_emojiList emojiList = forUser ? MediaDataController.getInstance(currentAccount).profileAvatarConstructorDefault : MediaDataController.getInstance(currentAccount).groupAvatarConstructorDefault;
                 if (emojiList != null) {
                     final long did = document != null ? document.id : (documentId != null ? documentId : 0);
                     isFree = emojiList.document_id.contains(did);
@@ -523,17 +496,115 @@ public class AvatarConstructorFragment extends BaseFragment {
 
         nestedSizeNotifierLayout.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 16, 16, 16, 16));
         nestedSizeNotifierLayout.addView(bottomBulletinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 80, Gravity.BOTTOM, 8, 16, 8, 16 + 48));
-        nestedSizeNotifierLayout.addView(actionBar);
-
-        nestedSizeNotifierLayout.addView(overlayActionBar);
+        setupHeaderGlass(nestedSizeNotifierLayout);
         nestedSizeNotifierLayout.addView(colorPickerPreviewView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarClickableArea = new CanvasButton(nestedSizeNotifierLayout);
         avatarClickableArea.setDelegate(() -> {
             onPreviewClick();
         });
+        // the bottom inset is a padding; the content moved down by the photo pull goes under the navigation bar
+        nestedSizeNotifierLayout.setClipToPadding(false);
         fragmentView = nestedSizeNotifierLayout;
         return fragmentView;
+    }
+
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    private int imeInset;
+
+    @Override
+    public WindowInsetsCompat onInsetsInternal(@NonNull View view, @NonNull WindowInsetsCompat windowInsets) {
+        imeInset = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        return super.onInsetsInternal(view, windowInsets);
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        // the screen is laid out above the navigation bar and the keyboard, its background goes under them
+        if (fragmentView != null) {
+            fragmentView.setPadding(0, 0, 0, Math.max(bottom, imeInset));
+        }
+    }
+
+    /**
+     * The header's buttons are the profile's buttons over the photo: the avatar under them, blurred, less saturated and
+     * darker; over the screen's grey they are the glass of the simple screens. Only the avatar's background is captured,
+     * the emoji (animated, often a video) would record the capture every frame.
+     */
+    private void setupHeaderGlass(FrameLayout contentView) {
+        final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
+        buttonsGlass = new ProfileButtonsGlass(glassEngine, glass);
+        buttonsGlass.setPhotoProgress(1f);
+        simpleActionBar.setButtonsGlass(buttonsGlass.headerFactory);
+        simpleActionBar.setMenuGlassStroke(false);
+        glass.setViews(contentView, simpleActionBar, resourceProvider);
+        simpleActionBar.setMenuGlass(buttonsGlass.menuFactory, buttonsGlass.menuSource);
+        simpleActionBar.setBackground(null);
+        headerMenuGlassColors = BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider);
+        simpleActionBar.setButtonsGlassColorProvider(headerButtonsGlassColors);
+        glass.setCapture((canvas, position) -> {
+            captureBackgroundPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+            canvas.drawRect(position, captureBackgroundPaint);
+            if (!isLandscapeMode) {
+                previewView.drawBackgroundForCapture(canvas);
+            }
+        });
+        updateHeaderColors();
+    }
+
+    private final Paint captureBackgroundPaint = new Paint();
+    private ProfileButtonsGlass buttonsGlass;
+    private SimpleActionBarDoneButton doneButton;
+    private static final int DONE_BUTTON = 1;
+    private BlurredBackgroundProvider headerMenuGlassColors;
+    /** 1 where the buttons are over the screen's grey, 0 over the expanded avatar. */
+    private float headerSimpleFactor = -1;
+
+    private final BlurredBackgroundColorProvider headerButtonsGlassColors = new BlurredBackgroundColorProvider() {
+        @Override
+        public int getShadowColor() {
+            return Theme.multAlpha(headerMenuGlassColors.getShadowColor(), headerSimpleFactor);
+        }
+
+        @Override
+        public int getBackgroundColor() {
+            return Theme.multAlpha(headerMenuGlassColors.getBackgroundColor(), headerSimpleFactor);
+        }
+
+        @Override
+        public int getStrokeColorTop() {
+            return ColorUtils.blendARGB(0x20FFFFFF, headerMenuGlassColors.getStrokeColorTop(), headerSimpleFactor);
+        }
+
+        @Override
+        public int getStrokeColorBottom() {
+            return ColorUtils.blendARGB(0x14FFFFFF, headerMenuGlassColors.getStrokeColorBottom(), headerSimpleFactor);
+        }
+    };
+
+    /** The buttons go over from the grey to the avatar as it expands; the keyboard puts the grey cover under them. */
+    private void updateHeaderColors() {
+        if (buttonsGlass == null || previewView == null) {
+            return;
+        }
+        final float expanded = isLandscapeMode ? 0f : previewView.expandProgress.get() * (1f - keyboardVisibleProgress);
+        final float factor = 1f - expanded;
+        if (headerSimpleFactor != factor) {
+            headerSimpleFactor = factor;
+            buttonsGlass.setSimpleProgress(factor);
+            simpleActionBar.setItemsColor(ColorUtils.blendARGB(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), Color.WHITE, expanded), false);
+            simpleActionBar.updateButtonsGlassColors();
+        }
+        doneButton.setShown(expanded > 0.5f, true);
     }
 
     private boolean isLocked() {
@@ -619,14 +690,13 @@ public class AvatarConstructorFragment extends BaseFragment {
             public void onAnimationUpdate(ValueAnimator animation) {
                 keyboardVisibleProgress = (float) animation.getAnimatedValue();
                 float offset = lerp(translationYFrom, translationYTo, keyboardVisibleProgress);
-                actionBar.getTitleTextView().setAlpha(keyboardVisibleProgress);
+                simpleActionBar.setTitlesAlpha(keyboardVisibleProgress);
                 if (expandWithKeyboard && !keyboardVisible) {
                     setProgressToExpand(1f - keyboardVisibleProgress, false);
                 }
                 linearLayout.setTranslationY(offset);
                 button.setTranslationY(offset);
                 fragmentView.invalidate();
-                actionBar.invalidate();
             }
         });
         keyboardVisibilityAnimator.addListener(new AnimatorListenerAdapter() {
@@ -919,6 +989,47 @@ public class AvatarConstructorFragment extends BaseFragment {
                 backupImageView.imageReceiver.setRoundRadius((int) (imageSize * 2 * STICKER_DEFAULT_ROUND_RADIUS));
                 backupImageView.imageReceiver.draw(canvas);
             }
+        }
+
+        private float captureX, captureY;
+        private float capturedX = Float.NaN, capturedY, capturedCx, capturedSize, capturedExpand, capturedChange;
+        private BackgroundGradient capturedGradient;
+
+        /** Where the screen drew the avatar; the glass of the header is captured again when its background moves or changes. */
+        void setCapturePosition(float x, float y) {
+            captureX = x;
+            captureY = y;
+            final float expand = expandProgress.get();
+            if (capturedX != x || capturedY != y || capturedCx != cx || capturedSize != size || capturedExpand != expand || capturedChange != changeBackgroundProgress || capturedGradient != backgroundGradient) {
+                capturedX = x;
+                capturedY = y;
+                capturedCx = cx;
+                capturedSize = size;
+                capturedExpand = expand;
+                capturedChange = changeBackgroundProgress;
+                capturedGradient = backgroundGradient;
+                glassEngine.invalidate();
+            }
+            updateHeaderColors();
+        }
+
+        /** The avatar's background as the screen draws it, without the emoji, in the screen's coordinates. */
+        void drawBackgroundForCapture(Canvas canvas) {
+            if (backgroundGradient == null || Float.isNaN(capturedX)) {
+                return;
+            }
+            canvas.save();
+            canvas.translate(captureX, captureY);
+            final int additionalH = expandedHeight - collapsedHeight;
+            canvas.clipRect(0, -additionalH / 2f, getMeasuredWidth(), getMeasuredHeight() + additionalH / 2f * progressToExpand);
+            final float radius = dp(50);
+            if (changeBackgroundProgress != 1f) {
+                outGradientTools.paint.setAlpha(255);
+                drawBackround(canvas, cx, cy, radius, size, outGradientTools.paint);
+            }
+            gradientTools.paint.setAlpha((int) (255 * changeBackgroundProgress));
+            drawBackround(canvas, cx, cy, radius, size, gradientTools.paint);
+            canvas.restore();
         }
 
         private void drawBackround(Canvas canvas, float cx, float cy, float radius, float size, Paint paint) {
@@ -1458,10 +1569,6 @@ public class AvatarConstructorFragment extends BaseFragment {
         }
     }
 
-    boolean isLightInternal = false;
-    float progressToLightStatusBar = 0f;
-    ValueAnimator lightProgressAnimator;
-
     @Override
     public boolean isLightStatusBar() {
         boolean isLight;
@@ -1471,36 +1578,10 @@ public class AvatarConstructorFragment extends BaseFragment {
         } else {
             isLight = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundGray)) > 0.721f;
         }
-        if (isLightInternal != isLight) {
-            isLightInternal = isLight;
-            if (actionBar.getAlpha() == 0) {
-                setProgressToLightStatusBar(isLight ? 0f : 1f);
-            } else {
-                if (lightProgressAnimator != null) {
-                    lightProgressAnimator.removeAllListeners();
-                    lightProgressAnimator.cancel();
-                }
-                lightProgressAnimator = ValueAnimator.ofFloat(progressToLightStatusBar, isLight ? 0f : 1f);
-                lightProgressAnimator.addUpdateListener(animation -> {
-                    setProgressToLightStatusBar((Float) animation.getAnimatedValue());
-                });
-                lightProgressAnimator.setDuration(150).start();
-            }
-        }
         if (bottomSheet != null) {
             AndroidUtilities.setLightStatusBar(bottomSheet, isLight);
         }
         return isLight;
-    }
-
-    private void setProgressToLightStatusBar(float value) {
-        if (progressToLightStatusBar != value) {
-            progressToLightStatusBar = value;
-            int color = ColorUtils.blendARGB(Color.BLACK, Color.WHITE, progressToLightStatusBar);
-            int selectorColor = ColorUtils.setAlphaComponent(color, 60);
-            overlayActionBar.setItemsColor(color, false);
-            setPhotoItem.setBackground(Theme.createSelectorDrawable(selectorColor, Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE));
-        }
     }
 
     public void setDelegate(Delegate delegate) {

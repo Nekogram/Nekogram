@@ -33,7 +33,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_WebPage_webPage;
+import org.telegram.tlgen.TLMethod_messages_getWebPage;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BulletinFactory;
@@ -363,23 +364,23 @@ public class JsonActivity extends BaseNekoSettingsActivity {
                 valueTextView.setLoading(span);
 
                 var url = DOCUMENTATION_URL_PREFIX + node.value;
-                var req = new TLRPC.TL_messages_getWebPage();
+                var req = new TLMethod_messages_getWebPage();
                 req.url = url;
                 req.hash = 0;
-                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, error) -> AndroidUtilities.runOnUIThread(() -> {
+                ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (webPage, error) -> {
                     valueTextView.setLoading(null);
 
-                    if (res instanceof TLRPC.TL_messages_webPage webPage) {
+                    if (error != null) {
                         MessagesController.getInstance(currentAccount).putUsers(webPage.users, false);
                         MessagesController.getInstance(currentAccount).putChats(webPage.chats, false);
-                        if (webPage.webpage instanceof TLRPC.TL_webPage page && page.cached_page != null) {
+                        if (webPage.webpage instanceof TLGen_WebPage_webPage page && page.cached_page != null) {
                             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.openArticle, page, url);
                             return;
                         }
                     }
 
                     Browser.openUrl(context, url);
-                }));
+                });
             });
             addView(valueTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
 

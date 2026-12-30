@@ -20,9 +20,8 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -41,7 +40,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
     public final int storyId;
     public final Context context;
     public final int currentAccount;
-    public final TLRPC.InputGroupCall inputCall;
+    public final TLGen_InputGroupCall inputCall;
     public final boolean isRtmpStream;
     public boolean outgoing;
 
@@ -52,7 +51,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         long dialogId,
         int storyId,
         boolean isRtmpStream,
-        TLRPC.InputGroupCall inputCall
+        TLGen_InputGroupCall inputCall
     ) {
         return create(context, currentAccount, storyItem, dialogId, storyId, isRtmpStream, inputCall, false, false);
     }
@@ -65,7 +64,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         long dialogId,
         int storyId,
         boolean isRtmpStream,
-        TLRPC.InputGroupCall inputCall,
+        TLGen_InputGroupCall inputCall,
 
         boolean outgoing,
         boolean isFront
@@ -88,7 +87,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         long dialogId,
         int storyId,
         boolean isRtmpStream,
-        TLRPC.InputGroupCall inputCall,
+        TLGen_InputGroupCall inputCall,
         boolean outgoing
     ) {
         this.context = context;
@@ -143,12 +142,12 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         return !destroyed && emptyStream;
     }
 
-    protected TLRPC.GroupCall call;
+    protected TLGen_GroupCall call;
 
     public boolean destroyed = false;
     private boolean joined;
 
-    protected TLRPC.GroupCallParticipant participant;
+    protected TLGen_GroupCallParticipant participant;
 
     protected int mySource;
 
@@ -167,7 +166,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
     protected abstract boolean canUseJoin();
 
     /** The join's answer, on the network thread; the player's output starts from here. */
-    protected abstract void onJoined(TLRPC.TL_dataJSON params, boolean isRtmpStream);
+    protected abstract void onJoined(TLGen_DataJSON params, boolean isRtmpStream);
 
     /** After {@link #onJoined}, on the UI thread, before the update is announced. */
     protected void onJoinCompleted() {
@@ -181,33 +180,33 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         mySource = ssrc;
         joinInFlight = true;
 
-        final TL_phone.joinGroupCall req = new TL_phone.joinGroupCall();
+        final TLMethod_phone_joinGroupCall req = new TLMethod_phone_joinGroupCall();
         req.muted = !outgoing;
         req.video_stopped = !outgoing;
         req.call = inputCall;
-        req.params = new TLRPC.TL_dataJSON();
+        req.params = new TLGen_DataJSON();
         req.params.data = json;
-        req.join_as = new TLRPC.TL_inputPeerUser();
+        req.join_as = new TLGen_InputPeer_inputPeerUser();
         req.join_as.user_id = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             joinInFlight = false;
-            if (res instanceof TLRPC.Updates) {
-                final TLRPC.Updates updates = (TLRPC.Updates) res;
+            if (res instanceof TLGen_Updates) {
+                final TLGen_Updates updates = (TLGen_Updates) res;
                 MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
                 MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
-                for (TL_update.TL_updateGroupCall upd : findUpdates(updates, TL_update.TL_updateGroupCall.class)) {
+                for (TLGen_Update_updateGroupCall upd : findUpdates(updates, TLGen_Update_updateGroupCall.class)) {
                     this.call = upd.call;
                 }
-                final ArrayList<TL_update.TL_updateGroupCallMessage> history = findUpdatesAndRemove(updates, TL_update.TL_updateGroupCallMessage.class);
+                final ArrayList<TLGen_Update_updateGroupCallMessage> history = findUpdatesAndRemove(updates, TLGen_Update_updateGroupCallMessage.class);
                 AndroidUtilities.runOnUIThread(() -> {
-                    for (TL_update.TL_updateGroupCallMessage u : history) {
+                    for (TLGen_Update_updateGroupCallMessage u : history) {
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.liveStoryMessageUpdate, u.call.id, u, true);
                     }
                 });
                 MessagesController.getInstance(currentAccount).processUpdates(updates, false);
                 // an engine-free player is an RTMP stream's whatever the answer says
                 final boolean isRtmpStream = isEngineFree() || call != null && call.rtmp_stream;
-                for (TL_update.TL_updateGroupCallParticipants upd : findUpdates(updates, TL_update.TL_updateGroupCallParticipants.class)) {
+                for (TLGen_Update_updateGroupCallParticipants upd : findUpdates(updates, TLGen_Update_updateGroupCallParticipants.class)) {
                     if (upd.call.id == getCallId() && !isRtmpStream) {
                         for (int i = 0; i < upd.participants.size(); ++i) {
                             if (DialogObject.getPeerDialogId(upd.participants.get(i).peer) == dialogId) {
@@ -219,8 +218,8 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
                             break;
                     }
                 }
-                TLRPC.TL_dataJSON params = null;
-                for (TL_update.TL_updateGroupCallConnection upd : findUpdates(updates, TL_update.TL_updateGroupCallConnection.class)) {
+                TLGen_DataJSON params = null;
+                for (TLGen_Update_updateGroupCallConnection upd : findUpdates(updates, TLGen_Update_updateGroupCallConnection.class)) {
                     params = upd.params;
                 }
 
@@ -229,12 +228,12 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
                 joined = true;
 
                 if (destroyed || !canUseJoin()) {
-                    final TL_phone.leaveGroupCall leaveReq = new TL_phone.leaveGroupCall();
+                    final TLMethod_phone_leaveGroupCall leaveReq = new TLMethod_phone_leaveGroupCall();
                     leaveReq.call = inputCall;
                     leaveReq.source = ssrc;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(leaveReq, (res2, err2) -> {
-                        if (res2 instanceof TLRPC.Updates) {
-                            MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res2, false);
+                        if (res2 instanceof TLGen_Updates) {
+                            MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res2, false);
                         }
                     });
                     return;
@@ -295,7 +294,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.storyGroupCallUpdated) {
             final long dialogId = (long) args[0];
-            final TLRPC.GroupCall call = (TLRPC.GroupCall) args[1];
+            final TLGen_GroupCall call = (TLGen_GroupCall) args[1];
             if (this.dialogId == dialogId) {
                 this.call = TlUtils.applyGroupCallUpdate(this.call, call);
 
@@ -305,7 +304,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
     }
 
     public void storyDeleted() {
-        final TL_stories.TL_updateStory upd = new TL_stories.TL_updateStory();
+        final TLGen_Update_updateStory upd = new TLGen_Update_updateStory();
         upd.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
         upd.story = new TL_stories.TL_storyItemDeleted();
         upd.story.id = storyId;
@@ -313,7 +312,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         destroy();
     }
 
-    public boolean equals(TLRPC.InputGroupCall call) {
+    public boolean equals(TLGen_InputGroupCall call) {
         return (
             this.inputCall == call ||
             this.inputCall.id == call.id
@@ -335,12 +334,12 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         FileLog.d("[LivePlayer] destroyed");
 
         if (joined) {
-            final TL_phone.leaveGroupCall req = new TL_phone.leaveGroupCall();
+            final TLMethod_phone_leaveGroupCall req = new TLMethod_phone_leaveGroupCall();
             req.call = inputCall;
             req.source = mySource;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.Updates) {
-                    MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                if (res instanceof TLGen_Updates) {
+                    MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                 }
             });
         }
@@ -433,13 +432,13 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         poll2Runnable = null;
         if (destroyed) return;
 
-        final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+        final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
         req.call = inputCall;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
 
-            if (res instanceof TL_phone.groupCall) {
-                final TL_phone.groupCall r = (TL_phone.groupCall) res;
+            if (res instanceof TLGen_phone_GroupCall) {
+                final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -465,7 +464,7 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
 
         onNetworkClass(ApplicationLoader.isConnectedToWiFi());
 
-        final TL_phone.checkGroupCall req = new TL_phone.checkGroupCall();
+        final TLMethod_phone_checkGroupCall req = new TLMethod_phone_checkGroupCall();
         req.call = inputCall;
         final int source = mySource;
         req.sources.add(source);
@@ -481,8 +480,8 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
                 } else {
                     onJoinConfirmed();
                 }
-            } else if (res instanceof TL_phone.groupCall) {
-                final TL_phone.groupCall r = (TL_phone.groupCall) res;
+            } else if (res instanceof TLGen_phone_GroupCall) {
+                final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -543,18 +542,18 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         if (dialogId >= 0) {
             return UserConfig.getInstance(currentAccount).getClientUserId() == dialogId;
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             return ChatObject.canUserDoAction(chat, action);
         }
     }
 
     public void end() {
         if (destroyed) return;
-        final TL_phone.discardGroupCall req = new TL_phone.discardGroupCall();
+        final TLMethod_phone_discardGroupCall req = new TLMethod_phone_discardGroupCall();
         req.call = inputCall;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.Updates) {
-                final TLRPC.Updates updates = (TLRPC.Updates) res;
+            if (res instanceof TLGen_Updates) {
+                final TLGen_Updates updates = (TLGen_Updates) res;
                 MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
                 MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
                 MessagesController.getInstance(currentAccount).processUpdates(updates, false);
@@ -567,12 +566,12 @@ public abstract class LivePlayer implements NotificationCenter.NotificationCente
         destroy();
     }
 
-    public TLRPC.Peer getDefaultSendAs() {
+    public TLGen_Peer getDefaultSendAs() {
         if (call == null) return null;
         return call.default_send_as;
     }
 
-    public void setDefaultSendAs(TLRPC.Peer peer) {
+    public void setDefaultSendAs(TLGen_Peer peer) {
         if (call == null) return;
         call.flags = TLObject.setFlag(call.flags, TLObject.FLAG_21, peer != null);
         call.default_send_as = peer;

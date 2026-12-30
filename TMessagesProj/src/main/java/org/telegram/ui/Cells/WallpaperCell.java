@@ -39,6 +39,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox;
@@ -125,8 +126,8 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
             isSelected = object == selectedWallpaper;
             int thumbSide = 100, imageSide = 180;
             String imageFilter = imageSide + "_" + imageSide, thumbFilter = thumbSide + "_" + thumbSide + "_b";
-            if (object instanceof TLRPC.TL_wallPaper) {
-                TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
+            if (object instanceof TLGen_WallPaper_wallPaper) {
+                TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) object;
                 TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(wallPaper.document.thumbs, AndroidUtilities.dp(thumbSide));
                 TLRPC.PhotoSize image = FileLoader.getClosestPhotoSizeWithSize(wallPaper.document.thumbs, AndroidUtilities.dp(imageSide));
                 if (image == thumb) {

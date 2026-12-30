@@ -64,7 +64,7 @@ import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -295,12 +295,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         public int gradientColor3;
         public int gradientRotation;
         public long patternId;
-        public TLRPC.TL_wallPaper pattern;
+        public TLGen_WallPaper_wallPaper pattern;
         public float intensity;
         public File path;
         public boolean motion;
         public boolean isGradient;
-        public TLRPC.WallPaper parentWallpaper;
+        public TLGen_WallPaper parentWallpaper;
         public Bitmap defaultCache;
 
         public String getHash() {
@@ -546,21 +546,21 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                                     object = colorWallpaper.parentWallpaper;
                                 }
                             }
-                            if (!(object instanceof TLRPC.WallPaper)) {
+                            if (!(object instanceof TLGen_WallPaper)) {
                                 continue;
                             }
                             deleteCount[0]++;
-                            TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) object;
-                            TL_account.saveWallPaper req = new TL_account.saveWallPaper();
-                            req.settings = new TLRPC.TL_wallPaperSettings();
+                            TLGen_WallPaper wallPaper = (TLGen_WallPaper) object;
+                            TLMethod_account_saveWallPaper req = new TLMethod_account_saveWallPaper();
+                            req.settings = new TLGen_WallPaperSettings_wallPaperSettings();
                             req.unsave = true;
 
-                            if (object instanceof TLRPC.TL_wallPaperNoFile) {
-                                TLRPC.TL_inputWallPaperNoFile inputWallPaper = new TLRPC.TL_inputWallPaperNoFile();
+                            if (object instanceof TLGen_WallPaper_wallPaperNoFile) {
+                                TLGen_InputWallPaper_inputWallPaperNoFile inputWallPaper = new TLGen_InputWallPaper_inputWallPaperNoFile();
                                 inputWallPaper.id = wallPaper.id;
                                 req.wallpaper = inputWallPaper;
                             } else {
-                                TLRPC.TL_inputWallPaper inputWallPaper = new TLRPC.TL_inputWallPaper();
+                                TLGen_InputWallPaper_inputWallPaper inputWallPaper = new TLGen_InputWallPaper_inputWallPaper();
                                 inputWallPaper.id = wallPaper.id;
                                 inputWallPaper.access_hash = wallPaper.access_hash;
                                 req.wallpaper = inputWallPaper;
@@ -603,7 +603,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                         for (int b = 0; b < selectedWallPapers.size(); b++) {
                             Object object = selectedWallPapers.valueAt(b);
                             String link;
-                            if (object instanceof TLRPC.TL_wallPaper) {
+                            if (object instanceof TLGen_WallPaper_wallPaper) {
                                 link = AndroidUtilities.getWallPaperUrl(object);
                             } else if (object instanceof ColorWallpaper) {
                                 link = ((ColorWallpaper) object).getUrl();
@@ -746,7 +746,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
                     progressDialog.setCanCancel(false);
                     progressDialog.show();
-                    TL_account.resetWallPapers req = new TL_account.resetWallPapers();
+                    TLMethod_account_resetWallPapers req = new TLMethod_account_resetWallPapers();
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> loadWallpapers(false)));
                 });
                 builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
@@ -807,7 +807,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
         if (dialogId != 0) {
-            TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+            TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null && userFull.wallpaper != null) {
                 selectedBackgroundSlug = userFull.wallpaper.slug;
                 if (selectedBackgroundSlug == null) {
@@ -888,10 +888,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             ColorWallpaper colorWallpaper = (ColorWallpaper) object;
             object = colorWallpaper.parentWallpaper;
         }
-        if (simpleActionBar.isActionModeShowed() || getParentActivity() == null || !(object instanceof TLRPC.WallPaper)) {
+        if (simpleActionBar.isActionModeShowed() || getParentActivity() == null || !(object instanceof TLGen_WallPaper)) {
             return false;
         }
-        TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) object;
+        TLGen_WallPaper wallPaper = (TLGen_WallPaper) object;
         AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
         selectedWallPapers.put(wallPaper.id, originalObject);
         simpleActionBar.setActionModeCount(1, false);
@@ -908,10 +908,10 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 ColorWallpaper colorWallpaper = (ColorWallpaper) object;
                 object = colorWallpaper.parentWallpaper;
             }
-            if (!(object instanceof TLRPC.WallPaper)) {
+            if (!(object instanceof TLGen_WallPaper)) {
                 return;
             }
-            TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) object;
+            TLGen_WallPaper wallPaper = (TLGen_WallPaper) object;
             if (selectedWallPapers.indexOfKey(wallPaper.id) >= 0) {
                 selectedWallPapers.remove(wallPaper.id);
             } else {
@@ -926,8 +926,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             view.setChecked(index, selectedWallPapers.indexOfKey(wallPaper.id) >= 0, true);
         } else {
             String slug = getWallPaperSlug(object);
-            if (object instanceof TLRPC.TL_wallPaper) {
-                TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
+            if (object instanceof TLGen_WallPaper_wallPaper) {
+                TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) object;
                 if (wallPaper.pattern) {
                     ColorWallpaper colorWallpaper = new ColorWallpaper(wallPaper.slug, wallPaper.settings.background_color, wallPaper.settings.second_background_color, wallPaper.settings.third_background_color, wallPaper.settings.fourth_background_color, AndroidUtilities.getWallpaperRotation(wallPaper.settings.rotation, false), wallPaper.settings.intensity / 100.0f, wallPaper.settings.motion, null);
                     colorWallpaper.pattern = wallPaper;
@@ -966,8 +966,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     }
 
     private String getWallPaperSlug(Object object) {
-        if (object instanceof TLRPC.TL_wallPaper) {
-            return ((TLRPC.TL_wallPaper) object).slug;
+        if (object instanceof TLGen_WallPaper_wallPaper) {
+            return ((TLGen_WallPaper_wallPaper) object).slug;
         } else if (object instanceof ColorWallpaper) {
             return ((ColorWallpaper) object).slug;
         } else if (object instanceof FileWallpaper) {
@@ -994,7 +994,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.wallpapersDidLoad) {
-            ArrayList<TLRPC.WallPaper> arrayList = (ArrayList<TLRPC.WallPaper>) args[0];
+            ArrayList<TLGen_WallPaper> arrayList = (ArrayList<TLGen_WallPaper>) args[0];
             patterns.clear();
             patternsDict.clear();
             if (currentType != TYPE_COLOR && currentType != TYPE_CHANNEL_PATTERNS) {
@@ -1005,13 +1005,13 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 allWallPapersDict.clear();
                 allWallPapers.addAll(arrayList);
             }
-            ArrayList<TLRPC.WallPaper> wallPapersToDelete = null;
+            ArrayList<TLGen_WallPaper> wallPapersToDelete = null;
             for (int a = 0, N = arrayList.size(); a < N; a++) {
-                TLRPC.WallPaper wallPaper = arrayList.get(a);
+                TLGen_WallPaper wallPaper = arrayList.get(a);
                 if ("fqv01SQemVIBAAAApND8LDRUhRU".equals(wallPaper.slug)) {
                     continue;
                 }
-                if (wallPaper instanceof TLRPC.TL_wallPaper && !(wallPaper.document instanceof TLRPC.TL_documentEmpty)) {
+                if (wallPaper instanceof TLGen_WallPaper_wallPaper && !(wallPaper.document instanceof TLRPC.TL_documentEmpty)) {
                     if (wallPaper.pattern && wallPaper.document != null && !patternsDict.containsKey(wallPaper.document.id)) {
                         patterns.add(wallPaper);
                         patternsDict.put(wallPaper.document.id, wallPaper);
@@ -1079,21 +1079,21 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         if (!force) {
             for (int a = 0, N = allWallPapers.size(); a < N; a++) {
                 Object object = allWallPapers.get(a);
-                if (!(object instanceof TLRPC.WallPaper)) {
+                if (!(object instanceof TLGen_WallPaper)) {
                     continue;
                 }
-                TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) object;
+                TLGen_WallPaper wallPaper = (TLGen_WallPaper) object;
                 if (wallPaper.id < 0) {
                     continue;
                 }
                 acc = MediaDataController.calcHash(acc, wallPaper.id);
             }
         }
-        TL_account.getWallPapers req = new TL_account.getWallPapers();
+        TLMethod_account_getWallPapers req = new TLMethod_account_getWallPapers();
         req.hash = acc;
         int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TL_account.TL_wallPapers) {
-                TL_account.TL_wallPapers res = (TL_account.TL_wallPapers) response;
+            if (response instanceof TLGen_account_WallPapers_wallPapers) {
+                TLGen_account_WallPapers_wallPapers res = (TLGen_account_WallPapers_wallPapers) response;
                 patterns.clear();
                 patternsDict.clear();
                 if (currentType != TYPE_COLOR && currentType != TYPE_CHANNEL_PATTERNS) {
@@ -1104,11 +1104,11 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     wallPapers.addAll(localWallPapers);
                 }
                 for (int a = 0, N = res.wallpapers.size(); a < N; a++) {
-                    TLRPC.WallPaper wallPaper = res.wallpapers.get(a);
+                    TLGen_WallPaper wallPaper = res.wallpapers.get(a);
                     if ("fqv01SQemVIBAAAApND8LDRUhRU".equals(wallPaper.slug)) {
                         continue;
                     }
-                    if (wallPaper instanceof TLRPC.TL_wallPaper && !(wallPaper.document instanceof TLRPC.TL_documentEmpty)) {
+                    if (wallPaper instanceof TLGen_WallPaper_wallPaper && !(wallPaper.document instanceof TLRPC.TL_documentEmpty)) {
                         allWallPapersDict.put(wallPaper.slug, wallPaper);
                         if (wallPaper.pattern && wallPaper.document != null && !patternsDict.containsKey(wallPaper.document.id)) {
                             patterns.add(wallPaper);
@@ -1179,7 +1179,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (obj instanceof ColorWallpaper) {
                 ColorWallpaper colorWallpaper = (ColorWallpaper) obj;
                 if (colorWallpaper.slug != null) {
-                    colorWallpaper.pattern = (TLRPC.TL_wallPaper) allWallPapersDict.get(colorWallpaper.slug);
+                    colorWallpaper.pattern = (TLGen_WallPaper_wallPaper) allWallPapersDict.get(colorWallpaper.slug);
                 }
                 if ((Theme.COLOR_BACKGROUND_SLUG.equals(colorWallpaper.slug) || colorWallpaper.slug == null || TextUtils.equals(selectedBackgroundSlug, colorWallpaper.slug)) &&
                         selectedColor == colorWallpaper.color &&
@@ -1190,8 +1190,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     object = colorWallpaper;
                     break;
                 }
-            } else if (obj instanceof TLRPC.TL_wallPaper) {
-                TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) obj;
+            } else if (obj instanceof TLGen_WallPaper_wallPaper) {
+                TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) obj;
                 if (wallPaper.settings != null && (TextUtils.equals(selectedBackgroundSlug, wallPaper.slug)) &&
                         selectedColor == Theme.getWallpaperColor(wallPaper.settings.background_color) &&
                         selectedGradientColor1 == Theme.getWallpaperColor(wallPaper.settings.second_background_color) &&
@@ -1204,11 +1204,11 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 }
             }
         }
-        TLRPC.TL_wallPaper pattern = null;
+        TLGen_WallPaper_wallPaper pattern = null;
         String slugFinal;
         long idFinal;
-        if (object instanceof TLRPC.WallPaper) {
-            TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
+        if (object instanceof TLGen_WallPaper) {
+            TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) object;
             Theme.OverrideWallpaperInfo info = Theme.getActiveTheme().overrideWallpaper;
             if (wallPaper.settings == null || wallPaper.settings != null &&
                     (selectedColor != Theme.getWallpaperColor(wallPaper.settings.background_color) ||
@@ -1241,9 +1241,9 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 if (o2 instanceof ColorWallpaper) {
                     o2 = ((ColorWallpaper) o2).parentWallpaper;
                 }
-                if (o1 instanceof TLRPC.WallPaper && o2 instanceof TLRPC.WallPaper) {
-                    TLRPC.WallPaper wallPaper1 = (TLRPC.WallPaper) o1;
-                    TLRPC.WallPaper wallPaper2 = (TLRPC.WallPaper) o2;
+                if (o1 instanceof TLGen_WallPaper && o2 instanceof TLGen_WallPaper) {
+                    TLGen_WallPaper wallPaper1 = (TLGen_WallPaper) o1;
+                    TLGen_WallPaper wallPaper2 = (TLGen_WallPaper) o2;
                     if (idFinal != 0) {
                         if (wallPaper1.id == idFinal) {
                             return -1;
@@ -1549,12 +1549,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 return;
             }
             searchingUser = true;
-            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
             req.username = MessagesController.getInstance(currentAccount).imageSearchBot;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                 if (response != null) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                        TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
                         MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                         MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                         getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
@@ -1581,19 +1581,19 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             lastSearchImageString = query;
 
             TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(MessagesController.getInstance(currentAccount).imageSearchBot);
-            if (!(object instanceof TLRPC.User)) {
+            if (!(object instanceof TLGen_User)) {
                 if (searchUser) {
                     searchBotUser();
                 }
                 return;
             }
-            TLRPC.User user = (TLRPC.User) object;
+            TLGen_User user = (TLGen_User) object;
 
-            TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+            TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
             req.query = "#wallpaper " + query;
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(user);
             req.offset = offset;
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
 
             final int token = ++lastSearchToken;
             imageReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1603,11 +1603,11 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 imageReqId = 0;
                 int oldCount = searchResult.size();
                 if (response != null) {
-                    TLRPC.messages_BotResults res = (TLRPC.messages_BotResults) response;
+                    TLGen_messages_BotResults res = (TLGen_messages_BotResults) response;
                     nextImagesSearchOffset = res.next_offset;
 
                     for (int a = 0, count = res.results.size(); a < count; a++) {
-                        TLRPC.BotInlineResult result = res.results.get(a);
+                        TLGen_BotInlineResult result = res.results.get(a);
                         if (!"photo".equals(result.type)) {
                             continue;
                         }
@@ -1866,8 +1866,8 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                         Object object = p < wallPapers.size() ? wallPapers.get(p) : null;
                         Object selectedWallpaper;
                         long id;
-                        if (object instanceof TLRPC.TL_wallPaper) {
-                            TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) object;
+                        if (object instanceof TLGen_WallPaper_wallPaper) {
+                            TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) object;
                             Theme.OverrideWallpaperInfo info = Theme.getActiveTheme().overrideWallpaper;
                             if (!selectedBackgroundSlug.equals(wallPaper.slug) ||
                                     selectedBackgroundSlug.equals(wallPaper.slug) && wallPaper.settings != null &&

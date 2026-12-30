@@ -10,8 +10,7 @@ import androidx.annotation.RequiresApi;
 import org.json.JSONObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.util.Arrays;
@@ -24,7 +23,7 @@ import kotlin.coroutines.EmptyCoroutineContext;
 public class PasskeysController {
 
     @RequiresApi(api = 28)
-    public static void create(Context context, int currentAccount, Utilities.Callback2<TL_account.Passkey, String> done) {
+    public static void create(Context context, int currentAccount, Utilities.Callback2<TLGen_Passkey, String> done) {
         if (!BuildVars.SUPPORTS_PASSKEYS) return;
 /*
 
@@ -33,7 +32,7 @@ public class PasskeysController {
         progressDialog.showDelayed(500);
 
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(
-            new TL_account.initPasskeyRegistration(),
+            new TLMethod_account_initPasskeyRegistration(),
             AndroidUtilities::runOnUIThread,
             (res, err) -> {
                 progressDialog.dismiss();
@@ -76,19 +75,19 @@ public class PasskeysController {
                             return;
                         }
 
-                        final TL_account.registerPasskey req2 = new TL_account.registerPasskey();
+                        final TLMethod_account_registerPasskey req2 = new TLMethod_account_registerPasskey();
 
                         try {
                             final String responseJson = res2.getData().getString("androidx.credentials.BUNDLE_KEY_REGISTRATION_RESPONSE_JSON");
                             final JSONObject json = new JSONObject(responseJson);
 
-                            req2.credential = new TL_account.inputPasskeyCredentialPublicKey();
+                            req2.credential = new TLGen_InputPasskeyCredential();
                             req2.credential.id = json.getString("id");
                             req2.credential.raw_id = json.getString("rawId");
 
                             final JSONObject response = json.getJSONObject("response");
-                            final TL_account.inputPasskeyResponseRegister passkeyResponse = new TL_account.inputPasskeyResponseRegister();
-                            passkeyResponse.client_data = new TLRPC.TL_dataJSON();
+                            final TLGen_InputPasskeyResponse_inputPasskeyResponseRegister passkeyResponse = new TLGen_InputPasskeyResponse_inputPasskeyResponseRegister();
+                            passkeyResponse.client_data = new TLGen_DataJSON();
                             passkeyResponse.client_data.data = new String(Base64.decode(response.getString("clientDataJSON"), Base64.URL_SAFE));
                             passkeyResponse.attestation_object = Base64.decode(response.getString("attestationObject"), Base64.URL_SAFE);
 
@@ -132,7 +131,7 @@ public class PasskeysController {
     }
 
     @RequiresApi(api = 28)
-    public static Runnable login(Context context, int currentAccount, boolean clickedButton, Utilities.Callback3<Long, TLRPC.auth_Authorization, String> done) {
+    public static Runnable login(Context context, int currentAccount, boolean clickedButton, Utilities.Callback3<Long, TLGen_auth_Authorization, String> done) {
         if (!BuildVars.SUPPORTS_PASSKEYS) return null;
         return null;/*
 
@@ -141,7 +140,7 @@ public class PasskeysController {
         final boolean[] cancelled = new boolean[1];
         final Runnable[] cancel = new Runnable[1];
 
-        final TL_account.initPasskeyLogin req = new TL_account.initPasskeyLogin();
+        final TLMethod_auth_initPasskeyLogin req = new TLMethod_auth_initPasskeyLogin();
         req.api_id = BuildVars.APP_ID;
         req.api_hash = BuildVars.APP_HASH;
         final int requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
@@ -178,8 +177,8 @@ public class PasskeysController {
                         final int datacenterId;
                         final long userId;
 
-                        final TL_account.finishPasskeyLogin req2 = new TL_account.finishPasskeyLogin();
-                        req2.credential = new TL_account.inputPasskeyCredentialPublicKey();
+                        final TLMethod_auth_finishPasskeyLogin req2 = new TLMethod_auth_finishPasskeyLogin();
+                        req2.credential = new TLGen_InputPasskeyCredential();
 
                         try {
                             final String responseJson = credential.getData().getString("androidx.credentials.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON");
@@ -189,8 +188,8 @@ public class PasskeysController {
                             req2.credential.raw_id = json.getString("rawId");
 
                             final JSONObject response = json.getJSONObject("response");
-                            final TL_account.inputPasskeyResponseLogin passkeyResponse = new TL_account.inputPasskeyResponseLogin();
-                            passkeyResponse.client_data = new TLRPC.TL_dataJSON();
+                            final TLGen_InputPasskeyResponse_inputPasskeyResponseLogin passkeyResponse = new TLGen_InputPasskeyResponse_inputPasskeyResponseLogin();
+                            passkeyResponse.client_data = new TLGen_DataJSON();
                             passkeyResponse.client_data.data = new String(Base64.decode(response.getString("clientDataJSON"), Base64.URL_SAFE));
 
                             passkeyResponse.authenticator_data = Base64.decode(response.getString("authenticatorData"), Base64.URL_SAFE);

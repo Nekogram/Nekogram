@@ -21,6 +21,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
@@ -93,7 +94,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
             if (info == null) {
                 TLRPC.TL_theme theme = chatTheme.chatTheme.getTlTheme(themeIndex);
                 int settingsIndex = chatTheme.chatTheme.getSettingsIndex(themeIndex);
-                TLRPC.ThemeSettings settings = theme.settings.get(settingsIndex);
+                TLGen_ThemeSettings settings = theme.settings.get(settingsIndex);
                 String key = Theme.getBaseThemeKey(settings);
                 info = Theme.getTheme(key);
 

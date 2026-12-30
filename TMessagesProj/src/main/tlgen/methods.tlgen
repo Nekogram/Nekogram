@@ -1,0 +1,1135 @@
+# Methods that get a class in org.telegram.tlgen, see "Generated methods" in README.md.
+#
+#   method messages.getHistory#4423e6c5               -> TLMethod_messages_getHistory
+#   method deprecated account.deleteAccount#418d4e0b  -> TLMethod_account_deleteAccount_layer142, an id of an old layer
+#
+# A method whose class is hand-written (messages.sendMessage) is not listed: its twin would not be the class the app checks for.
+# The build fails if an id is not in the actual layer and is not marked as deprecated.
+
+method account.acceptAuthorization#f3ed4c73
+method account.cancelPasswordEmail#c1cbd5b6
+method account.changeAuthorizationSettings#40f48462 {
+    public flags
+}
+method account.changePhone#70c32edb
+method account.checkUsername#2714d86c
+method account.clearRecentEmojiStatuses#18201aae
+method account.confirmBotConnection#67ed1f68
+method account.confirmPasswordEmail#8fdf1920
+method account.confirmPhone#5f2178c3
+method account.confirmSimBind#5a552844
+method account.confirmSimBindNative#7ae5536d
+method account.confirmSimBindOutbound#f5e5a683
+method account.createBusinessChatLink#8851e68e
+method account.createTheme#652e4400
+method account.declinePasswordReset#4c9409f6
+method deprecated account.deleteAccount#418d4e0b
+method account.deleteAutoSaveExceptions#53bc0020
+method account.deleteBusinessChatLink#60073674
+method account.deletePasskey#f5b5563f
+method account.deleteSecureValue#b880bc4b
+method account.deleteWebBrowserSettingsExceptions#86a0765d
+method account.disablePeerConnectedBot#5e437ed9
+method account.editBusinessChatLink#8c3410af
+method account.finishTakeoutSession#1d2652ee
+method account.getAccountTTL#8fc711d
+method account.getAllSecureValues#b288bc7d
+method account.getAuthorizationForm#a929597a
+method account.getAuthorizations#e320c158
+method account.getAutoDownloadSettings#56da0b3f
+method account.getBotBusinessConnection#76a86270
+method account.getBusinessChatLinks#6f70dde1
+method account.getChannelDefaultEmojiStatuses#7727a7d5
+method account.getChannelRestrictedStatusEmojis#35a9e0d5
+method account.getChatThemes#d638de89
+method account.getCollectibleEmojiStatuses#2e7b4543
+method account.getConnectedBots#4ea4c80f
+method account.getContactSignUpNotification#9f07c728
+method account.getContentSettings#8b9b4dae
+method account.getDefaultBackgroundEmojis#a60ab9ce
+method account.getDefaultEmojiStatuses#d6753386
+method account.getDefaultGroupPhotoEmojis#915860ae
+method account.getDefaultProfilePhotoEmojis#e2750328
+method account.getGlobalPrivacySettings#eb2b4cf6
+method account.getMultiWallPapers#65ad71dc
+method account.getNotifyExceptions#53577479
+method account.getNotifySettings#12b3ad31
+method account.getPaidMessagesRevenue#19ba4a67
+method account.getPasskeys#ea1f0c52
+method account.getPassword#548a30f5
+method account.getPasswordSettings#9cd4eaf9
+method account.getPrivacy#dadbc950
+method account.getReactionsNotifySettings#6dd654c
+method account.getRecentEmojiStatuses#f578105
+method account.getSavedMusicIds#e09d5faf
+method account.getSavedRingtones#e1902288
+method account.getSecureValue#73665bc2
+method account.getSimBindState#4e8a6aad
+method account.getTheme#3a5869ec
+method account.getThemes#7206e458
+method account.getTmpPassword#449e0b51
+method account.getUniqueGiftChatThemes#e42ce9c9
+method account.getWallPaper#fc8ddbea
+method account.getWallPapers#7967d36
+method account.getWebAuthorizations#182e6d6f
+method account.getWebBrowserSettings#56655768
+method account.initPasskeyRegistration#429547e8
+method account.installTheme#c727bb3b
+method account.installWallPaper#feed5769
+method account.invalidateSignInCodes#ca8ae8ba
+method account.registerDevice#ec86017a
+method account.registerPasskey#55b41fd6
+method account.reorderUsernames#ef500eab
+method account.reportPeer#c5ba3d86
+method account.reportProfilePhoto#fa8cc6f5
+method account.reportSimBindDiagnostics#12573e2
+method account.reportSimState#3e968b8
+method account.reportSimStatus#22875ffe
+method account.requestSimBind#8fc93f87
+method account.requestSimBindNative#508ffc04
+method account.requestSimBindOutbound#e4c9dede
+method account.resendPasswordEmail#7a7f2a15
+method account.resetAuthorization#df77f3bc
+method account.resetNotifySettings#db7e1747
+method account.resetPassword#9308ce1b
+method account.resetWallPapers#bb3b9804
+method account.resetWebAuthorization#2d01b9ef
+method account.resetWebAuthorizations#682d2594
+method account.resolveBusinessChatLink#5492e5ee
+method account.saveAutoDownloadSettings#76f36233
+method account.saveMusic#b26732a9
+method account.saveRingtone#3dea5b03
+method account.saveSecureValue#899fe31d
+method account.saveTheme#f257106c
+method account.saveWallPaper#6c5a5b37
+method account.sendChangePhoneCode#82574ae5
+method account.sendConfirmPhoneCode#1b3faa88
+method account.sendVerifyEmailCode#98e037bb
+method account.sendVerifyPhoneCode#a5a356f9
+method account.setAccountTTL#2442485e
+method account.setAuthorizationTTL#bf899aa0
+method account.setContactSignUpNotification#cff43f61
+method account.setContentSettings#b574b16b
+method account.setGlobalPrivacySettings#1edaaac2
+method account.setMainProfileTab#5dee78b0
+method account.setPrivacy#c9f81ce8
+method account.setReactionsNotifySettings#316ce548
+method account.toggleConnectedBotPaused#646e1097
+method account.toggleNoPaidMessagesException#fe2eda76
+method account.toggleSponsoredMessages#b9d9a38d
+method account.toggleUsername#58d6b376
+method account.toggleWebBrowserSettingsException#60ed4229 {
+    public flags
+}
+method account.unregisterDevice#6a0d3206
+method account.updateBirthday#cc6e0c11
+method account.updateBusinessAwayMessage#a26a7fa5
+method account.updateBusinessGreetingMessage#66cdafc4
+method account.updateBusinessIntro#a614d034
+method account.updateBusinessLocation#9e6b131a
+method account.updateBusinessWorkHours#4b00e066
+method account.updateColor#684d214e {
+    public flags
+}
+method account.updateConnectedBot#66a08c7e
+method account.updateDeviceLocked#38df3532
+method account.updateEmojiStatus#fbd3de6b
+method account.updateNotifySettings#84be5b93
+method account.updatePasswordSettings#a59b102f
+method account.updatePersonalChannel#d94305e0
+method account.updateProfile#78515775
+method account.updateStatus#6628562c
+method account.updateTheme#2bf40ccc
+method account.updateUsername#3e0bdd7c
+method account.updateWebBrowserSettings#9adf82fe
+method account.uploadRingtone#831a83a2
+method account.uploadTheme#1c3db333
+method account.uploadWallPaper#e39a8f03
+method account.verifyEmail#32da4cf
+method account.verifyPhone#4dd3a7f6
+
+method agent.connect#ff2471ec
+method agent.disconnect#9abcf719
+method agent.getModels#e8d52912
+method agent.getProviders#ce0e7413
+method agent.getSettings#fb0f9757
+method agent.setActiveProvider#bcb25188
+method agent.setEffort#78f1d2c7
+method agent.setModel#217e5447
+
+method aicompose.createTone#4aa83913
+method aicompose.deleteTone#dd39316a
+method aicompose.getTone#b2e8ba03
+method aicompose.getToneExample#d1b4ab14
+method aicompose.getTones#abd59201
+method aicompose.saveTone#1782cbb1
+method aicompose.setChatStyle#5d9939c0
+method aicompose.updateTone#903bcf59 {
+    public flags
+}
+
+method auth.acceptLoginToken#e894ad4d
+method auth.bindTempAuthKey#cdd42a05
+method auth.cancelCode#1f040578
+method auth.cancelWebTokenAuthorization#490dada1
+method auth.checkPaidAuth#56e59f9c
+method auth.checkPassword#d18b4d16
+method auth.checkRecoveryPassword#d36bf79
+method auth.dropTempAuthKeys#8e48a188
+method auth.exportAuthorization#e5bfffcd
+method auth.exportLoginToken#b7e085fe
+method auth.finishFirebasePnvLogin#2c85094c
+method auth.finishPasskeyLogin#9857ad07 {
+    public flags
+}
+method auth.firebasePnvSignUp#783f6b56
+method auth.importAuthorization#a57a7dad
+method auth.importBotAuthorization#67a3ff2c
+method auth.importLoginToken#95ac5ce4
+method auth.importWebTokenAuthorization#2db873a9
+method auth.initFirebasePnvLogin#644f15c0
+method auth.initPasskeyLogin#518ad0b7
+method auth.logOut#3e72ba19
+method auth.recoverPassword#37096c70
+method auth.reportMissingCode#cb9deff6
+method auth.requestFirebaseSms#8e39261e
+method auth.requestPasswordRecovery#d897bc66
+method auth.resendCode#cae47523
+method auth.resetAuthorizations#9fab0d1a
+method auth.resetLoginEmail#7e960193
+method auth.sendCode#a677244f
+method auth.signIn#8d52a951
+method auth.signUp#aac7b717
+
+method bots.addPreviewMedia#17aeb75a
+method bots.addUsername#3501c08a
+method bots.allowSendMessage#f132e3ef
+method bots.answerWebhookJSONQuery#e6213f4d
+method bots.canSendMessage#1359f4e6
+method bots.checkDownloadFileParams#50077589
+method bots.checkUsername#e3ac4c61
+method bots.createBot#e5b17f2b
+method bots.deletePreviewMedia#2d0135b3
+method bots.editAccessSettings#31813cd8
+method bots.editPreviewMedia#8525606f
+method bots.editProfileWidgetChatData#fcc22359
+method bots.editProfileWidgetData#35ff9572
+method bots.exportBotToken#bd0d99eb
+method bots.getAdminedBots#b0711d83
+method bots.getBotMenuButton#9c60eb28
+method bots.getBotRecommendations#a1b70815
+method bots.getPopularAppBots#c2510192
+method bots.getPreviewInfo#423ab3ad
+method bots.getPreviewMedias#a2a5594d
+method bots.getProfileWidgetPublicData#72a0d773
+method bots.getProfileWidgetQueryAnswer#85748074
+method bots.getRequestedWebViewButton#bf25b7f3
+method bots.invokeWebViewCustomMethod#87fc5e7
+method bots.removeUsername#c704147d
+method bots.reorderPreviewMedias#b627f3aa
+method bots.reorderUsernames#9709b1c2
+method bots.requestWebViewButton#31a2a35e
+method bots.sendCustomRequest#aa2769ed
+method bots.setBotBroadcastDefaultAdminRights#788464e1
+method bots.setBotGroupDefaultAdminRights#925ec9ea
+method bots.setBotInfo#b8dc973e
+method bots.setBotMenuButton#4504d54f
+method bots.setBotSettings#7cc0c0ca
+method bots.setCustomVerification#f4946757
+method bots.setJoinChatResults#e71a4810
+method bots.toggleUserEmojiStatusPermission#6de6392
+method bots.toggleUsername#53ca973
+method bots.updateStarRefProgram#778b5ab3 {
+    public flags
+}
+method bots.updateUserEmojiStatus#ed9f30c5
+
+method channels.checkSearchPostsFlood#22567115
+method channels.checkUsername#10e6bd2c
+method channels.convertToGigagroup#b290c69
+method channels.createChannel#91006707 {
+    public flags
+}
+method channels.deactivateAllUsernames#a245dd3
+method channels.deleteChannel#c0111fe3
+method channels.deleteHistory#9baa9647
+method channels.deleteMessages#84c1fd4e {
+    deserializer
+    read
+}
+method channels.deleteParticipantHistory#367544db
+method channels.editAdmin#9a98ad68
+method channels.editBanned#96e6cd81
+method channels.editChannelNews#d704f985
+method deprecated channels.editCreator#8f38cd1f
+method channels.editLocation#58e63f6d
+method channels.editPhoto#f12e57c9
+method channels.editTitle#566decd0
+method channels.exportMessageLink#e63fadeb
+method channels.getAdminLog#33ddf480 {
+    public flags
+    init admins = new ArrayList<>()
+}
+method channels.getAdminedPublicChannels#f8b036af
+method channels.getChannelRecommendations#25a71742
+method channels.getChannels#a7f6bbb
+method channels.getFullChannel#8736a09
+method channels.getGroupsForDiscussion#f5dad378
+method channels.getInactiveChannels#11e831ee
+method channels.getLeftChannels#8341ecc0
+method channels.getMessageAuthor#ece2a0e6
+method channels.getMessages#ad8c9a23
+method channels.getParticipant#a0ab6cc6
+method channels.getParticipants#77ced9d0
+method channels.getSendAs#e785a43f
+method channels.inviteToChannel#c9e33d54
+method channels.joinChannel#416cb50c
+method channels.leaveChannel#f836aa95
+method channels.readHistory#cc104937
+method channels.readMessageContents#eab5dc38
+method channels.reorderUsernames#b45ced1d
+method channels.reportAntiSpamFalsePositive#a850a693
+method channels.reportSpam#f44a8315
+method channels.restrictSponsoredMessages#9ae91519
+method channels.searchPosts#f2c4f24d {
+    public flags
+}
+method channels.setBoostsToUnblockRestrictions#ad399cee
+method channels.setDiscussionGroup#40582bb2
+method channels.setEmojiStickers#3cd930b7
+method channels.setMainProfileTab#3583fcb1
+method channels.setStickers#ea8ca4f9
+method channels.toggleAntiSpam#68f3e4eb
+method channels.toggleAutotranslation#167fc0a1
+method channels.toggleForum#a2952b54
+method channels.toggleJoinRequest#ecc2618
+method channels.toggleJoinToSend#e4cb9580
+method channels.toggleParticipantsHidden#6a6e7854
+method channels.togglePreHistoryHidden#eabbb94c
+method channels.toggleSignatures#418d549c
+method channels.toggleSlowMode#edd49ef0
+method channels.toggleUsername#50f24105
+method channels.toggleViewForumAsMessages#9738bb15
+method channels.updateColor#d8aa3671 {
+    public flags
+}
+method channels.updateEmojiStatus#f0d3e6a8
+method channels.updatePaidMessagesPrice#4b12327b
+method channels.updateUsername#3514b3de
+
+method chatlists.checkChatlistInvite#41c10fff
+method chatlists.deleteExportedInvite#719c5c5e
+method chatlists.editExportedInvite#653db63d {
+    public flags
+    init peers = new ArrayList<>()
+    custom boolean revoked
+    flag flags.0 = revoked
+}
+method chatlists.exportChatlistInvite#8472478e
+method chatlists.getChatlistUpdates#89419521
+method chatlists.getExportedInvites#ce03da83
+method chatlists.getLeaveChatlistSuggestions#fdbcd714
+method chatlists.hideChatlistUpdates#66e486fb
+method chatlists.joinChatlistInvite#a6b1e39a
+method chatlists.joinChatlistUpdates#e089f8f5
+method chatlists.leaveChatlist#74fae13a
+
+method communities.create#a63859ec
+method communities.getJoinedCommunities#a663e830
+method communities.getParticipantJoinedChats#f87eabab
+method communities.getPeerLinkRequests#93773344
+method communities.toggleAllPeerLinkRequestApproval#bfe3dd3d
+method communities.toggleCommunityCollapsedInDialogs#d766e3ea
+method communities.toggleParticipantBanned#9967ad0f
+method communities.togglePeerLink#736dcfea
+method communities.togglePeerLinkRequestApproval#8c8219a8
+
+method contacts.acceptContact#f831a20f
+method contacts.addContact#d9ba2e54
+method contacts.block#74cf44fe
+method contacts.blockFromReplies#29a8962c
+method contacts.deleteByPhones#1013fd9e
+method contacts.deleteContacts#96a0e00
+method contacts.editCloseFriends#ba6705f0
+method contacts.exportContactToken#f8654027
+method contacts.exportNoPaidMessagesToken#83c586ae
+method contacts.getBirthdays#daeda864
+method contacts.getBlocked#9a868f80
+method contacts.getContactIDs#7adc669d
+method contacts.getContacts#5dd69e12
+method contacts.getLocated#d348bc44
+method contacts.getSponsoredPeers#b6c8c393
+method contacts.getStatuses#c4a353ee
+method contacts.getTopPeers#973478b6
+method contacts.importContactToken#13005788
+method contacts.importContacts#2c800be5
+method contacts.importNoPaidMessagesToken#35a7c6ca
+method contacts.resetSaved#879537f1
+method contacts.resetTopPeerRating#1ae373ac
+method contacts.resolvePhone#8af94344
+method contacts.resolveUsername#725afbbc
+method contacts.search#5f58d0f
+method contacts.setBlocked#94c65c76
+method contacts.toggleTopPeers#8514bdda
+method contacts.unblock#b550d328
+method contacts.updateContactNote#139f63fb
+
+method ephemeral.deleteAllWelcomeMessages#734f9721
+method ephemeral.deleteMessage#92f6e797
+method ephemeral.deleteWelcomeMessage#e882a9e1
+method ephemeral.getCallbackAnswer#3fa464c8
+method ephemeral.getWelcomeMessages#db9ac18d
+method ephemeral.reportMessage#8704f2bf
+method ephemeral.sendMessage#f3d2c453
+
+method feed.dislikePost#4d70175c
+method feed.getFeed#9be28f71
+method feed.getForYou#33b8e5eb
+method feed.getHiddenChannels#ed7bf82b
+method feed.getInterestCategories#ba7a1dba
+method feed.getSettings#c840bdc7
+method feed.getSponsoredMessages#87af16d4
+method feed.likePost#1b4b627e
+method feed.readFeed#b436c1ff
+method feed.setChannelHidden#1e9646f1
+method feed.setExpandedView#d09bf9b7
+method feed.setForYouSettings#de270467
+method feed.setInterestCategories#9f2958dc
+method feed.setSelectedTab#fc22dbd8
+method feed.translatePosts#e6d7795e
+
+method folders.editPeerFolders#6847d0ab
+
+method fragment.assignUsername#62c97de4
+method fragment.getCollectibleInfo#be1e85ba
+
+method help.acceptTermsOfService#ee72f79a
+method help.dismissSuggestion#f50dbaa1
+method help.editUserInfo#66b91b70
+method help.getAppConfig#61e3f854
+method help.getAppUpdate#522d5a7d
+method help.getConfig#c4f9186b
+method help.getCountriesList#735787a8
+method help.getDeepLinkInfo#3fedc75f
+method help.getInviteText#4d392343
+method help.getNearestDc#1fb33026
+method help.getPassportConfig#c661ad08
+method help.getPeerColors#da80f42f
+method help.getPeerProfileColors#abcfa9fd
+method help.getPremiumPromo#b81b93d4
+method help.getPromoData#c0977421
+method help.getRecentMeUrls#3dc0f114
+method help.getSupport#9cdf08cd
+method help.getSupportName#d360e72c
+method help.getTermsOfServiceUpdate#2ca51fd1
+method help.getTimezonesList#49b30240
+method help.getUserInfo#38a08d3
+method help.hidePromoData#1e251c95
+method help.saveAppLog#6f02f748
+method help.setBotUpdatesStatus#ec22cfcd
+
+method invokeAfterMsg#cb9f372d
+method invokeAfterMsgs#3dc4b4f0
+method invokeWithApnsSecret#dae54f8
+method invokeWithBusinessConnection#dd289f8e
+method invokeWithGooglePlayIntegrity#1df92984
+method invokeWithLayer#da9b0d0d
+method invokeWithMessagesRange#365275f2
+method invokeWithReCaptcha#adbb0f94
+method invokeWithTakeout#aca9fd2e
+method invokeWithoutUpdates#bf9459b7
+
+method langpack.getDifference#cd984aa5
+method langpack.getLangPack#f2f2330a
+method langpack.getLanguage#6a596502
+method langpack.getLanguages#42c6978f
+method langpack.getStrings#efea3803
+
+method messages.acceptEncryption#3dbc0415
+method messages.acceptUrlAuth#18dd4e92 {
+    public flags
+}
+method messages.addChatUser#cbc6d107
+method messages.addPollAnswer#19bc4b6d
+method messages.appendTodoList#21a61057
+method messages.checkChatInvite#3eadb1bb
+method messages.checkHistoryImport#43fe19f3
+method messages.checkHistoryImportPeer#5dc60f03
+method messages.checkQuickReplyShortcut#f1d0fbd3
+method messages.checkUrlAuthMatchCode#c9a47b0b
+method messages.clearAllDrafts#7e58ee9c
+method messages.clearRecentReactions#9dfeefb4
+method messages.clearRecentStickers#8999602d
+method messages.clickSponsoredMessage#8235057e
+method messages.composeMessageWithAI#daecc589
+method messages.composeRichMessageWithAI#8d7ae6af
+method messages.createChat#92ceddd4 {
+    public flags
+}
+method messages.createForumTopic#2f98c3d5 {
+    public flags
+}
+method messages.declineUrlAuth#35436bbc
+method messages.deleteChat#5bd0ee50
+method messages.deleteChatUser#a2185cab
+method messages.deleteExportedChatInvite#d464a42b
+method messages.deleteFactCheck#d1da940c
+method messages.deleteHistory#b08f922a {
+    public flags
+}
+method messages.deleteMessages#e58e95d2 {
+    deserializer
+    read
+}
+method messages.deleteParticipantReaction#e3b7f82c
+method messages.deleteParticipantReactions#a0b80cf8
+method messages.deletePhoneCallHistory#f9cbe409
+method messages.deletePollAnswer#ac8505a5
+method messages.deleteQuickReplyMessages#e105e910
+method messages.deleteQuickReplyShortcut#3cc04740
+method messages.deleteRevokedExportedChatInvites#56987bd5
+method messages.deleteSavedHistory#4dc5085f
+method messages.deleteScheduledMessages#59ae2b16 {
+    deserializer
+    read
+}
+method messages.deleteTopicHistory#d2816f10
+method messages.discardEncryption#f393aea0
+method messages.editChatAbout#def60797
+method messages.editChatAdmin#a85bd1c2
+method messages.editChatCreator#f743b857
+method messages.editChatDefaultBannedRights#a5866b41
+method messages.editChatParticipantRank#a00f32b0
+method messages.editChatPhoto#35ddd674
+method messages.editChatTitle#73783ffd
+method messages.editExportedChatInvite#bdca2f75 {
+    public flags
+}
+method messages.editFactCheck#589ee75
+method messages.editForumTopic#cecc1134 {
+    public flags
+}
+method messages.editInlineBotMessage#33908b3e
+method messages.editInlineBotMessageWidgetData#6396ce2b
+open method messages.editMessage#56a3cbbd {
+    public flags
+    init entities = new ArrayList<>()
+}
+method messages.editMessageWidgetData#f624bc1e
+method messages.editQuickReplyShortcut#5c003cef
+method messages.editWidgetData#eac343c0
+method messages.exportChatInvite#a455de90 {
+    public flags
+}
+method messages.faveSticker#b9ffc55b
+method messages.forwardMessages#13704a7c {
+    public flags
+}
+method messages.getAdminsWithInvites#3920e6ef
+method messages.getAllDrafts#6a3f8d65
+method messages.getAllStickers#b8a0a1a8
+method messages.getArchivedStickers#57f17692
+method messages.getAttachMenuBot#77216192
+method messages.getAttachMenuBots#16fcc2cb
+method messages.getAttachedStickers#cc5b67cc
+method messages.getAvailableEffects#dea20a39
+method messages.getAvailableReactions#18dea0ac
+method messages.getBotApp#34fdc5c3
+method messages.getBotCallbackAnswer#9342ca07
+method messages.getBotWidgetQueryAnswer#5c550579
+method messages.getChatInviteImporters#df04dd4e
+method messages.getChats#49e9528f
+method messages.getCommonChats#e40ca104
+method messages.getCustomEmojiDocuments#d9ab0f54
+method messages.getDefaultHistoryTTL#658b7188
+method messages.getDefaultTagReactions#bdf93428
+method messages.getDhConfig#26cf8950
+method messages.getDialogFilters#efd48c89
+method messages.getDialogUnreadMarks#21202222
+method messages.getDialogs#a0f4cb4f {
+    public flags
+}
+method messages.getDiscussionMessage#446972fd
+method messages.getDocumentByHash#b1f2061f
+method messages.getEmojiGameInfo#fb7e8ca7
+method messages.getEmojiGroups#7488ce5b
+method messages.getEmojiKeywords#35a0e062
+method messages.getEmojiKeywordsDifference#1508b6af
+method messages.getEmojiKeywordsLanguages#4e9963b2
+method messages.getEmojiProfilePhotoGroups#21a548f3
+method messages.getEmojiStatusGroups#2ecd56cd
+method messages.getEmojiStickerGroups#1dd840f5
+method messages.getEmojiStickers#fbfca18f
+method messages.getEmojiURL#d5b10c26
+method messages.getExportedChatInvite#73746f5c
+method messages.getExportedChatInvites#a2b5a3f6 {
+    public flags
+}
+method messages.getExtendedMedia#84f80814
+method messages.getFactCheck#b9cdc5ee
+method messages.getFavedStickers#4f1aaa9
+method messages.getFeaturedEmojiStickers#ecf6736
+method messages.getFeaturedStickers#64780b14
+method messages.getForumTopics#c68c219a {
+    boxed icon_emoji_id, closed
+}
+method messages.getForumTopicsByID#af0a4a08
+method messages.getFullChat#aeb00b34
+method messages.getFutureChatCreatorAfterLeave#3b7d0ea6
+method messages.getGameHighScores#e822649d
+method messages.getHistory#4423e6c5
+method messages.getInlineBotResults#514e999d
+method messages.getInlineGameHighScores#f635e1b
+method messages.getMaskStickers#640f82b8
+method messages.getMessageEditData#fda68d36
+method messages.getMessageReactionsList#461b3f48
+method messages.getMessageReadParticipants#31c1c44f
+method messages.getMessages#63c66506
+method messages.getMessagesReactions#8bba90e6
+method messages.getMessagesViews#5784d3e1
+method messages.getMyStickers#d0b5e1fc
+method messages.getOldFeaturedStickers#7ed094a1
+method messages.getOnlines#6e2be050
+method messages.getOutboxReadDate#8c4bfe5d
+method messages.getPaidReactionPrivacy#472455aa
+method messages.getPeerDialogs#e470bcfd
+method messages.getPeerSettings#efd9a6a2
+method messages.getPersonalChannelHistory#55fb0996
+method messages.getPinnedDialogs#d6b94df2
+method messages.getPinnedSavedDialogs#d63d94e0
+method messages.getPollResults#eda3e33b
+method messages.getPollVotes#b86e380e
+method messages.getPreparedInlineMessage#857ebdb8
+method messages.getQuickReplies#d483f2a8
+method messages.getQuickReplyMessages#94a495c3 {
+    public flags
+    init id = new ArrayList<>()
+}
+method messages.getRecentLocations#702a40e0
+method messages.getRecentReactions#39461db2
+method messages.getRecentStickers#9da9403b
+method messages.getReplies#22ddd30c
+method messages.getRichMessage#501569cf
+method messages.getSavedDialogs#1e91fc99
+method messages.getSavedDialogsByID#6f6f9c96
+method messages.getSavedGifs#5cf09635
+method messages.getSavedHistory#998ab009
+method messages.getSavedReactionTags#3637e05b
+method messages.getScheduledHistory#f516760b
+method messages.getScheduledMessages#bdbb0464
+method messages.getSearchCounters#1bbcf300 {
+    public flags
+}
+method messages.getSearchResultsCalendar#6aa3f6bd
+method messages.getSearchResultsPositions#9c7f2f10
+method messages.getShareThemeBackdrops#f4599ef2
+method messages.getSplitRanges#1cff7e08
+method messages.getSponsoredMessages#3d6ce850 {
+    public flags
+}
+method messages.getStickerSet#c8a0ec74
+method messages.getStickers#d5a5d3a1
+method messages.getSuggestedDialogFilters#a29cd42c
+method messages.getTopReactions#bb8125ba
+method messages.getTranscriptionLangs#ba6cd9aa
+method messages.getTranscriptionModels#81f6321
+method messages.getUnreadMentions#f107e790 {
+    public flags
+}
+method messages.getUnreadPollVotes#43286cf2
+method messages.getUnreadReactions#bd7f90ac
+method messages.getVoipModels#208de40b
+method messages.getWebPage#8d9692a3
+method messages.getWebPagePreview#570d6f6f {
+    init entities = new ArrayList<>()
+}
+method messages.getWidgetPublicData#6fc53181
+method messages.hideAllChatJoinRequests#e085f4ea
+method messages.hideChatJoinRequest#7fe7e815
+method messages.hidePeerSettingsBar#4facb138
+method messages.importChatInvite#de91436e
+method messages.initHistoryImport#34090c3b
+method messages.installStickerSet#c78fe460
+method messages.inviteUsersToBot#1db7effb
+method messages.markDialogUnread#8c5006f8
+method messages.migrateChat#a2875319
+method messages.prolongWebView#b0d81a83
+method messages.rateTranscribedAudio#7f1d072f
+method messages.readDiscussion#f731a9f4
+method messages.readEncryptedHistory#7f4b690a
+method messages.readFeaturedStickers#5b118126
+method messages.readHistory#e306d3a
+method messages.readMentions#36e5bf4d {
+    public flags
+}
+method messages.readMessageContents#36a73f77
+method messages.readPollVotes#1720b4d8 {
+    public flags
+}
+method messages.readReactions#9ec44f93 {
+    public flags
+}
+method messages.readSavedHistory#ba4a3b5b
+method messages.receivedMessages#5a954c0
+method messages.receivedQueue#55a5bb66
+method messages.reorderPinnedDialogs#3b1adf37
+method messages.reorderPinnedForumTopics#e7841f0
+method messages.reorderPinnedSavedDialogs#8b716587
+method messages.reorderQuickReplies#60331907
+method messages.reorderStickerSets#78337739
+method messages.report#fc78af9b
+method messages.reportEncryptedSpam#4b0c8c0f
+method messages.reportFeedEvents#e4a2d5d0
+method messages.reportMessagesDelivery#5a6d7395
+method messages.reportMusicListen#ddbcd819
+method messages.reportNotSpam#cbc097bb
+method messages.reportReaction#3f64c076
+method messages.reportReadMetrics#4067c5e6
+method messages.reportSpam#cf1592db
+method messages.reportSponsoredMessage#12cbf0c4
+method messages.requestAppWebView#53618bce
+method messages.requestChatJoinWebView#ba9ee679
+method messages.requestEncryption#f64daf43
+method messages.requestMainWebView#c9e01e7b
+method messages.requestSimpleWebView#413a3e73
+method messages.requestUrlAuth#894cc99c {
+    public flags
+}
+method messages.requestWebView#269dc2c1
+method messages.saveDefaultSendAs#ccfddf96
+method messages.saveDraft#ad0fa15c {
+    public flags
+    init entities = new ArrayList<>()
+    flag flags.3 = entities != null && !entities.isEmpty()
+}
+method messages.saveGif#327a30cb
+method messages.saveRecentSticker#392718f8
+method messages.search#29ee847a {
+    public flags
+    init saved_reaction = new ArrayList<>()
+    flag flags.3 = saved_reaction != null
+}
+method messages.searchCustomEmoji#2c11c0d7
+method messages.searchEmojiStickerSets#92b4494c
+method messages.searchGlobal#6126a43c {
+    public flags
+}
+method messages.searchSentMedia#107e31a0
+method messages.searchStickerSets#35705b8a
+method messages.searchStickers#29b1c66a
+method messages.sendBotRequestedPeer#6c5cf2a7 {
+    public flags
+}
+method messages.sendEncrypted#44fa7a15 {
+    type data NativeByteBuffer
+}
+method messages.sendEncryptedFile#5559481d {
+    type data NativeByteBuffer
+}
+method messages.sendEncryptedService#32d439a4 {
+    type data NativeByteBuffer
+}
+method messages.sendInlineBotResult#c0cf7646 {
+    public flags
+    manual send_as
+}
+method messages.sendMultiMedia#1bf89d74 {
+    public flags
+}
+method messages.sendPaidReaction#58bbcb50
+method messages.sendQuickReplyMessages#6c750de1
+method messages.sendReaction#d30d78d4 {
+    public flags
+    init reaction = new ArrayList<>()
+}
+method messages.sendScheduledMessages#bd38850a
+method messages.sendScreenshotNotification#a1405817
+method messages.sendVote#10ea6184
+method messages.sendWebViewData#dc0242c8
+method messages.setBotCallbackAnswer#d58f130a
+method messages.setBotPrecheckoutResults#9c2dd95
+method messages.setBotShippingResults#e5f672fa
+method messages.setBotWidgetQueryAnswer#f8cdec6a
+method messages.setChatAvailableReactions#864b2581 {
+    public flags
+}
+method messages.setChatTheme#81202c9
+method messages.setChatWallPaper#8ffacae1 {
+    public flags
+}
+method messages.setDefaultHistoryTTL#9eb51445
+method messages.setDefaultReaction#4f47a016
+method messages.setEncryptedTyping#791451ed
+method messages.setGameScore#8ef8ecc0
+method messages.setHistoryTTL#b80e5fe4
+method messages.setInlineGameScore#15ad9f64
+method messages.setShareTheme#698a9b1a
+method messages.setTyping#58943ee2 {
+    public flags
+}
+method messages.startBot#e6df7378
+method messages.startHistoryImport#b43df344
+method messages.summarizeText#abbbd346
+method messages.toggleBotInAttachMenu#69f59d69
+method messages.toggleDialogFilterTags#fd2dda49
+method messages.toggleDialogPin#a731e257
+method messages.toggleNoForwards#b2081a35 {
+    public flags
+}
+method messages.togglePaidReactionPrivacy#435885b5
+method messages.togglePeerTranslations#e47cb579
+method messages.toggleSavedDialogPin#ac81bbde
+method messages.toggleStickerSets#b5052fea
+method messages.toggleSuggestedPostApproval#8107455c {
+    public flags
+}
+method messages.toggleTodoCompleted#d3e03124
+method messages.transcribeAudio#269e9a49
+method messages.transcribeAudioFile#72d2ef7
+method messages.translateRichMessage#fa72139 {
+    public flags
+    init id = new ArrayList<>()
+    init text = new ArrayList<>()
+}
+method messages.translateText#f635d2ef {
+    public flags
+    init id = new ArrayList<>()
+    init text = new ArrayList<>()
+}
+method messages.uninstallStickerSet#f96e55de
+method messages.unpinAllMessages#62dd747
+method messages.updateDialogFilter#1ad4a04a
+method messages.updateDialogFiltersOrder#c563c1e4
+method messages.updatePinnedForumTopic#175df251
+method messages.updatePinnedMessage#d2aaf7ec
+method messages.updateSavedReactionTag#60297dec
+method messages.uploadEncryptedFile#5057c497
+method messages.uploadImportedMedia#2a862092
+method messages.uploadMedia#14967978
+method messages.viewSponsoredMessage#269e3643
+
+method payments.acceptStarGiftOnchainOffer#fbba9ede
+method payments.applyGiftCode#f6e26854
+method payments.assignAppStoreTransaction#80ed747d
+method payments.assignPlayMarketTransaction#dffd50d3
+method payments.botCancelStarsSubscription#6dfa0622
+method payments.buyStarGiftOnchain#5c76a369
+method payments.canPurchaseStore#4fdc5ea7
+method payments.cancelStarGiftOnchainOffer#1c12babc
+method payments.cancelStarGiftOnchainSale#a24f493a
+method payments.changeStarsSubscription#c7770878 {
+    boxed canceled
+}
+method payments.checkCanSendGift#c0c4edc9
+method payments.checkGiftCode#8e51b4c1
+method payments.clearSavedInfo#d83d70c1
+method payments.connectStarRefBot#7ed5348a
+method payments.convertStarGift#74bf076b
+method payments.craftStarGift#b0f9684f
+method payments.createOnrampSession#a2197cf6
+method payments.createStarGiftCollection#1f4a0e87
+method payments.declineStarGiftOnchainOffer#5a1186a6
+method payments.deleteStarGift#3cdaf8aa
+method payments.deleteStarGiftCollection#ad5648e8
+method payments.depositStarGift#c0a2ea9f
+method payments.displayStarGift#4aa5f0fe
+method payments.editConnectedStarRefBot#e4fca4a3
+method payments.exportInvoice#f91b065
+method payments.fulfillStarsSubscription#cc5bebb3
+method payments.getBankCardData#2e79d779
+method payments.getConnectedStarRefBot#b7d998f0
+method payments.getConnectedStarRefBots#5869a553 {
+    public flags
+}
+method payments.getCraftStarGifts#fd05dd00
+method payments.getCurrencyRates#d35983e8
+method payments.getGiveawayInfo#f4239425
+method payments.getOnrampAvailability#2ec29951
+method payments.getOnrampBaseCurrencies#1c8bedf3
+method payments.getOnrampLimits#80e851fd
+method payments.getOnrampProviders#3f3e00dc
+method payments.getOnrampQuote#e06645fa
+method payments.getPaymentForm#37148dbb
+method payments.getPaymentReceipt#2478d1cc
+method payments.getPremiumGiftCodeOptions#2757ba54
+method payments.getResaleStarGifts#7a5fa236 {
+    public flags
+    init attributes = new ArrayList<>()
+}
+# The market across several collections at once (up to appConfig stargifts_merged_resale_collections_limit) and a text search by the
+# names of collections and attributes. With several collections the model filter is ignored and the attributes come with rarity 0.
+method payments.getResaleStarGiftsMerged#6d2df2ad {
+    public flags
+    init attributes = new ArrayList<>()
+    flag flags.3 = attributes != null && !attributes.isEmpty()
+    flag flags.7 = query != null && !query.isEmpty()
+}
+method payments.getSavedInfo#227d824b
+method payments.getSavedStarGift#b455a106
+method payments.getSavedStarGifts#a319e569 {
+    public flags
+}
+method payments.getStarGiftActiveAuctions#a5d0514d
+method payments.getStarGiftAuctionAcquiredGifts#6ba2cbec
+method payments.getStarGiftAuctionState#5c9ff4d6
+method payments.getStarGiftCollections#981b91dd
+method payments.getStarGiftUpgradeAttributes#6d038b58
+method payments.getStarGiftUpgradePreview#9c9abcb1
+method payments.getStarGiftWithdrawalUrl#c8ca817b
+method payments.getStarGifts#c4563590
+method payments.getStarsGiftOptions#d3c96bc8
+method payments.getStarsGiveawayOptions#bd1efd3e
+method payments.getStarsRevenueAdsAccountUrl#d1d7efc5
+method payments.getStarsRevenueStats#d91ffad6
+method payments.getStarsRevenueWithdrawalUrl#2433dc92 {
+    public flags
+}
+method payments.getStarsStatus#4ea9b3bf
+method payments.getStarsSubscriptions#32512c5
+method payments.getStarsTopupOptions#c00ec7d3
+method payments.getStarsTransactions#69da4557
+method payments.getSuggestedStarRefBots#d6b48f7
+method payments.getUniqueStarGift#a1974d72
+method payments.getUniqueStarGiftValueInfo#4365af6b
+# Unique gifts of the collections that are not on the market. With offerable: only those an offer can be sent for, without it: only the others.
+method payments.getUnlistedStarGifts#fb9efc85 {
+    init attributes = new ArrayList<>()
+    flag flags.1 = attributes != null && !attributes.isEmpty()
+    flag flags.2 = gift_num != 0
+}
+method payments.launchPrepaidGiveaway#5ff58f20
+method payments.refundStarsCharge#25ae8f4a
+method payments.reorderStarGiftCollections#c32af4cc
+method payments.resolveStarGiftOffer#e9ce781c
+method payments.saveStarGift#2a2a697c
+method payments.sendPaymentForm#2d03522f {
+    public flags
+}
+method payments.sendStarGiftOffer#8fb86b41 {
+    public flags
+}
+method payments.sendStarGiftOnchainOffer#b57d903e
+method payments.sendStarsForm#7998c914
+method payments.toggleChatStarGiftNotifications#60eaefa1
+method payments.toggleStarGiftsPinnedToTop#1513e7b0
+method payments.transferStarGift#7f18176a
+method payments.updateStarGiftCollection#4fddbee7 {
+    public flags
+    init delete_stargift = new ArrayList<>()
+    init add_stargift = new ArrayList<>()
+    init order = new ArrayList<>()
+}
+method payments.updateStarGiftOnchainPrice#c240e3cf
+method payments.updateStarGiftPrice#edbe6ccb
+method payments.upgradeStarGift#aed6e4f5
+method payments.validateRequestedInfo#b6c8f12b
+method payments.withdrawStarGift#ec2030ae
+method payments.withdrawStarsRevenueToWallet#5717e709
+
+method phone.acceptCall#3bd2b4a0
+method phone.checkGroupCall#b59cf977
+method phone.confirmCall#2efe1722
+method phone.createConferenceCall#7d0444bb
+method phone.createGroupCall#48cdc6d8 {
+    public flags
+}
+method phone.declineConferenceCallInvite#3c479971
+method phone.deleteConferenceCallParticipants#8ca60525
+method phone.deleteGroupCallMessages#f64f54f7
+method phone.deleteGroupCallParticipantMessages#1dbfeca0
+method phone.discardCall#b2cbc1c0
+method phone.discardGroupCall#7a777135
+method phone.editGroupCallParticipant#a5273abf {
+    public flags
+}
+method phone.editGroupCallTitle#1ca6ac0a
+method phone.exportGroupCallInvite#e6aa647f
+method phone.getCallConfig#55451fa9
+method phone.getGroupCall#41845db
+method phone.getGroupCallChainBlocks#ee9f88a6
+method phone.getGroupCallJoinAs#ef7c213a
+method phone.getGroupCallStars#6f636302
+method phone.getGroupCallStreamChannels#1ab21940
+method phone.getGroupCallStreamRtmpUrl#5af4c73a
+method phone.getGroupParticipants#c558d8ab
+method phone.inviteConferenceCallParticipant#bcf22685
+method phone.inviteToGroupCall#7b393160
+method phone.joinGroupCall#8fb53057 {
+    public flags
+}
+method phone.joinGroupCallPresentation#cbea6bc4
+method phone.leaveGroupCall#500377f9
+method phone.leaveGroupCallPresentation#1c50d144
+method phone.receivedCall#17d54f61
+method phone.requestCall#42ff96ed
+method phone.saveCallDebug#277add7e
+method phone.saveCallLog#41248786
+method phone.saveDefaultGroupCallJoinAs#575e1f8c
+method phone.saveDefaultSendAs#4167add1
+method phone.sendConferenceCallBroadcast#c6701900
+method phone.sendGroupCallEncryptedMessage#e5afa56d
+method phone.sendGroupCallMessage#b1d11410 {
+    public flags
+}
+method phone.sendSignalingData#ff7a9383
+method phone.setCallRating#59ead627
+method phone.startScheduledGroupCall#5680e342
+method phone.toggleGroupCallRecord#f128c708 {
+    public flags
+}
+method phone.toggleGroupCallSettings#974392f2 {
+    boxed join_muted, messages_enabled, send_paid_messages_stars
+}
+method phone.toggleGroupCallStartSubscription#219c34e6
+
+method photos.deletePhotos#87cf7f2f
+method photos.getUserPhotos#91cd32a8
+method photos.updateProfilePhoto#9e82039
+method photos.uploadContactProfilePhoto#e14c4a71 {
+    public flags
+}
+method photos.uploadProfilePhoto#388a3b5 {
+    public flags
+}
+
+method premium.applyBoost#6b7da746 {
+    public flags
+    init slots = new ArrayList<>()
+}
+method premium.getBoostsList#60f67660
+method premium.getBoostsStatus#42f1f61
+method premium.getMyBoosts#be77b4a
+method premium.getUserBoosts#39854d1f
+
+method stats.getBroadcastStats#ab42441a
+method stats.getMegagroupStats#dcdf8607
+method stats.getMessagePublicForwards#5f150144
+method stats.getMessageStats#b6e0a3f5
+method stats.getPollStats#c27dfa68
+method stats.getStoryPublicForwards#a6437ef6
+method stats.getStoryStats#374fef40
+method stats.loadAsyncGraph#621d5fa0 {
+    public flags
+}
+
+method stickers.addStickerToSet#8653febe
+method stickers.changeSticker#f5537ebc
+method stickers.changeStickerPosition#ffb6d4ca
+method stickers.checkShortName#284b3639
+method stickers.createStickerSet#9021ab67
+method stickers.deleteStickerSet#87704394
+method stickers.removeStickerFromSet#f7760f51
+method stickers.renameStickerSet#124b1c00
+method stickers.replaceSticker#4696459a
+method stickers.setStickerSetThumb#a76a5392
+method stickers.suggestShortName#4dafc503
+
+method stories.activateStealthMode#57bbd166
+method stories.canSendStory#30eb63f0
+method stories.createAlbum#a36396e5
+method stories.deleteAlbum#8d3456d0
+method stories.deleteStories#ae59db5f
+method stories.editStory#2c63a72b {
+    public flags
+    init media_areas = new ArrayList<>()
+    init entities = new ArrayList<>()
+    init privacy_rules = new ArrayList<>()
+}
+method stories.exportStoryLink#7b8def20
+method stories.getAlbumStories#ac806d61
+method stories.getAlbums#25b3eac7
+method stories.getAllReadPeerStories#9b5ae7f9
+method stories.getAllStories#eeb0d625
+method stories.getChatsToSend#a56a8b60
+method stories.getPeerMaxIDs#78499170
+method stories.getPeerStories#2c4ada50
+method stories.getPinnedStories#5821a5dc
+method stories.getStoriesArchive#b4352016
+method stories.getStoriesByID#5774ca74
+method stories.getStoriesViews#28e16cc8
+method stories.getStoryReactionsList#b9b2881f
+method stories.getStoryViewsList#7ed23c57
+method stories.incrementStoryViews#b2028afb
+method stories.readStories#a556dac8
+method stories.reorderAlbums#8535fbd9
+method stories.report#19d8eb45
+method stories.searchPosts#d1810907
+method stories.sendReaction#7fd736b2
+method stories.sendStory#8f9e6898 {
+    public flags
+    init media_areas = new ArrayList<>()
+    init entities = new ArrayList<>()
+}
+method stories.startLive#d069ccde {
+    boxed messages_enabled, send_paid_messages_stars
+}
+method stories.toggleAllStoriesHidden#7c2557c4
+method stories.togglePeerStoriesHidden#bd0415c4
+method stories.togglePinned#9a75a1ef
+method stories.togglePinnedToTop#b297e9b
+method stories.updateAlbum#5e5259b6
+
+method toncenter.getStreamingUrl#cdaf63c7
+method toncenter.performApiRequest#8d7bdd61
+
+method updates.getChannelDifference#3173d78
+method updates.getDifference#19c2f763 {
+    public flags
+}
+method updates.getState#edd4882a
+
+method upload.getCdnFile#395f69da
+method upload.getCdnFileHashes#91dc3f31
+method upload.getFile#be5335be
+method upload.getFileHashes#9156982a
+method upload.getWebFile#24e6818d
+method upload.reuploadCdnFile#9b2754a8
+method upload.saveBigFilePart#de7b673d {
+    type bytes NativeByteBuffer
+}
+method upload.saveFilePart#b304a621 {
+    type bytes NativeByteBuffer
+}
+
+method users.getFullUser#b60f5918
+method users.getRequirementsToContact#d89a83a3
+method users.getSavedMusic#788d7fe3
+method users.getSavedMusicByID#7573a4e9
+method users.getUsers#d91a548
+method users.setSecureValueErrors#90c894b5
+method users.suggestBirthday#fc533372
+
+method wallet.disableBackup#b0bf0da
+method wallet.enableBackup#4500c525
+method wallet.exportSecretPhrase#9077c9ac
+method wallet.fetchEncryptedSecretPhrasePart#f53925cf
+method wallet.getBackupHolderDcs#d179d494
+method wallet.getExistingWaltBalance#691f4360
+method wallet.getGaslessInfo#742df0a1
+method wallet.getNfts#8c12f3a4
+method wallet.getProofChallenge#2025e697
+method wallet.getStakingInfo#a75d90fb
+method wallet.getState#ab83b33a
+method wallet.getTransactions#a8830a83
+method wallet.getTransactionsByIDs#811ceab6
+method wallet.getTransactionsByMsgHash#a6bb795d
+method wallet.getUserAddresses#5275dfdd
+method wallet.replaceWallet#d8c72eec
+method wallet.sendTransfer#d9e5d9e2 {
+    custom String gaslessMessageBodyHash
+    custom String normalMessageBodyHash
+}
+method wallet.setCardStickers#68509ac
+method wallet.stake#321d6b4f
+method wallet.tonConnectClaimRequest#66b57b41
+method wallet.tonConnectCloseSession#d63f61ce
+method wallet.tonConnectCreateSession#cc931046
+method wallet.tonConnectGetPending#11aee065 {
+    boxed session_id
+}
+method wallet.tonConnectGetSessions#a7ffb56e
+method wallet.tonConnectNextEventId#775d7244
+method wallet.tonConnectRegisterKey#338bcf1c
+method wallet.tonConnectSubmitConnectResult#c2c00779
+method wallet.tonConnectSubmitResponse#fac67d3c
+method wallet.unstake#f46f432c

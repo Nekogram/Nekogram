@@ -13,6 +13,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ChatActivity;
@@ -26,7 +27,7 @@ import java.util.Collections;
 
 public class PhotoUtilities {
 
-    public static void applyPhotoToUser(TLRPC.Photo photo, TLRPC.User user, boolean personal) {
+    public static void applyPhotoToUser(TLRPC.Photo photo, TLGen_User user, boolean personal) {
         ArrayList<TLRPC.PhotoSize> sizes = photo.sizes;
         TLRPC.PhotoSize smallSize2 = FileLoader.getClosestPhotoSizeWithSize(sizes, 100);
         TLRPC.PhotoSize bigSize2 = FileLoader.getClosestPhotoSizeWithSize(sizes, 1000);
@@ -52,7 +53,7 @@ public class PhotoUtilities {
         imageUpdater.parentFragment = baseFragment;
         imageUpdater.processEntry(entry);
         imageUpdater.setDelegate((photo, video, videoStartTimestamp, videoPath, bigSize, smallSize, isVideo, emojiMarkup) -> AndroidUtilities.runOnUIThread(() -> {
-            TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
+            TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
             if (photo != null) {
                 req.file = photo;
                 req.flags |= 1;
@@ -68,10 +69,10 @@ public class PhotoUtilities {
                 req.flags |= 16;
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_photos_photo) {
-                    TLRPC.TL_photos_photo photos_photo = (TLRPC.TL_photos_photo) response;
+                if (response instanceof TLGen_photos_Photo) {
+                    TLGen_photos_Photo photos_photo = (TLGen_photos_Photo) response;
                     MessagesController.getInstance(currentAccount).putUsers(photos_photo.users, false);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).clientUserId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).clientUserId);
                     if (photos_photo.photo instanceof TLRPC.TL_photo) {
                         if (user != null) {
                             TLRPC.PhotoSize smallSize2 = FileLoader.getClosestPhotoSizeWithSize(photos_photo.photo.sizes, 100);
@@ -137,7 +138,7 @@ public class PhotoUtilities {
         }
     }
 
-    public static void applyPhotoToUser(TLRPC.PhotoSize smallSize, TLRPC.PhotoSize bigSize, boolean hasVideo, TLRPC.User user, boolean personal) {
+    public static void applyPhotoToUser(TLRPC.PhotoSize smallSize, TLRPC.PhotoSize bigSize, boolean hasVideo, TLGen_User user, boolean personal) {
         user.flags |= 32;
         user.photo = new TLRPC.TL_userProfilePhoto();
         user.photo.personal = personal;
@@ -160,7 +161,7 @@ public class PhotoUtilities {
         long userId = chatActivity.getUserConfig().getClientUserId();
         imageUpdater.setDelegate((photo, video, videoStartTimestamp, videoPath, bigSize, smallSize, isVideo, emojiMarkup1) -> {
             if (photo != null || video != null || emojiMarkup1 != null) {
-                TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
+                TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                 if (photo != null) {
                     req.file = photo;
                     req.flags |= 1;
@@ -177,9 +178,9 @@ public class PhotoUtilities {
                 }
                 chatActivity.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (error == null) {
-                        TLRPC.User user = chatActivity.getMessagesController().getUser(chatActivity.getUserConfig().getClientUserId());
+                        TLGen_User user = chatActivity.getMessagesController().getUser(chatActivity.getUserConfig().getClientUserId());
 
-                        TLRPC.TL_photos_photo photos_photo = (TLRPC.TL_photos_photo) response;
+                        TLGen_photos_Photo photos_photo = (TLGen_photos_Photo) response;
                         ArrayList<TLRPC.PhotoSize> sizes = photos_photo.photo.sizes;
                         TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(sizes, 150);
                         TLRPC.PhotoSize big = FileLoader.getClosestPhotoSizeWithSize(sizes, 800);
@@ -211,11 +212,11 @@ public class PhotoUtilities {
                             File src = FileLoader.getInstance(chatActivity.getCurrentAccount()).getPathToAttach(avatarBig[0], true);
                             src.renameTo(destFile);
                         }
-                        chatActivity.getMessagesController().getDialogPhotos(user.id).addPhotoAtStart(((TLRPC.TL_photos_photo) response).photo);
-                        ArrayList<TLRPC.User> users = new ArrayList<>();
+                        chatActivity.getMessagesController().getDialogPhotos(user.id).addPhotoAtStart(((TLGen_photos_Photo) response).photo);
+                        ArrayList<TLGen_User> users = new ArrayList<>();
                         users.add(user);
                         chatActivity.getMessagesStorage().putUsersAndChats(users, null, false, true);
-                        TLRPC.UserFull userFull = chatActivity.getMessagesController().getUserFull(userId);
+                        TLGen_UserFull userFull = chatActivity.getMessagesController().getUserFull(userId);
                         userFull.profile_photo = photos_photo.photo;
                         chatActivity.getMessagesStorage().updateUserInfo(userFull, false);
                         CharSequence title = AndroidUtilities.replaceTags(LocaleController.getString(R.string.ApplyAvatarHintTitle));

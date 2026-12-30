@@ -2,12 +2,12 @@ package org.telegram.ui.Wallet;
 
 import android.graphics.Color;
 import androidx.core.graphics.ColorUtils;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.OKLCH;
 
 /** Direct Telegram backdrop material colors and UI transition helpers. */
 final class WalletGiftPalette {
-    static float[] of(TL_stars.starGiftAttributeBackdrop backdrop) {
+    static float[] of(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop) {
         if (backdrop == null) return new float[]{0, 1, 1};
         float[] gift = lch(ColorUtils.blendARGB(backdrop.center_color | 0xff000000,
                 backdrop.edge_color | 0xff000000, .5f));
@@ -177,7 +177,7 @@ final class WalletGiftPalette {
     private static final float[] BLUE_MATERIAL = {0.017513231635093687f,0.28449588418006894f,1.2347647094726564f,0.012535676658153534f,0.21663006767630577f,0.8356013679504395f,0.026820781230926512f,0.400800558924675f,2.404087600708008f,0.003239999860525131f,0.1710000067949295f,0.4703999853134156f};
 
     /** Append exact Telegram colors while preserving the UI transition contract. */
-    static void putBackdrop(float[] style, int side, TL_stars.starGiftAttributeBackdrop backdrop) {
+    static void putBackdrop(float[] style, int side, TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop) {
         int i=10+side*4;
         style[i]=backdrop==null ? -1 : backdrop.center_color & 0xffffff;
         style[i+1]=backdrop==null ? -1 : backdrop.edge_color & 0xffffff;

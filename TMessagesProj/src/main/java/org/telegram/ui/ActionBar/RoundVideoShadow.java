@@ -4,9 +4,12 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
+import android.graphics.Region;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,6 +31,22 @@ public class RoundVideoShadow extends Drawable {
         float cy = getBounds().centerY();
         float r = (getBounds().width() - AndroidUtilities.dp(8)) / 2f;
         canvas.drawCircle(cx, cy - AndroidUtilities.dp(1), r, paint);
+    }
+
+    /**
+     * Shadow of a shaped round: {@code silhouette} is its shape shrunk by 1dp, as the circle above.
+     * Only the shadow outside it is drawn: the video's own mask can lag the silhouette by a frame,
+     * and the fill must never show at its edges.
+     */
+    public void draw(@NonNull Canvas canvas, @NonNull Path silhouette) {
+        canvas.save();
+        if (Build.VERSION.SDK_INT >= 26) {
+            canvas.clipOutPath(silhouette);
+        } else {
+            canvas.clipPath(silhouette, Region.Op.DIFFERENCE);
+        }
+        canvas.drawPath(silhouette, paint);
+        canvas.restore();
     }
 
     @Override

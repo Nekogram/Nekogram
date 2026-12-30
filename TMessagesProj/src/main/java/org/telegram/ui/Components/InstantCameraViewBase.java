@@ -2,6 +2,7 @@ package org.telegram.ui.Components;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.TextureView;
@@ -14,6 +15,8 @@ import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+
+import java.util.ArrayList;
 
 /** UI contract of the round-video camera view used by chats and story replies. */
 public abstract class InstantCameraViewBase extends FrameLayout {
@@ -32,6 +35,42 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         }
 
         default boolean isInScheduleMode() {
+            return false;
+        }
+
+        /** The record lock / stop island's centre in window coordinates (the row of camera islands sits on its line).
+         *  False while unknown. */
+        default boolean getRecordControlsAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        /** The recording is locked (the finger is off the button). */
+        default boolean isRecordLocked() {
+            return false;
+        }
+
+        /** How far the record button is slid towards cancel now (px, ≤ 0): the genie's mouth follows it. */
+        default float getRecordButtonSlide() {
+            return 0f;
+        }
+
+        /** The preview's trash island centre in window coordinates (the deleted circle's dust goes into it). */
+        default boolean getRecordTrashAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        /** The camera's last frame at the stop, for the preview strip's placeholder until the file is ready. */
+        default void setRecordPlaceholderFrame(Bitmap frame) {
+        }
+
+        /** The frames captured while recording, as the preview strip will show them; the receiver owns them. */
+        default void setRecordPlaceholderKeyframes(ArrayList<Bitmap> keyframes) {
+            for (Bitmap bitmap : keyframes) bitmap.recycle();
+        }
+
+        /** Deleted from the preview: the composer crumbles the circle into dust and sucks it into its trash
+         *  ({@code circle} in window coordinates). False: it can't (the camera closes as usual). */
+        default boolean dustRecordCircle(Bitmap picture, RectF circle, Runnable onDone) {
             return false;
         }
     }

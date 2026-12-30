@@ -1,5 +1,5 @@
 // [AI-ALWAYS] "Always use in this chat" for the AI Editor (iOS demo 11-03): a per-chat rewrite setting stored in the app's
-// own prefs, the server rewrite call (the same TL_messages_composeMessageWithAI the sheet's Apply uses, built by
+// own prefs, the server rewrite call (the same TLMethod_messages_composeMessageWithAI the sheet's Apply uses, built by
 // AIEditorAlert.buildRequest) and the send-button effects: slow-twinkling sparkles while the setting is on, and a
 // clipped comet wave inside the circle while the rewrite request runs.
 package org.telegram.ui.Components;
@@ -32,10 +32,11 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.utils.tlutils.TLInputAiComposeToneHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
+import org.telegram.tlgen.*;
 
 public class AiAlways {
 
@@ -44,7 +45,7 @@ public class AiAlways {
     public static class Setting {
         public boolean proofread, emojify;
         public String lang;                         // translate_to_lang, null = not a translation
-        public TL_aicompose.InputAiComposeTone tone; // may be null
+        public TLGen_InputAiComposeTone tone; // may be null
         public String label;                        // "Russian", "Viking", "Viking Russian" …
         public int tab;                             // AIEditorAlert.TAB_*
     }
@@ -75,7 +76,7 @@ public class AiAlways {
     public static Setting get(int account, long dialogId) {
         if (dialogId == 0) return null;
         if (!localOnly(dialogId)) {
-            final TL_aicompose.inputAiComposeStyle style = MediaDataController.getInstance(account).getAiChatStyle(dialogId);
+            final TLGen_InputAiComposeStyle style = MediaDataController.getInstance(account).getAiChatStyle(dialogId);
             if (style != null) return fromStyle(account, style);
         }
         final Setting local = getLocal(account, dialogId);
@@ -98,7 +99,7 @@ public class AiAlways {
                 s.lang = d.readBool(false) ? d.readString(false) : null;
                 s.label = d.readString(false);
                 if (d.readBool(false)) {
-                    s.tone = TL_aicompose.InputAiComposeTone.TLdeserialize(d, d.readInt32(false), false);
+                    s.tone = TLGen_InputAiComposeTone.TLdeserialize(d, d.readInt32(false), false);
                 }
                 d.cleanup();
             } catch (Throwable e) {
@@ -136,7 +137,7 @@ public class AiAlways {
         d.writeBool(s.lang != null);
         if (s.lang != null) d.writeString(s.lang);
         d.writeString(s.label == null ? "" : s.label);
-        final TL_aicompose.InputAiComposeTone tone = normalizeTone(s.tone);
+        final TLGen_InputAiComposeTone tone = normalizeTone(s.tone);
         d.writeBool(tone != null);
         if (tone != null) tone.serializeToStream(d);
         prefs().edit().putString(key(account, dialogId), Base64.encodeToString(d.toByteArray(), Base64.NO_WRAP)).apply();
@@ -144,32 +145,32 @@ public class AiAlways {
     }
 
     /** "No tone" in every spelling (null, a default tone with an empty name) → null; single-use prompts can't be stored. */
-    private static TL_aicompose.InputAiComposeTone normalizeTone(TL_aicompose.InputAiComposeTone tone) {
-        if (tone instanceof TL_aicompose.inputAiComposeToneDefault && TextUtils.isEmpty(((TL_aicompose.inputAiComposeToneDefault) tone).tone)) return null;
-        if (tone instanceof TL_aicompose.inputAiComposeToneSingleUse) return null;
+    private static TLGen_InputAiComposeTone normalizeTone(TLGen_InputAiComposeTone tone) {
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault && TextUtils.isEmpty(((TLGen_InputAiComposeTone_inputAiComposeToneDefault) tone).tone)) return null;
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse) return null;
         return tone;
     }
 
     /** Whether a selection can be kept as the chat's setting (a single-use custom prompt can't: AICOMPOSE_TONE_INVALID). */
     public static boolean storable(Setting s) {
-        return s != null && !(s.tone instanceof TL_aicompose.inputAiComposeToneSingleUse);
+        return s != null && !(s.tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse);
     }
 
-    private static TL_aicompose.inputAiComposeStyle toStyle(Setting s) {
-        final TL_aicompose.inputAiComposeStyle style = new TL_aicompose.inputAiComposeStyle();
+    private static TLGen_InputAiComposeStyle toStyle(Setting s) {
+        final TLGen_InputAiComposeStyle style = new TLGen_InputAiComposeStyle();
         style.tone = normalizeTone(s.tone);
         style.to_lang = TextUtils.isEmpty(s.lang) ? null : s.lang;
         style.emojify = s.emojify;
         return style;
     }
 
-    private static Setting fromStyle(int account, TL_aicompose.inputAiComposeStyle style) {
+    private static Setting fromStyle(int account, TLGen_InputAiComposeStyle style) {
         final Setting s = new Setting();
         s.lang = TextUtils.isEmpty(style.to_lang) ? null : style.to_lang;
         s.tone = normalizeTone(style.tone);
         s.emojify = style.emojify;
         s.tab = s.lang != null ? AIEditorAlert.TAB_TRANSLATE : AIEditorAlert.TAB_STYLE;
-        final TL_aicompose.AiComposeTone tone = findTone(account, s.tone);
+        final TLGen_AiComposeTone tone = findTone(account, s.tone);
         final String toneTitle = tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : null;
         if (s.lang != null) {
             final String lng = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(s.lang));
@@ -182,15 +183,15 @@ public class AiAlways {
     }
 
     /** The loaded tone an input tone points at, or null (tones not loaded yet / gone). */
-    public static TL_aicompose.AiComposeTone findTone(int account, TL_aicompose.InputAiComposeTone in) {
+    public static TLGen_AiComposeTone findTone(int account, TLGen_InputAiComposeTone in) {
         if (in == null) return null;
-        for (TL_aicompose.AiComposeTone t : MessagesController.getInstance(account).getTonesController().tones) {
-            if (in instanceof TL_aicompose.inputAiComposeToneID && t instanceof TL_aicompose.TL_aiComposeTone
-                && ((TL_aicompose.inputAiComposeToneID) in).id == ((TL_aicompose.TL_aiComposeTone) t).id) return t;
-            if (in instanceof TL_aicompose.inputAiComposeToneSlug && t instanceof TL_aicompose.TL_aiComposeTone
-                && TextUtils.equals(((TL_aicompose.inputAiComposeToneSlug) in).slug, ((TL_aicompose.TL_aiComposeTone) t).slug)) return t;
-            if (in instanceof TL_aicompose.inputAiComposeToneDefault && t instanceof TL_aicompose.TL_aiComposeToneDefault
-                && TextUtils.equals(((TL_aicompose.inputAiComposeToneDefault) in).tone, ((TL_aicompose.TL_aiComposeToneDefault) t).tone)) return t;
+        for (TLGen_AiComposeTone t : MessagesController.getInstance(account).getTonesController().tones) {
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneID && t instanceof TLGen_AiComposeTone_aiComposeTone
+                && ((TLGen_InputAiComposeTone_inputAiComposeToneID) in).id == ((TLGen_AiComposeTone_aiComposeTone) t).id) return t;
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneSlug && t instanceof TLGen_AiComposeTone_aiComposeTone
+                && TextUtils.equals(((TLGen_InputAiComposeTone_inputAiComposeToneSlug) in).slug, ((TLGen_AiComposeTone_aiComposeTone) t).slug)) return t;
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault && t instanceof TLGen_AiComposeTone_aiComposeToneDefault
+                && TextUtils.equals(((TLGen_InputAiComposeTone_inputAiComposeToneDefault) in).tone, ((TLGen_AiComposeTone_aiComposeToneDefault) t).tone)) return t;
         }
         return null;
     }
@@ -198,7 +199,7 @@ public class AiAlways {
     public static boolean same(Setting a, Setting b) {
         if (a == null || b == null) return a == b;
         return a.tab == b.tab && a.proofread == b.proofread && a.emojify == b.emojify && TextUtils.equals(a.lang, b.lang)
-            && TL_aicompose.InputAiComposeTone.equals(normalizeTone(a.tone), normalizeTone(b.tone));
+            && TLInputAiComposeToneHelper.equals(normalizeTone(a.tone), normalizeTone(b.tone));
     }
 
     // ---------------------------------------------------------------- the rewrite (the sheet's own request)
@@ -209,12 +210,12 @@ public class AiAlways {
         final CharSequence[] message = new CharSequence[]{text};
         from.entities = MediaDataController.getInstance(account).getEntities(message, true);
         from.text = message[0] == null ? "" : message[0].toString();
-        final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
+        final TLMethod_messages_composeMessageWithAI req = new TLMethod_messages_composeMessageWithAI();
         req.text = from;
         req.proofread = s.proofread;
         req.emojify = s.emojify;
         req.translate_to_lang = s.lang;
-        req.tone = s.tone instanceof TL_aicompose.inputAiComposeToneSingleUse ? s.tone : normalizeTone(s.tone);
+        req.tone = s.tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse ? s.tone : normalizeTone(s.tone);
         return ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (err != null || res == null || res.result_text == null) {
                 done.run(null, err != null ? err : new TLRPC.TL_error());

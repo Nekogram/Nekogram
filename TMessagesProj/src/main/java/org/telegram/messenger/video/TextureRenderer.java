@@ -747,7 +747,6 @@ public class TextureRenderer {
                 drawEntity(mediaEntities.get(a), mediaEntities.get(a).color, time);
             }
         }
-        GLES20.glFinish();
     }
 
     private void drawEntity(VideoEditedInfo.MediaEntity entity, int textColor, long time) {
@@ -934,7 +933,7 @@ public class TextureRenderer {
             path.rewind();
             RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
             path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
-            path.toggleInverseFillType();
+            path.setFillType(Path.FillType.INVERSE_WINDING);
             entity.roundRadiusCanvas.drawPath(path, xRefPaint);
         }
         if (color != 0) {

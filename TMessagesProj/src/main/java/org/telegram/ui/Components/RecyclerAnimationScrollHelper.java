@@ -352,6 +352,8 @@ public class RecyclerAnimationScrollHelper {
     }
 
     public void cancel() {
+        // nothing to cancel: clear() would drop translations other code set (e.g. the centered bot description)
+        if (animator == null && !recyclerView.fastScrollAnimationRunning) return;
         if (animator != null) animator.cancel();
         clear();
     }

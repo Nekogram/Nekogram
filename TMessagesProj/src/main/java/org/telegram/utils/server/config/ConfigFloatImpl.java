@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 final class ConfigFloatImpl extends ConfigEntry implements ConfigFloat {
     private final float defaultValue;
@@ -33,11 +33,11 @@ final class ConfigFloatImpl extends ConfigEntry implements ConfigFloat {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonNumber)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonNumber)) {
             return false;
         }
-        final float number = (float) ((TLRPC.TL_jsonNumber) json).value;
+        final float number = (float) ((TLGen_JSONValue_jsonNumber) json).value;
         if (Float.isNaN(number) || Float.isInfinite(number)) {
             return false;
         }

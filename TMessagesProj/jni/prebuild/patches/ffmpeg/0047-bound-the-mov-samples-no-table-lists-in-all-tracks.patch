@@ -1,0 +1,106 @@
+Subject: Bound the MOV samples no table lists in all tracks together
+
+Not upstream as of master 3f04372a0b. Patch 0040 cut the samples of an
+stsz atom with one size and the chunk index of a track to the size of
+the input, and mov_read_trun() rejects a run the input cannot hold,
+each for one track alone, so a file with a hundred tracks declared a
+hundred times that: 13.9 GB of index for 11 MB of declared input. All
+tracks share one count of such samples now, bounded by the input size:
+the samples of one size that get a record each, the entries of a chunk
+index and the fragment runs without per-sample fields. The sample count
+of audio indexed by chunks is not counted unless a ctts atom makes it
+allocate, so truncated files with several PCM tracks keep their
+packets, and build_open_gop_key_points(), which sizes a table by that
+count, is left to video tracks.
+
+diff --git a/libavformat/isom.h b/libavformat/isom.h
+index b7130b5..1b4752f 100644
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -373,6 +373,7 @@ typedef struct MOVContext {
+     unsigned int pssh_side_data_allocated;
+     int atom_depth;
+     int64_t overread;       ///< bytes read past the end of atoms
++    int64_t unlisted;       ///< samples that no table lists, in all tracks
+     unsigned int aax_mode;  ///< 'aax' file has been detected
+     uint8_t file_key[20];
+     uint8_t file_iv[20];
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index ddaae60..f5b4a47 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -3758,6 +3758,15 @@ static int mov_read_stss(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     return 0;
+ }
+ 
++// all tracks lie in one input, so they share its size as the bound on them
++static int64_t mov_unlisted_left(const MOVContext *c, int64_t input_size)
++{
++    // other files, which enable_drefs allows, may hold more than this one
++    if (c->enable_drefs || input_size <= 0)
++        return INT64_MAX;
++    return FFMAX(input_size - c->unlisted, 0);
++}
++
+ static int mov_read_stsz(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ {
+     AVStream *st;
+@@ -4879,7 +4888,8 @@ static int build_open_gop_key_points(AVStream *st)
+     uint32_t cra_index;
+     MOVStreamContext *sc = st->priv_data;
+ 
+-    if (st->codecpar->codec_id != AV_CODEC_ID_HEVC || !sc->sync_group_count)
++    if (st->codecpar->codec_id != AV_CODEC_ID_HEVC || !sc->sync_group_count ||
++        st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO)
+         return 0;
+ 
+     /* Build an unrolled index of the samples */
+@@ -5019,11 +5029,20 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
+     uint64_t stream_size = 0;
+     // other files, which enable_drefs allows, may hold more than this one
+     const int64_t input_size = mov->enable_drefs ? 0 : avio_size(mov->fc->pb);
++    // audio with one tick a sample is indexed by chunks, see the branch below
++    const int by_chunks = st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
++                          sc->stts_count == 1 && sc->stts_data &&
++                          sc->stts_data[0].duration == 1;
+     int ret;
+ 
+     // samples of one size have no table, so only the input bounds them
+     if (input_size > 0 && sc->stsz_sample_size && sc->sample_count > input_size)
+         sc->sample_count = input_size;
++    if (sc->stsz_sample_size && (!by_chunks || sc->ctts_data)) {
++        sc->sample_count = FFMIN(sc->sample_count,
++                                 mov_unlisted_left(mov, input_size));
++        mov->unlisted += sc->sample_count;
++    }
+ 
+     ret = build_open_gop_key_points(st);
+     if (ret < 0)
+@@ -5238,8 +5257,8 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
+         }
+ 
+         av_log(mov->fc, AV_LOG_TRACE, "chunk count %u\n", total);
+-        if (input_size > 0 && total > input_size)
+-            total = input_size;
++        total = FFMIN(total, mov_unlisted_left(mov, input_size));
++        mov->unlisted += total;
+         if (total >= UINT_MAX / sizeof(*sti->index_entries) - sti->nb_index_entries)
+             return;
+         if (av_reallocp_array(&sti->index_entries,
+@@ -6345,11 +6364,16 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+             left = FFMIN(left, size - pos);
+         max_entries = FFMIN(max_entries, left / entry_size);
+     }
++    if (!entry_size)
++        max_entries = FFMIN(max_entries,
++                            mov_unlisted_left(c, sample_data_size));
+     if (entries > max_entries) {
+         av_log(c->fc, AV_LOG_ERROR, "trun sample count %u exceeds the %"PRId64" "
+                "samples the input can hold\n", entries, max_entries);
+         return AVERROR_INVALIDDATA;
+     }
++    if (!entry_size)
++        c->unlisted += entries;
+ 
+     frag_stream_info = get_current_frag_stream_info(&c->frag_index);
+     if (frag_stream_info) {

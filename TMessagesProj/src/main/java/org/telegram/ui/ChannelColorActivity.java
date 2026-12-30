@@ -64,9 +64,8 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.ResultCallback;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -114,7 +113,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
     public final long dialogId;
     public int currentLevel;
-    public TL_stories.TL_premium_boostsStatus boostsStatus;
+    public TLGen_premium_BoostsStatus boostsStatus;
     protected boolean isGroup;
 
     public int currentReplyColor, selectedReplyColor;
@@ -122,8 +121,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
     public int currentProfileColor, selectedProfileColor;
     public long currentProfileEmoji, selectedProfileEmoji;
     public TLRPC.EmojiStatus currentStatusEmoji, selectedStatusEmoji;
-    public TLRPC.WallPaper currentWallpaper, selectedWallpaper;
-    public TLRPC.WallPaper galleryWallpaper;
+    public TLGen_WallPaper currentWallpaper, selectedWallpaper;
+    public TLGen_WallPaper galleryWallpaper;
 
     public Drawable backgroundDrawable;
 
@@ -282,7 +281,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         super();
         this.dialogId = dialogId;
 
-        TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        TLGen_Chat chat = getMessagesController().getChat(-dialogId);
         if (chat != null) {
             currentLevel = chat.level;
         }
@@ -340,7 +339,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
     @Override
     public View createView(Context context) {
-        TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        TLGen_Chat chat = getMessagesController().getChat(-dialogId);
         if (chat != null) {
             currentReplyColor = selectedReplyColor = ChatObject.getColorId(chat);
             currentReplyEmoji = selectedReplyEmoji = ChatObject.getEmojiId(chat);
@@ -348,7 +347,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             currentProfileEmoji = selectedProfileEmoji = ChatObject.getProfileEmojiId(chat);
             currentStatusEmoji = selectedStatusEmoji = chat.emoji_status;
         }
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
             currentWallpaper = selectedWallpaper = chatFull.wallpaper;
             if (ChatThemeController.isNotEmoticonWallpaper(currentWallpaper)) {
@@ -643,7 +642,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             }
         });
 
-        TLRPC.Chat channel = getMessagesController().getChat(-dialogId);
+        TLGen_Chat channel = getMessagesController().getChat(-dialogId);
         if (channel == null) {
             FileLog.e("channel is null in ChannelColorAcitivity");
             BulletinFactory.of(this).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.UnknownError)).show();
@@ -653,7 +652,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         button.setLoading(true);
 
         if (currentReplyColor != selectedReplyColor || currentReplyEmoji != selectedReplyEmoji) {
-            TLRPC.TL_channels_updateColor req = new TLRPC.TL_channels_updateColor();
+            TLMethod_channels_updateColor req = new TLMethod_channels_updateColor();
             req.channel = getMessagesController().getInputChannel(-dialogId);
             req.for_profile = false;
 
@@ -678,8 +677,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
             reqCount[0]++;
             getConnectionsManager().sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.Updates) {
-                    getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                if (res instanceof TLGen_Updates) {
+                    getMessagesController().processUpdates((TLGen_Updates) res, false);
                 }
                 if (whenRequestDone != null) {
                     whenRequestDone.run(err);
@@ -688,7 +687,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         }
 
         if (currentProfileColor != selectedProfileColor || currentProfileEmoji != selectedProfileEmoji) {
-            TLRPC.TL_channels_updateColor req = new TLRPC.TL_channels_updateColor();
+            TLMethod_channels_updateColor req = new TLMethod_channels_updateColor();
             req.channel = getMessagesController().getInputChannel(-dialogId);
             req.for_profile = true;
 
@@ -717,8 +716,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
             reqCount[0]++;
             getConnectionsManager().sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.Updates) {
-                    getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                if (res instanceof TLGen_Updates) {
+                    getMessagesController().processUpdates((TLGen_Updates) res, false);
                 }
                 if (whenRequestDone != null) {
                     whenRequestDone.run(err);
@@ -727,27 +726,27 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         }
 
         if (!ChatThemeController.wallpaperEquals(currentWallpaper, selectedWallpaper)) {
-            TLRPC.TL_messages_setChatWallPaper req = new TLRPC.TL_messages_setChatWallPaper();
+            TLMethod_messages_setChatWallPaper req = new TLMethod_messages_setChatWallPaper();
             req.peer = getMessagesController().getInputPeer(dialogId);
             if (selectedWallpaper != null) {
                 if (!TextUtils.isEmpty(ChatThemeController.getWallpaperEmoticon(selectedWallpaper))) {
                     req.flags |= 1;
-                    req.wallpaper = new TLRPC.TL_inputWallPaperNoFile();
-                    ((TLRPC.TL_inputWallPaperNoFile) req.wallpaper).id = 0;
+                    req.wallpaper = new TLGen_InputWallPaper_inputWallPaperNoFile();
+                    ((TLGen_InputWallPaper_inputWallPaperNoFile) req.wallpaper).id = 0;
 
                     req.flags |= 4;
-                    req.settings = new TLRPC.TL_wallPaperSettings();
+                    req.settings = new TLGen_WallPaperSettings_wallPaperSettings();
                     req.settings.flags |= 128;
                     req.settings.emoticon = ChatThemeController.getWallpaperEmoticon(selectedWallpaper);
                 } else {
                     req.flags |= 1;
-                    if (selectedWallpaper instanceof TLRPC.TL_wallPaper) {
-                        TLRPC.TL_inputWallPaper wallPaper = new TLRPC.TL_inputWallPaper();
+                    if (selectedWallpaper instanceof TLGen_WallPaper_wallPaper) {
+                        TLGen_InputWallPaper_inputWallPaper wallPaper = new TLGen_InputWallPaper_inputWallPaper();
                         wallPaper.id = selectedWallpaper.id;
                         wallPaper.access_hash = selectedWallpaper.access_hash;
                         req.wallpaper = wallPaper;
-                    } else if (selectedWallpaper instanceof TLRPC.TL_wallPaperNoFile) {
-                        TLRPC.TL_inputWallPaperNoFile wallPaperNoFile = new TLRPC.TL_inputWallPaperNoFile();
+                    } else if (selectedWallpaper instanceof TLGen_WallPaper_wallPaperNoFile) {
+                        TLGen_InputWallPaper_inputWallPaperNoFile wallPaperNoFile = new TLGen_InputWallPaper_inputWallPaperNoFile();
                         wallPaperNoFile.id = selectedWallpaper.id;
                         req.wallpaper = wallPaperNoFile;
                     }
@@ -756,14 +755,14 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
             reqCount[0]++;
             getConnectionsManager().sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.Updates) {
-                    getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                if (res instanceof TLGen_Updates) {
+                    getMessagesController().processUpdates((TLGen_Updates) res, false);
                 }
                 if (whenRequestDone != null) {
                     whenRequestDone.run(err);
                 }
             });
-            TLRPC.ChatFull chatFull1 = getMessagesController().getChatFull(-dialogId);
+            TLGen_ChatFull chatFull1 = getMessagesController().getChatFull(-dialogId);
             ChatThemeController.getInstance(currentAccount).saveChatWallpaper(dialogId, selectedWallpaper);
             if (chatFull1 != null) {
                 if (selectedWallpaper == null) {
@@ -779,7 +778,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         }
 
         if (!DialogObject.emojiStatusesEqual(currentStatusEmoji, selectedStatusEmoji)) {
-            TLRPC.TL_channels_updateEmojiStatus req = new TLRPC.TL_channels_updateEmojiStatus();
+            TLMethod_channels_updateEmojiStatus req = new TLMethod_channels_updateEmojiStatus();
             req.channel = getMessagesController().getInputChannel(-dialogId);
             if (selectedStatusEmoji == null || selectedStatusEmoji instanceof TLRPC.TL_emojiStatusEmpty) {
                 req.emoji_status = new TLRPC.TL_emojiStatusEmpty();
@@ -804,8 +803,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
 
             reqCount[0]++;
             getConnectionsManager().sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.Updates) {
-                    getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                if (res instanceof TLGen_Updates) {
+                    getMessagesController().processUpdates((TLGen_Updates) res, false);
                 }
                 if (whenRequestDone != null) {
                     whenRequestDone.run(err);
@@ -873,7 +872,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             limitReachedBottomSheet.setCanApplyBoost(canApplyBoost);
             limitReachedBottomSheet.setBoostsStats(boostsStatus, true);
             limitReachedBottomSheet.setDialogId(dialogId);
-            TLRPC.Chat channel = getMessagesController().getChat(-dialogId);
+            TLGen_Chat channel = getMessagesController().getChat(-dialogId);
             if (channel != null) {
                 limitReachedBottomSheet.showStatisticButtonInLink(() -> {
                     presentFragment(StatisticActivity.create(channel));
@@ -1119,10 +1118,10 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                     } else if (emoticon.equals(EmojiThemes.REMOVED_EMOJI)) {
                         selectedWallpaper = null;
                     } else {
-                        selectedWallpaper = new TLRPC.TL_wallPaperNoFile();
+                        selectedWallpaper = new TLGen_WallPaper_wallPaperNoFile();
                         selectedWallpaper.id = 0;
                         selectedWallpaper.flags |= 4;
-                        selectedWallpaper.settings = new TLRPC.TL_wallPaperSettings();
+                        selectedWallpaper.settings = new TLGen_WallPaperSettings_wallPaperSettings();
                         selectedWallpaper.settings.emoticon = emoticon;
                     }
                     updateButton(true);
@@ -1240,7 +1239,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                         } else {
                             emojiCell.setLockLevel(0);
                         }
-                        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+                        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
                         if (chatFull != null && chatFull.emojiset != null) {
                             emojiCell.setEmoji(getEmojiSetThumbId(chatFull.emojiset), false, false);
                         } else {
@@ -1249,7 +1248,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                     } else if (position == packStickerRow) {
                         emojiCell.setText(LocaleController.getString(getStickerPackStrRes()));
                         emojiCell.setLockLevel(0);
-                        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+                        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
                         if (chatFull != null && chatFull.stickerset != null) {
                             emojiCell.setEmoji(getEmojiSetThumb(chatFull.stickerset), false, false);
                         } else {
@@ -1432,7 +1431,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         }
         if (packEmojiPicker instanceof EmojiCell) {
             ((EmojiCell) packEmojiPicker).setAdaptiveEmojiColor(currentAccount, selectedProfileColor, false);
-            TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
             if (chatFull != null && chatFull.emojiset != null) {
                 ((EmojiCell) packEmojiPicker).setEmoji(getEmojiSetThumbId(chatFull.emojiset), false, false);
             } else {
@@ -1440,7 +1439,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             }
         }
         if (packStatusPicker instanceof EmojiCell) {
-            TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
             if (chatFull != null && chatFull.stickerset != null) {
                 ((EmojiCell) packStatusPicker).setEmoji(getEmojiSetThumb(chatFull.stickerset), false, false);
             } else {
@@ -1779,8 +1778,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             updateSelected();
         }
 
-        private TLRPC.WallPaper fallbackWallpaper;
-        public void setGalleryWallpaper(TLRPC.WallPaper wallPaper) {
+        private TLGen_WallPaper fallbackWallpaper;
+        public void setGalleryWallpaper(TLGen_WallPaper wallPaper) {
             this.fallbackWallpaper = wallPaper;
             AndroidUtilities.forEachViews(listView, child -> {
                 if (child instanceof ThemeSmallPreviewView) {
@@ -2151,13 +2150,13 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                 if (!file.exists()) {
                     if (!loadingWallpapers.containsKey(themeInfo)) {
                         loadingWallpapers.put(themeInfo, themeInfo.slug);
-                        TL_account.getWallPaper req = new TL_account.getWallPaper();
-                        TLRPC.TL_inputWallPaperSlug inputWallPaperSlug = new TLRPC.TL_inputWallPaperSlug();
+                        TLMethod_account_getWallPaper req = new TLMethod_account_getWallPaper();
+                        TLGen_InputWallPaper_inputWallPaperSlug inputWallPaperSlug = new TLGen_InputWallPaper_inputWallPaperSlug();
                         inputWallPaperSlug.slug = themeInfo.slug;
                         req.wallpaper = inputWallPaperSlug;
                         ConnectionsManager.getInstance(themeInfo.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (response instanceof TLRPC.TL_wallPaper) {
-                                TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) response;
+                            if (response instanceof TLGen_WallPaper_wallPaper) {
+                                TLGen_WallPaper wallPaper = (TLGen_WallPaper) response;
                                 String name = FileLoader.getAttachFileName(wallPaper.document);
                                 if (!loadingThemes.containsKey(name)) {
                                     loadingThemes.put(name, themeInfo);
@@ -2717,7 +2716,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatWasBoostedByUser) {
             if (dialogId == (long) args[2]) {
-                updateBoostsAndLevels((TL_stories.TL_premium_boostsStatus) args[0]);
+                updateBoostsAndLevels((TLGen_premium_BoostsStatus) args[0]);
             }
         } else if (id == NotificationCenter.boostByChannelCreated) {
             boolean isGiveaway = (boolean) args[1];
@@ -2736,9 +2735,9 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
         }
     }
 
-    private void updateBoostsAndLevels(TL_stories.TL_premium_boostsStatus boostsStatus) {
+    private void updateBoostsAndLevels(TLGen_premium_BoostsStatus boostsStatus) {
         if (boostsStatus != null) {
-            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+            TLGen_Chat chat = getMessagesController().getChat(-dialogId);
             this.boostsStatus = boostsStatus;
             this.currentLevel = boostsStatus.level;
             if (chat != null) {

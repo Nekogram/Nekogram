@@ -50,9 +50,8 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_payments;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -149,9 +148,9 @@ public class GiftOfferSheet extends BottomSheet {
         boolean allowTON = StarsController.getTonInstance(currentAccount).canUseTon();
 
         if (dialogId > 0) {
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull == null) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user != null) {
                     MessagesController.getInstance(currentAccount).loadFullUser(user, 0, false);
                 }
@@ -639,7 +638,7 @@ public class GiftOfferSheet extends BottomSheet {
                 final Browser.Progress progress = di.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
                 progress.init();
 
-                TL_payments.TL_sendStarGiftOffer req = new TL_payments.TL_sendStarGiftOffer();
+                TLMethod_payments_sendStarGiftOffer req = new TLMethod_payments_sendStarGiftOffer();
                 req.price = inputAmount.toTl();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.duration = selectedDuration;
@@ -682,7 +681,7 @@ public class GiftOfferSheet extends BottomSheet {
             .show();
     }
 
-    public static void openOfferAcceptAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, long dialogId, int msgId, TLRPC.TL_messageActionStarGiftPurchaseOffer offer) {
+    public static void openOfferAcceptAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, long dialogId, int msgId, TLGen_MessageAction_messageActionStarGiftPurchaseOffer offer) {
         final AmountUtils.Amount amount = AmountUtils.Amount.ofSafe(offer.price);
         final AmountUtils.Amount amountWithFee = getAmountMinusFee(currentAccount, amount);
 
@@ -724,9 +723,9 @@ public class GiftOfferSheet extends BottomSheet {
 
         /**/
 
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class));
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
 
         topView.addView(tableLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 23, 16, 23, 4));
 
@@ -767,7 +766,7 @@ public class GiftOfferSheet extends BottomSheet {
                     final Browser.Progress progress = di.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
                     progress.init();
 
-                    TL_payments.TL_resolveStarGiftOffer req = new TL_payments.TL_resolveStarGiftOffer();
+                    TLMethod_payments_resolveStarGiftOffer req = new TLMethod_payments_resolveStarGiftOffer();
                     req.offer_msg_id = msgId;
 
                     ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, (res, err) -> {

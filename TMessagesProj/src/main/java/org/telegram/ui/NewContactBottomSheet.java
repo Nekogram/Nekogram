@@ -75,6 +75,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -745,7 +746,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         Collections.sort(countriesArray, Comparator.comparing(o -> o.name));
 
         if (!TextUtils.isEmpty(initialPhoneNumber)) {
-            TLRPC.User user = parentFragment.getUserConfig().getCurrentUser();
+            TLGen_User user = parentFragment.getUserConfig().getCurrentUser();
             if (initialPhoneNumber.startsWith("+")) {
                 codeField.setText(initialPhoneNumber.substring(1));
             } else if (initialPhoneNumberWithCountryCode || user == null || TextUtils.isEmpty(user.phone)) {
@@ -950,7 +951,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         underPhoneTextView.setText("");
         updateBottomTranslation(true);
 
-        final Utilities.Callback<TLRPC.User> onUser = user -> {
+        final Utilities.Callback<TLGen_User> onUser = user -> {
             if (user == null) {
                 phoneStatusView.setImageDrawable(null);
                 underPhoneTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.NewContactPhoneNotOnTelegram), () -> {
@@ -979,24 +980,24 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
             updateBottomTranslation(false);
         };
 
-        final TLRPC.TL_contact contact = ContactsController.getInstance(currentAccount).contactsByPhone.get(PhoneFormat.stripExceptNumbers(phone));
+        final TLGen_Contact contact = ContactsController.getInstance(currentAccount).contactsByPhone.get(PhoneFormat.stripExceptNumbers(phone));
         if (contact != null) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
             if (user != null) {
                 onUser.run(user);
             } else {
                 MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
-                    final TLRPC.User user2 = MessagesStorage.getInstance(currentAccount).getUser(contact.user_id);
+                    final TLGen_User user2 = MessagesStorage.getInstance(currentAccount).getUser(contact.user_id);
                     AndroidUtilities.runOnUIThread(() -> onUser.run(user2));
                 });
             }
         } else {
-            final TLRPC.TL_contacts_resolvePhone req = new TLRPC.TL_contacts_resolvePhone();
+            final TLMethod_contacts_resolvePhone req = new TLMethod_contacts_resolvePhone();
             req.phone = PhoneFormat.stripExceptNumbers(phone);
             requestingPhoneId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                TLRPC.User user = null;
-                if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                    final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
+                TLGen_User user = null;
+                if (res instanceof TLGen_contacts_ResolvedPeer) {
+                    final TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -1060,8 +1061,8 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         final String lastName = lastNameField.getEditText().getText().toString();
         final String notes = notesField.getVisibility() == View.VISIBLE ? notesField.getEditText().getText().toString() : "";
 
-        final TLRPC.TL_contacts_importContacts req = new TLRPC.TL_contacts_importContacts();
-        final TLRPC.TL_inputPhoneContact inputPhoneContact = new TLRPC.TL_inputPhoneContact();
+        final TLMethod_contacts_importContacts req = new TLMethod_contacts_importContacts();
+        final TLGen_InputContact inputPhoneContact = new TLGen_InputContact();
         inputPhoneContact.first_name = firstName;
         inputPhoneContact.last_name = lastName;
         inputPhoneContact.phone = phone;
@@ -1072,7 +1073,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         }
         req.contacts.add(inputPhoneContact);
         int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            final TLRPC.TL_contacts_importedContacts res = (TLRPC.TL_contacts_importedContacts) response;
+            final TLGen_contacts_ImportedContacts res = (TLGen_contacts_ImportedContacts) response;
             AndroidUtilities.runOnUIThread(() -> {
                 donePressed = false;
                 if (res != null) {
@@ -1115,7 +1116,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         AndroidUtilities.updateViewVisibilityAnimated(progressView, show, 0.5f, animated);
     }
 
-    public static String getPhoneNumber(Context context, TLRPC.User user, String number, boolean withCoutryCode) {
+    public static String getPhoneNumber(Context context, TLGen_User user, String number, boolean withCoutryCode) {
         HashMap<String, String> codesMap = new HashMap<>();
         try {
             BufferedReader reader = new BufferedReader(new InputStreamReader(context.getResources().getAssets().open("countries.txt")));
@@ -1150,7 +1151,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         initialPhoneNumberWithCountryCode = withCountryCode;
 
         if (!TextUtils.isEmpty(initialPhoneNumber)) {
-            TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (initialPhoneNumber.startsWith("+")) {
                 codeField.setText(initialPhoneNumber.substring(1));
             } else if (initialPhoneNumberWithCountryCode || user == null || TextUtils.isEmpty(user.phone)) {

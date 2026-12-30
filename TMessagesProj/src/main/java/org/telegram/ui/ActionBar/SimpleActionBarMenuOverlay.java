@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Region;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
@@ -182,7 +183,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     private final RectF startRect = new RectF(), endRect = new RectF(), shapeRect = new RectF(), tmpRect = new RectF();
     private final RectF bulgedRect = new RectF();
     private final float[] shapeRadii = new float[8];
-    private final Path clipPath = new Path();
+    private final Path clipPath = new Path(), liftedClipPath = new Path();
 
     public SimpleActionBarMenuOverlay(Context context) {
         super(context);
@@ -625,7 +626,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 }
                 content.layout(menuLeft, menuTop, menuLeft + w, menuTop + h);
             } else {
-                final int r = (int) startRect.right, t = getContentTop(h);
+                final int r = (int) startRect.right + bar.getMenuShiftX(), t = getContentTop(h);
                 final int l = Math.max(dp(8), r - w);
                 content.layout(l, t, l + w, t + h);
             }
@@ -634,7 +635,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     /** The top of a menu growing down out of the button: it rises by the host's value, staying on the screen. */
     private int getRawContentTop() {
-        final int top = (int) startRect.top;
+        final int top = (int) startRect.top + bar.getMenuShiftY();
         return Math.max(Math.min(top, 0), top - bar.getMenuRise());
     }
 
@@ -678,6 +679,15 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         final int bottomInset = insets.getInsets(WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.navigationBars()).bottom;
         roomTop = Math.max(0, topInset - windowLocation[1]) + dp(8);
         roomBottom = Math.min(height, root.getHeight() - bottomInset - windowLocation[1]) - dp(16);
+    }
+
+    /** Whether a menu of {@code height} fits over {@code cell} (or has more room there) and not under it. */
+    boolean isMenuBetterAbove(View cell, int height) {
+        // a closed overlay is gone and may not be laid out yet, it fills its parent
+        computeRoom(((View) getParent()).getHeight());
+        computeOffset(cell);
+        final float below = roomBottom - (offset[1] + cell.getHeight()), above = offset[1] - roomTop;
+        return below < height && above > below;
     }
 
     /** The glass of the menu button in this view: the whole menu pill when the button is its only item. */
@@ -738,7 +748,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
         // a light dim of the screen
         dimPaint.setAlpha((int) ((bar != null && bar.getMenuDimAlpha() >= 0 ? bar.getMenuDimAlpha() : 0x1A) * m)); // [VOICE-LIVE-AI] a host may dim more
-        canvas.drawRect(0, 0, getWidth(), getHeight(), dimPaint);
+        final View lifted = bar.getMenuLiftedView();
+        if (lifted != null && lifted.isAttachedToWindow() && m > 0.004f) {
+            drawDimAround(canvas, lifted, m);
+        } else {
+            canvas.drawRect(0, 0, getWidth(), getHeight(), dimPaint);
+        }
 
         // the one glass shape: the button's pill stretched into the menu
         final int p = dp(6);
@@ -858,6 +873,39 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         if (animating || waitsForGlass && opened) {
             invalidate();
         }
+    }
+
+    /**
+     * The dim leaves out the card of the cell: the cell itself shows there (it may be translucent, a copy over it would
+     * be seen). Only what it draws out of its card (a ribbon, a shadow) is drawn over the dim.
+     */
+    private void drawDimAround(Canvas canvas, View cell, float progress) {
+        final int clipTop = bar.getMenuLiftedClipTop();
+        final float radius = bar.getMenuLiftedShape(tmpRect);
+        computeOffset(cell);
+        final float x = offset[0], y = offset[1];
+        tmpRect.offset(x, y);
+        clipPath.rewind();
+        clipPath.addRoundRect(tmpRect, radius, radius, Path.Direction.CW);
+        if (tmpRect.top < clipTop) {
+            liftedClipPath.rewind();
+            liftedClipPath.addRect(0, clipTop, getWidth(), getHeight(), Path.Direction.CW);
+            clipPath.op(liftedClipPath, Path.Op.INTERSECT);
+        }
+        canvas.save();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            canvas.clipOutPath(clipPath);
+        } else {
+            canvas.clipPath(clipPath, Region.Op.DIFFERENCE);
+        }
+        canvas.drawRect(0, 0, getWidth(), getHeight(), dimPaint);
+        canvas.clipRect(0, clipTop, getWidth(), getHeight());
+        final int out = dp(8);
+        saveFaded(canvas, x - out, y - out, x + cell.getWidth() + out, y + cell.getHeight() + out, progress);
+        canvas.translate(x, y);
+        cell.draw(canvas);
+        canvas.restore();
+        canvas.restore();
     }
 
     /**

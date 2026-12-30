@@ -15,7 +15,7 @@ import org.telegram.messenger.ChatThemeController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -99,15 +99,15 @@ public class StoryThemeSheet extends FrameLayout {
         }
 
         if (entry != null) {
-            TLRPC.WallPaper wallpaper = null;
+            TLGen_WallPaper wallpaper = null;
             if (entry.backgroundWallpaperPeerId != Long.MIN_VALUE) {
                 if (entry.backgroundWallpaperPeerId < 0) {
-                    TLRPC.ChatFull chatFull = MessagesController.getInstance(entry.currentAccount).getChatFull(-entry.backgroundWallpaperPeerId);
+                    TLGen_ChatFull chatFull = MessagesController.getInstance(entry.currentAccount).getChatFull(-entry.backgroundWallpaperPeerId);
                     if (chatFull != null) {
                         wallpaper = chatFull.wallpaper;
                     }
                 } else {
-                    TLRPC.UserFull userFull = MessagesController.getInstance(entry.currentAccount).getUserFull(entry.backgroundWallpaperPeerId);
+                    TLGen_UserFull userFull = MessagesController.getInstance(entry.currentAccount).getUserFull(entry.backgroundWallpaperPeerId);
                     if (userFull != null) {
                         wallpaper = userFull.wallpaper;
                     }

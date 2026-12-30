@@ -1,0 +1,95 @@
+Subject: Count the other MOV per-sample records in the shared bound
+
+Not upstream as of master 3f04372a0b. More records cost memory for every
+sample without input bytes to match, once for each track or fragment: an
+stz2 table lists a sample in as little as half a byte, an edit list
+makes mov_fix_index() repeat up to sixteen times the entries, a senc
+atom with a constant IV and no subsamples lists nothing for a sample,
+and the saiz and saio atoms of every fragment may point at the same
+bytes. Files of 11 MB took 4 to 13 GB through them. They are charged to
+the count of patch 0047, which bounds them by the input size in all
+tracks and fragments together. The copy of the encryption info of a
+sample and a chapter of a text track take the memory of several index
+entries each, so they are charged as three and four.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index f5b4a47..906f4d9 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -3813,6 +3813,12 @@ static int mov_read_stsz(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         return AVERROR_INVALIDDATA;
+     }
+ 
++    // a compact table lists a sample in as little as half a byte
++    if (field_size < 32) {
++        entries = FFMIN(entries, mov_unlisted_left(c, avio_size(c->fc->pb)));
++        c->unlisted += entries;
++        sc->sample_count = entries;
++    }
+     if (!entries)
+         return 0;
+     if (entries >= (INT_MAX - 4 - 8 * AV_INPUT_BUFFER_PADDING_SIZE) / field_size)
+@@ -4594,7 +4600,9 @@ static void mov_fix_index(MOVContext *mov, AVStream *st)
+         return;
+     }
+ 
+-    int64_t max_entries = nb_old * 16LL + (1 << 16);
++    // the entries that edits repeat are not listed by any table either
++    int64_t max_entries = nb_old + FFMIN(nb_old * 15LL + (1 << 16),
++                                         mov_unlisted_left(mov, avio_size(mov->fc->pb)));
+ 
+     // allocate the index ranges array
+     msc->index_ranges = av_malloc_array(msc->elst_count + 1,
+@@ -4839,6 +4847,7 @@ static void mov_fix_index(MOVContext *mov, AVStream *st)
+         }
+     }
+ truncated:
++    mov->unlisted += FFMAX(sti->nb_index_entries - nb_old, 0);
+     // If there are empty edits, then msc->min_corrected_pts might be positive
+     // intentionally. So we subtract the sum duration of empty edits here.
+     msc->min_corrected_pts -= empty_edits_sum_duration;
+@@ -8074,6 +8083,10 @@ static int mov_read_sample_encryption_info(MOVContext *c, AVIOContext *pb, MOVSt
+     }
+ 
+     if (sc->cenc.per_sample_iv_size || use_subsamples) {
++        // a copy takes the memory of several index entries
++        if (mov_unlisted_left(c, avio_size(c->fc->pb)) < 3)
++            return AVERROR_INVALIDDATA;
++        c->unlisted += 3;
+         *sample = av_encryption_info_clone(sc->cenc.default_encrypted_sample);
+         if (!*sample)
+             return AVERROR(ENOMEM);
+@@ -8145,6 +8158,11 @@ static int mov_read_senc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     size = avio_size(c->fc->pb);
+     if (size > 0 && sample_count > size)
+         return AVERROR_INVALIDDATA;
++    if (!sc->cenc.per_sample_iv_size && !use_subsamples) {
++        if (sample_count > mov_unlisted_left(c, size))
++            return AVERROR_INVALIDDATA;
++        c->unlisted += sample_count;
++    }
+ 
+     for (i = 0; i < sample_count; i++) {
+         unsigned int min_samples = FFMIN(FFMAX(i + 1, 1024 * 1024), sample_count);
+@@ -8194,6 +8212,9 @@ static int mov_parse_auxiliary_info(MOVContext *c, MOVStreamContext *sc, AVIOCon
+     }
+     if (sample_count >= INT_MAX / sizeof(*encrypted_samples))
+         return AVERROR(ENOMEM);
++    if (sample_count > mov_unlisted_left(c, avio_size(c->fc->pb)))
++        return AVERROR_INVALIDDATA;
++    c->unlisted += sample_count;
+ 
+     prev_pos = avio_tell(pb);
+     if (!(pb->seekable & AVIO_SEEKABLE_NORMAL) ||
+@@ -10810,6 +10831,11 @@ static void mov_read_chapters(AVFormatContext *s)
+                     goto finish;
+                 }
+ 
++                // a chapter takes the memory of several index entries
++                if (mov_unlisted_left(mov, avio_size(s->pb)) < 4)
++                    goto finish;
++                mov->unlisted += 4;
++
+                 // the first two bytes are the length of the title
+                 len = avio_rb16(sc->pb);
+                 if (len > sample->size-2)

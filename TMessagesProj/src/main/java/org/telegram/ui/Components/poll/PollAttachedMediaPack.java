@@ -6,6 +6,7 @@ import android.util.SparseArray;
 
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.poll.attached.PollAttachedMediaLink;
 import org.telegram.ui.Components.poll.attached.PollAttachedMediaLocation;
 import org.telegram.ui.Components.poll.attached.PollAttachedMediaSticker;
@@ -174,7 +175,7 @@ public class PollAttachedMediaPack {
             } else if (media instanceof PollAttachedMediaSticker) {
                 final PollAttachedMediaSticker sticker = (PollAttachedMediaSticker) media;
                 TLRPC.TL_inputMediaDocument inputMediaDocument = new TLRPC.TL_inputMediaDocument();
-                TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
+                TLGen_InputDocument_inputDocument inputDocument = new TLGen_InputDocument_inputDocument();
                 inputDocument.id = sticker.sticker.id;
                 inputDocument.access_hash = sticker.sticker.access_hash;
                 inputDocument.file_reference = sticker.sticker.file_reference;
@@ -191,7 +192,7 @@ public class PollAttachedMediaPack {
 
             if (media instanceof PollAttachedMediaLink) {
                 TLRPC.TL_messageMediaWebPage webPage = new TLRPC.TL_messageMediaWebPage();
-                webPage.webpage = new TLRPC.TL_webPage();
+                webPage.webpage = new TLGen_WebPage_webPage();
                 webPage.webpage.url = webPage.webpage.display_url = ((PollAttachedMediaLink) media).url;
                 setMessageMedia(messageMediaPoll, index, webPage);
             } else if (media instanceof PollAttachedMediaLocation) {

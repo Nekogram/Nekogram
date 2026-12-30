@@ -107,6 +107,7 @@ public class Track {
                 visualSampleEntry.setHeight(height);
 
                 AvcConfigurationBox avcConfigurationBox = new AvcConfigurationBox();
+                byte[] sps = null;
 
                 if (format.getByteBuffer("csd-0") != null) {
                     ArrayList<byte[]> spsArray = new ArrayList<>();
@@ -115,6 +116,7 @@ public class Track {
                     byte[] spsBytes = new byte[spsBuff.remaining()];
                     spsBuff.get(spsBytes);
                     spsArray.add(spsBytes);
+                    sps = spsBytes;
 
                     ArrayList<byte[]> ppsArray = new ArrayList<>();
                     ByteBuffer ppsBuff = format.getByteBuffer("csd-1");
@@ -192,6 +194,12 @@ public class Track {
                 avcConfigurationBox.setConfigurationVersion(1);
                 avcConfigurationBox.setLengthSizeMinusOne(3);
                 avcConfigurationBox.setProfileCompatibility(0);
+                if (sps != null && sps.length >= 4) {
+                    // avcC must repeat profile_idc, constraint flags and level_idc of the SPS; decoders such as VideoToolbox reject a mismatch
+                    avcConfigurationBox.setAvcProfileIndication(sps[1] & 0xFF);
+                    avcConfigurationBox.setProfileCompatibility(sps[2] & 0xFF);
+                    avcConfigurationBox.setAvcLevelIndication(sps[3] & 0xFF);
+                }
 
                 visualSampleEntry.addBox(avcConfigurationBox);
                 sampleDescriptionBox.addBox(visualSampleEntry);

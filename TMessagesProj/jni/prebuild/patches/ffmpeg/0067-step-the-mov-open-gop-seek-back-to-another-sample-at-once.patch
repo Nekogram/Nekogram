@@ -1,0 +1,47 @@
+Subject: Step the MOV open GOP seek back to another sample at once
+
+Not upstream as of master 6dcf0b21bd. For an HEVC open GOP key sample
+mov_seek_stream() moved the timestamp back by min_sample_duration, one
+tick at least, until the index search found another sample. When there
+is no other sample to find the loop did not end: a file of 840 bytes
+whose first key sample is an open GOP one never returned from a seek to
+the start. Sample times that a file sets far apart made it billions of
+steps. The first step count that finds another sample is searched for by
+doubling and bisection now, with the same result where the old loop
+ended, and the seek keeps the sample it has when there is none.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 906f4d9..2062e6a 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -13247,6 +13247,30 @@ static int mov_seek_stream(AVFormatContext *s, AVStream *st, int64_t timestamp,
+ 
+         next_ts = timestamp - FFMAX(sc->min_sample_duration, 1);
+         requested_sample = av_index_search_timestamp(st, next_ts, flags);
++        if (requested_sample == sample) {
++            // further steps back find this sample until one finds another
++            const uint64_t step = FFMAX(sc->min_sample_duration, 1);
++            const uint64_t max  = ((uint64_t)timestamp - (uint64_t)INT64_MIN) / step;
++            uint64_t same = 1, other = FFMIN(2, max);
++
++            while (other > same &&
++                   av_index_search_timestamp(st, timestamp - other * step, flags) == sample) {
++                same  = other;
++                other = other > max / 2 ? max : other * 2;
++            }
++            if (other <= same)
++                break;
++            while (other - same > 1) {
++                const uint64_t middle = same + (other - same) / 2;
++
++                if (av_index_search_timestamp(st, timestamp - middle * step, flags) == sample)
++                    same = middle;
++                else
++                    other = middle;
++            }
++            next_ts = timestamp - other * step;
++            requested_sample = av_index_search_timestamp(st, next_ts, flags);
++        }
+         if (requested_sample < 0)
+             return AVERROR_INVALIDDATA;
+ 

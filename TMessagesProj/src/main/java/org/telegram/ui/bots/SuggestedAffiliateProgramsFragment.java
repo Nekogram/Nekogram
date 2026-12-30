@@ -4,19 +4,17 @@ import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
 
-import androidx.core.graphics.ColorUtils;
-
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_payments;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -45,14 +43,29 @@ public class SuggestedAffiliateProgramsFragment extends BaseFragment implements 
         super.onFragmentDestroy();
     }
 
-    private BackDrawable backDrawable;
     private UniversalRecyclerView listView;
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
     public View createView(Context context) {
-        actionBar.setBackButtonDrawable(backDrawable = new BackDrawable(false));
-        backDrawable.setAnimationTime(240);
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        setHasOwnBackground(true);
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(LocaleController.getString(R.string.ChannelAffiliatePrograms));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -60,18 +73,14 @@ public class SuggestedAffiliateProgramsFragment extends BaseFragment implements 
                 }
             }
         });
-        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, false);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, true);
-        ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_actionBarActionModeDefaultSelector, false);
-        ThemeBind.actionBarTitleColor(actionBar, Theme.key_windowBackgroundWhiteBlackText);
-        actionBar.setTitle(LocaleController.getString(R.string.ChannelAffiliatePrograms));
 
         final SizeNotifierFrameLayout contentView = new SizeNotifierFrameLayout(context);
+        ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundGray, resourceProvider);
         contentView.addView(
             listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, null),
             LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL)
         );
+        listView.setSections();
         fragmentView = contentView;
 
         return fragmentView;
@@ -90,8 +99,8 @@ public class SuggestedAffiliateProgramsFragment extends BaseFragment implements 
     }
 
     public void onItemClick(UItem item, View view, int position, float x, float y) {
-        if (item.object instanceof TL_payments.starRefProgram) {
-            TL_payments.starRefProgram bot = (TL_payments.starRefProgram) item.object;
+        if (item.object instanceof TLGen_StarRefProgram) {
+            TLGen_StarRefProgram bot = (TLGen_StarRefProgram) item.object;
             ChannelAffiliateProgramsFragment.showConnectAffiliateAlert(getContext(), currentAccount, bot, dialogId, resourceProvider, false);
         }
     }
@@ -108,15 +117,4 @@ public class SuggestedAffiliateProgramsFragment extends BaseFragment implements 
         }
     }
 
-    @Override
-    public boolean isLightStatusBar() {
-        if (getLastStoryViewer() != null && getLastStoryViewer().isShown()) {
-            return false;
-        }
-        int color = Theme.getColor(Theme.key_windowBackgroundWhite);
-        if (actionBar.isActionModeShowed()) {
-            color = Theme.getColor(Theme.key_actionBarActionModeDefault);
-        }
-        return ColorUtils.calculateLuminance(color) > 0.7f;
-    }
 }

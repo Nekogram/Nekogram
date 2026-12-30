@@ -34,6 +34,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Adapters.SearchAdapterHelper;
@@ -52,8 +53,8 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
 
     private int delayResults;
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
 
     private ArrayList<TLObject> participants = new ArrayList<>();
     private ArrayList<TLObject> contacts = new ArrayList<>();
@@ -63,7 +64,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
     private boolean loadingUsers;
     private boolean firstLoaded;
 
-    private LongSparseArray<TLRPC.GroupCallParticipant> ignoredUsers;
+    private LongSparseArray<TLGen_GroupCallParticipant> ignoredUsers;
     private HashSet<Long> invitedUsers;
 
     private GroupVoipInviteAlertDelegate delegate;
@@ -105,7 +106,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
         keySearchIconUnscrolled = Theme.key_voipgroup_mutedIconUnscrolled;
     }
 
-    public GroupVoipInviteAlert(final Context context, int account, TLRPC.Chat chat, TLRPC.ChatFull chatFull, LongSparseArray<TLRPC.GroupCallParticipant> participants, HashSet<Long> invited) {
+    public GroupVoipInviteAlert(final Context context, int account, TLGen_Chat chat, TLGen_ChatFull chatFull, LongSparseArray<TLGen_GroupCallParticipant> participants, HashSet<Long> invited) {
         super(context, false, account, null);
 
         setDimBehindAlpha(75);
@@ -195,10 +196,10 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
         long selfId = UserConfig.getInstance(currentAccount).clientUserId;
         for (int a = 0, N = contacts.size(); a < N; a++) {
             TLObject object = contacts.get(a);
-            if (!(object instanceof TLRPC.TL_contact)) {
+            if (!(object instanceof TLGen_Contact)) {
                 continue;
             }
-            long userId = ((TLRPC.TL_contact) object).user_id;
+            long userId = ((TLGen_Contact) object).user_id;
             if (userId == selfId || ignoredUsers.indexOfKey(userId) >= 0 || invitedUsers.contains(userId)) {
                 contacts.remove(a);
                 a--;
@@ -208,8 +209,8 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
         int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         Collections.sort(contacts, (o1, o2) -> {
-            TLRPC.User user1 = o2 instanceof TLRPC.TL_contact ? messagesController.getUser(((TLRPC.TL_contact) o2).user_id) : null;
-            TLRPC.User user2 = o1 instanceof TLRPC.TL_contact ? messagesController.getUser(((TLRPC.TL_contact) o1).user_id) : null;
+            TLGen_User user1 = o2 instanceof TLGen_Contact ? messagesController.getUser(((TLGen_Contact) o2).user_id) : null;
+            TLGen_User user2 = o1 instanceof TLGen_Contact ? messagesController.getUser(((TLGen_Contact) o1).user_id) : null;
             int status1 = 0;
             int status2 = 0;
             if (user1 != null) {
@@ -266,7 +267,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                     if (ignoredUsers != null && ignoredUsers.indexOfKey(participant.user_id) >= 0) {
                         continue;
                     }
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(participant.user_id);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(participant.user_id);
                     if (UserObject.isDeleted(user) || user.bot) {
                         continue;
                     }
@@ -290,18 +291,18 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
             if (listViewAdapter != null) {
                 listViewAdapter.notifyDataSetChanged();
             }
-            TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+            TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
             req.channel = MessagesController.getInputChannel(currentChat);
             if (info != null && info.participants_count <= 200) {
-                req.filter = new TLRPC.TL_channelParticipantsRecent();
+                req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
             } else {
                 if (!contactsEndReached) {
                     delayResults = 2;
-                    req.filter = new TLRPC.TL_channelParticipantsContacts();
+                    req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsContacts();
                     contactsEndReached = true;
                     loadChatParticipants(0, 200, false);
                 } else {
-                    req.filter = new TLRPC.TL_channelParticipantsRecent();
+                    req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
                 }
             }
             req.filter.q = "";
@@ -309,7 +310,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
             req.limit = count;
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
+                    TLGen_channels_ChannelParticipants_channelParticipants res = (TLGen_channels_ChannelParticipants_channelParticipants) response;
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                     long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
@@ -322,7 +323,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                     ArrayList<TLObject> objects;
                     LongSparseArray<TLObject> map;
                     delayResults--;
-                    if (req.filter instanceof TLRPC.TL_channelParticipantsContacts) {
+                    if (req.filter instanceof TLGen_ChannelParticipantsFilter_channelParticipantsContacts) {
                         objects = contacts;
                         map = contactsMap;
                     } else {
@@ -344,7 +345,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                         } else if (ignoredUsers != null && ignoredUsers.indexOfKey(peerId) >= 0) {
                             remove = true;
                         }
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peerId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peerId);
                         if (user != null && user.bot || UserObject.isDeleted(user)) {
                             remove = true;
                         }
@@ -361,8 +362,8 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                             Collections.sort(objects, (lhs, rhs) -> {
                                 TLRPC.ChannelParticipant p1 = (TLRPC.ChannelParticipant) lhs;
                                 TLRPC.ChannelParticipant p2 = (TLRPC.ChannelParticipant) rhs;
-                                TLRPC.User user1 = MessagesController.getInstance(currentAccount).getUser(MessageObject.getPeerId(p1.peer));
-                                TLRPC.User user2 = MessagesController.getInstance(currentAccount).getUser(MessageObject.getPeerId(p2.peer));
+                                TLGen_User user1 = MessagesController.getInstance(currentAccount).getUser(MessageObject.getPeerId(p1.peer));
+                                TLGen_User user2 = MessagesController.getInstance(currentAccount).getUser(MessageObject.getPeerId(p2.peer));
                                 int status1 = 0;
                                 int status2 = 0;
                                 if (user1 != null && user1.status != null) {
@@ -470,7 +471,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                 }
 
                 @Override
-                public LongSparseArray<TLRPC.GroupCallParticipant> getExcludeCallParticipants() {
+                public LongSparseArray<TLGen_GroupCallParticipant> getExcludeCallParticipants() {
                     return ignoredUsers;
                 }
             });
@@ -541,7 +542,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                             } else {
                                 continue;
                             }
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
                             if (UserObject.isUserSelf(user)) {
                                 continue;
                             }
@@ -682,9 +683,9 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
             switch (holder.getItemViewType()) {
                 case 0: {
                     TLObject object = getItem(position);
-                    TLRPC.User user;
-                    if (object instanceof TLRPC.User) {
-                        user = (TLRPC.User) object;
+                    TLGen_User user;
+                    if (object instanceof TLGen_User) {
+                        user = (TLGen_User) object;
                     } else if (object instanceof TLRPC.ChannelParticipant) {
                         user = MessagesController.getInstance(currentAccount).getUser(MessageObject.getPeerId(((TLRPC.ChannelParticipant) object).peer));
                     } else if (object instanceof TLRPC.ChatParticipant) {
@@ -872,11 +873,11 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                     }
 
                     long userId;
-                    if (item instanceof TLRPC.TL_contact) {
-                        TLRPC.TL_contact contact = (TLRPC.TL_contact) item;
+                    if (item instanceof TLGen_Contact) {
+                        TLGen_Contact contact = (TLGen_Contact) item;
                         userId = contact.user_id;
-                    } else if (item instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) item;
+                    } else if (item instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) item;
                         userId = user.id;
                     } else if (item instanceof TLRPC.ChannelParticipant) {
                         TLRPC.ChannelParticipant participant = (TLRPC.ChannelParticipant) item;
@@ -885,7 +886,7 @@ public class GroupVoipInviteAlert extends UsersAlertBase {
                         TLRPC.ChatParticipant participant = (TLRPC.ChatParticipant) item;
                         userId = participant.user_id;
                     }
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
                     if (user != null) {
                         userCell.setCustomImageVisible(invitedUsers.contains(user.id));
                         userCell.setData(user, null, null, position != lastRow - 1);

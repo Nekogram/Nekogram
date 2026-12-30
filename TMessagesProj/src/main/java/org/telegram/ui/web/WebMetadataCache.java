@@ -14,7 +14,7 @@ import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -79,7 +79,7 @@ public class WebMetadataCache {
             stream.writeInt32(actionBarColor);
             stream.writeInt32(backgroundColor);
             if (favicon == null) {
-                stream.writeInt32(TLRPC.TL_null.constructor);
+                stream.writeInt32(TLGen_Null.constructor);
             } else {
                 stream.writeInt32(0x38da9893);
                 if (faviconBytes != null) {
@@ -110,7 +110,7 @@ public class WebMetadataCache {
             actionBarColor = stream.readInt32(exception);
             backgroundColor = stream.readInt32(exception);
             int magic = stream.readInt32(exception);
-            if (magic == TLRPC.TL_null.constructor) {
+            if (magic == TLGen_Null.constructor) {
                 favicon = null;
             } else {
                 faviconBytes = stream.readByteArray(exception);

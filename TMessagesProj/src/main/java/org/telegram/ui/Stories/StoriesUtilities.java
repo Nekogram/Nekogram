@@ -51,6 +51,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -450,7 +451,7 @@ public class StoriesUtilities {
         }
 
         params.globalState = globalState == StoriesController.STATE_READ ? STATE_READ : STATE_HAS_UNREAD;
-        TL_stories.PeerStories userStories = storiesController.getStories(params.dialogId);
+        TLGen_PeerStories userStories = storiesController.getStories(params.dialogId);
         if (userStories == null) {
             userStories = storiesController.getStoriesFromFullPeer(params.dialogId);
         }
@@ -561,7 +562,7 @@ public class StoriesUtilities {
             return STATE_EMPTY;
         }
         if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
             if (dialogId != UserConfig.getInstance(UserConfig.selectedAccount).clientUserId && user != null && user.stories_max_id != null && user.stories_max_id.max_id > 0 && !user.stories_unavailable) {
                 int maxReadId = storiesController.dialogIdToMaxReadId.get(dialogId, 0);
                 if (user.stories_max_id.live) {
@@ -576,7 +577,7 @@ public class StoriesUtilities {
                 return STATE_EMPTY;
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
             if (chat != null && chat.stories_max_id != null && chat.stories_max_id.max_id > 0 && !chat.stories_unavailable) {
                 int maxReadId = storiesController.dialogIdToMaxReadId.get(dialogId, 0);
                 if (chat.stories_max_id.live) {
@@ -1031,13 +1032,13 @@ public class StoriesUtilities {
         return ConnectionsManager.getInstance(UserConfig.selectedAccount).getCurrentTime() > storyItem.expire_date + 86400;
     }
 
-    public static void applyViewedUser(TL_stories.StoryItem storyItem, TLRPC.User currentUser) {
+    public static void applyViewedUser(TL_stories.StoryItem storyItem, TLGen_User currentUser) {
         if (currentUser == null) {
             return;
         }
         if (storyItem.dialogId == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId && !hasExpiredViews(storyItem)) {
             if (storyItem.views == null) {
-                storyItem.views = new TL_stories.TL_storyViews();
+                storyItem.views = new TLGen_StoryViews_storyViews();
             }
             if (storyItem.views.views_count == 0) {
                 storyItem.views.views_count = 1;
@@ -1099,7 +1100,7 @@ public class StoriesUtilities {
         }
     }
 
-    public static EnsureStoryFileLoadedObject ensureStoryFileLoaded(TL_stories.PeerStories stories, Runnable onDoneOrTimeout) {
+    public static EnsureStoryFileLoadedObject ensureStoryFileLoaded(TLGen_PeerStories stories, Runnable onDoneOrTimeout) {
         if (stories == null || stories.stories.isEmpty() || DialogObject.getPeerDialogId(stories.peer) == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId) {
             onDoneOrTimeout.run();
             return null;
@@ -1283,7 +1284,7 @@ public class StoriesUtilities {
         Runnable longPressRunnable;
         public View child;
 
-        public boolean isAvatarClickable(long dialogId, TLRPC.Chat chat, TLRPC.User user) {
+        public boolean isAvatarClickable(long dialogId, TLGen_Chat chat, TLGen_User user) {
             return false;
         }
 
@@ -1295,8 +1296,8 @@ public class StoriesUtilities {
             child = view;
             StoriesController storiesController = MessagesController.getInstance(UserConfig.selectedAccount).getStoriesController();
             if (event.getAction() == MotionEvent.ACTION_DOWN && originalAvatarRect.contains(event.getX(), event.getY())) {
-                TLRPC.User user = null;
-                TLRPC.Chat chat = null;
+                TLGen_User user = null;
+                TLGen_Chat chat = null;
                 if (dialogId > 0) {
                     user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
                 } else {
@@ -1400,14 +1401,14 @@ public class StoriesUtilities {
                     return;
                 }
                 if (dialogId > 0) {
-                    TLRPC.User user = messagesController.getUser(dialogId);
+                    TLGen_User user = messagesController.getUser(dialogId);
                     if (user != null && !user.stories_unavailable && user.stories_max_id != null && user.stories_max_id.max_id > 0) {
                         UserStoriesLoadOperation operation = new UserStoriesLoadOperation();
                         operation.load(dialogId, view, this);
                         return;
                     }
                 } else {
-                    TLRPC.Chat chat = messagesController.getChat(-dialogId);
+                    TLGen_Chat chat = messagesController.getChat(-dialogId);
                     if (chat != null && !chat.stories_unavailable && chat.stories_max_id != null && chat.stories_max_id.max_id > 0) {
                         UserStoriesLoadOperation operation = new UserStoriesLoadOperation();
                         operation.load(dialogId, view, this);
@@ -1470,16 +1471,16 @@ public class StoriesUtilities {
             storiesController.setLoading(dialogId, true);
             view.invalidate();
 
-            TL_stories.TL_stories_getPeerStories req = new TL_stories.TL_stories_getPeerStories();
+            TLMethod_stories_getPeerStories req = new TLMethod_stories_getPeerStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 boolean openned = false;
                 boolean finished = true;
                 if (response != null) {
-                    TL_stories.TL_stories_peerStories stories_userStories = (TL_stories.TL_stories_peerStories) response;
+                    TLGen_stories_PeerStories stories_userStories = (TLGen_stories_PeerStories) response;
                     MessagesController.getInstance(currentAccount).putUsers(stories_userStories.users, false);
                     MessagesController.getInstance(currentAccount).putChats(stories_userStories.chats, false);
-                    TL_stories.PeerStories stories = stories_userStories.stories;
+                    TLGen_PeerStories stories = stories_userStories.stories;
                     if (!stories.stories.isEmpty()) {
                         MessagesController.getInstance(currentAccount).getStoriesController().putStories(dialogId, stories);
                         finished = false;
@@ -1494,7 +1495,7 @@ public class StoriesUtilities {
                 }
                 if (!openned) {
                     if (dialogId > 0) {
-                        TLRPC.User user2 = messagesController.getUser(dialogId);
+                        TLGen_User user2 = messagesController.getUser(dialogId);
                         if (user2 != null) {
                             user2.stories_unavailable = true;
                             MessagesStorage.getInstance(currentAccount).putUsersAndChats(Collections.singletonList(user2), null, false, true);
@@ -1503,7 +1504,7 @@ public class StoriesUtilities {
                     }
 
                     if (dialogId < 0) {
-                        TLRPC.Chat chat = messagesController.getChat(-dialogId);
+                        TLGen_Chat chat = messagesController.getChat(-dialogId);
                         if (chat != null) {
                             chat.stories_unavailable = true;
                             MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, Collections.singletonList(chat), false, true);
@@ -1556,7 +1557,7 @@ public class StoriesUtilities {
             tools.paint.setStrokeCap(Paint.Cap.ROUND);
         }
 
-        public void setUser(TLRPC.User user, boolean animated) {
+        public void setUser(TLGen_User user, boolean animated) {
             int colorId = -1;
             if (user != null && user.profile_color != null) {
                 colorId = user.profile_color.color;
@@ -1564,7 +1565,7 @@ public class StoriesUtilities {
             setColorId(colorId, animated);
         }
 
-        public void setChat(TLRPC.Chat chat, boolean animated) {
+        public void setChat(TLGen_Chat chat, boolean animated) {
             int colorId = -1;
             if (chat != null && chat.profile_color != null) {
                 colorId = chat.profile_color.color;

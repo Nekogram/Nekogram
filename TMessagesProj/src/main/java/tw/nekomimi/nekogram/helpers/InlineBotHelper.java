@@ -6,7 +6,10 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_BotInlineResult;
+import org.telegram.tlgen.TLGen_InputPeer_inputPeerEmpty;
+import org.telegram.tlgen.TLGen_messages_BotResults;
+import org.telegram.tlgen.TLMethod_messages_getInlineBotResults;
 
 import java.util.ArrayList;
 import java.util.function.BiConsumer;
@@ -36,11 +39,11 @@ public class InlineBotHelper extends BaseController {
         return localInstance;
     }
 
-    public void query(UserHelper.BotInfo botInfo, String query, Utilities.Callback2<ArrayList<TLRPC.BotInlineResult>, String> callback) {
+    public void query(UserHelper.BotInfo botInfo, String query, Utilities.Callback2<ArrayList<TLGen_BotInlineResult>, String> callback) {
         query(botInfo, query, true, true, callback);
     }
 
-    public void query(UserHelper.BotInfo botInfo, String query, boolean searchUser, boolean cache, Utilities.Callback2<ArrayList<TLRPC.BotInlineResult>, String> callback) {
+    public void query(UserHelper.BotInfo botInfo, String query, boolean searchUser, boolean cache, Utilities.Callback2<ArrayList<TLGen_BotInlineResult>, String> callback) {
         if (botInfo == null) {
             AndroidUtilities.runOnUIThread(() -> callback.run(null, "EMPTY_BOT_INFO"));
             return;
@@ -57,14 +60,14 @@ public class InlineBotHelper extends BaseController {
 
         var key = "inline_" + query + "_" + botInfo.getId();
         RequestDelegate requestDelegate = (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (cache && (!(response instanceof TLRPC.messages_BotResults) || ((TLRPC.messages_BotResults) response).results.isEmpty())) {
+            if (cache && (!(response instanceof TLGen_messages_BotResults) || ((TLGen_messages_BotResults) response).results.isEmpty())) {
                 query(botInfo, query, searchUser, false, callback);
                 return;
             }
 
             if (error != null) {
                 callback.run(null, error.text);
-            } else if (response instanceof TLRPC.messages_BotResults res) {
+            } else if (response instanceof TLGen_messages_BotResults res) {
                 if (!cache && res.cache_time != 0) {
                     getMessagesStorage().saveBotCache(key, res);
                 }
@@ -77,11 +80,11 @@ public class InlineBotHelper extends BaseController {
         if (cache) {
             getMessagesStorage().getBotCache(key, requestDelegate);
         } else {
-            TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+            TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
             req.query = query;
             req.bot = getMessagesController().getInputUser(bot);
             req.offset = "";
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
             getConnectionsManager().sendRequest(req, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors);
         }
     }

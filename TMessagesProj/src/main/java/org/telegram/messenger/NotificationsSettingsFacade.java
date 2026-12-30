@@ -7,7 +7,7 @@ import static org.telegram.messenger.NotificationsController.TYPE_REACTIONS_STOR
 import android.content.SharedPreferences;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.NotificationsSoundActivity;
 
 public class NotificationsSettingsFacade {
@@ -91,7 +91,7 @@ public class NotificationsSettingsFacade {
         return MessagesController.getNotificationsSettings(currentAccount);
     }
 
-    public void applyDialogNotificationsSettings(long dialogId, long topicId, TLRPC.PeerNotifySettings notify_settings) {
+    public void applyDialogNotificationsSettings(long dialogId, long topicId, TLGen_PeerNotifySettings notify_settings) {
         if (notify_settings == null) {
             return;
         }
@@ -117,7 +117,7 @@ public class NotificationsSettingsFacade {
                 editor.remove(PROPERTY_STORIES_NOTIFY + key);
             }
 
-            TLRPC.Dialog dialog = null;
+            TLGen_Dialog dialog = null;
             if (topicId == 0) {
                 dialog = messagesController.dialogs_dict.get(dialogId);
             }
@@ -185,7 +185,7 @@ public class NotificationsSettingsFacade {
         });
     }
 
-    public void applySoundSettings(TLRPC.NotificationSound settings, SharedPreferences.Editor editor, long dialogId, long topicId, int globalType, boolean serverUpdate) {
+    public void applySoundSettings(TLGen_NotificationSound settings, SharedPreferences.Editor editor, long dialogId, long topicId, int globalType, boolean serverUpdate) {
         if (settings == null) {
             return;
         }
@@ -221,16 +221,16 @@ public class NotificationsSettingsFacade {
             }
         }
 
-        if (settings instanceof TLRPC.TL_notificationSoundLocal) {
-            TLRPC.TL_notificationSoundLocal localSound = (TLRPC.TL_notificationSoundLocal) settings;
+        if (settings instanceof TLGen_NotificationSound_notificationSoundLocal) {
+            TLGen_NotificationSound_notificationSoundLocal localSound = (TLGen_NotificationSound_notificationSoundLocal) settings;
             if ("Default".equalsIgnoreCase(localSound.data)) {
-                settings = new TLRPC.TL_notificationSoundDefault();
+                settings = new TLGen_NotificationSound_notificationSoundDefault();
             } else if ("NoSound".equalsIgnoreCase(localSound.data)) {
-                settings = new TLRPC.TL_notificationSoundNone();
+                settings = new TLGen_NotificationSound_notificationSoundNone();
             } else {
                 String path = NotificationsSoundActivity.findRingtonePathByName(localSound.title);
                 if (path == null) {
-//                    settings = new TLRPC.TL_notificationSoundDefault();
+//                    settings = new TLGen_NotificationSound_notificationSoundDefault();
                     return;
                 } else {
                     localSound.data = path;
@@ -238,21 +238,21 @@ public class NotificationsSettingsFacade {
             }
         }
 
-        if (settings instanceof TLRPC.TL_notificationSoundDefault) {
+        if (settings instanceof TLGen_NotificationSound_notificationSoundDefault) {
             editor.putString(soundPref, "Default");
             editor.putString(soundPathPref, "Default");
             editor.remove(soundDocPref);
-        } else if (settings instanceof TLRPC.TL_notificationSoundNone) {
+        } else if (settings instanceof TLGen_NotificationSound_notificationSoundNone) {
             editor.putString(soundPref, "NoSound");
             editor.putString(soundPathPref, "NoSound");
             editor.remove(soundDocPref);
-        } else if (settings instanceof TLRPC.TL_notificationSoundLocal) {
-            TLRPC.TL_notificationSoundLocal localSound = (TLRPC.TL_notificationSoundLocal) settings;
+        } else if (settings instanceof TLGen_NotificationSound_notificationSoundLocal) {
+            TLGen_NotificationSound_notificationSoundLocal localSound = (TLGen_NotificationSound_notificationSoundLocal) settings;
             editor.putString(soundPref, localSound.title);
             editor.putString(soundPathPref, localSound.data);
             editor.remove(soundDocPref);
-        } else if (settings instanceof TLRPC.TL_notificationSoundRingtone) {
-            TLRPC.TL_notificationSoundRingtone soundRingtone = (TLRPC.TL_notificationSoundRingtone) settings;
+        } else if (settings instanceof TLGen_NotificationSound_notificationSoundRingtone) {
+            TLGen_NotificationSound_notificationSoundRingtone soundRingtone = (TLGen_NotificationSound_notificationSoundRingtone) settings;
             editor.putLong(soundDocPref, soundRingtone.id);
             MediaDataController.getInstance(currentAccount).checkRingtones(true);
             if (serverUpdate && dialogId != 0) {
@@ -262,7 +262,7 @@ public class NotificationsSettingsFacade {
         }
     }
 
-    public void setSettingsForDialog(SharedPreferences.Editor editor, TLRPC.Dialog dialog, TLRPC.PeerNotifySettings notify_settings) {
+    public void setSettingsForDialog(SharedPreferences.Editor editor, TLGen_Dialog dialog, TLGen_PeerNotifySettings notify_settings) {
         long dialogId = MessageObject.getPeerId(dialog.peer);
 
         if ((dialog.notify_settings.flags & 2) != 0) {

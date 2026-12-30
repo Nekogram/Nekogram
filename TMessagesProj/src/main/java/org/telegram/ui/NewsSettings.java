@@ -16,7 +16,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -103,7 +103,7 @@ public class NewsSettings {
     }
 
     /** A server answer: it replaces the cache. Any thread. */
-    public static void apply(int account, TL_feed.FeedSettings settings) {
+    public static void apply(int account, TLGen_FeedSettings settings) {
         if (settings == null) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             AndroidUtilities.runOnUIThread(() -> apply(account, settings));
@@ -134,9 +134,9 @@ public class NewsSettings {
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newsSettingsUpdated);
     }
 
-    public static TL_feed.FeedSettings settingsOf(TL_feed.FeedMessages response) {
-        if (response instanceof TL_feed.TL_feedMessages) return ((TL_feed.TL_feedMessages) response).settings;
-        if (response instanceof TL_feed.TL_feedMessagesNotModified) return ((TL_feed.TL_feedMessagesNotModified) response).settings;
+    public static TLGen_FeedSettings settingsOf(TLGen_feed_FeedMessages response) {
+        if (response instanceof TLGen_feed_FeedMessages_feedMessages) return ((TLGen_feed_FeedMessages_feedMessages) response).settings;
+        if (response instanceof TLGen_feed_FeedMessages_feedMessagesNotModified) return ((TLGen_feed_FeedMessages_feedMessagesNotModified) response).settings;
         return null;
     }
 
@@ -144,36 +144,42 @@ public class NewsSettings {
 
     /** News opens: the full settings from the server. */
     public static void load(int account) {
-        ConnectionsManager.getInstance(account).sendRequest(new TL_feed.TL_feed_getSettings(), (response, error) -> {
-            if (response instanceof TL_feed.FeedSettings) apply(account, (TL_feed.FeedSettings) response);
+        ConnectionsManager.getInstance(account).sendRequest(new TLMethod_feed_getSettings(), (response, error) -> {
+            if (response instanceof TLGen_FeedSettings) apply(account, (TLGen_FeedSettings) response);
         });
     }
 
-    /** Saves Added's sources as cached (a one-post feed.getFeed carries them); done gets whether the server took them. */
+    /**
+     * Saves Added's sources as cached (a one-post feed.getFeed carries them); done gets whether the server took them.
+     * filter_ids is always sent: without it the server keeps the saved folders, an empty one means every channel.
+     */
     public static void saveSources(int account, Utilities.Callback<Boolean> done) {
         NewsSettings s = get(account);
-        TL_feed.TL_feed_getFeed req = new TL_feed.TL_feed_getFeed();
+        TLMethod_feed_getFeed req = new TLMethod_feed_getFeed();
         req.filter_id = 0;
         req.limit = 1;
-        req.settings = new TL_feed.FeedSourcesSettings();
+        req.settings = new TLGen_FeedSourcesSettings();
         req.settings.exclude_archive = !s.includeArchive;
         req.settings.filter_ids = new ArrayList<>(s.folders);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            TL_feed.FeedSettings settings = response instanceof TL_feed.FeedMessages ? settingsOf((TL_feed.FeedMessages) response) : null;
+            TLGen_FeedSettings settings = response instanceof TLGen_feed_FeedMessages ? settingsOf((TLGen_feed_FeedMessages) response) : null;
             apply(account, settings);
             if (done != null) done.run(settings != null);
         }));
     }
 
-    /** Saves For you's translation as cached: the target while it is on, and the Don't translate list. */
+    /**
+     * Saves For you's translation as cached: the target while it is on (no target turns the translation off), and the
+     * Don't translate list (without it the server keeps the saved one, an empty one clears it).
+     */
     public static void saveForYou(int account, Utilities.Callback<Boolean> done) {
         NewsSettings s = get(account);
-        TL_feed.TL_feed_setForYouSettings req = new TL_feed.TL_feed_setForYouSettings();
+        TLMethod_feed_setForYouSettings req = new TLMethod_feed_setForYouSettings();
         if (s.translateEnabled) req.translate_to_lang = NewsTranslator.target(account);
         req.do_not_translate_langs = s.skipped == null ? new ArrayList<>() : new ArrayList<>(s.skipped);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            boolean ok = response instanceof TL_feed.FeedSettings;
-            if (ok) apply(account, (TL_feed.FeedSettings) response);
+            boolean ok = response instanceof TLGen_FeedSettings;
+            if (ok) apply(account, (TLGen_FeedSettings) response);
             if (done != null) done.run(ok);
         }));
     }
@@ -184,10 +190,10 @@ public class NewsSettings {
         if (s.openAdded == added) return;
         s.openAdded = added;
         s.write(account);
-        TL_feed.TL_feed_setSelectedTab req = new TL_feed.TL_feed_setSelectedTab();
+        TLMethod_feed_setSelectedTab req = new TLMethod_feed_setSelectedTab();
         req.open_added = added;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (response instanceof TL_feed.FeedSettings) apply(account, (TL_feed.FeedSettings) response);
+            if (response instanceof TLGen_FeedSettings) apply(account, (TLGen_FeedSettings) response);
         });
     }
 
@@ -198,12 +204,15 @@ public class NewsSettings {
         MessagesController controller = MessagesController.getInstance(account);
         if (controller.getChat(chatId) == null) {
             // after a restart the channel may only be in the local database
-            TLRPC.Chat chat = org.telegram.messenger.MessagesStorage.getInstance(account).getChatSync(chatId);
+            TLGen_Chat chat = org.telegram.messenger.MessagesStorage.getInstance(account).getChatSync(chatId);
             if (chat != null) controller.putChat(chat, true);
         }
-        TLRPC.InputChannel channel = controller.getInputChannel(chatId);
-        if (channel == null || channel instanceof TLRPC.TL_inputChannelEmpty) return;
-        TL_feed.TL_feed_setChannelHidden req = new TL_feed.TL_feed_setChannelHidden();
+        TLGen_InputChannel channel = controller.getInputChannel(chatId);
+        if (channel == null || channel instanceof TLGen_InputChannel_inputChannelEmpty) {
+            if (done != null) done.run(null);
+            return;
+        }
+        TLMethod_feed_setChannelHidden req = new TLMethod_feed_setChannelHidden();
         req.channel = channel;
         req.hidden = hide;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -248,11 +257,11 @@ public class NewsSettings {
     public static int countArchivedChannels(int account) {
         MessagesController controller = MessagesController.getInstance(account);
         int count = 0;
-        ArrayList<TLRPC.Dialog> dialogs = controller.getDialogs(1);
+        ArrayList<TLGen_Dialog> dialogs = controller.getDialogs(1);
         if (dialogs == null) return 0;
-        for (TLRPC.Dialog dialog : dialogs) {
+        for (TLGen_Dialog dialog : dialogs) {
             if (dialog == null || dialog.id >= 0) continue;
-            TLRPC.Chat chat = controller.getChat(-dialog.id);
+            TLGen_Chat chat = controller.getChat(-dialog.id);
             if (ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isNotInChat(chat)) count++;
         }
         return count;
@@ -276,12 +285,12 @@ public class NewsSettings {
         MessagesController controller = MessagesController.getInstance(account);
         AccountInstance instance = AccountInstance.getInstance(account);
         ArrayList<MessagesController.DialogFilter> result = new ArrayList<>();
-        ArrayList<TLRPC.Dialog> all = new ArrayList<>(controller.getAllDialogs());
+        ArrayList<TLGen_Dialog> all = new ArrayList<>(controller.getAllDialogs());
         for (MessagesController.DialogFilter filter : controller.getDialogFilters()) {
             if (!isSourceFolder(filter)) continue;
-            for (TLRPC.Dialog dialog : all) {
+            for (TLGen_Dialog dialog : all) {
                 if (dialog == null || dialog.id >= 0) continue;
-                TLRPC.Chat chat = controller.getChat(-dialog.id);
+                TLGen_Chat chat = controller.getChat(-dialog.id);
                 if (!ChatObject.isChannelAndNotMegaGroup(chat)) continue;
                 if (filter.includesDialog(instance, dialog.id, dialog, true)) {
                     result.add(filter);
@@ -299,9 +308,9 @@ public class NewsSettings {
      */
     public static boolean isExcludedFromAdded(int account, long dialogId) {
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.Chat chat = controller.getChat(-dialogId);
+        TLGen_Chat chat = controller.getChat(-dialogId);
         if (chat == null || chat.in_news) return false;
-        TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+        TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
         if (dialog == null) return false;
         if (dialog.folder_id == 1 && !includesArchive(account)) return true;
         HashSet<Integer> shown = get(account).folders;
@@ -407,11 +416,11 @@ public class NewsSettings {
     // MARK: interests
 
     /** the last feed.getInterestCategories answer, with the selection as last saved; null: none yet */
-    private TL_feed.TL_interestCategories interests;
+    private TLGen_feed_InterestCategories_interestCategories interests;
     private boolean interestsRead;
 
     /** The cached interests (the topics and the selected ones), shown until the server answers; null: none cached. */
-    public static TL_feed.TL_interestCategories getInterests(int account) {
+    public static TLGen_feed_InterestCategories_interestCategories getInterests(int account) {
         NewsSettings s = get(account);
         if (!s.interestsRead) {
             s.interestsRead = true;
@@ -419,8 +428,8 @@ public class NewsSettings {
             if (value != null) {
                 try {
                     SerializedData data = new SerializedData(Base64.decode(value, Base64.DEFAULT));
-                    TL_feed.InterestCategories cached = TL_feed.InterestCategories.TLdeserialize(data, data.readInt32(false), false);
-                    if (cached instanceof TL_feed.TL_interestCategories) s.interests = (TL_feed.TL_interestCategories) cached;
+                    TLGen_feed_InterestCategories cached = TLGen_feed_InterestCategories.TLdeserialize(data, data.readInt32(false), false);
+                    if (cached instanceof TLGen_feed_InterestCategories_interestCategories) s.interests = (TLGen_feed_InterestCategories_interestCategories) cached;
                     data.cleanup();
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -431,7 +440,7 @@ public class NewsSettings {
     }
 
     /** A feed.getInterestCategories answer: it replaces the cache. */
-    public static void setInterests(int account, TL_feed.TL_interestCategories interests) {
+    public static void setInterests(int account, TLGen_feed_InterestCategories_interestCategories interests) {
         if (interests == null) return;
         NewsSettings s = get(account);
         s.interestsRead = true;
@@ -441,7 +450,7 @@ public class NewsSettings {
 
     /** The server took a new selection (feed.setInterestCategories): the cached one follows. */
     public static void setSelectedInterests(int account, List<Integer> selected) {
-        TL_feed.TL_interestCategories cached = getInterests(account);
+        TLGen_feed_InterestCategories_interestCategories cached = getInterests(account);
         if (cached == null) return;
         cached.selected = new ArrayList<>(selected);
         get(account).writeInterests(account);
@@ -457,11 +466,11 @@ public class NewsSettings {
     /** AI first, then an order that wraps into three balanced rows; unknown topics after them. */
     private static final String[] INTEREST_ORDER = {"ai", "psychology", "politics", "crypto", "biotech", "games", "sport", "health", "inspiration"};
 
-    public static ArrayList<TL_feed.InterestCategory> orderInterests(List<TL_feed.InterestCategory> categories) {
-        ArrayList<TL_feed.InterestCategory> ordered = new ArrayList<>(), rest = new ArrayList<>(categories);
+    public static ArrayList<TLGen_feed_InterestCategory> orderInterests(List<TLGen_feed_InterestCategory> categories) {
+        ArrayList<TLGen_feed_InterestCategory> ordered = new ArrayList<>(), rest = new ArrayList<>(categories);
         for (String name : INTEREST_ORDER) {
             for (int i = 0; i < rest.size(); i++) {
-                TL_feed.InterestCategory category = rest.get(i);
+                TLGen_feed_InterestCategory category = rest.get(i);
                 if (category.title != null && category.title.trim().equalsIgnoreCase(name)) {
                     ordered.add(category);
                     rest.remove(i);

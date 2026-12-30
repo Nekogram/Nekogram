@@ -32,7 +32,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -210,10 +210,10 @@ public class LiveCaptionsView extends LinearLayout {
         void setPeer(int currentAccount, long peerId) {
             final TLObject userOrChat = MessagesController.getInstance(currentAccount).getUserOrChat(peerId);
             String name;
-            if (userOrChat instanceof TLRPC.User) {
-                name = UserObject.getFirstName((TLRPC.User) userOrChat);
-            } else if (userOrChat instanceof TLRPC.Chat) {
-                name = ((TLRPC.Chat) userOrChat).title;
+            if (userOrChat instanceof TLGen_User) {
+                name = UserObject.getFirstName((TLGen_User) userOrChat);
+            } else if (userOrChat instanceof TLGen_Chat) {
+                name = ((TLGen_Chat) userOrChat).title;
             } else {
                 name = "";
             }

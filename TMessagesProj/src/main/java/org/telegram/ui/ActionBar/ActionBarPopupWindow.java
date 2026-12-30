@@ -159,7 +159,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
             super(context);
-            this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+            this.resourcesProvider = resourcesProvider;
 
             if (resId != 0) {
                 backgroundDrawable = getResources().getDrawable(resId).mutate();

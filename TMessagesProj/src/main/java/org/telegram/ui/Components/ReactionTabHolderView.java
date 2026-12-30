@@ -28,6 +28,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
@@ -135,7 +136,7 @@ public class ReactionTabHolderView extends FrameLayout implements Theme.Colorabl
         ReactionsLayoutInBubble.VisibleReaction counterReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(counter.reaction);
         reaction = counterReaction;
         if (reaction.emojicon != null) {
-            for (TLRPC.TL_availableReaction r : MediaDataController.getInstance(currentAccount).getReactionsList()) {
+            for (TLGen_AvailableReaction r : MediaDataController.getInstance(currentAccount).getReactionsList()) {
                 if (r.reaction.equals(reaction.emojicon)) {
                     SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
                     reactView.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", "webp", svgThumb, r);

@@ -46,6 +46,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -83,7 +84,7 @@ public class VideoAds {
     private BulletinFactory bulletinFactory;
 
     private int start_delay, between_delay;
-    private final ArrayList<TLRPC.TL_sponsoredMessage> ads = new ArrayList<>();
+    private final ArrayList<TLGen_SponsoredMessage> ads = new ArrayList<>();
     private long lastTime = 0;
     private boolean first = true;
     private long currentBulletinPassedTime;
@@ -114,7 +115,7 @@ public class VideoAds {
     private static class VideoAdsCache {
         final int msgId;
         int startDelay, betweenDelay;
-        final ArrayList<TLRPC.TL_sponsoredMessage> ads = new ArrayList<>();
+        final ArrayList<TLGen_SponsoredMessage> ads = new ArrayList<>();
         long loadTime;
         boolean loaded;
 
@@ -202,15 +203,15 @@ public static VideoAds make(
 
         loading = true;
 
-        TLRPC.TL_messages_getSponsoredMessages req = new TLRPC.TL_messages_getSponsoredMessages();
+        TLMethod_messages_getSponsoredMessages req = new TLMethod_messages_getSponsoredMessages();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.flags |= 1;
         req.msg_id = msg_id;
         requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!loading) return;
 
-            if (res instanceof TLRPC.TL_messages_sponsoredMessages) {
-                final TLRPC.TL_messages_sponsoredMessages r = (TLRPC.TL_messages_sponsoredMessages) res;
+            if (res instanceof TLGen_messages_SponsoredMessages_sponsoredMessages) {
+                final TLGen_messages_SponsoredMessages_sponsoredMessages r = (TLGen_messages_SponsoredMessages_sponsoredMessages) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                 ads.addAll(r.messages);
@@ -266,7 +267,7 @@ public static VideoAds make(
 
     private void show() {
         if (ads.isEmpty()) return;
-        final TLRPC.TL_sponsoredMessage ad = ads.get(0);
+        final TLGen_SponsoredMessage ad = ads.get(0);
         final long showTime = System.currentTimeMillis() - currentBulletinPassedTime;
         bulletinShowTime = showTime;
 
@@ -574,7 +575,7 @@ public static VideoAds make(
         if (bulletin != null) {
             currentBulletinPassedTime = System.currentTimeMillis() - bulletinShowTime;
             if (!ads.isEmpty()) {
-                final TLRPC.TL_sponsoredMessage ad = ads.get(0);
+                final TLGen_SponsoredMessage ad = ads.get(0);
                 if (currentBulletinPassedTime > ad.min_display_duration * 1000L) {
                     currentBulletinPassedTime = 0;
                     ads.remove(0);
@@ -870,18 +871,18 @@ public static VideoAds make(
         }
     }
 
-    public void logSponsoredShown(TLRPC.TL_sponsoredMessage ad) {
+    public void logSponsoredShown(TLGen_SponsoredMessage ad) {
         if (ad == null) return;
-        final TLRPC.TL_messages_viewSponsoredMessage req = new TLRPC.TL_messages_viewSponsoredMessage();
+        final TLMethod_messages_viewSponsoredMessage req = new TLMethod_messages_viewSponsoredMessage();
         req.random_id = ad.random_id;
         if (!BuildVars.DEBUG_PRIVATE_VERSION) {
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
         }
     }
 
-    public void logSponsoredClicked(TLRPC.TL_sponsoredMessage ad) {
+    public void logSponsoredClicked(TLGen_SponsoredMessage ad) {
         if (ad == null) return;
-        final TLRPC.TL_messages_clickSponsoredMessage req = new TLRPC.TL_messages_clickSponsoredMessage();
+        final TLMethod_messages_clickSponsoredMessage req = new TLMethod_messages_clickSponsoredMessage();
         req.random_id = ad.random_id;
         req.media = false;
         req.fullscreen = false;

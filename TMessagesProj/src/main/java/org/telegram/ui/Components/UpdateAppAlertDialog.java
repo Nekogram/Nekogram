@@ -33,6 +33,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.spoilers.SpoilersTextView;
@@ -40,7 +41,7 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 public class UpdateAppAlertDialog extends BottomSheet {
 
-    private TLRPC.TL_help_appUpdate appUpdate;
+    private TLGen_help_AppUpdate_appUpdate appUpdate;
     private int accountNum;
     private RadialProgress radialProgress;
     private FrameLayout radialProgressView;
@@ -139,7 +140,7 @@ public class UpdateAppAlertDialog extends BottomSheet {
         }
     }
 
-    public UpdateAppAlertDialog(Context context, TLRPC.TL_help_appUpdate update, int account) {
+    public UpdateAppAlertDialog(Context context, TLGen_help_AppUpdate_appUpdate update, int account) {
         super(context, false);
         appUpdate = update;
         accountNum = account;

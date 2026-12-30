@@ -25,7 +25,7 @@ abstract class GenerateSchemeTestsTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val schemeDir: DirectoryProperty
 
-    /** Java sources of the hand-written TL classes. */
+    /** Java sources of the TL classes: the hand-written ones and the ones that tlgen generates. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val tgnetSources: ConfigurableFileCollection

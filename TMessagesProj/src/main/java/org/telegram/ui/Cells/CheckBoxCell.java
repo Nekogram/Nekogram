@@ -40,7 +40,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -420,12 +420,12 @@ public class CheckBoxCell extends FrameLayout {
         avatarDrawable.setInfo(userOrChat);
         avatarImageView.setForUserOrChat(userOrChat, avatarDrawable);
         CharSequence name;
-        if (userOrChat instanceof TLRPC.User) {
-            name = UserObject.getUserName((TLRPC.User) userOrChat);
+        if (userOrChat instanceof TLGen_User) {
+            name = UserObject.getUserName((TLGen_User) userOrChat);
         } else {
             name = ContactsController.formatName(userOrChat);
         }
-        if (userOrChat instanceof TLRPC.User && ((TLRPC.User) userOrChat).id == MessagesController.getInstance(UserConfig.selectedAccount).telegramAntispamUserId) {
+        if (userOrChat instanceof TLGen_User && ((TLGen_User) userOrChat).id == MessagesController.getInstance(UserConfig.selectedAccount).telegramAntispamUserId) {
             name = LocaleController.getString(R.string.ChannelAntiSpamUser);
         }
         if (textAnimated) {

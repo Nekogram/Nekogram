@@ -18,7 +18,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AvatarsDrawable;
@@ -59,16 +59,16 @@ class ChatMessagePhoneCall {
         String time = LocaleController.getInstance().getFormatterDay().format((long) (messageObject.messageOwner.date) * 1000);
         final boolean isMissed, isBusy, video;
         final int duration;
-        final ArrayList<TLRPC.Peer> other_participants;
-        if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
-            final TLRPC.TL_messageActionPhoneCall call = (TLRPC.TL_messageActionPhoneCall) messageObject.messageOwner.action;
-            isMissed = call.reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed;
-            isBusy = call.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy;
+        final ArrayList<TLGen_Peer> other_participants;
+        if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
+            final TLGen_MessageAction_messageActionPhoneCall call = (TLGen_MessageAction_messageActionPhoneCall) messageObject.messageOwner.action;
+            isMissed = call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed;
+            isBusy = call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy;
             video = call.video;
             duration = call.duration;
             other_participants = null;
-        } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
-            final TLRPC.TL_messageActionConferenceCall call = (TLRPC.TL_messageActionConferenceCall) messageObject.messageOwner.action;
+        } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
+            final TLGen_MessageAction_messageActionConferenceCall call = (TLGen_MessageAction_messageActionConferenceCall) messageObject.messageOwner.action;
             isMissed = call.missed;
             isBusy = !call.active;
             video = call.video;
@@ -176,8 +176,8 @@ class ChatMessagePhoneCall {
                 phone = cell.getThemedDrawable(cell.isDrawSelectionBackground() ? Theme.key_drawable_msgOutCallAudioSelected : Theme.key_drawable_msgOutCallAudio);
             }
         } else {
-            TLRPC.PhoneCallDiscardReason reason = cell.currentMessageObject.messageOwner.action.reason;
-            if (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) {
+            TLGen_PhoneCallDiscardReason reason = cell.currentMessageObject.messageOwner.action.reason;
+            if (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed || reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy) {
                 icon = Theme.chat_msgCallDownRedDrawable;
             } else {
                 icon = Theme.chat_msgCallDownGreenDrawable;
@@ -250,7 +250,7 @@ class ChatMessagePhoneCall {
 
     static String getCallMessageText(MessageObject messageObject, boolean isMissed, boolean isBusy, boolean video) {
         String text;
-        if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
+        if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
             if (messageObject.isOutOwner()) {
                 text = getString(R.string.ConferenceCallOutgoing);
             } else if (isMissed) {

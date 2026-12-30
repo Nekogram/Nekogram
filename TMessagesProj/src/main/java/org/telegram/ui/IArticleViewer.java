@@ -7,8 +7,8 @@ import androidx.collection.LongSparseArray;
 
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.video.VideoPlayerHolderBase;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -55,7 +55,7 @@ public abstract class IArticleViewer {
     public boolean drawBlockSelection;
     public void handleLinkClick(ArticleViewer.WebpageAdapter adapter, TextPaintUrlSpan span) {}
 
-    public TLRPC.Chat loadedChannel;
+    public TLGen_Chat loadedChannel;
     public boolean loadingChannel;
     public View loadingLinkView;
     public TextPaintUrlSpan loadingLink;

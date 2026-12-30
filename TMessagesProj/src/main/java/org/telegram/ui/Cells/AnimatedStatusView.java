@@ -16,6 +16,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.Reactions.AnimatedEmojiEffect;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
@@ -125,7 +126,7 @@ public class AnimatedStatusView extends View {
         }
 
         TLRPC.Document document = null;
-        TLRPC.TL_availableReaction r = null;
+        TLGen_AvailableReaction r = null;
         if (react.emojicon != null) {
             r = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(react.emojicon);
         }

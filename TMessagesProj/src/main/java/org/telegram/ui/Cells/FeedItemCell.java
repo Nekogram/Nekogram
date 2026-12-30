@@ -38,6 +38,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.SharedConfig;
@@ -54,12 +55,14 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.NewsTranslator;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ItemOptions;
@@ -114,6 +117,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
     private final BackupImageView avatar;
+    /** the channel's third-party verification icon, before its name as in the chat list */
+    private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable botVerification;
     private final GalleryImage[] thumbnails = new GalleryImage[3];
     // [NEWS-MORPH] Each thumbnail's time: the compact row shows it beside one or two pictures, and it rides its
     // thumbnail into the gallery, handing over to the gallery's own as the picture lands.
@@ -191,7 +196,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         title.setTypeface(AndroidUtilities.bold());
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setCompoundDrawablePadding(dp(3));
         addView(title);
+        botVerification = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(title, dp(16));
+        botVerification.setBounds(0, 0, dp(16), dp(16));
         date = text(context, 13, Theme.key_chats_date);
         date.setSingleLine(true);
         addView(date);
@@ -687,17 +695,26 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         AvatarDrawable drawable = new AvatarDrawable();
         String name = "";
         int colorId = 0;
-        if (peer instanceof TLRPC.Chat) {
-            drawable.setInfo((TLRPC.Chat) peer);
-            name = ((TLRPC.Chat) peer).title;
-            colorId = ChatObject.getColorId((TLRPC.Chat) peer);
-        } else if (peer instanceof TLRPC.User) {
-            drawable.setInfo((TLRPC.User) peer);
-            name = UserObject.getUserName((TLRPC.User) peer);
-            colorId = UserObject.getColorId((TLRPC.User) peer);
+        if (peer instanceof TLGen_Chat) {
+            drawable.setInfo((TLGen_Chat) peer);
+            name = ((TLGen_Chat) peer).title;
+            colorId = ChatObject.getColorId((TLGen_Chat) peer);
+        } else if (peer instanceof TLGen_User) {
+            drawable.setInfo((TLGen_User) peer);
+            name = UserObject.getUserName((TLGen_User) peer);
+            colorId = UserObject.getColorId((TLGen_User) peer);
         }
         nameColor = nameColor(colorId);
         avatar.setForUserOrChat(peer, drawable);
+        final long botVerificationIcon = DialogObject.getBotVerificationIcon(peer);
+        if (botVerificationIcon != 0) {
+            botVerification.set(botVerificationIcon, false);
+            botVerification.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+            title.setCompoundDrawables(botVerification, null, null, null);
+        } else {
+            botVerification.set((Drawable) null, false);
+            title.setCompoundDrawables(null, null, null, null);
+        }
         ArrayList<String> highlighted = message.highlightedWords;
         CharSequence titleText = name;
         if (highlighted != null && !highlighted.isEmpty()) {
@@ -880,7 +897,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private static CharSequence translatedFromText(String code, String name) {
         if (name == null) return LocaleController.getString(R.string.NewsTranslated);
         final boolean[] genitive = new boolean[1];
-        final String inGenitive = TranslateAlert2.appLanguageName(code, null, genitive);
+        final String inGenitive = TranslateAlert2.languageName(code, null, genitive);
         if (genitive[0] && inGenitive != null) return LocaleController.formatString(R.string.NewsTranslatedFrom, inGenitive);
         return LocaleController.formatString(R.string.NewsTranslatedFromOther, name);
     }
@@ -888,7 +905,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     /** The language's name, or null for one no detector named. */
     private static String languageName(String code) {
         if (code == null || NewsTranslator.UNKNOWN.equals(code)) return null;
-        String name = TranslateAlert2.appLanguageName(code);
+        String name = TranslateAlert2.languageName(code);
         return name == null ? null : TranslateAlert2.capitalFirst(name);
     }
 
@@ -1259,7 +1276,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             duration.setText(text);
             duration.setVisibility(TextUtils.isEmpty(text) ? GONE : VISIBLE);
             // A video that plays in the gallery wears no play button; one that doesn't (autoplay off, not loadable) does.
-            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !canAutoplay(media.get(i)));
+            final boolean auto = visible && canAutoplay(media.get(i));
+            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !auto);
+            ((GalleryImage) image).setAutoplayMessage(currentAccount, auto ? media.get(i) : null);
         }
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
     }
@@ -1269,6 +1288,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     /** A gallery picture; a video that doesn't play in place wears the chat's play button (it opens the viewer). */
     private static class GalleryImage extends BackupImageView {
         private boolean video;
+        private int account;
+        private MessageObject autoplayMessage;
         // [NEWS-MORPH] 0 hides the button, 1 draws it whole: a thumbnail grows it on its way into the gallery.
         private float playProgress = 1f;
         private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1288,6 +1309,16 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
 
+        void setAutoplayMessage(int account, MessageObject message) {
+            this.account = account;
+            if (this.autoplayMessage != message) {
+                this.autoplayMessage = message;
+                if (message == null) {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+                }
+            }
+        }
+
         void setPlayProgress(float progress) {
             if (playProgress != progress) {
                 playProgress = progress;
@@ -1295,8 +1326,23 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
 
+        @Override protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            if (!video && autoplayMessage != null && !org.telegram.ui.PhotoViewer.isPlayingMessage(autoplayMessage)) {
+                final org.telegram.ui.Components.AnimatedFileDrawable animation = getImageReceiver().getAnimation();
+                if (animation != null) {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.draw(this, canvas, account, autoplayMessage, animation, getImageReceiver(), 34);
+                } else {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+                }
+            } else {
+                org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+            }
             if (!video || playProgress <= 0f) return;
             final int cx = getWidth() / 2, cy = getHeight() / 2, r = dp(22);
             final float scale = lerp(.5f, 1f, playProgress);
@@ -1463,12 +1509,14 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         // [NEWS-TRANSLATE] a cached row back on screen: a translation that came meanwhile shows at once
         updateTranslation(false);
         if (galleryLoaded) tickVideos();
+        botVerification.attach();
     }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         cancelSwap();
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
+        botVerification.detach();
     }
 
     /**
@@ -1514,7 +1562,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             ImageReceiver receiver = galleryImages.get(i).getImageReceiver();
             receiver.setAllowStartAnimation(play);
             if (play) receiver.startAnimation();
-            else receiver.stopAnimation();
+            else {
+                receiver.stopAnimation();
+                org.telegram.ui.Components.ChatAutoplayCaptions.unbind(galleryImages.get(i));
+            }
         }
         tickVideos();
     }

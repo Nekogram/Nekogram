@@ -39,6 +39,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -73,8 +74,8 @@ public class JoinGroupAlert extends BottomSheet {
 
     private final String hash;
     private final BaseFragment fragment;
-    private TLRPC.ChatInvite chatInvite;
-    private TLRPC.Chat currentChat;
+    private TLGen_ChatInvite chatInvite;
+    private TLGen_Chat currentChat;
     private TextView requestTextView;
     private RadialProgressView requestProgressView;
 
@@ -91,11 +92,11 @@ public class JoinGroupAlert extends BottomSheet {
 
         final long dialogId;
         fragment = parentFragment;
-        if (obj instanceof TLRPC.ChatInvite) {
-            chatInvite = (TLRPC.ChatInvite) obj;
+        if (obj instanceof TLGen_ChatInvite) {
+            chatInvite = (TLGen_ChatInvite) obj;
             dialogId = chatInvite.chat != null ? -chatInvite.chat.id : 0;
-        } else if (obj instanceof TLRPC.Chat) {
-            currentChat = (TLRPC.Chat) obj;
+        } else if (obj instanceof TLGen_Chat) {
+            currentChat = (TLGen_Chat) obj;
             dialogId = currentChat.id;
         } else {
             dialogId = 0;
@@ -154,7 +155,7 @@ public class JoinGroupAlert extends BottomSheet {
         } else if (currentChat != null) {
             avatarDrawable = new AvatarDrawable(currentChat);
             title = currentChat.title;
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(currentChat.id);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(currentChat.id);
             about = chatFull != null ? chatFull.about : null;
             participants_count = Math.max(currentChat.participants_count, chatFull != null ? chatFull.participants_count : 0);
             avatarImageView.setForUserOrChat(currentChat, avatarDrawable, currentChat);
@@ -249,15 +250,15 @@ public class JoinGroupAlert extends BottomSheet {
                             }
                     );
                 } else {
-                    final TLRPC.TL_messages_importChatInvite request = new TLRPC.TL_messages_importChatInvite();
+                    final TLMethod_messages_importChatInvite request = new TLMethod_messages_importChatInvite();
                     request.hash = hash;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> {
-                        final TLRPC.Updates updates;
-                        if (response instanceof TLRPC.TL_chatInviteJoinResultOk) {
-                            updates = ((TLRPC.TL_chatInviteJoinResultOk) response).updates;
+                        final TLGen_Updates updates;
+                        if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) {
+                            updates = ((TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) response).updates;
                             MessagesController.getInstance(currentAccount).processUpdates(updates, false);
-                        } else if (response instanceof TLRPC.TL_chatInviteJoinResultWebView) {
-                            TLRPC.TL_chatInviteJoinResultWebView resultWebView = (TLRPC.TL_chatInviteJoinResultWebView) response;
+                        } else if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) {
+                            TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView resultWebView = (TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) response;
                             AndroidUtilities.runOnUIThread(() -> {
                                 MessagesController.getInstance(currentAccount).putUsers(resultWebView.users, false);
                                 BotGuardHelper.getInstance(currentAccount).openGuardBotWebApp(dialogId,
@@ -359,15 +360,15 @@ public class JoinGroupAlert extends BottomSheet {
             linearLayout.addView(joinTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.START, 14, 0, 14, 14));
             joinTextView.setOnClickListener(v -> {
                 dismiss();
-                final TLRPC.TL_messages_importChatInvite req = new TLRPC.TL_messages_importChatInvite();
+                final TLMethod_messages_importChatInvite req = new TLMethod_messages_importChatInvite();
                 req.hash = hash;
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, null, (response, error) -> {
-                    final TLRPC.Updates updates;
-                    if (response instanceof TLRPC.TL_chatInviteJoinResultOk) {
-                        updates = ((TLRPC.TL_chatInviteJoinResultOk) response).updates;
+                    final TLGen_Updates updates;
+                    if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) {
+                        updates = ((TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) response).updates;
                         MessagesController.getInstance(currentAccount).processUpdates(updates, false);
-                    } else if (response instanceof TLRPC.TL_chatInviteJoinResultWebView) {
-                        TLRPC.TL_chatInviteJoinResultWebView resultWebView = (TLRPC.TL_chatInviteJoinResultWebView) response;
+                    } else if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) {
+                        TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView resultWebView = (TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) response;
                         AndroidUtilities.runOnUIThread(() -> {
                             MessagesController.getInstance(currentAccount).putUsers(resultWebView.users, false);
                             BotGuardHelper.getInstance(currentAccount).openGuardBotWebApp(dialogId,
@@ -383,7 +384,7 @@ public class JoinGroupAlert extends BottomSheet {
                         }
                         if (error == null) {
                             if (updates != null && !updates.chats.isEmpty()) {
-                                final TLRPC.Chat chat = updates.chats.get(0);
+                                final TLGen_Chat chat = updates.chats.get(0);
                                 chat.left = false;
                                 chat.kicked = false;
                                 MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
@@ -444,7 +445,7 @@ public class JoinGroupAlert extends BottomSheet {
         bulletinFactory.create(layout, Bulletin.DURATION_LONG).show();
     }
 
-    private CharSequence ellipsize(TextView textView, TLRPC.ChatInvite chatInvite, int pos) {
+    private CharSequence ellipsize(TextView textView, TLGen_ChatInvite chatInvite, int pos) {
         String firstName = chatInvite.participants.get(pos).first_name;
         if (firstName == null) {
             firstName = "";
@@ -467,7 +468,7 @@ public class JoinGroupAlert extends BottomSheet {
                     super.onBecomeFullyVisible();
                     if (!shownToast && showJoined) {
                         shownToast = true;
-                        final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                        final TLGen_Chat chat = getMessagesController().getChat(chatId);
                         if (ChatObject.canManageMyTag(chat)) {
                             BulletinFactory.of(this)
                                 .createSimpleBulletin(R.raw.contact_check, getString(R.string.JoinedGroup), getString(R.string.JoinedGroupAddTag), () -> {

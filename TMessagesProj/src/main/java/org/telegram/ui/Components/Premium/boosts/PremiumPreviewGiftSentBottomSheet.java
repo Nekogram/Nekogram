@@ -27,7 +27,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -45,9 +45,9 @@ import java.util.List;
 public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet {
     private static final int BOTTOM_HEIGHT_DP = 64;
 
-    private final List<TLRPC.User> selectedUsers = new ArrayList<>();
+    private final List<TLGen_User> selectedUsers = new ArrayList<>();
 
-    public static void show(List<TLRPC.User> selectedUsers) {
+    public static void show(List<TLGen_User> selectedUsers) {
         BaseFragment fragment = LaunchActivity.getLastFragment();
         if (fragment == null) {
             return;
@@ -58,7 +58,7 @@ public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet
         sheet.show();
     }
 
-    public PremiumPreviewGiftSentBottomSheet(BaseFragment fragment, int currentAccount, List<TLRPC.User> selectedUsers, Theme.ResourcesProvider resourcesProvider) {
+    public PremiumPreviewGiftSentBottomSheet(BaseFragment fragment, int currentAccount, List<TLGen_User> selectedUsers, Theme.ResourcesProvider resourcesProvider) {
         super(fragment, currentAccount, null, null, null, resourcesProvider);
         this.selectedUsers.addAll(selectedUsers);
         init();
@@ -140,7 +140,7 @@ public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet
             }
         }
 
-        public static View createAvatarsContainer(Context context, List<TLRPC.User> selectedUsers) {
+        public static View createAvatarsContainer(Context context, List<TLGen_User> selectedUsers) {
             FrameLayout avatarsContainer = new FrameLayout(context);
             avatarsContainer.setClipChildren(false);
             FrameLayout avatarsWrapper = new FrameLayout(context);
@@ -156,7 +156,7 @@ public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet
                 avatarsContainer.addView(avatarsWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 83, 0, 0, 0, 0, 0));
                 int visibleCount = 0;
                 for (int i = 0; i < selectedUsers.size(); i++) {
-                    TLRPC.User user = selectedUsers.get(i);
+                    TLGen_User user = selectedUsers.get(i);
                     AvatarHolderView avatarHolderView = new AvatarHolderView(context, 41.5f);
                     avatarHolderView.setUser(user);
                     avatarsWrapper.addView(avatarHolderView, 0, LayoutHelper.createFrame(83, 83, Gravity.CENTER));
@@ -178,7 +178,7 @@ public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet
         private final BackupImageView imageView;
         protected final AdditionalCounterView iconView;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        public TLRPC.User user;
+        public TLGen_User user;
         public boolean drawCycle = true;
         AvatarDrawable fromAvatarDrawable = new AvatarDrawable();
 
@@ -197,7 +197,7 @@ public class PremiumPreviewGiftSentBottomSheet extends PremiumPreviewBottomSheet
             }
         }
 
-        public void setUser(TLRPC.User user) {
+        public void setUser(TLGen_User user) {
             this.user = user;
             fromAvatarDrawable.setInfo(user);
             imageView.setForUserOrChat(user, fromAvatarDrawable);

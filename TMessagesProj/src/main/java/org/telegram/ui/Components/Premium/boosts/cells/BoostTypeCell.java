@@ -12,7 +12,7 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextCell;
@@ -52,7 +52,7 @@ public class BoostTypeCell extends BaseCell {
         return true;
     }
 
-    public void setType(int type, int count, TLRPC.User singleUser, boolean isSelected) {
+    public void setType(int type, int count, TLGen_User singleUser, boolean isSelected) {
         final boolean animated = selectedType == type;
         selectedType = type;
         if (type == TYPE_GIVEAWAY) {

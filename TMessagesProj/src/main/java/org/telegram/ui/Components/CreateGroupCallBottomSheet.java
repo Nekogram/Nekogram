@@ -26,7 +26,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -47,7 +47,7 @@ public class CreateGroupCallBottomSheet extends BottomSheetWithRecyclerListView 
     private static final int CONTENT_VIEWS_COUNT = 3;
     private static final int CONTAINER_HEIGHT_DP = 120;
 
-    public static void show(ArrayList<TLRPC.Peer> peers, BaseFragment fragment, long dialogId, JoinCallAlert.JoinCallAlertDelegate joinCallDelegate) {
+    public static void show(ArrayList<TLGen_Peer> peers, BaseFragment fragment, long dialogId, JoinCallAlert.JoinCallAlertDelegate joinCallDelegate) {
         if (peers.isEmpty()) {
             return;
         }
@@ -60,19 +60,19 @@ public class CreateGroupCallBottomSheet extends BottomSheetWithRecyclerListView 
     }
 
     private final JoinCallAlert.JoinCallAlertDelegate joinCallDelegate;
-    private final List<TLRPC.Peer> chats;
+    private final List<TLGen_Peer> chats;
     private final boolean needSelector;
     private final boolean canRtmpStream;
     private final boolean isChannelOrGiga;
     private boolean isScheduleSelected;
-    private TLRPC.Peer selectedPeer;
-    private TLRPC.InputPeer selectAfterDismiss;
+    private TLGen_Peer selectedPeer;
+    private TLGen_InputPeer selectAfterDismiss;
     private final BaseFragment fragment;
     private final long dialogId;
 
-    public CreateGroupCallBottomSheet(BaseFragment fragment, ArrayList<TLRPC.Peer> arrayList, long dialogId, JoinCallAlert.JoinCallAlertDelegate joinCallDelegate) {
+    public CreateGroupCallBottomSheet(BaseFragment fragment, ArrayList<TLGen_Peer> arrayList, long dialogId, JoinCallAlert.JoinCallAlertDelegate joinCallDelegate) {
         super(fragment, false, false);
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         this.fragment = fragment;
         this.dialogId = dialogId;
         this.topPadding = 0.26f;
@@ -214,7 +214,7 @@ public class CreateGroupCallBottomSheet extends BottomSheetWithRecyclerListView 
             @Override
             public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
                 if (holder.getItemViewType() == HOLDER_TYPE_USER) {
-                    TLRPC.Peer peer = chats.get(position - CONTENT_VIEWS_COUNT);
+                    TLGen_Peer peer = chats.get(position - CONTENT_VIEWS_COUNT);
                     long did = MessageObject.getPeerId(peer);
                     TLObject object;
                     String status;

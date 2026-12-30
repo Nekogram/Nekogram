@@ -9,7 +9,6 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.util.StateSet;
 import android.view.HapticFeedbackConstants;
@@ -20,7 +19,7 @@ import android.view.ViewConfiguration;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.BaseCell;
+import org.telegram.ui.Cells.RippleDrawableSafe;
 
 import java.util.ArrayList;
 
@@ -96,7 +95,7 @@ public class CanvasButton {
                     new int[][]{StateSet.WILD_CARD},
                     new int[]{Theme.getColor(Theme.key_listSelector) & 0x19ffffff}
             );
-            selectorDrawable = new BaseCell.RippleDrawableSafe(colorStateList, null, maskDrawable);
+            selectorDrawable = new RippleDrawableSafe(colorStateList, null, maskDrawable);
             selectorDrawable.setCallback(parent);
         }
     }

@@ -41,6 +41,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.voip.GroupCallMessage;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -166,7 +167,7 @@ public class GroupCallMessageCell extends ViewGroup
             messageText = concat(ssb, MessageObject.formatTextWithEntities(message.message, false, true, messageTextView.getPaint()));
         } else {
             if (message.visibleReaction.emojicon != null) {
-                final TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(message.currentAccount)
+                final TLGen_AvailableReaction availableReaction = MediaDataController.getInstance(message.currentAccount)
                     .getReactionsMap().get(message.visibleReaction.emojicon);
 
                 if (availableReaction != null) {

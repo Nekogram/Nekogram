@@ -39,8 +39,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -78,7 +77,7 @@ public class JoinCallAlert extends BottomSheet {
     private TextView textView;
     private TextView messageTextView;
 
-    private ArrayList<TLRPC.Peer> chats;
+    private ArrayList<TLGen_Peer> chats;
 
     private boolean ignoreLayout;
 
@@ -88,9 +87,9 @@ public class JoinCallAlert extends BottomSheet {
 
     private int[] location = new int[2];
 
-    private TLRPC.Peer selectedPeer;
-    private TLRPC.Peer currentPeer;
-    private TLRPC.InputPeer selectAfterDismiss;
+    private TLGen_Peer selectedPeer;
+    private TLGen_Peer currentPeer;
+    private TLGen_InputPeer selectAfterDismiss;
     private boolean schedule;
 
     private boolean animationInProgress;
@@ -101,7 +100,7 @@ public class JoinCallAlert extends BottomSheet {
     public static final int TYPE_JOIN = 1;
     public static final int TYPE_DISPLAY = 2;
 
-    private static ArrayList<TLRPC.Peer> cachedChats;
+    private static ArrayList<TLGen_Peer> cachedChats;
     private static long lastCacheTime;
     private static long lastCacheDid;
     private static int lastCachedAccount;
@@ -126,7 +125,7 @@ public class JoinCallAlert extends BottomSheet {
     }
 
     public interface JoinCallAlertDelegate {
-        void didSelectChat(TLRPC.InputPeer peer, boolean hasFewPeers, boolean schedule, boolean isRtmpStream);
+        void didSelectChat(TLGen_InputPeer peer, boolean hasFewPeers, boolean schedule, boolean isRtmpStream);
     }
 
     public class BottomSheetCell extends FrameLayout {
@@ -224,7 +223,7 @@ public class JoinCallAlert extends BottomSheet {
             return;
         }
         final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
-        TL_phone.getGroupCallJoinAs req = new TL_phone.getGroupCallJoinAs();
+        TLMethod_phone_getGroupCallJoinAs req = new TLMethod_phone_getGroupCallJoinAs();
         req.peer = accountInstance.getMessagesController().getInputPeer(did);
         int reqId = accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             try {
@@ -233,7 +232,7 @@ public class JoinCallAlert extends BottomSheet {
                 FileLog.e(e);
             }
             if (response != null) {
-                TL_phone.joinAsPeers res = (TL_phone.joinAsPeers) response;
+                TLGen_phone_JoinAsPeers res = (TLGen_phone_JoinAsPeers) response;
                 cachedChats = res.peers;
                 lastCacheDid = did;
                 lastCacheTime = SystemClock.elapsedRealtime();
@@ -251,20 +250,20 @@ public class JoinCallAlert extends BottomSheet {
         }
     }
 
-    public static void open(Context context, long did, AccountInstance accountInstance, BaseFragment fragment, int type, TLRPC.Peer scheduledPeer, JoinCallAlertDelegate delegate) {
+    public static void open(Context context, long did, AccountInstance accountInstance, BaseFragment fragment, int type, TLGen_Peer scheduledPeer, JoinCallAlertDelegate delegate) {
         if (context == null || delegate == null) {
             return;
         }
         if (lastCachedAccount == accountInstance.getCurrentAccount() && lastCacheDid == did && cachedChats != null && SystemClock.elapsedRealtime() - lastCacheTime < 5 * 60 * 1000) {
             if (cachedChats.size() == 1 && type != TYPE_CREATE) {
-                TLRPC.InputPeer peer = accountInstance.getMessagesController().getInputPeer(MessageObject.getPeerId(cachedChats.get(0)));
+                TLGen_InputPeer peer = accountInstance.getMessagesController().getInputPeer(MessageObject.getPeerId(cachedChats.get(0)));
                 delegate.didSelectChat(peer, false, false, false);
             } else {
                 showAlert(context, did, cachedChats, fragment, type, scheduledPeer, delegate);
             }
         } else {
             final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
-            TL_phone.getGroupCallJoinAs req = new TL_phone.getGroupCallJoinAs();
+            TLMethod_phone_getGroupCallJoinAs req = new TLMethod_phone_getGroupCallJoinAs();
             req.peer = accountInstance.getMessagesController().getInputPeer(did);
             int reqId = accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 try {
@@ -273,9 +272,9 @@ public class JoinCallAlert extends BottomSheet {
                     FileLog.e(e);
                 }
                 if (response != null) {
-                    TL_phone.joinAsPeers res = (TL_phone.joinAsPeers) response;
+                    TLGen_phone_JoinAsPeers res = (TLGen_phone_JoinAsPeers) response;
                     if (res.peers.size() == 1) {
-                        TLRPC.InputPeer peer = accountInstance.getMessagesController().getInputPeer(MessageObject.getPeerId(res.peers.get(0)));
+                        TLGen_InputPeer peer = accountInstance.getMessagesController().getInputPeer(MessageObject.getPeerId(res.peers.get(0)));
                         delegate.didSelectChat(peer, false, false, false);
                         return;
                     }
@@ -297,7 +296,7 @@ public class JoinCallAlert extends BottomSheet {
         }
     }
 
-    private static void showAlert(Context context, long dialogId, ArrayList<TLRPC.Peer> peers, BaseFragment fragment, int type, TLRPC.Peer scheduledPeer, JoinCallAlertDelegate delegate) {
+    private static void showAlert(Context context, long dialogId, ArrayList<TLGen_Peer> peers, BaseFragment fragment, int type, TLGen_Peer scheduledPeer, JoinCallAlertDelegate delegate) {
         if (type == TYPE_CREATE) {
             CreateGroupCallBottomSheet.show(peers, fragment, dialogId, delegate);
             return;
@@ -312,7 +311,7 @@ public class JoinCallAlert extends BottomSheet {
         }
     }
 
-    private JoinCallAlert(Context context, long dialogId, ArrayList<TLRPC.Peer> arrayList, int type, TLRPC.Peer scheduledPeer, JoinCallAlertDelegate delegate) {
+    private JoinCallAlert(Context context, long dialogId, ArrayList<TLGen_Peer> arrayList, int type, TLGen_Peer scheduledPeer, JoinCallAlertDelegate delegate) {
         super(context, false);
         setApplyBottomPadding(false);
         chats = new ArrayList<>(arrayList);
@@ -325,7 +324,7 @@ public class JoinCallAlert extends BottomSheet {
             if (VoIPService.getSharedInstance() != null) {
                 long did = VoIPService.getSharedInstance().getSelfId();
                 for (int a = 0, N = chats.size(); a < N; a++) {
-                    TLRPC.Peer p = chats.get(a);
+                    TLGen_Peer p = chats.get(a);
                     if (MessageObject.getPeerId(p) == did) {
                         selectedPeer = currentPeer = p;
                         break;
@@ -334,7 +333,7 @@ public class JoinCallAlert extends BottomSheet {
             } else if (scheduledPeer != null) {
                 long did = MessageObject.getPeerId(scheduledPeer);
                 for (int a = 0, N = chats.size(); a < N; a++) {
-                    TLRPC.Peer p = chats.get(a);
+                    TLGen_Peer p = chats.get(a);
                     if (MessageObject.getPeerId(p) == did) {
                         selectedPeer = currentPeer = p;
                         break;
@@ -466,7 +465,7 @@ public class JoinCallAlert extends BottomSheet {
             containerView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
         }
 
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
 
         listView = new RecyclerListView(context) {
             @Override
@@ -571,7 +570,7 @@ public class JoinCallAlert extends BottomSheet {
         for (int a = 0, N = chats.size(); a < N; a++) {
             long peerId = MessageObject.getPeerId(chats.get(a));
             if (peerId < 0) {
-                TLRPC.Chat peerChat = MessagesController.getInstance(currentAccount).getChat(-peerId);
+                TLGen_Chat peerChat = MessagesController.getInstance(currentAccount).getChat(-peerId);
                 if (!ChatObject.isChannel(peerChat) || peerChat.megagroup) {
                     hasGroup = true;
                     break;
@@ -611,7 +610,7 @@ public class JoinCallAlert extends BottomSheet {
 
         doneButton = new BottomSheetCell(context, false);
         doneButton.background.setOnClickListener(v -> {
-            TLRPC.InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(MessageObject.getPeerId(selectedPeer));
+            TLGen_InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(MessageObject.getPeerId(selectedPeer));
             if (currentType == TYPE_DISPLAY) {
                 if (selectedPeer != currentPeer) {
                     delegate.didSelectChat(peer, chats.size() > 1, false, false);
@@ -642,7 +641,7 @@ public class JoinCallAlert extends BottomSheet {
         updateDoneButton(false, chat);
     }
 
-    private void updateDoneButton(boolean animated, TLRPC.Chat chat) {
+    private void updateDoneButton(boolean animated, TLGen_Chat chat) {
         if (currentType == TYPE_CREATE) {
             if (ChatObject.isChannelOrGiga(chat)) {
                 doneButton.setText(LocaleController.formatString("VoipChannelStartVoiceChat", R.string.VoipChannelStartVoiceChat), animated);
@@ -652,10 +651,10 @@ public class JoinCallAlert extends BottomSheet {
         } else {
             long did = MessageObject.getPeerId(selectedPeer);
             if (DialogObject.isUserDialog(did)) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                 doneButton.setText(LocaleController.formatString("VoipGroupContinueAs", R.string.VoipGroupContinueAs, UserObject.getFirstName(user)), animated);
             } else {
-                TLRPC.Chat peerChat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat peerChat = MessagesController.getInstance(currentAccount).getChat(-did);
                 doneButton.setText(LocaleController.formatString("VoipGroupContinueAs", R.string.VoipGroupContinueAs, peerChat != null ? peerChat.title : ""), animated);
             }
         }
@@ -739,10 +738,10 @@ public class JoinCallAlert extends BottomSheet {
                 Object object = cell.getObject();
                 long id = 0;
                 if (object != null) {
-                    if (object instanceof TLRPC.Chat) {
-                        id = -((TLRPC.Chat) object).id;
+                    if (object instanceof TLGen_Chat) {
+                        id = -((TLGen_Chat) object).id;
                     } else {
-                        id = ((TLRPC.User) object).id;
+                        id = ((TLGen_User) object).id;
                     }
                 }
                 cell.setChecked(did == id, false);

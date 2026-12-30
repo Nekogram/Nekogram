@@ -2,6 +2,7 @@ package org.telegram.messenger;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.web.WebInstantView;
 
@@ -25,8 +26,8 @@ public class ImageLocation {
     public TLRPC.PhotoSize photoSize;
     public TLRPC.Photo photo;
     public int photoPeerType;
-    public TLRPC.InputPeer photoPeer;
-    public TLRPC.InputStickerSet stickerSet;
+    public TLGen_InputPeer photoPeer;
+    public TLGen_InputStickerSet stickerSet;
     public int imageType;
 
     public int thumbVersion;
@@ -152,25 +153,25 @@ public class ImageLocation {
     }
 
     public static ImageLocation getForUserOrChat(int currentAccount, TLObject object, int type) {
-        if (object instanceof TLRPC.User) {
-            return getForUser(currentAccount, (TLRPC.User) object, type);
-        } else if (object instanceof TLRPC.Chat) {
-            return getForChat(currentAccount, (TLRPC.Chat) object, type);
+        if (object instanceof TLGen_User) {
+            return getForUser(currentAccount, (TLGen_User) object, type);
+        } else if (object instanceof TLGen_Chat) {
+            return getForChat(currentAccount, (TLGen_Chat) object, type);
         }
         return null;
     }
 
-    public static ImageLocation getForUser(TLRPC.User user, int type) {
+    public static ImageLocation getForUser(TLGen_User user, int type) {
         return getForUser(UserConfig.selectedAccount, user, type);
     }
 
-    public static ImageLocation getForUser(int currentAccount, TLRPC.User user, int type) {
+    public static ImageLocation getForUser(int currentAccount, TLGen_User user, int type) {
         if (user == null || user.photo == null) {
             return null;
         }
         if (type == TYPE_VIDEO_BIG || type == TYPE_VIDEO_SMALL) {
             if (MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video) {
-                final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+                final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                 TLRPC.Photo photo = null;
                 if (userFull != null) {
                     if (user.photo.personal && userFull.personal_photo != null && userFull.personal_photo.video_sizes != null && !userFull.personal_photo.video_sizes.isEmpty()) {
@@ -215,10 +216,10 @@ public class ImageLocation {
         if (fileLocation == null) {
             return null;
         }
-        TLRPC.InputPeer inputPeer;
+        TLGen_InputPeer inputPeer;
         if (user.access_hash == 0) {
             if (user.fromMessageDialogId != 0 && user.fromMessageId != 0) {
-                final TLRPC.TL_inputPeerUserFromMessage inputPeerUserFromMessage = new TLRPC.TL_inputPeerUserFromMessage();
+                final TLGen_InputPeer_inputPeerUserFromMessage inputPeerUserFromMessage = new TLGen_InputPeer_inputPeerUserFromMessage();
                 inputPeerUserFromMessage.user_id = user.id;
                 inputPeerUserFromMessage.peer = MessagesController.getInstance(currentAccount).getInputPeer(user.fromMessageDialogId);
                 inputPeerUserFromMessage.msg_id = user.fromMessageId;
@@ -227,7 +228,7 @@ public class ImageLocation {
                 return null;
             }
         } else {
-            final TLRPC.TL_inputPeerUser inputPeerUser = new TLRPC.TL_inputPeerUser();
+            final TLGen_InputPeer_inputPeerUser inputPeerUser = new TLGen_InputPeer_inputPeerUser();
             inputPeerUser.user_id = user.id;
             inputPeerUser.access_hash = user.access_hash;
             inputPeer = inputPeerUser;
@@ -243,10 +244,10 @@ public class ImageLocation {
         return location;
     }
 
-    public static ImageLocation getForChat(TLRPC.Chat chat, int type) {
+    public static ImageLocation getForChat(TLGen_Chat chat, int type) {
         return getForChat(UserConfig.selectedAccount, chat, type);
     }
-    public static ImageLocation getForChat(int currentAccount, TLRPC.Chat chat, int type) {
+    public static ImageLocation getForChat(int currentAccount, TLGen_Chat chat, int type) {
         if (chat == null || chat.photo == null) {
             return null;
         }
@@ -264,16 +265,16 @@ public class ImageLocation {
         if (fileLocation == null) {
             return null;
         }
-        TLRPC.InputPeer inputPeer;
+        TLGen_InputPeer inputPeer;
         if (ChatObject.isChannel(chat)) {
             if (chat.access_hash == 0) {
                 return null;
             }
-            inputPeer = new TLRPC.TL_inputPeerChannel();
+            inputPeer = new TLGen_InputPeer_inputPeerChannel();
             inputPeer.channel_id = chat.id;
             inputPeer.access_hash = chat.access_hash;
         } else {
-            inputPeer = new TLRPC.TL_inputPeerChat();
+            inputPeer = new TLGen_InputPeer_inputPeerChat();
             inputPeer.chat_id = chat.id;
         }
         int dc_id;
@@ -295,7 +296,7 @@ public class ImageLocation {
         } else if (photoSize == null || sticker == null) {
             return null;
         }
-        TLRPC.InputStickerSet stickerSet = MediaDataController.getInputStickerSet(sticker);
+        TLGen_InputStickerSet stickerSet = MediaDataController.getInputStickerSet(sticker);
         if (stickerSet == null) {
             return null;
         }
@@ -362,19 +363,19 @@ public class ImageLocation {
         if (set == null) return null;
         TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(set.thumbs, 90);
         if (photoSize == null) return null;
-        TLRPC.InputStickerSet inputStickerSet;
+        TLGen_InputStickerSet inputStickerSet;
         if (set.access_hash != 0) {
-            inputStickerSet = new TLRPC.TL_inputStickerSetID();
+            inputStickerSet = new TLGen_InputStickerSet_inputStickerSetID();
             inputStickerSet.id = set.id;
             inputStickerSet.access_hash = set.access_hash;
         } else {
-            inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+            inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSet.short_name = set.short_name;
         }
         return getForPhoto(photoSize.location, photoSize.size, null, null, null, TYPE_SMALL, photoSize.location.dc_id, inputStickerSet, photoSize.type);
     }
 
-    private static ImageLocation getForPhoto(TLRPC.FileLocation location, int size, TLRPC.Photo photo, TLRPC.Document document, TLRPC.InputPeer photoPeer, int photoPeerType, int dc_id, TLRPC.InputStickerSet stickerSet, String thumbSize) {
+    private static ImageLocation getForPhoto(TLRPC.FileLocation location, int size, TLRPC.Photo photo, TLRPC.Document document, TLGen_InputPeer photoPeer, int photoPeerType, int dc_id, TLGen_InputStickerSet stickerSet, String thumbSize) {
         if (location == null || photo == null && photoPeer == null && stickerSet == null && document == null) {
             return null;
         }
@@ -423,7 +424,7 @@ public class ImageLocation {
     }
 
     private static String getStrippedKeyInternal(Object parentObject, Object fullObject, Object strippedObject) {
-        if (parentObject instanceof TLRPC.WebPage || parentObject instanceof MessageObject && (((MessageObject) parentObject).type == MessageObject.TYPE_PAID_MEDIA || ((MessageObject) parentObject).messageOwner != null && ((MessageObject) parentObject).messageOwner.rich_message != null)) {
+        if (parentObject instanceof TLGen_WebPage || parentObject instanceof MessageObject && (((MessageObject) parentObject).type == MessageObject.TYPE_PAID_MEDIA || ((MessageObject) parentObject).messageOwner != null && ((MessageObject) parentObject).messageOwner.rich_message != null)) {
             if (fullObject instanceof ImageLocation) {
                 ImageLocation imageLocation = (ImageLocation) fullObject;
                 if (imageLocation.document != null) {

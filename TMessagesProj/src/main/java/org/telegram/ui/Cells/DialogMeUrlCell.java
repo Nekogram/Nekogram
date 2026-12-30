@@ -26,12 +26,13 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 
 public class DialogMeUrlCell extends BaseCell {
 
-    private TLRPC.RecentMeUrl recentMeUrl;
+    private TLGen_RecentMeUrl recentMeUrl;
 
     private ImageReceiver avatarImage = new ImageReceiver(this);
     private AvatarDrawable avatarDrawable = new AvatarDrawable();
@@ -64,7 +65,7 @@ public class DialogMeUrlCell extends BaseCell {
         avatarImage.setRoundRadius(AndroidUtilities.dp(26));
     }
 
-    public void setRecentMeUrl(TLRPC.RecentMeUrl url) {
+    public void setRecentMeUrl(TLGen_RecentMeUrl url) {
         recentMeUrl = url;
         requestLayout();
     }
@@ -102,8 +103,8 @@ public class DialogMeUrlCell extends BaseCell {
         drawNameLock = false;
         drawVerified = false;
 
-        if (recentMeUrl instanceof TLRPC.TL_recentMeUrlChat) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(recentMeUrl.chat_id);
+        if (recentMeUrl instanceof TLGen_RecentMeUrl_recentMeUrlChat) {
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(recentMeUrl.chat_id);
             drawVerified = chat.verified;
 
             if (!LocaleController.isRTL) {
@@ -116,8 +117,8 @@ public class DialogMeUrlCell extends BaseCell {
             nameString = chat.title;
             avatarDrawable.setInfo(currentAccount, chat);
             avatarImage.setForUserOrChat(chat, avatarDrawable, recentMeUrl);
-        } else if (recentMeUrl instanceof TLRPC.TL_recentMeUrlUser) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(recentMeUrl.user_id);
+        } else if (recentMeUrl instanceof TLGen_RecentMeUrl_recentMeUrlUser) {
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(recentMeUrl.user_id);
             if (!LocaleController.isRTL) {
                 nameLeft = AndroidUtilities.dp(AndroidUtilities.leftBaseline);
             } else {
@@ -139,7 +140,7 @@ public class DialogMeUrlCell extends BaseCell {
             nameString = UserObject.getUserName(user);
             avatarDrawable.setInfo(currentAccount, user);
             avatarImage.setForUserOrChat(user, avatarDrawable, recentMeUrl);
-        } else if (recentMeUrl instanceof TLRPC.TL_recentMeUrlStickerSet) {
+        } else if (recentMeUrl instanceof TLGen_RecentMeUrl_recentMeUrlStickerSet) {
             if (!LocaleController.isRTL) {
                 nameLeft = AndroidUtilities.dp(AndroidUtilities.leftBaseline);
             } else {
@@ -148,7 +149,7 @@ public class DialogMeUrlCell extends BaseCell {
             nameString = recentMeUrl.set.set.title;
             avatarDrawable.setInfo(5, recentMeUrl.set.set.title, null);
             avatarImage.setImage(ImageLocation.getForDocument(recentMeUrl.set.cover), null, avatarDrawable, null, recentMeUrl, 0);
-        } else if (recentMeUrl instanceof TLRPC.TL_recentMeUrlChatInvite) {
+        } else if (recentMeUrl instanceof TLGen_RecentMeUrl_recentMeUrlChatInvite) {
             if (!LocaleController.isRTL) {
                 nameLeft = AndroidUtilities.dp(AndroidUtilities.leftBaseline);
             } else {
@@ -172,7 +173,7 @@ public class DialogMeUrlCell extends BaseCell {
                 nameLockLeft = getMeasuredWidth() - AndroidUtilities.dp(AndroidUtilities.leftBaseline);
                 nameLeft = AndroidUtilities.dp(14);
             }
-        } else if (recentMeUrl instanceof TLRPC.TL_recentMeUrlUnknown) {
+        } else if (recentMeUrl instanceof TLGen_RecentMeUrl_recentMeUrlUnknown) {
             if (!LocaleController.isRTL) {
                 nameLeft = AndroidUtilities.dp(AndroidUtilities.leftBaseline);
             } else {

@@ -16,8 +16,16 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.TLGen_DataJSON;
+import org.telegram.tlgen.TLGen_InputPasskeyCredential;
+import org.telegram.tlgen.TLGen_InputPasskeyResponse_inputPasskeyResponseLogin;
+import org.telegram.tlgen.TLGen_InputPasskeyResponse_inputPasskeyResponseRegister;
+import org.telegram.tlgen.TLGen_Passkey;
+import org.telegram.tlgen.TLGen_auth_Authorization;
+import org.telegram.tlgen.TLMethod_account_initPasskeyRegistration;
+import org.telegram.tlgen.TLMethod_account_registerPasskey;
+import org.telegram.tlgen.TLMethod_auth_finishPasskeyLogin;
+import org.telegram.tlgen.TLMethod_auth_initPasskeyLogin;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.nio.charset.StandardCharsets;
@@ -56,11 +64,11 @@ public class PasskeyQr {
         return new Passkey(userId, credentialId, fromBase64Url(privateKey), true);
     }
 
-    public static void create(Context context, int currentAccount, BiConsumer<TL_account.Passkey, String> done) {
+    public static void create(Context context, int currentAccount, BiConsumer<TLGen_Passkey, String> done) {
         var progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(500);
         var requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(
-                new TL_account.initPasskeyRegistration(),
+                new TLMethod_account_initPasskeyRegistration(),
                 AndroidUtilities::runOnUIThread,
                 (res, err) -> {
                     progressDialog.dismiss();
@@ -83,18 +91,18 @@ public class PasskeyQr {
         });
     }
 
-    private static void register(Context context, int currentAccount, CreationResponse response, BiConsumer<TL_account.Passkey, String> done) {
-        var passkeyResponse = new TL_account.inputPasskeyResponseRegister();
-        passkeyResponse.client_data = new TLRPC.TL_dataJSON();
+    private static void register(Context context, int currentAccount, CreationResponse response, BiConsumer<TLGen_Passkey, String> done) {
+        var passkeyResponse = new TLGen_InputPasskeyResponse_inputPasskeyResponseRegister();
+        passkeyResponse.client_data = new TLGen_DataJSON();
         passkeyResponse.client_data.data = response.clientDataJSON;
         passkeyResponse.attestation_object = response.attestationObject;
 
-        var credential = new TL_account.inputPasskeyCredentialPublicKey();
+        var credential = new TLGen_InputPasskeyCredential();
         credential.id = response.passkey.id;
         credential.raw_id = response.passkey.id;
         credential.response = passkeyResponse;
 
-        var req = new TL_account.registerPasskey();
+        var req = new TLMethod_account_registerPasskey();
         req.credential = credential;
 
         var progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
@@ -115,7 +123,7 @@ public class PasskeyQr {
         });
     }
 
-    public static void login(Context context, int currentAccount, Passkey passkey, BiConsumer<TLRPC.auth_Authorization, String> done) {
+    public static void login(Context context, int currentAccount, Passkey passkey, BiConsumer<TLGen_auth_Authorization, String> done) {
         var handle = new String(fromBase64Url(passkey.userHandle));
         var id = handle.split(":")[1];
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -135,7 +143,7 @@ public class PasskeyQr {
         }
         var progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(500);
-        var req = new TL_account.initPasskeyLogin();
+        var req = new TLMethod_auth_initPasskeyLogin();
         req.api_id = BuildVars.APP_ID;
         req.api_hash = BuildVars.APP_HASH;
         var requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
@@ -160,15 +168,15 @@ public class PasskeyQr {
         });
     }
 
-    private static void finishLogin(Context context, int currentAccount, Passkey passkey, SigningResponse response, BiConsumer<TLRPC.auth_Authorization, String> done) {
-        var req = new TL_account.finishPasskeyLogin();
-        req.credential = new TL_account.inputPasskeyCredentialPublicKey();
+    private static void finishLogin(Context context, int currentAccount, Passkey passkey, SigningResponse response, BiConsumer<TLGen_auth_Authorization, String> done) {
+        var req = new TLMethod_auth_finishPasskeyLogin();
+        req.credential = new TLGen_InputPasskeyCredential();
 
         req.credential.id = passkey.id;
         req.credential.raw_id = passkey.id;
 
-        var passkeyResponse = new TL_account.inputPasskeyResponseLogin();
-        passkeyResponse.client_data = new TLRPC.TL_dataJSON();
+        var passkeyResponse = new TLGen_InputPasskeyResponse_inputPasskeyResponseLogin();
+        passkeyResponse.client_data = new TLGen_DataJSON();
         passkeyResponse.client_data.data = response.clientDataJSON;
 
         passkeyResponse.authenticator_data = response.authenticatorData;

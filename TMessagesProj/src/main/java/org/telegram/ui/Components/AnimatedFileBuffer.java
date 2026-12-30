@@ -4,10 +4,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Shader;
 
-import java.util.Arrays;
-
 public class AnimatedFileBuffer {
-    private final BitmapShader[] shader = new BitmapShader[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
+    private BitmapShader shader;
     public final Bitmap bitmap;
     public final int width;
     public final int height;
@@ -20,11 +18,11 @@ public class AnimatedFileBuffer {
         this.height = bitmap.getHeight();
     }
 
-    public BitmapShader getShader(int index) {
-        if (shader[index] == null) {
-            shader[index] = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+    public BitmapShader getShader() {
+        if (shader == null) {
+            shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         }
-        return shader[index];
+        return shader;
     }
 
     public static AnimatedFileBuffer of(int width, int height) {
@@ -37,6 +35,6 @@ public class AnimatedFileBuffer {
 
     public void recycle() {
         bitmap.recycle();
-        Arrays.fill(shader, null);
+        shader = null;
     }
 }

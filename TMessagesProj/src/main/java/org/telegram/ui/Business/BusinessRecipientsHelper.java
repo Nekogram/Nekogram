@@ -15,8 +15,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -70,7 +69,7 @@ public class BusinessRecipientsHelper {
     }
 
 
-    private TL_account.TL_businessBotRecipients currentValue;
+    private TLGen_BusinessBotRecipients currentValue;
     public boolean hasChanges() {
         if (currentValue == null) return true;
         if (currentValue.exclude_selected != exclude) return true;
@@ -93,10 +92,10 @@ public class BusinessRecipientsHelper {
         return false;
     }
 
-    public void setValue(TL_account.TL_businessRecipients recipients) {
+    public void setValue(TLGen_BusinessRecipients recipients) {
         this.bot = false;
         if (recipients != null) {
-            currentValue = new TL_account.TL_businessBotRecipients();
+            currentValue = new TLGen_BusinessBotRecipients();
             currentValue.flags = recipients.flags;
             currentValue.existing_chats = recipients.existing_chats;
             currentValue.new_chats = recipients.new_chats;
@@ -132,7 +131,7 @@ public class BusinessRecipientsHelper {
         }
     }
 
-    public void setValue(TL_account.TL_businessBotRecipients recipients) {
+    public void setValue(TLGen_BusinessBotRecipients recipients) {
         this.bot = true;
         currentValue = recipients;
         if (currentValue == null) {
@@ -160,8 +159,8 @@ public class BusinessRecipientsHelper {
         }
     }
 
-    public TL_account.TL_businessRecipients getValue() {
-        TL_account.TL_businessRecipients value = new TL_account.TL_businessRecipients();
+    public TLGen_BusinessRecipients getValue() {
+        TLGen_BusinessRecipients value = new TLGen_BusinessRecipients();
         final int flags = getFlags();
         value.flags = flags &~ (32 | 16);
         value.existing_chats = (flags & PRIVATE_FLAG_EXISTING_CHATS) != 0;
@@ -176,7 +175,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 16;
             for (int i = 0; i < array.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(array.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(array.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + array.get(i));
                 } else {
@@ -187,8 +186,8 @@ public class BusinessRecipientsHelper {
         return value;
     }
 
-    public TL_account.TL_businessBotRecipients getBotValue() {
-        TL_account.TL_businessBotRecipients value = new TL_account.TL_businessBotRecipients();
+    public TLGen_BusinessBotRecipients getBotValue() {
+        TLGen_BusinessBotRecipients value = new TLGen_BusinessBotRecipients();
         final int flags = getFlags();
         value.flags = flags &~ (32 | 16);
         value.existing_chats = (flags & PRIVATE_FLAG_EXISTING_CHATS) != 0;
@@ -203,7 +202,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 16;
             for (int i = 0; i < array.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(array.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(array.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + array.get(i));
                 } else {
@@ -217,7 +216,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 64;
             for (int i = 0; i < neverShow.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(neverShow.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(neverShow.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + neverShow.get(i));
                 } else {
@@ -228,8 +227,8 @@ public class BusinessRecipientsHelper {
         return value;
     }
 
-    public TL_account.TL_inputBusinessRecipients getInputValue() {
-        TL_account.TL_inputBusinessRecipients value = new TL_account.TL_inputBusinessRecipients();
+    public TLGen_InputBusinessRecipients getInputValue() {
+        TLGen_InputBusinessRecipients value = new TLGen_InputBusinessRecipients();
         final int flags = getFlags();
         value.flags = flags &~ (32 | 16);
         value.existing_chats = (flags & PRIVATE_FLAG_EXISTING_CHATS) != 0;
@@ -244,7 +243,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 16;
             for (int i = 0; i < array.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(array.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(array.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + array.get(i));
                 } else {
@@ -255,8 +254,8 @@ public class BusinessRecipientsHelper {
         return value;
     }
 
-    public TL_account.TL_inputBusinessBotRecipients getBotInputValue() {
-        TL_account.TL_inputBusinessBotRecipients value = new TL_account.TL_inputBusinessBotRecipients();
+    public TLGen_InputBusinessBotRecipients getBotInputValue() {
+        TLGen_InputBusinessBotRecipients value = new TLGen_InputBusinessBotRecipients();
         final int flags = getFlags();
         value.flags = flags &~ (32 | 16);
         value.existing_chats = (flags & PRIVATE_FLAG_EXISTING_CHATS) != 0;
@@ -271,7 +270,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 16;
             for (int i = 0; i < array.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(array.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(array.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + array.get(i));
                 } else {
@@ -285,7 +284,7 @@ public class BusinessRecipientsHelper {
 
             value.flags |= 64;
             for (int i = 0; i < neverShow.size(); ++i) {
-                TLRPC.InputUser inputUser = controller.getInputUser(neverShow.get(i));
+                TLGen_InputUser inputUser = controller.getInputUser(neverShow.get(i));
                 if (inputUser == null) {
                     FileLog.e("businessRecipientsHelper: user not found " + neverShow.get(i));
                 } else {

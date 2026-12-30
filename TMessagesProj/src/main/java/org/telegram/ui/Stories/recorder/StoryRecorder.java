@@ -118,7 +118,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -1909,7 +1909,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
     private String botLang;
     private TLRPC.InputMedia botEdit;
 
-    private TLRPC.InputPeer livePeer;
+    private TLGen_InputPeer livePeer;
     private StoryPrivacyBottomSheet.StoryPrivacy livePrivacy = new StoryPrivacyBottomSheet.StoryPrivacy();
 
     private CollageLayout lastCollageLayout;
@@ -2609,6 +2609,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         timelineView.setMaxCount(1);
         videoTimelineContainerView = new FrameLayout(context);
         videoTimelineContainerView.addView(timelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TimelineView.heightDp(), Gravity.FILL_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 0));
+        timelineView.setTimeHintContainer(videoTimelineContainerView);
         videoTimeView = new VideoTimeView(context);
         videoTimeView.setVisibility(View.GONE);
         videoTimeView.show(false, false);
@@ -3239,7 +3240,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                         if (outputEntry == null) {
                             return;
                         }
-                        outputEntry.peer = peer == null ? new TLRPC.TL_inputPeerSelf() : peer;
+                        outputEntry.peer = peer == null ? new TLGen_InputPeer_inputPeerSelf() : peer;
                         if (entries != null) {
                             for (StoryEntry entry : entries) {
                                 entry.peer = outputEntry.peer;
@@ -3344,37 +3345,37 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     }
 
                     final boolean isFrontface = cameraView == null || cameraView.isFrontface();
-                    final TL_stories.TL_startLive req2 = new TL_stories.TL_startLive();
+                    final TLMethod_stories_startLive req2 = new TLMethod_stories_startLive();
                     req2.noforwards = !allowScreenshots;
-                    req2.peer = sendAs == null ? new TLRPC.TL_inputPeerSelf() : sendAs;
-                    final long dialogId = sendAs == null || sendAs instanceof TLRPC.TL_inputPeerSelf ? UserConfig.getInstance(currentAccount).getClientUserId() : DialogObject.getPeerDialogId(sendAs);
+                    req2.peer = sendAs == null ? new TLGen_InputPeer_inputPeerSelf() : sendAs;
+                    final long dialogId = sendAs == null || sendAs instanceof TLGen_InputPeer_inputPeerSelf ? UserConfig.getInstance(currentAccount).getClientUserId() : DialogObject.getPeerDialogId(sendAs);
                     req2.privacy_rules.addAll(privacy.rules);
                     req2.random_id = Utilities.random.nextLong();
                     req2.rtmp_stream = isRtmpStream;
                     req2.messages_enabled = allowComments;
                     req2.send_paid_messages_stars = (long) pricePerComment;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (res2 instanceof TLRPC.Updates) {
-                            MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res2, false);
+                        if (res2 instanceof TLGen_Updates) {
+                            MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res2, false);
                             if (cameraView != null) {
                                 cameraView.destroy(true, null);
                             }
 
                             int storyId = -1;
-                            for (TL_update.TL_updateStoryID u : findUpdates((TLRPC.Updates) res2, TL_update.TL_updateStoryID.class)) {
+                            for (TLGen_Update_updateStoryID u : findUpdates((TLGen_Updates) res2, TLGen_Update_updateStoryID.class)) {
                                 if (u.random_id == req2.random_id) {
                                     storyId = u.id;
                                     break;
                                 }
                             }
                             TL_stories.StoryItem storyItem = null;
-                            for (TL_stories.TL_updateStory u : findUpdates((TLRPC.Updates) res2, TL_stories.TL_updateStory.class)) {
+                            for (TLGen_Update_updateStory u : findUpdates((TLGen_Updates) res2, TLGen_Update_updateStory.class)) {
                                 if (u.story != null && (u.story.id == storyId || storyId == -1)) {
                                     storyItem = u.story;
                                     break;
                                 }
                             }
-                            TLRPC.InputGroupCall call = null;
+                            TLGen_InputGroupCall call = null;
                             if (storyItem != null && storyItem.media instanceof TLRPC.TL_messageMediaVideoStream) {
                                 call = ((TLRPC.TL_messageMediaVideoStream) storyItem.media).call;
                             }
@@ -3389,7 +3390,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                                 }
 
                                 final TL_stories.StoryItem finalStoryItem = storyItem;
-                                final TLRPC.InputGroupCall finalCall = call;
+                                final TLGen_InputGroupCall finalCall = call;
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isRtmpStream) {
                                         LivePlayer.recording = LivePlayer.create(getContext(), currentAccount, finalStoryItem, dialogId, finalStoryItem.id, isRtmpStream, finalCall, true, isFrontface);
@@ -3434,14 +3435,14 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         privacySheet.show();
     }
 
-    private TLRPC.InputPeer getLivePeer() {
+    private TLGen_InputPeer getLivePeer() {
         if (livePeer != null) {
             return livePeer;
         }
         if (selectedDialogId != 0) {
             return MessagesController.getInstance(currentAccount).getInputPeer(selectedDialogId);
         }
-        return new TLRPC.TL_inputPeerSelf();
+        return new TLGen_InputPeer_inputPeerSelf();
     }
 
     private Bitmap getUiBlurBitmap() {
@@ -3464,7 +3465,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 if (span != null) {
                     try {
                         Long userId = Long.parseLong(span.getURL());
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
                         if (user != null && !UserObject.isUserSelf(user) && UserObject.getPublicUsername(user) != null && !users.contains(user)) {
                             users.add(UserObject.getPublicUsername(user));
                         }
@@ -3482,7 +3483,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     if (u != -1) {
                         String username = caption.subSequence(u, i).toString();
                         TLObject obj = MessagesController.getInstance(currentAccount).getUserOrChat(username);
-                        if (obj instanceof TLRPC.User && !((TLRPC.User) obj).bot && !UserObject.isUserSelf((TLRPC.User) obj) && ((TLRPC.User) obj).id != 777000 && !UserObject.isReplyUser((TLRPC.User) obj) && !users.contains(username)) {
+                        if (obj instanceof TLGen_User && !((TLGen_User) obj).bot && !UserObject.isUserSelf((TLGen_User) obj) && ((TLGen_User) obj).id != 777000 && !UserObject.isReplyUser((TLGen_User) obj) && !users.contains(username)) {
                             users.add(username);
                         }
                     }
@@ -3492,7 +3493,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (u != -1) {
                 String username = caption.subSequence(u, caption.length()).toString();
                 TLObject obj = MessagesController.getInstance(currentAccount).getUserOrChat(username);
-                if (obj instanceof TLRPC.User && !((TLRPC.User) obj).bot && !UserObject.isUserSelf((TLRPC.User) obj) && ((TLRPC.User) obj).id != 777000 && !UserObject.isReplyUser((TLRPC.User) obj) && !users.contains(username)) {
+                if (obj instanceof TLGen_User && !((TLGen_User) obj).bot && !UserObject.isUserSelf((TLGen_User) obj) && ((TLGen_User) obj).id != 777000 && !UserObject.isReplyUser((TLGen_User) obj) && !users.contains(username)) {
                     users.add(username);
                 }
             }
@@ -3613,7 +3614,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         }
 
         long sendAsDialogId = UserConfig.getInstance(currentAccount).clientUserId;
-        if (outputEntry.peer != null && !(outputEntry.peer instanceof TLRPC.TL_inputPeerSelf)) {
+        if (outputEntry.peer != null && !(outputEntry.peer instanceof TLGen_InputPeer_inputPeerSelf)) {
             sendAsDialogId = DialogObject.getPeerDialogId(outputEntry.peer);
         }
         outputEntry = null;
@@ -4449,14 +4450,14 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         if (outputEntry == null || !outputEntry.isRepost) {
             captionEdit.setReply(null, null);
         } else {
-            TLRPC.Peer peer = outputEntry.repostPeer;
+            TLGen_Peer peer = outputEntry.repostPeer;
             CharSequence peerName;
-            if (peer instanceof TLRPC.TL_peerUser) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
+            if (peer instanceof TLGen_Peer_peerUser) {
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
                 String name = UserObject.getUserName(user);
                 peerName = outputEntry.repostPeerName = new SpannableStringBuilder(MessageObject.userSpan()).append(" ").append(name);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(peer));
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(peer));
                 String name = chat == null ? "" : chat.title;
                 peerName = outputEntry.repostPeerName = new SpannableStringBuilder(MessageObject.userSpan()).append(" ").append(name);
             }
@@ -5206,13 +5207,13 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 titleTextView.setTranslationX(-dp(6));
                 SpannableString avatar = new SpannableString("a");
                 avatar.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                if (outputEntry.repostPeer instanceof TLRPC.TL_peerUser) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(outputEntry.repostPeer.user_id);
+                if (outputEntry.repostPeer instanceof TLGen_Peer_peerUser) {
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(outputEntry.repostPeer.user_id);
                     span.setUser(user);
                     title.append(avatar).append("  ");
                     title.append(UserObject.getUserName(user));
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(outputEntry.repostPeer));
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(outputEntry.repostPeer));
                     span.setChat(chat);
                     title.append(avatar).append("  ");
                     title.append(chat != null ? chat.title : "");
@@ -6157,8 +6158,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (!outputEntry.isVideo) {
                 outputEntry.averageDuration = Utilities.clamp(paintView.getLcm(), 7500L, 5000L);
             }
-            List<TLRPC.InputDocument> masks = paintView.getMasks();
-            final List<TLRPC.InputDocument> stickers = masks != null ? new ArrayList<>(masks) : null;
+            List<TLGen_InputDocument> masks = paintView.getMasks();
+            final List<TLGen_InputDocument> stickers = masks != null ? new ArrayList<>(masks) : null;
             final boolean isVideo = outputEntry.isVideo;
             final boolean wouldBeVideo = outputEntry.wouldBeVideo();
 
@@ -6351,8 +6352,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             if (!outputEntry.isVideo) {
                 outputEntry.averageDuration = Utilities.clamp(paintView.getLcm(), 7500L, 5000L);
             }
-            List<TLRPC.InputDocument> masks = paintView.getMasks();
-            final List<TLRPC.InputDocument> stickers = masks != null ? new ArrayList<>(masks) : null;
+            List<TLGen_InputDocument> masks = paintView.getMasks();
+            final List<TLGen_InputDocument> stickers = masks != null ? new ArrayList<>(masks) : null;
             final boolean isVideo = outputEntry.isVideo;
             final boolean wouldBeVideo = outputEntry.wouldBeVideo();
 
@@ -6565,7 +6566,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         if (!outputEntry.isVideo) {
             outputEntry.averageDuration = Utilities.clamp(paintView.getLcm(), 7500L, 5000L);
         }
-        List<TLRPC.InputDocument> masks = paintView.getMasks();
+        List<TLGen_InputDocument> masks = paintView.getMasks();
         outputEntry.stickers = masks != null ? new ArrayList<>(masks) : null;
         final boolean isVideo = outputEntry.isVideo;
         final boolean wouldBeVideo = outputEntry.wouldBeVideo();

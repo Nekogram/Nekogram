@@ -3,7 +3,7 @@ package org.telegram.messenger;
 import androidx.annotation.Nullable;
 
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
 
 public class MessageSuggestionParams {
@@ -15,8 +15,8 @@ public class MessageSuggestionParams {
         this.time = time;
     }
 
-    public @Nullable TLRPC.SuggestedPost toTl() {
-        TLRPC.SuggestedPost suggestedPost = new TLRPC.SuggestedPost();
+    public @Nullable TLGen_SuggestedPost toTl() {
+        TLGen_SuggestedPost suggestedPost = new TLGen_SuggestedPost();
 
         if (amount != null && !amount.isZero()) {
             suggestedPost.price = amount.toTl();
@@ -37,7 +37,7 @@ public class MessageSuggestionParams {
         return new MessageSuggestionParams(AmountUtils.Amount.fromDecimal(0, AmountUtils.Currency.STARS), 0);
     }
 
-    public static MessageSuggestionParams of(TLRPC.SuggestedPost suggestedPost) {
+    public static MessageSuggestionParams of(TLGen_SuggestedPost suggestedPost) {
         if (suggestedPost == null) {
             return empty();
         }
@@ -45,7 +45,7 @@ public class MessageSuggestionParams {
         return new MessageSuggestionParams(AmountUtils.Amount.of(suggestedPost.price), suggestedPost.schedule_date);
     }
 
-    public static MessageSuggestionParams of(TLRPC.TL_messageActionSuggestedPostApproval approval) {
+    public static MessageSuggestionParams of(TLGen_MessageAction_messageActionSuggestedPostApproval approval) {
         return of(AmountUtils.Amount.of(approval.price), approval.schedule_date);
     }
 

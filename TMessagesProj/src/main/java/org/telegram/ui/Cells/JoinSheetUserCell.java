@@ -18,7 +18,7 @@ import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -55,7 +55,7 @@ public class JoinSheetUserCell extends FrameLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(100), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(90), MeasureSpec.EXACTLY));
     }
 
-    public void setUser(TLRPC.User user) {
+    public void setUser(TLGen_User user) {
         nameTextView.setText(ContactsController.formatName(user.first_name, user.last_name));
         avatarDrawable.setInfo(user);
         imageView.setForUserOrChat(user, avatarDrawable);

@@ -48,6 +48,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
@@ -58,6 +59,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -792,8 +794,8 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
     }
 
     private void fillVerticalTabs(ArrayList<UItem> items, UniversalAdapter adapter) {
-        final TLRPC.Chat currentChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-        final TLRPC.User currentUser = MessagesController.getInstance(currentAccount).getUser(dialogId);
+        final TLGen_Chat currentChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_User currentUser = MessagesController.getInstance(currentAccount).getUser(dialogId);
         final TopicsController controller = MessagesController.getInstance(currentAccount).getTopicsController();
         final ArrayList<TLRPC.TL_forumTopic> topics = controller.getTopics(-dialogId);
         if (!bot) {
@@ -829,8 +831,8 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
     }
 
     private void fillHorizontalTabs(ArrayList<UItem> items, UniversalAdapter adapter) {
-        final TLRPC.Chat currentChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-        final TLRPC.User currentUser = MessagesController.getInstance(currentAccount).getUser(dialogId);
+        final TLGen_Chat currentChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_User currentUser = MessagesController.getInstance(currentAccount).getUser(dialogId);
         final TopicsController controller = MessagesController.getInstance(currentAccount).getTopicsController();
         final ArrayList<TLRPC.TL_forumTopic> topics = controller.getTopics(-dialogId);
         items.add(HorizontalTabView.Factory.asAll(bot, mono).setChecked(currentTopicId == 0));
@@ -920,8 +922,8 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
     public boolean showTopicOptions(TLRPC.TL_forumTopic topic, View view, boolean fromSidePanel) {
         {
             final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-            final TLRPC.Chat currentChat = dialogId < 0 ? messagesController.getChat(-dialogId) : null;
-            final TLRPC.User currentUser = dialogId > 0 ? messagesController.getUser(dialogId) : null;
+            final TLGen_Chat currentChat = dialogId < 0 ? messagesController.getChat(-dialogId) : null;
+            final TLGen_User currentUser = dialogId > 0 ? messagesController.getUser(dialogId) : null;
             final ItemOptions options = ItemOptions.makeOptions(fragment, view, true);
 
             if (ChatObject.isMonoForum(currentChat)) {
@@ -934,7 +936,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                     getString(R.string.ClearHistory),
                     () -> {
                         options.dismiss();
-                        final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(topicId);
+                        final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(topicId);
                         if (user != null) {
                             AlertsCreator.createClearDaysDialogAlert(fragment, -1, user, currentChat, true, revoke -> {
                                 if (fragment instanceof ChatActivity) {
@@ -949,8 +951,8 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                     _chatId = currentChat.linked_monoforum_id;
                 }
                 final long chatId = _chatId;
-                final TLRPC.Chat channel = MessagesController.getInstance(currentAccount).getChat(chatId);
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(topicId);
+                final TLGen_Chat channel = MessagesController.getInstance(currentAccount).getChat(chatId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(topicId);
                 if (user != null && ChatObject.canBlockUsers(channel)) {
                     options.add(R.drawable.msg_remove, getString(R.string.BanUserMonoforum), null);
                     ActionBarMenuSubItem subitem = options.getLast();
@@ -965,17 +967,17 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                                 if (!banned) {
                                     MessagesController.getInstance(currentAccount).deleteParticipantFromChat(chatId, user, null, false, false);
                                 } else {
-                                    TLRPC.TL_channels_editBanned req = new TLRPC.TL_channels_editBanned();
+                                    TLMethod_channels_editBanned req = new TLMethod_channels_editBanned();
                                     req.participant = MessagesController.getInputPeer(user);
                                     req.channel = MessagesController.getInputChannel(channel);
                                     req.banned_rights = new TLRPC.TL_chatBannedRights();
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                                         if (response != null) {
-                                            final TLRPC.Updates updates = (TLRPC.Updates) response;
+                                            final TLGen_Updates updates = (TLGen_Updates) response;
                                             MessagesController.getInstance(currentAccount).processUpdates(updates, false);
                                             if (!updates.chats.isEmpty()) {
                                                 AndroidUtilities.runOnUIThread(() -> {
-                                                    TLRPC.Chat chat = updates.chats.get(0);
+                                                    TLGen_Chat chat = updates.chats.get(0);
                                                     MessagesController.getInstance(currentAccount).loadFullChat(chat.id, 0, true);
                                                 }, 1000);
                                             }
@@ -1017,6 +1019,15 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                     options.add(R.drawable.outline_profile_edit_24, getString(R.string.EditTopic), () -> {
                         options.dismiss();
                         fragment.presentFragment(TopicCreateFragment.create(-dialogId, topic.id));
+                    });
+                }
+
+                if (topic.unread_count != 0) {
+                    options.add(R.drawable.msg_markread, getString(R.string.MarkAsRead), () -> {
+                        options.dismiss();
+                        messagesController.markMentionsAsRead(dialogId, topic.id);
+                        messagesController.markDialogAsRead(dialogId, topic.top_message, 0, topic.topMessage != null ? topic.topMessage.date : 0, false, topic.id, 0, true, 0);
+                        MessagesStorage.getInstance(currentAccount).updateRepliesMaxReadId(-dialogId, topic.id, topic.top_message, 0, true);
                     });
                 }
 
@@ -1562,11 +1573,11 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             textView.setText(DialogObject.getName(dialogId));
             textView.setVisibility(VISIBLE);
             if (dialogId >= 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 avatarDrawable.setInfo(user);
                 imageView.setForUserOrChat(user, avatarDrawable);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 avatarDrawable.setInfo(chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
             }

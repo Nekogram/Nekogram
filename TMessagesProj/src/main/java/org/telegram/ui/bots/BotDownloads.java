@@ -44,7 +44,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -206,7 +206,7 @@ public class BotDownloads {
             this.url = url;
             this.file_name = file_name;
 
-            final TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(botId);
+            final TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(botId);
 
             final DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
             request.setTitle(UserObject.getUserName(bot));

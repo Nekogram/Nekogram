@@ -19,6 +19,8 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_BotInlineResult;
+import org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -86,11 +88,11 @@ public abstract class BaseRemoteHelper {
         return json;
     }
 
-    public static String getTextFromInlineResult(TLRPC.BotInlineResult result) {
+    public static String getTextFromInlineResult(TLGen_BotInlineResult result) {
         return result.send_message != null ? result.send_message.message : result.description;
     }
 
-    protected void onLoadSuccess(ArrayList<TLRPC.BotInlineResult> results, Delegate delegate) {
+    protected void onLoadSuccess(ArrayList<TLGen_BotInlineResult> results, Delegate delegate) {
         var result = !results.isEmpty() ? results.get(0) : null;
         if (result == null) {
             onLoadSuccess(null);
@@ -143,7 +145,7 @@ public abstract class BaseRemoteHelper {
     }
 
     public interface Delegate {
-        void onTLResponse(TLRPC.TL_help_appUpdate res, String error);
+        void onTLResponse(TLGen_help_AppUpdate_appUpdate res, String error);
     }
 
     protected static List<TLRPC.MessageEntity> parseBotAPIEntities(MessageEntity[] botEntities, boolean emojiOnly) {

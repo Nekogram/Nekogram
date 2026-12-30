@@ -32,6 +32,7 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
@@ -40,6 +41,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.GroupCreateUserCell;
 
@@ -170,8 +173,8 @@ public class GroupCreateSpan extends View implements Theme.Colorable {
                     firstName = LocaleController.getString(R.string.FilterArchived);
                     break;
             }
-        } else if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        } else if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             uid = user.id;
             if (UserObject.isReplyUser(user)) {
                 firstName = LocaleController.getString(R.string.RepliesTitle);
@@ -195,15 +198,15 @@ public class GroupCreateSpan extends View implements Theme.Colorable {
                 imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_SMALL);
                 imageParent = user;
             }
-        } else if (object instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) object;
             avatarDrawable.setInfo(chat);
             uid = -chat.id;
             firstName = chat.title;
             imageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_SMALL);
             imageParent = chat;
-        } else if (object instanceof TLRPC.TL_help_country) {
-            TLRPC.TL_help_country country = (TLRPC.TL_help_country) object;
+        } else if (object instanceof TLGen_help_Country) {
+            TLGen_help_Country country = (TLGen_help_Country) object;
             String flag = LocaleController.getLanguageFlag(country.iso2);
             firstName = country.default_name;
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_COUNTRY);
@@ -216,6 +219,15 @@ public class GroupCreateSpan extends View implements Theme.Colorable {
             countryIso2 = country.iso2;
             imageLocation = null;
             imageParent = null;
+        } else if (object instanceof TL_stars.StarGift) {
+            final TL_stars.StarGift gift = (TL_stars.StarGift) object;
+            final TLRPC.Document document = gift.getDocument();
+            uid = gift.id;
+            firstName = gift.title == null ? "" : gift.title;
+            avatarDrawable.setColor(Theme.multAlpha(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider), 0.7f));
+            avatarThemeColorType = 3;
+            imageLocation = ImageLocation.getForDocument(document);
+            imageParent = document;
         } else {
             avatarDrawable.setInfo(contact.contact_id, contact.first_name, contact.last_name);
             uid = contact.contact_id;
@@ -254,6 +266,11 @@ public class GroupCreateSpan extends View implements Theme.Colorable {
             imageReceiver.setImageBitmap(GroupCreateUserCell.makePremiumUsersDrawable(getContext(), true));
         } else if (object instanceof String && "miniapps".equals((String) object)) {
             imageReceiver.setImageBitmap(GroupCreateUserCell.makeMiniAppsDrawable(getContext(), true));
+        } else if (object instanceof TL_stars.StarGift) {
+            final int size = dp(small ? 20 : 24);
+            imageReceiver.setRoundRadius(0);
+            imageReceiver.setImageCoords(dp(small ? 6 : 8), dp(4), size, size);
+            imageReceiver.setImage(imageLocation, "56_56_firstframe", DocumentObject.getSvgThumb((TLRPC.Document) imageParent, Theme.key_windowBackgroundGray, 0.3f), 0, null, imageParent, 1);
         } else {
             imageReceiver.setImage(imageLocation, "50_50", avatarDrawable, 0, null, imageParent, 1);
         }

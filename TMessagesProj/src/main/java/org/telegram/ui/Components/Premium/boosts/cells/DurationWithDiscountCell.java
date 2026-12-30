@@ -9,7 +9,7 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.LayoutHelper;
@@ -19,7 +19,7 @@ import org.telegram.ui.Components.Premium.boosts.DiscountSpan;
 public class DurationWithDiscountCell extends DurationCell {
 
     protected final CheckBox2 checkBox;
-    private TLRPC.TL_premiumGiftCodeOption option;
+    private TLGen_PremiumGiftCodeOption option;
 
     public DurationWithDiscountCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, resourcesProvider);
@@ -51,7 +51,7 @@ public class DurationWithDiscountCell extends DurationCell {
         }
     }
 
-    public void setDuration(TLRPC.TL_premiumGiftCodeOption option, TLRPC.TL_premiumGiftCodeOption minOption, int usersCount, boolean needDivider, boolean selected) {
+    public void setDuration(TLGen_PremiumGiftCodeOption option, TLGen_PremiumGiftCodeOption minOption, int usersCount, boolean needDivider, boolean selected) {
         this.option = option;
         long price = option.amount;
         CharSequence currency = option.currency;
@@ -68,7 +68,7 @@ public class DurationWithDiscountCell extends DurationCell {
         checkBox.setChecked(selected, false);
     }
 
-    public TLRPC.TL_premiumGiftCodeOption getOption() {
+    public TLGen_PremiumGiftCodeOption getOption() {
         return option;
     }
 

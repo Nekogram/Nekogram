@@ -1,16 +1,16 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
-class SyntaxHighlighter;
+#include "prisma.h"
 
 namespace prisma_android {
 
+// The Rust highlighter of libprisma (prisma.h, in libtgrust) behind the records Java reads.
 // One instance is used serially. PrismaHighlighter.java enforces this.
 class Engine final {
 public:
@@ -28,9 +28,13 @@ public:
     const std::vector<std::string>& tokenNames() const { return tokenNames_; }
 
 private:
-    std::unique_ptr<SyntaxHighlighter> highlighter_;
+    int32_t nameId(prisma_str name);
+
+    prisma_highlighter* highlighter_ = nullptr;
     std::vector<std::string> tokenNames_;
     std::unordered_map<std::string, int32_t> tokenNameIds_;
+    // Token names point into the highlighter, so each distinct one is looked up by text once.
+    std::unordered_map<const char*, int32_t> tokenNameIdsByAddress_;
 };
 
 }  // namespace prisma_android

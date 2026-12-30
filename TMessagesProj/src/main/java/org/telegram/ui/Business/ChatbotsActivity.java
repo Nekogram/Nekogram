@@ -34,9 +34,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -263,8 +264,8 @@ public class ChatbotsActivity extends BaseFragment {
         }
     };
 
-    public TL_account.connectedBots currentValue;
-    public TL_account.TL_connectedBot currentBot;
+    public TLGen_account_ConnectedBots currentValue;
+    public TLGen_ConnectedBot currentBot;
 
     public boolean exclude;
     public TL_account.TL_businessBotRights rights = TL_account.TL_businessBotRights.makeDefault();
@@ -272,8 +273,8 @@ public class ChatbotsActivity extends BaseFragment {
     private boolean shownUsernamePermissionsAlert;
     private boolean shownGiftsPermissionsAlert;
 
-    private TLRPC.User selectedBot = null;
-    private LongSparseArray<TLRPC.User> foundBots = new LongSparseArray<>();
+    private TLGen_User selectedBot = null;
+    private LongSparseArray<TLGen_User> foundBots = new LongSparseArray<>();
 
     private static int ids = 0;
     private static final int RADIO_EXCLUDE = --ids;
@@ -359,8 +360,8 @@ public class ChatbotsActivity extends BaseFragment {
             foundBots.clear();
             for (int i = 0; i < searchHelper.getLocalServerSearch().size(); ++i) {
                 TLObject obj = searchHelper.getLocalServerSearch().get(i);
-                if (!(obj instanceof TLRPC.User)) continue;
-                TLRPC.User user = (TLRPC.User) obj;
+                if (!(obj instanceof TLGen_User)) continue;
+                TLGen_User user = (TLGen_User) obj;
                 if (!user.bot) continue;
                 items.add(UItem.asAddChat(user.id, lastQuery));
                 foundBots.put(user.id, user);
@@ -368,8 +369,8 @@ public class ChatbotsActivity extends BaseFragment {
             }
             for (int i = 0; i < searchHelper.getGlobalSearch().size(); ++i) {
                 TLObject obj = searchHelper.getGlobalSearch().get(i);
-                if (!(obj instanceof TLRPC.User)) continue;
-                TLRPC.User user = (TLRPC.User) obj;
+                if (!(obj instanceof TLGen_User)) continue;
+                TLGen_User user = (TLGen_User) obj;
                 if (!user.bot) continue;
                 items.add(UItem.asAddChat(user.id, lastQuery));
                 foundBots.put(user.id, user);
@@ -560,7 +561,7 @@ public class ChatbotsActivity extends BaseFragment {
             listView.adapter.update(true);
             checkDone(true);
         } else if (item.viewType == UniversalAdapter.VIEW_TYPE_USER_ADD) {
-            TLRPC.User bot = foundBots.get(item.dialogId);
+            TLGen_User bot = foundBots.get(item.dialogId);
             if (bot == null) return;
             if (!bot.bot_business) {
                 showDialog(
@@ -682,19 +683,19 @@ public class ChatbotsActivity extends BaseFragment {
         }
 
         final boolean changedBot = selectedBot != null && (currentBot == null || currentBot.bot_id != selectedBot.id);
-        final TLRPC.User newBot = selectedBot;
-        final ArrayList<TLObject> requests = new ArrayList<>();
+        final TLGen_User newBot = selectedBot;
+        final ArrayList<TLMethod<?>> requests = new ArrayList<>();
 
         if (currentBot != null && (selectedBot == null || currentBot.bot_id != selectedBot.id)) {
-            final TL_account.updateConnectedBot req = new TL_account.updateConnectedBot();
+            final TLMethod_account_updateConnectedBot req = new TLMethod_account_updateConnectedBot();
             req.deleted = true;
             req.bot = getMessagesController().getInputUser(currentBot.bot_id);
-            req.recipients = new TL_account.TL_inputBusinessBotRecipients();
+            req.recipients = new TLGen_InputBusinessBotRecipients();
             requests.add(req);
         }
 
         if (selectedBot != null) {
-            final TL_account.updateConnectedBot req = new TL_account.updateConnectedBot();
+            final TLMethod_account_updateConnectedBot req = new TLMethod_account_updateConnectedBot();
             req.deleted = false;
             req.rights = rights;
             req.bot = getMessagesController().getInputUser(selectedBot);
@@ -719,13 +720,13 @@ public class ChatbotsActivity extends BaseFragment {
                 if (err != null) {
                     doneButton.setLoading(false, true);
                     BulletinFactory.showError(err);
-                } else if (res instanceof TLRPC.TL_boolFalse) {
+                } else if (TLGen_Bool.boolFalse.is(res)) {
                     doneButton.setLoading(false, true);
                     BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
                 } else {
-                    if (res instanceof TLRPC.Updates) {
+                    if (res instanceof TLGen_Updates) {
                         Utilities.stageQueue.postRunnable(() -> {
-                            MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                            MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                         });
                     }
                     requestsReceived[0]++;

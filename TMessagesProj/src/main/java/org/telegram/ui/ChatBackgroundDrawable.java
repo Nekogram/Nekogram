@@ -26,6 +26,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
@@ -50,10 +51,10 @@ public class ChatBackgroundDrawable extends Drawable {
     };
 
     MotionBackgroundDrawable motionBackgroundDrawable;
-    final TLRPC.WallPaper wallpaper;
+    final TLGen_WallPaper wallpaper;
     private boolean colorFilterSetted;
 
-    public static Drawable getOrCreate(Drawable backgroundDrawable, TLRPC.WallPaper wallpaper, boolean themeIsDark) {
+    public static Drawable getOrCreate(Drawable backgroundDrawable, TLGen_WallPaper wallpaper, boolean themeIsDark) {
         if (backgroundDrawable instanceof ChatBackgroundDrawable) {
             ChatBackgroundDrawable chatBackgroundDrawable = (ChatBackgroundDrawable) backgroundDrawable;
             if (wallpaper.uploadingImage != null) {
@@ -86,11 +87,11 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public ChatBackgroundDrawable(TLRPC.WallPaper wallPaper) {
+    public ChatBackgroundDrawable(TLGen_WallPaper wallPaper) {
         this(wallPaper, false, false);
     }
 
-    public ChatBackgroundDrawable(TLRPC.WallPaper wallPaper, boolean themeIsDark, boolean preview) {
+    public ChatBackgroundDrawable(TLGen_WallPaper wallPaper, boolean themeIsDark, boolean preview) {
         imageReceiver.setInvalidateAll(true);
         isPattern = wallPaper.pattern;
         this.wallpaper = wallPaper;
@@ -139,7 +140,7 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public static Drawable createThumb(TLRPC.WallPaper wallPaper) {
+    public static Drawable createThumb(TLGen_WallPaper wallPaper) {
         Drawable thumb = null;
         if (wallPaper.thumbDrawable != null) {
             return wallPaper.thumbDrawable;
@@ -287,7 +288,7 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public static String hash(TLRPC.WallPaperSettings settings) {
+    public static String hash(TLGen_WallPaperSettings settings) {
         if (settings == null) {
             return "";
         }

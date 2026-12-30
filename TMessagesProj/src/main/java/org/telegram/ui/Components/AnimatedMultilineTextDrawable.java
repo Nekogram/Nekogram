@@ -64,7 +64,7 @@ public class AnimatedMultilineTextDrawable extends Drawable {
 
     private int alpha = 255;
 
-    private static final int MAX_LCS_CELLS = 10000;
+    private static final int MAX_LCS_CELLS = 250000;
 
     private static class CharPart {
         final RectF rect;
@@ -466,7 +466,8 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                     np.fromY = np.targetY;
                     np.fromAlpha = 0f;
                     np.fromScale = 1f;
-                    np.startTime = now + animateDelay + exitDuration / 2;
+                    // together with the fade out: a whole paragraph may move this way, it shouldn't blink
+                    np.startTime = now + animateDelay;
                     np.duration = animateDuration;
                     np.endTime = np.startTime + np.duration;
                 }
@@ -552,6 +553,38 @@ public class AnimatedMultilineTextDrawable extends Drawable {
             oldToNew[prefix] = prefix;
             newToOld[prefix] = prefix;
             prefix++;
+        }
+        int suffix = 0;
+        while (suffix < minN - prefix && oldParts.get(oldN - 1 - suffix).matches(newParts.get(newN - 1 - suffix))) {
+            oldToNew[oldN - 1 - suffix] = newN - 1 - suffix;
+            newToOld[newN - 1 - suffix] = oldN - 1 - suffix;
+            suffix++;
+        }
+
+        // A revised word (a comma added, a word corrected) must not take the unchanged text after it away with it:
+        // the words between the common prefix and suffix are matched by their longest common subsequence
+        final int n = oldN - prefix - suffix, m = newN - prefix - suffix;
+        if (n <= 0 || m <= 0 || (long) n * m > MAX_LCS_CELLS) {
+            return;
+        }
+        final int[][] lcs = new int[n + 1][m + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            final Part op = oldParts.get(prefix + i);
+            for (int j = m - 1; j >= 0; j--) {
+                lcs[i][j] = op.matches(newParts.get(prefix + j)) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+            }
+        }
+        for (int i = 0, j = 0; i < n && j < m; ) {
+            if (oldParts.get(prefix + i).matches(newParts.get(prefix + j))) {
+                oldToNew[prefix + i] = prefix + j;
+                newToOld[prefix + j] = prefix + i;
+                i++;
+                j++;
+            } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+                i++;
+            } else {
+                j++;
+            }
         }
     }
 

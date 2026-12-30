@@ -9,9 +9,7 @@ import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Business.BusinessChatbotController;
 
 import java.util.ArrayList;
@@ -38,7 +36,7 @@ public class UnconfirmedAuthController {
         }
         fetchingCache = true;
         MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
-            final ArrayList<TLRPC.User> users = new ArrayList<>();
+            final ArrayList<TLGen_User> users = new ArrayList<>();
             final ArrayList<Long> usersToLoad = new ArrayList<>();
             final HashSet<Long> hashes = new HashSet<>();
             final ArrayList<UnconfirmedAuth> result = new ArrayList<>();
@@ -133,7 +131,7 @@ public class UnconfirmedAuthController {
     private boolean debug = false;
     public void putDebug() {
         debug = true;
-        TL_update.TL_updateNewAuthorization update = new TL_update.TL_updateNewAuthorization();
+        TLGen_Update_updateNewAuthorization update = new TLGen_Update_updateNewAuthorization();
         update.unconfirmed = true;
         update.device = "device";
         update.location = "location";
@@ -141,7 +139,7 @@ public class UnconfirmedAuthController {
         processUpdate(update);
     }
 
-    public void processUpdate(TL_update.TL_updateNewAuthorization update) {
+    public void processUpdate(TLGen_Update_updateNewAuthorization update) {
         for (int i = 0; i < auths.size(); ++i) {
             UnconfirmedAuth auth = auths.get(i);
             if (auth != null && !auth.bot && auth.hash == update.hash) {
@@ -157,7 +155,7 @@ public class UnconfirmedAuthController {
         saveCache();
     }
 
-    public void processUpdate(TL_update.TL_updateNewBotConnection update) {
+    public void processUpdate(TLGen_Update_updateNewBotConnection update) {
         for (int i = 0; i < auths.size(); ++i) {
             UnconfirmedAuth auth = auths.get(i);
             if (auth != null && auth.bot && auth.bot_id == update.bot_id) {
@@ -303,7 +301,9 @@ public class UnconfirmedAuthController {
                 device = stream.readString(true);
                 location = stream.readString(true);
             } else if (magic == 0x7ab6618d) {
+                bot = true;
                 bot_id = stream.readInt64(true);
+                hash = bot_id;
                 date = stream.readInt32(true);
                 device = stream.readString(true);
                 location = stream.readString(true);
@@ -312,14 +312,14 @@ public class UnconfirmedAuthController {
             }
         }
 
-        public UnconfirmedAuth(TL_update.TL_updateNewAuthorization update) {
+        public UnconfirmedAuth(TLGen_Update_updateNewAuthorization update) {
             hash = update.hash;
             date = update.date;
             device = update.device;
             location = update.location;
         }
 
-        public UnconfirmedAuth(TL_update.TL_updateNewBotConnection update) {
+        public UnconfirmedAuth(TLGen_Update_updateNewBotConnection update) {
             bot = true;
             bot_id = update.bot_id;
             hash = bot_id;
@@ -355,22 +355,22 @@ public class UnconfirmedAuthController {
 
         public void confirm(Utilities.Callback<Boolean> whenDone) {
             if (bot) {
-                final TL_account.confirmBotConnection req = new TL_account.confirmBotConnection();
+                final TLMethod_account_confirmBotConnection req = new TLMethod_account_confirmBotConnection();
                 req.bot_id = MessagesController.getInstance(currentAccount).getInputUser(bot_id);
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, (res, err) -> {
                     if (whenDone != null) {
-                        whenDone.run(res instanceof TLRPC.TL_boolTrue && err == null || debug);
+                        whenDone.run(TLGen_Bool.boolTrue.is(res) && err == null || debug);
                         debug = false;
                     }
                 });
             } else {
-                TL_account.changeAuthorizationSettings req = new TL_account.changeAuthorizationSettings();
+                TLMethod_account_changeAuthorizationSettings req = new TLMethod_account_changeAuthorizationSettings();
                 req.hash = hash;
                 req.confirmed = true;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (whenDone != null) {
-                            whenDone.run(res instanceof TLRPC.TL_boolTrue && err == null || debug);
+                            whenDone.run(TLGen_Bool.boolTrue.is(res) && err == null || debug);
                             debug = false;
                         }
                     });
@@ -380,29 +380,29 @@ public class UnconfirmedAuthController {
 
         public void deny(Utilities.Callback<Boolean> whenDone) {
             if (bot) {
-                final TL_account.updateConnectedBot req = new TL_account.updateConnectedBot();
+                final TLMethod_account_updateConnectedBot req = new TLMethod_account_updateConnectedBot();
                 req.deleted = true;
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot_id);
-                req.recipients = new TL_account.TL_inputBusinessBotRecipients();
+                req.recipients = new TLGen_InputBusinessBotRecipients();
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (res instanceof TLRPC.Updates) {
-                            MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                        if (res instanceof TLGen_Updates) {
+                            MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                         }
                         BusinessChatbotController.getInstance(currentAccount).invalidate(true);
                         if (whenDone != null) {
-                            whenDone.run(res instanceof TLRPC.Updates && err == null || debug);
+                            whenDone.run(res instanceof TLGen_Updates && err == null || debug);
                             debug = false;
                         }
                     });
                 });
             } else {
-                TL_account.resetAuthorization req = new TL_account.resetAuthorization();
+                TLMethod_account_resetAuthorization req = new TLMethod_account_resetAuthorization();
                 req.hash = hash;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (whenDone != null) {
-                            whenDone.run(res instanceof TLRPC.TL_boolTrue && err == null || debug);
+                            whenDone.run(TLGen_Bool.boolTrue.is(res) && err == null || debug);
                             debug = false;
                         }
                     });

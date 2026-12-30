@@ -6,6 +6,8 @@ import com.google.gson.annotations.SerializedName;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_PendingSuggestion;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,7 +39,7 @@ public class ConfigHelper extends BaseRemoteHelper {
         return InstanceHolder.instance;
     }
 
-    public static boolean isChatCat(TLRPC.Chat chat) {
+    public static boolean isChatCat(TLGen_Chat chat) {
         return getVerify().stream().anyMatch(id -> id == chat.id || id == -2000000000000L - chat.id);
     }
 
@@ -100,14 +102,14 @@ public class ConfigHelper extends BaseRemoteHelper {
                 .toList();
     }
 
-    public static TLRPC.TL_pendingSuggestion getNewsSuggestion() {
+    public static TLGen_PendingSuggestion getNewsSuggestion() {
         return getNews()
                 .stream()
                 .filter(news -> news.type == TYPE_SUGGESTION)
                 .filter(news -> news.id == null || !preferences.getBoolean("news_dismissed_" + news.id, false))
                 .findAny()
                 .map(news -> {
-                    var suggestion = new TLRPC.TL_pendingSuggestion();
+                    var suggestion = new TLGen_PendingSuggestion();
                     suggestion.title = new TLRPC.TL_textWithEntities();
                     suggestion.title.text = news.title;
                     suggestion.title.entities.addAll(parseBotAPIEntities(news.titleEntities, false));

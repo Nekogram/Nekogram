@@ -25,10 +25,7 @@ import org.telegram.messenger.voip.Instance;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_communities;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.GroupCallActivity;
 
 import java.lang.annotation.Retention;
@@ -89,12 +86,12 @@ public class ChatObject {
 
     private static final int MAX_PARTICIPANTS_COUNT = 5000;
 
-    public static boolean reactionIsAvailable(TLRPC.ChatFull chatInfo, String reaction) {
-        if (chatInfo.available_reactions instanceof TLRPC.TL_chatReactionsAll) {
+    public static boolean reactionIsAvailable(TLGen_ChatFull chatInfo, String reaction) {
+        if (chatInfo.available_reactions instanceof TLGen_ChatReactions_chatReactionsAll) {
             return true;
         }
-        if (chatInfo.available_reactions instanceof TLRPC.TL_chatReactionsSome) {
-            TLRPC.TL_chatReactionsSome someReactions = (TLRPC.TL_chatReactionsSome) chatInfo.available_reactions;
+        if (chatInfo.available_reactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+            TLGen_ChatReactions_chatReactionsSome someReactions = (TLGen_ChatReactions_chatReactionsSome) chatInfo.available_reactions;
             for (int i = 0; i < someReactions.reactions.size(); i++) {
                 if (someReactions.reactions.get(i) instanceof TLRPC.TL_reactionEmoji && TextUtils.equals(((TLRPC.TL_reactionEmoji) someReactions.reactions.get(i)).emoticon, reaction)) {
                     return true;
@@ -105,7 +102,7 @@ public class ChatObject {
     }
 
     public static boolean isForum(int currentAccount, long dialogId) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         if (chat != null) {
             return chat.forum;
         }
@@ -113,42 +110,42 @@ public class ChatObject {
     }
 
     public static boolean isMonoForum(int currentAccount, long dialogId) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         if (chat != null) {
             return chat.monoforum;
         }
         return false;
     }
 
-    public static boolean canSendAnyMedia(TLRPC.Chat currentChat) {
+    public static boolean canSendAnyMedia(TLGen_Chat currentChat) {
         return canSendPhoto(currentChat) || canSendVideo(currentChat) || canSendRoundVideo(currentChat) || canSendVoice(currentChat) || canSendDocument(currentChat) || canSendMusic(currentChat) || canSendStickers(currentChat);
     }
 
-    public static boolean isIgnoredChatRestrictionsForBoosters(TLRPC.ChatFull chatFull) {
+    public static boolean isIgnoredChatRestrictionsForBoosters(TLGen_ChatFull chatFull) {
         return chatFull != null && chatFull.boosts_unrestrict > 0 && (chatFull.boosts_applied - chatFull.boosts_unrestrict) >= 0;
     }
 
-    public static boolean isIgnoredChatRestrictionsForBoosters(TLRPC.Chat chat) {
+    public static boolean isIgnoredChatRestrictionsForBoosters(TLGen_Chat chat) {
         if (chat != null) {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
             return isIgnoredChatRestrictionsForBoosters(chatFull);
         }
         return false;
     }
 
-    public static boolean isPossibleRemoveChatRestrictionsByBoosts(TLRPC.Chat chat) {
+    public static boolean isPossibleRemoveChatRestrictionsByBoosts(TLGen_Chat chat) {
         if (chat != null) {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
             return isPossibleRemoveChatRestrictionsByBoosts(chatFull);
         }
         return false;
     }
 
-    public static boolean isPossibleRemoveChatRestrictionsByBoosts(TLRPC.ChatFull chatFull) {
+    public static boolean isPossibleRemoveChatRestrictionsByBoosts(TLGen_ChatFull chatFull) {
         return chatFull != null && chatFull.boosts_unrestrict > 0;
     }
 
-    public static String getAllowedSendString(TLRPC.Chat chat) {
+    public static String getAllowedSendString(TLGen_Chat chat) {
         StringBuilder stringBuilder = new StringBuilder();
         if (ChatObject.canSendPhoto(chat)) {
             stringBuilder.append(LocaleController.getString(R.string.SendMediaPermissionPhotos));
@@ -214,12 +211,12 @@ public class ChatObject {
 
         public boolean isConference;
 
-        public TLRPC.GroupCall call;
+        public TLGen_GroupCall call;
         public long chatId;
-        public LongSparseArray<TLRPC.GroupCallParticipant> participants = new LongSparseArray<>();
-        public final ArrayList<TLRPC.GroupCallParticipant> sortedParticipants = new ArrayList<>();
+        public LongSparseArray<TLGen_GroupCallParticipant> participants = new LongSparseArray<>();
+        public final ArrayList<TLGen_GroupCallParticipant> sortedParticipants = new ArrayList<>();
         public final ArrayList<VideoParticipant> visibleVideoParticipants = new ArrayList<>();
-        public final ArrayList<TLRPC.GroupCallParticipant> visibleParticipants = new ArrayList<>();
+        public final ArrayList<TLGen_GroupCallParticipant> visibleParticipants = new ArrayList<>();
         public final HashMap<String, Bitmap> thumbs = new HashMap<>();
 
         public static class InvitedUser {
@@ -247,9 +244,9 @@ public class ChatObject {
         public ArrayList<Long> shadyJoinParticipants = new ArrayList<>();
         public HashSet<Long> invitedUsersMap = new HashSet<>();
         public ArrayList<Long> kickedUsers = new ArrayList<>();
-        public SparseArray<TLRPC.GroupCallParticipant> participantsBySources = new SparseArray<>();
-        public SparseArray<TLRPC.GroupCallParticipant> participantsByVideoSources = new SparseArray<>();
-        public SparseArray<TLRPC.GroupCallParticipant> participantsByPresentationSources = new SparseArray<>();
+        public SparseArray<TLGen_GroupCallParticipant> participantsBySources = new SparseArray<>();
+        public SparseArray<TLGen_GroupCallParticipant> participantsByVideoSources = new SparseArray<>();
+        public SparseArray<TLGen_GroupCallParticipant> participantsByPresentationSources = new SparseArray<>();
         private String nextLoadOffset;
         public long participantsReceivedTime;
         public boolean membersLoadEndReached;
@@ -271,10 +268,10 @@ public class ChatObject {
         private boolean typingUpdateRunnableScheduled;
         private int lastLoadGuid;
         private HashSet<Integer> loadingGuids = new HashSet<>();
-        private ArrayList<TL_update.TL_updateGroupCallParticipants> updatesQueue = new ArrayList<>();
+        private ArrayList<TLGen_Update_updateGroupCallParticipants> updatesQueue = new ArrayList<>();
         private long updatesStartWaitTime;
 
-        public TLRPC.Peer selfPeer;
+        public TLGen_Peer selfPeer;
 
         private HashSet<Long> loadingUids = new HashSet<>();
         private HashSet<Long> loadingSsrcs = new HashSet<>();
@@ -285,7 +282,7 @@ public class ChatObject {
         private boolean loadingGroupCall;
         private static int videoPointer;
 
-        public final LongSparseArray<TLRPC.GroupCallParticipant> currentSpeakingPeers = new LongSparseArray<>();
+        public final LongSparseArray<TLGen_GroupCallParticipant> currentSpeakingPeers = new LongSparseArray<>();
 
         private final Runnable updateCurrentSpeakingRunnable = new Runnable() {
             @Override
@@ -294,16 +291,16 @@ public class ChatObject {
                 boolean update = false;
                 for(int i = 0; i < currentSpeakingPeers.size(); i++) {
                     long key = currentSpeakingPeers.keyAt(i);
-                    TLRPC.GroupCallParticipant participant = currentSpeakingPeers.get(key);
+                    TLGen_GroupCallParticipant participant = currentSpeakingPeers.get(key);
                     if (uptime - participant.lastSpeakTime >= 500) {
                         update = true;
                         currentSpeakingPeers.remove(key);
 
                         if (key > 0) {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(key);
+                            TLGen_User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(key);
                             Log.d("GroupCall", "remove from speaking " + key + " " + (user == null ? null : user.first_name));
                         } else {
-                            TLRPC.Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-key);
+                            TLGen_Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-key);
                             Log.d("GroupCall", "remove from speaking " + key + " " + (user == null ? null : user.title));
                         }
                         i--;
@@ -319,7 +316,7 @@ public class ChatObject {
             }
         };
 
-        public void setCall(AccountInstance account, long chatId, TLRPC.GroupCall call) {
+        public void setCall(AccountInstance account, long chatId, TLGen_GroupCall call) {
             this.chatId = chatId;
             this.currentAccount = account;
             this.call = TlUtils.applyGroupCallUpdate(this.call, call);
@@ -333,14 +330,14 @@ public class ChatObject {
             }
         }
 
-        public void setCall(AccountInstance account, long chatId, TL_phone.groupCall groupCall) {
+        public void setCall(AccountInstance account, long chatId, TLGen_phone_GroupCall groupCall) {
             this.chatId = chatId;
             currentAccount = account;
             call = TlUtils.applyGroupCallUpdate(call, groupCall.call);
             recording = call.record_start_date != 0;
             int date = Integer.MAX_VALUE;
             for (int a = 0, N = groupCall.participants.size(); a < N; a++) {
-                TLRPC.GroupCallParticipant participant = groupCall.participants.get(a);
+                TLGen_GroupCallParticipant participant = groupCall.participants.get(a);
                 participants.put(MessageObject.getPeerId(participant.peer), participant);
                 sortedParticipants.add(participant);
                 processAllSources(participant, true);
@@ -371,17 +368,17 @@ public class ChatObject {
 //            }, ConnectionsManager.RequestFlagFailOnServerErrors, ConnectionsManager.ConnectionTypeDownload, call.stream_dc_id);
 //        }
 
-        public void createRtmpStreamParticipant(List<TL_phone.TL_groupCallStreamChannel> channels) {
+        public void createRtmpStreamParticipant(List<TLGen_GroupCallStreamChannel> channels) {
             if (loadedRtmpStreamParticipant && rtmpStreamParticipant != null) {
                 return;
             }
-            TLRPC.GroupCallParticipant participant = rtmpStreamParticipant != null ? rtmpStreamParticipant.participant : new TLRPC.TL_groupCallParticipant();
-            participant.peer = new TLRPC.TL_peerChat();
+            TLGen_GroupCallParticipant participant = rtmpStreamParticipant != null ? rtmpStreamParticipant.participant : new TLGen_GroupCallParticipant_groupCallParticipant();
+            participant.peer = new TLGen_Peer_peerChat();
             participant.peer.channel_id = chatId;
-            participant.video = new TLRPC.TL_groupCallParticipantVideo();
-            TLRPC.TL_groupCallParticipantVideoSourceGroup sourceGroup = new TLRPC.TL_groupCallParticipantVideoSourceGroup();
+            participant.video = new TLGen_GroupCallParticipantVideo();
+            TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = new TLGen_GroupCallParticipantVideoSourceGroup();
             sourceGroup.semantics = "SIM";
-            for (TL_phone.TL_groupCallStreamChannel channel : channels) {
+            for (TLGen_GroupCallStreamChannel channel : channels) {
                 sourceGroup.sources.add(channel.channel);
             }
             participant.video.source_groups.add(sourceGroup);
@@ -397,11 +394,11 @@ public class ChatObject {
             if (videoNotAvailableParticipant != null) {
                 return;
             }
-            TLRPC.GroupCallParticipant noVideoParticipant = new TLRPC.TL_groupCallParticipant();
-            noVideoParticipant.peer = new TLRPC.TL_peerChannel();
+            TLGen_GroupCallParticipant noVideoParticipant = new TLGen_GroupCallParticipant_groupCallParticipant();
+            noVideoParticipant.peer = new TLGen_Peer_peerChannel();
             noVideoParticipant.peer.channel_id = chatId;
             noVideoParticipant.muted = true;
-            noVideoParticipant.video = new TLRPC.TL_groupCallParticipantVideo();
+            noVideoParticipant.video = new TLGen_GroupCallParticipantVideo();
             noVideoParticipant.video.paused = true;
             noVideoParticipant.video.endpoint = "";
 
@@ -413,24 +410,24 @@ public class ChatObject {
             if (participants.indexOfKey(selfId) >= 0) {
                 return;
             }
-            TLRPC.GroupCallParticipant selfDummyParticipant = new TLRPC.TL_groupCallParticipant();
+            TLGen_GroupCallParticipant selfDummyParticipant = new TLGen_GroupCallParticipant_groupCallParticipant();
             selfDummyParticipant.peer = selfPeer;
             selfDummyParticipant.muted = true;
             selfDummyParticipant.self = true;
             selfDummyParticipant.video_joined = call.can_start_video;
-            TLRPC.Chat chat = currentAccount.getMessagesController().getChat(chatId);
+            TLGen_Chat chat = currentAccount.getMessagesController().getChat(chatId);
             selfDummyParticipant.can_self_unmute = !call.join_muted || ChatObject.canManageCalls(chat);
             selfDummyParticipant.date = currentAccount.getConnectionsManager().getCurrentTime();
             if (ChatObject.canManageCalls(chat) || !ChatObject.isChannel(chat) || chat.megagroup || selfDummyParticipant.can_self_unmute) {
                 selfDummyParticipant.active_date = currentAccount.getConnectionsManager().getCurrentTime();
             }
             if (selfId > 0) {
-                TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUserFull(selfId);
+                TLGen_UserFull userFull = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUserFull(selfId);
                 if (userFull != null) {
                     selfDummyParticipant.about = userFull.about;
                 }
             } else {
-                TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChatFull(-selfId);
+                TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChatFull(-selfId);
                 if (chatFull != null) {
                     selfDummyParticipant.about = chatFull.about;
                 }
@@ -443,7 +440,7 @@ public class ChatObject {
             }
         }
 
-        public void migrateToChat(TLRPC.Chat chat) {
+        public void migrateToChat(TLGen_Chat chat) {
             chatId = chat.id;
             VoIPService voIPService = VoIPService.getSharedInstance();
             if (voIPService != null && voIPService.getAccount() == currentAccount.getCurrentAccount() && voIPService.getChat() != null && voIPService.getChat().id == -chatId) {
@@ -468,11 +465,11 @@ public class ChatObject {
             }
         }
 
-        private void onParticipantsLoad(ArrayList<TLRPC.GroupCallParticipant> loadedParticipants, boolean fromBegin, String reqOffset, String nextOffset, int version, int participantCount) {
+        private void onParticipantsLoad(ArrayList<TLGen_GroupCallParticipant> loadedParticipants, boolean fromBegin, String reqOffset, String nextOffset, int version, int participantCount) {
             participantsReceivedTime = System.currentTimeMillis();
-            LongSparseArray<TLRPC.GroupCallParticipant> old = null;
+            LongSparseArray<TLGen_GroupCallParticipant> old = null;
             long selfId = getSelfId();
-            TLRPC.GroupCallParticipant oldSelf = participants.get(selfId);
+            TLGen_GroupCallParticipant oldSelf = participants.get(selfId);
             if (TextUtils.isEmpty(reqOffset)) {
                 if (participants.size() != 0) {
                     old = participants;
@@ -501,7 +498,7 @@ public class ChatObject {
             currentAccount.getNotificationCenter().postNotificationName(NotificationCenter.applyGroupCallVisibleParticipants, time);
             boolean hasSelf = false;
             for (int a = 0, N = loadedParticipants.size(); a <= N; a++) {
-                TLRPC.GroupCallParticipant participant;
+                TLGen_GroupCallParticipant participant;
                 if (a == N) {
                     if (fromBegin && oldSelf != null && !hasSelf) {
                         participant = oldSelf;
@@ -514,7 +511,7 @@ public class ChatObject {
                         hasSelf = true;
                     }
                 }
-                TLRPC.GroupCallParticipant oldParticipant = participants.get(MessageObject.getPeerId(participant.peer));
+                TLGen_GroupCallParticipant oldParticipant = participants.get(MessageObject.getPeerId(participant.peer));
                 if (oldParticipant != null) {
                     sortedParticipants.remove(oldParticipant);
                     processAllSources(oldParticipant, false);
@@ -568,7 +565,7 @@ public class ChatObject {
                 reloadingMembers = true;
             }
             loadingMembers = true;
-            final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            final TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = nextLoadOffset != null ? nextLoadOffset : "";
             req.limit = isConference ? currentAccount.getMessagesController().config.conferenceCallSizeLimit.get() : 20;
@@ -578,7 +575,7 @@ public class ChatObject {
                     reloadingMembers = false;
                 }
                 if (response != null) {
-                    TL_phone.groupParticipants groupParticipants = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants groupParticipants = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(groupParticipants.users, false);
                     currentAccount.getMessagesController().putChats(groupParticipants.chats, false);
                     onParticipantsLoad(groupParticipants.participants, fromBegin, req.offset, groupParticipants.next_offset, groupParticipants.version, groupParticipants.count);
@@ -594,12 +591,12 @@ public class ChatObject {
         }
 
         public void setTitle(String title) {
-            TL_phone.editGroupCallTitle req = new TL_phone.editGroupCallTitle();
+            TLMethod_phone_editGroupCallTitle req = new TLMethod_phone_editGroupCallTitle();
             req.call = getInputGroupCall();
             req.title = title;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (response != null) {
-                    final TLRPC.Updates res = (TLRPC.Updates) response;
+                    final TLGen_Updates res = (TLGen_Updates) response;
                     currentAccount.getMessagesController().processUpdates(res, false);
                 }
             });
@@ -639,7 +636,7 @@ public class ChatObject {
             currentAccount.getNotificationCenter().postNotificationName(NotificationCenter.applyGroupCallVisibleParticipants, time);
             for (int a = 0, N = uids.size(); a < N; a++) {
                 Long id = uids.get(a);
-                TLRPC.GroupCallParticipant participant = participants.get(id);
+                TLGen_GroupCallParticipant participant = participants.get(id);
                 if (participant != null) {
                     if (date - participant.lastTypingDate > 10) {
                         if (participant.lastVisibleDate != date) {
@@ -679,7 +676,7 @@ public class ChatObject {
             int guid = ++lastLoadGuid;
             loadingGuids.add(guid);
             set.addAll(participantsToLoad);
-            TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             for (int a = 0, N = participantsToLoad.size(); a < N; a++) {
                 long uid = participantsToLoad.get(a);
@@ -696,13 +693,13 @@ public class ChatObject {
                     return;
                 }
                 if (response != null) {
-                    TL_phone.groupParticipants groupParticipants = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants groupParticipants = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(groupParticipants.users, false);
                     currentAccount.getMessagesController().putChats(groupParticipants.chats, false);
                     for (int a = 0, N = groupParticipants.participants.size(); a < N; a++) {
-                        TLRPC.GroupCallParticipant participant = groupParticipants.participants.get(a);
+                        TLGen_GroupCallParticipant participant = groupParticipants.participants.get(a);
                         long pid = MessageObject.getPeerId(participant.peer);
-                        TLRPC.GroupCallParticipant oldParticipant = participants.get(pid);
+                        TLGen_GroupCallParticipant oldParticipant = participants.get(pid);
                         if (oldParticipant != null) {
                             sortedParticipants.remove(oldParticipant);
                             processAllSources(oldParticipant, false);
@@ -731,7 +728,7 @@ public class ChatObject {
             }));
         }
 
-        private void processAllSources(TLRPC.GroupCallParticipant participant, boolean add) {
+        private void processAllSources(TLGen_GroupCallParticipant participant, boolean add) {
             if (participant.source != 0) {
                 if (add) {
                     participantsBySources.put(participant.source, participant);
@@ -740,7 +737,7 @@ public class ChatObject {
                 }
             }
             for (int c = 0; c < 2; c++) {
-                TLRPC.TL_groupCallParticipantVideo data = c == 0 ? participant.video : participant.presentation;
+                TLGen_GroupCallParticipantVideo data = c == 0 ? participant.video : participant.presentation;
                 if (data != null) {
                     if ((data.flags & 2) != 0 && data.audio_source != 0) {
                         if (add) {
@@ -749,9 +746,9 @@ public class ChatObject {
                             participantsBySources.remove(data.audio_source);
                         }
                     }
-                    SparseArray<TLRPC.GroupCallParticipant> sourcesArray = c == 0 ? participantsByVideoSources : participantsByPresentationSources;
+                    SparseArray<TLGen_GroupCallParticipant> sourcesArray = c == 0 ? participantsByVideoSources : participantsByPresentationSources;
                     for (int a = 0, N = data.source_groups.size(); a < N; a++) {
-                        TLRPC.TL_groupCallParticipantVideoSourceGroup sourceGroup = data.source_groups.get(a);
+                        TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = data.source_groups.get(a);
                         for (int b = 0, N2 = sourceGroup.sources.size(); b < N2; b++) {
                             int source = sourceGroup.sources.get(b);
                             if (add) {
@@ -787,7 +784,7 @@ public class ChatObject {
             long uptime = SystemClock.uptimeMillis();
             currentAccount.getNotificationCenter().postNotificationName(NotificationCenter.applyGroupCallVisibleParticipants, time);
             for (int a = 0; a < ssrc.length; a++) {
-                TLRPC.GroupCallParticipant participant;
+                TLGen_GroupCallParticipant participant;
                 if (ssrc[a] == 0) {
                     participant = participants.get(getSelfId());
                 } else {
@@ -813,10 +810,10 @@ public class ChatObject {
 
                         if (currentSpeakingPeers.get(peerId, null) == null) {
                             if (peerId > 0) {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(peerId);
+                                TLGen_User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(peerId);
                                 Log.d("GroupCall", "add to current speaking " + peerId + " " + (user == null ? null : user.first_name));
                             } else {
-                                TLRPC.Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-peerId);
+                                TLGen_Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-peerId);
                                 Log.d("GroupCall", "add to current speaking " + peerId + " " + (user == null ? null : user.title));
                             }
                             currentSpeakingPeers.put(peerId, participant);
@@ -828,10 +825,10 @@ public class ChatObject {
                                 currentSpeakingPeers.remove(peerId);
 
                                 if (peerId > 0) {
-                                    TLRPC.User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(peerId);
+                                    TLGen_User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(peerId);
                                     Log.d("GroupCall", "remove from speaking " + peerId + " " + (user == null ? null : user.first_name));
                                 } else {
-                                    TLRPC.Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-peerId);
+                                    TLGen_Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-peerId);
                                     Log.d("GroupCall", "remove from speaking " + peerId + " " + (user == null ? null : user.title));
                                 }
 
@@ -899,7 +896,7 @@ public class ChatObject {
             }
         }
 
-        private int isValidUpdate(TL_update.TL_updateGroupCallParticipants update) {
+        private int isValidUpdate(TLGen_Update_updateGroupCallParticipants update) {
             if (call.version + 1 == update.version || call.version == update.version) {
                 return 0;
             } else if (call.version < update.version) {
@@ -909,21 +906,21 @@ public class ChatObject {
             }
         }
 
-        public void setSelfPeer(TLRPC.InputPeer peer) {
+        public void setSelfPeer(TLGen_InputPeer peer) {
             if (peer == null) {
                 selfPeer = null;
             } else {
-                if (peer instanceof TLRPC.TL_inputPeerSelf) {
-                    selfPeer = new TLRPC.TL_peerUser();
+                if (peer instanceof TLGen_InputPeer_inputPeerSelf) {
+                    selfPeer = new TLGen_Peer_peerUser();
                     selfPeer.user_id = currentAccount.getUserConfig().getClientUserId();
-                } else if (peer instanceof TLRPC.TL_inputPeerUser) {
-                    selfPeer = new TLRPC.TL_peerUser();
+                } else if (peer instanceof TLGen_InputPeer_inputPeerUser) {
+                    selfPeer = new TLGen_Peer_peerUser();
                     selfPeer.user_id = peer.user_id;
-                } else if (peer instanceof TLRPC.TL_inputPeerChat) {
-                    selfPeer = new TLRPC.TL_peerChat();
+                } else if (peer instanceof TLGen_InputPeer_inputPeerChat) {
+                    selfPeer = new TLGen_Peer_peerChat();
                     selfPeer.chat_id = peer.chat_id;
                 } else {
-                    selfPeer = new TLRPC.TL_peerChannel();
+                    selfPeer = new TLGen_Peer_peerChannel();
                     selfPeer.channel_id = peer.channel_id;
                 }
             }
@@ -934,7 +931,7 @@ public class ChatObject {
             if (updatesQueue != null && !updatesQueue.isEmpty()) {
                 boolean anyProceed = false;
                 for (int a = 0; a < updatesQueue.size(); a++) {
-                    TL_update.TL_updateGroupCallParticipants update = updatesQueue.get(a);
+                    TLGen_Update_updateGroupCallParticipants update = updatesQueue.get(a);
                     int updateState = isValidUpdate(update);
                     if (updateState == 0) {
                         processParticipantsUpdate(update, true);
@@ -986,12 +983,12 @@ public class ChatObject {
         }
 
         public void reloadGroupCall() {
-            final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+            final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
             req.call = getInputGroupCall();
             req.limit = 100;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TL_phone.groupCall) {
-                    TL_phone.groupCall phoneGroupCall = (TL_phone.groupCall) response;
+                if (response instanceof TLGen_phone_GroupCall) {
+                    TLGen_phone_GroupCall phoneGroupCall = (TLGen_phone_GroupCall) response;
                     call = phoneGroupCall.call;
                     currentAccount.getMessagesController().putUsers(phoneGroupCall.users, false);
                     currentAccount.getMessagesController().putChats(phoneGroupCall.chats, false);
@@ -1005,7 +1002,7 @@ public class ChatObject {
                 return;
             }
             loadingGroupCall = true;
-            final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            final TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = "";
             req.limit = 1;
@@ -1013,7 +1010,7 @@ public class ChatObject {
                 lastGroupCallReloadTime = SystemClock.elapsedRealtime();
                 loadingGroupCall = false;
                 if (response != null) {
-                    TL_phone.groupParticipants res = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants res = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(res.users, false);
                     currentAccount.getMessagesController().putChats(res.chats, false);
                     if (call.participants_count != res.count) {
@@ -1027,11 +1024,11 @@ public class ChatObject {
             }));
         }
 
-        public void processParticipantsUpdate(TL_update.TL_updateGroupCallParticipants update, boolean fromQueue) {
+        public void processParticipantsUpdate(TLGen_Update_updateGroupCallParticipants update, boolean fromQueue) {
             if (!fromQueue) {
                 boolean versioned = false;
                 for (int a = 0, N = update.participants.size(); a < N; a++) {
-                    TLRPC.GroupCallParticipant participant = update.participants.get(a);
+                    TLGen_GroupCallParticipant participant = update.participants.get(a);
                     if (participant.versioned) {
                         versioned = true;
                         break;
@@ -1079,12 +1076,12 @@ public class ChatObject {
             }
             currentAccount.getNotificationCenter().postNotificationName(NotificationCenter.applyGroupCallVisibleParticipants, time);
             for (int a = 0, N = update.participants.size(); a < N; a++) {
-                TLRPC.GroupCallParticipant participant = update.participants.get(a);
+                TLGen_GroupCallParticipant participant = update.participants.get(a);
                 long pid = MessageObject.getPeerId(participant.peer);
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("process participant " + pid + " left = " + participant.left + " versioned " + participant.versioned + " flags = " + participant.flags + " self = " + selfId + " volume = " + participant.volume);
                 }
-                TLRPC.GroupCallParticipant oldParticipant = participants.get(pid);
+                TLGen_GroupCallParticipant oldParticipant = participants.get(pid);
                 if (participant.left) {
                     if (oldParticipant == null && update.version == call.version) {
                         if (BuildVars.LOGS_ENABLED) {
@@ -1099,10 +1096,10 @@ public class ChatObject {
                         visibleParticipants.remove(oldParticipant);
                         if (currentSpeakingPeers.get(pid, null) != null) {
                             if (pid > 0) {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(pid);
+                                TLGen_User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(pid);
                                 Log.d("GroupCall", "left remove from speaking " + pid + " " + (user == null ? null : user.first_name));
                             } else {
-                                TLRPC.Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-pid);
+                                TLGen_Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-pid);
                                 Log.d("GroupCall", "left remove from speaking " + pid + " " + (user == null ? null : user.title));
                             }
                             currentSpeakingPeers.remove(pid);
@@ -1135,10 +1132,10 @@ public class ChatObject {
                         if (participant.muted && currentSpeakingPeers.get(pid, null) != null) {
                             currentSpeakingPeers.remove(pid);
                             if (pid > 0) {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(pid);
+                                TLGen_User user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getUser(pid);
                                 Log.d("GroupCall", "muted remove from speaking " + pid + " " + (user == null ? null : user.first_name));
                             } else {
-                                TLRPC.Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-pid);
+                                TLGen_Chat user = MessagesController.getInstance(currentAccount.getCurrentAccount()).getChat(-pid);
                                 Log.d("GroupCall", "muted remove from speaking " + pid + " " + (user == null ? null : user.title));
                             }
                             speakingUpdated = true;
@@ -1240,7 +1237,7 @@ public class ChatObject {
             }
         }
 
-        private boolean isSameVideo(TLRPC.TL_groupCallParticipantVideo oldVideo, TLRPC.TL_groupCallParticipantVideo newVideo) {
+        private boolean isSameVideo(TLGen_GroupCallParticipantVideo oldVideo, TLGen_GroupCallParticipantVideo newVideo) {
             if (oldVideo == null && newVideo != null || oldVideo != null && newVideo == null) {
                 return false;
             }
@@ -1254,8 +1251,8 @@ public class ChatObject {
                 return false;
             }
             for (int a = 0, N = oldVideo.source_groups.size(); a < N; a++) {
-                TLRPC.TL_groupCallParticipantVideoSourceGroup oldGroup = oldVideo.source_groups.get(a);
-                TLRPC.TL_groupCallParticipantVideoSourceGroup newGroup = newVideo.source_groups.get(a);
+                TLGen_GroupCallParticipantVideoSourceGroup oldGroup = oldVideo.source_groups.get(a);
+                TLGen_GroupCallParticipantVideoSourceGroup newGroup = newVideo.source_groups.get(a);
                 if (!TextUtils.equals(oldGroup.semantics, newGroup.semantics)) {
                     return false;
                 }
@@ -1271,43 +1268,43 @@ public class ChatObject {
             return true;
         }
 
-        public void processGroupCallUpdate(TL_update.TL_updateGroupCall update) {
+        public void processGroupCallUpdate(TLGen_Update_updateGroupCall update) {
             processGroupCallUpdate(update.call);
         }
 
-        public void processGroupCallUpdate(TLRPC.GroupCall update) {
+        public void processGroupCallUpdate(TLGen_GroupCall update) {
             if (call.version < update.version) {
                 nextLoadOffset = null;
                 loadMembers(true);
             }
             call = TlUtils.applyGroupCallUpdate(call, update);
-            TLRPC.GroupCallParticipant selfParticipant = participants.get(getSelfId());
+            TLGen_GroupCallParticipant selfParticipant = participants.get(getSelfId());
             recording = call.record_start_date != 0;
             currentAccount.getNotificationCenter().postNotificationName(NotificationCenter.groupCallUpdated, chatId, call.id, false);
         }
 
-        public TLRPC.InputGroupCall getInputGroupCall() {
+        public TLGen_InputGroupCall getInputGroupCall() {
             return getInputGroupCall(isConference);
         }
-        public TLRPC.InputGroupCall getInputGroupCall(boolean bySlug) {
+        public TLGen_InputGroupCall getInputGroupCall(boolean bySlug) {
             if (call == null) return null;
             if (bySlug) {
                 if (call.invite_link == null) {
                     return null;
                 }
-                TLRPC.TL_inputGroupCallSlug inputGroupCall = new TLRPC.TL_inputGroupCallSlug();
+                TLGen_InputGroupCall_inputGroupCallSlug inputGroupCall = new TLGen_InputGroupCall_inputGroupCallSlug();
                 List<String> segments = Uri.parse(call.invite_link).getPathSegments();
                 inputGroupCall.slug = segments.get(segments.size() - 1);
                 return inputGroupCall;
             } else {
-                TLRPC.InputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+                TLGen_InputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
                 inputGroupCall.id = call.id;
                 inputGroupCall.access_hash = call.access_hash;
                 return inputGroupCall;
             }
         }
 
-        public static boolean videoIsActive(TLRPC.GroupCallParticipant participant, boolean presentation, ChatObject.Call call) {
+        public static boolean videoIsActive(TLGen_GroupCallParticipant participant, boolean presentation, ChatObject.Call call) {
             if (participant == null) {
                 return false;
             }
@@ -1333,7 +1330,7 @@ public class ChatObject {
         public void sortParticipants() {
             visibleVideoParticipants.clear();
             visibleParticipants.clear();
-            TLRPC.Chat chat = currentAccount.getMessagesController().getChat(chatId);
+            TLGen_Chat chat = currentAccount.getMessagesController().getChat(chatId);
             boolean isAdmin = ChatObject.canManageCalls(chat);
 
             if (rtmpStreamParticipant != null) {
@@ -1342,13 +1339,13 @@ public class ChatObject {
 
             long selfId = getSelfId();
             VoIPService service = VoIPService.getSharedInstance();
-            TLRPC.GroupCallParticipant selfParticipant = participants.get(selfId);
+            TLGen_GroupCallParticipant selfParticipant = participants.get(selfId);
             canStreamVideo = true;//selfParticipant != null && selfParticipant.video_joined || BuildVars.DEBUG_PRIVATE_VERSION;
             boolean allowedVideoCount;
             boolean hasAnyVideo = false;
             activeVideos = 0;
             for (int i = 0; i < sortedParticipants.size(); i++) {
-                TLRPC.GroupCallParticipant participant = sortedParticipants.get(i);
+                TLGen_GroupCallParticipant participant = sortedParticipants.get(i);
                 boolean cameraActive = videoIsActive(participant, false, this);
                 boolean screenActive = videoIsActive(participant, true, this);
                 if (!participant.self && (cameraActive || screenActive)) {
@@ -1376,7 +1373,7 @@ public class ChatObject {
                 }
             }
 
-            Comparator<TLRPC.GroupCallParticipant> comparator = (o1, o2) -> {
+            Comparator<TLGen_GroupCallParticipant> comparator = (o1, o2) -> {
                 boolean videoActive1 = o1.videoIndex > 0;
                 boolean videoActive2 = o2.videoIndex > 0;
                 if (videoActive1 && videoActive2) {
@@ -1418,7 +1415,7 @@ public class ChatObject {
             } catch (Exception e) {
 
             }
-            TLRPC.GroupCallParticipant lastParticipant = sortedParticipants.isEmpty() ? null : sortedParticipants.get(sortedParticipants.size() - 1);
+            TLGen_GroupCallParticipant lastParticipant = sortedParticipants.isEmpty() ? null : sortedParticipants.get(sortedParticipants.size() - 1);
             if (videoIsActive(lastParticipant, false, this) || videoIsActive(lastParticipant, true, this)) {
                 if (call.unmuted_video_count > activeVideos) {
                     activeVideos = call.unmuted_video_count;
@@ -1433,7 +1430,7 @@ public class ChatObject {
 
             if (sortedParticipants.size() > MAX_PARTICIPANTS_COUNT && (!ChatObject.canManageCalls(chat) || lastParticipant.raise_hand_rating == 0)) {
                 for (int a = MAX_PARTICIPANTS_COUNT, N = sortedParticipants.size(); a < N; a++) {
-                    TLRPC.GroupCallParticipant p = sortedParticipants.get(MAX_PARTICIPANTS_COUNT);
+                    TLGen_GroupCallParticipant p = sortedParticipants.get(MAX_PARTICIPANTS_COUNT);
                     if (p.raise_hand_rating != 0) {
                         continue;
                     }
@@ -1450,7 +1447,7 @@ public class ChatObject {
 
             int wideVideoIndex = 0;
             for (int i = 0; i < sortedParticipants.size(); i++) {
-                TLRPC.GroupCallParticipant participant = sortedParticipants.get(i);
+                TLGen_GroupCallParticipant participant = sortedParticipants.get(i);
                 if (canStreamVideo && participant.videoIndex != 0) {
                     if (!participant.self && videoIsActive(participant, true, this) && videoIsActive(participant, false, this)) {
                         VideoParticipant videoParticipant = videoParticipantsCache.get(participant.videoEndpoint);
@@ -1510,14 +1507,14 @@ public class ChatObject {
                 }
             }
 
-            for (TLRPC.GroupCallParticipant p : sortedParticipants) {
+            for (TLGen_GroupCallParticipant p : sortedParticipants) {
                 final long id = DialogObject.getPeerDialogId(p.peer);
                 kickedUsers.remove(id);
             }
 
             final VoIPService voip = VoIPService.getSharedInstance();
             if (call != null && voip != null && voip.isConference() && voip.groupCall == this) {
-                for (TLRPC.GroupCallParticipant p : sortedParticipants) {
+                for (TLGen_GroupCallParticipant p : sortedParticipants) {
                     final long id = DialogObject.getPeerDialogId(p.peer);
                     voip.conference.joiningBlockchainParticipants.remove(id);
                 }
@@ -1526,7 +1523,7 @@ public class ChatObject {
                 shadyJoinParticipants.clear();
                 shadyJoinParticipants.addAll(voip.conference.getShadyJoiningParticipants(sortedParticipants));
 
-                for (TLRPC.GroupCallParticipant p : sortedParticipants) {
+                for (TLGen_GroupCallParticipant p : sortedParticipants) {
                     final long did = DialogObject.getPeerDialogId(p.peer);
                     if (invitedUsersMap.contains(did)) {
                         invitedUsersMap.remove(did);
@@ -1554,7 +1551,7 @@ public class ChatObject {
 
         public void saveActiveDates() {
             for (int a = 0, N = sortedParticipants.size(); a < N; a++) {
-                TLRPC.GroupCallParticipant p = sortedParticipants.get(a);
+                TLGen_GroupCallParticipant p = sortedParticipants.get(a);
                 p.lastActiveDate = p.active_date;
             }
         }
@@ -1568,7 +1565,7 @@ public class ChatObject {
             int currentTime = currentAccount.getConnectionsManager().getCurrentTime();
             int minDiff = Integer.MAX_VALUE;
             for (int a = 0, N = sortedParticipants.size(); a < N; a++) {
-                TLRPC.GroupCallParticipant participant = sortedParticipants.get(a);
+                TLGen_GroupCallParticipant participant = sortedParticipants.get(a);
                 int diff = currentTime - participant.active_date;
                 if (diff < 5) {
                     speakingMembersCount++;
@@ -1586,7 +1583,7 @@ public class ChatObject {
 
         public void toggleRecord(String title, @RecordType int type) {
             recording = !recording;
-            TL_phone.toggleGroupCallRecord req = new TL_phone.toggleGroupCallRecord();
+            TLMethod_phone_toggleGroupCallRecord req = new TLMethod_phone_toggleGroupCallRecord();
             req.call = getInputGroupCall();
             req.start = recording;
             if (title != null) {
@@ -1600,7 +1597,7 @@ public class ChatObject {
             }
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (response != null) {
-                    final TLRPC.Updates res = (TLRPC.Updates) response;
+                    final TLGen_Updates res = (TLGen_Updates) response;
                     currentAccount.getMessagesController().processUpdates(res, false);
                 }
             });
@@ -1608,7 +1605,7 @@ public class ChatObject {
         }
     }
 
-    public static int getParticipantVolume(TLRPC.GroupCallParticipant participant) {
+    public static int getParticipantVolume(TLGen_GroupCallParticipant participant) {
         return ((participant.flags & 128) != 0 ? participant.volume : 10000);
     }
 
@@ -1702,7 +1699,7 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean isActionBannedByDefault(TLRPC.Chat chat, int action) {
+    public static boolean isActionBannedByDefault(TLGen_Chat chat, int action) {
         if (chat == null) {
             return false;
         }
@@ -1712,7 +1709,7 @@ public class ChatObject {
         return getBannedRight(chat.default_banned_rights, action);
     }
 
-    public static boolean isActionBanned(TLRPC.Chat chat, int action) {
+    public static boolean isActionBanned(TLGen_Chat chat, int action) {
         return chat != null && (getBannedRight(chat.banned_rights, action) || getBannedRight(chat.default_banned_rights, action));
     }
 
@@ -1768,7 +1765,7 @@ public class ChatObject {
         return canUserDoChannelDirectAdminAction(currentAccount, dialogId, ACTION_MANAGE_DIRECT);
     }
 
-    public static boolean canManageMonoForum(int currentAccount, TLRPC.Chat chat) {
+    public static boolean canManageMonoForum(int currentAccount, TLGen_Chat chat) {
         return canUserDoChannelDirectAdminAction(currentAccount, chat, ACTION_MANAGE_DIRECT);
     }
 
@@ -1776,16 +1773,16 @@ public class ChatObject {
         return canUserDoAdminAction(getChannelDirectChatInternal(currentAccount, dialogId), action);
     }
 
-    public static boolean canUserDoChannelDirectAdminAction(int currentAccount, TLRPC.Chat chat, int action) {
+    public static boolean canUserDoChannelDirectAdminAction(int currentAccount, TLGen_Chat chat, int action) {
         return canUserDoAdminAction(getChannelDirectChatInternal(currentAccount, chat), action);
     }
 
-    private static TLRPC.Chat getChannelDirectChatInternal(int currentAccount, long dialogId) {
+    private static TLGen_Chat getChannelDirectChatInternal(int currentAccount, long dialogId) {
         return getChannelDirectChatInternal(currentAccount,
             MessagesController.getInstance(currentAccount).getChat(-dialogId));
     }
 
-    private static TLRPC.Chat getChannelDirectChatInternal(int currentAccount, TLRPC.Chat chat) {
+    private static TLGen_Chat getChannelDirectChatInternal(int currentAccount, TLGen_Chat chat) {
         if (chat == null || chat.linked_monoforum_id == 0) {
             return null;
         }
@@ -1797,17 +1794,17 @@ public class ChatObject {
         return chat;
     }
 
-    public static boolean canRemoveChatFromCommunity(TLRPC.Chat chat, TLRPC.Chat community) {
+    public static boolean canRemoveChatFromCommunity(TLGen_Chat chat, TLGen_Chat community) {
         return (chat != null && community != null)
             && (chat.creator || ChatObject.canUserDoAdminAction(community, ChatObject.ACTION_MANAGE_LINKED_CHATS));
     }
 
-    public static boolean canRemoveBotFromCommunity(TLRPC.User user, TLRPC.Chat community) {
+    public static boolean canRemoveBotFromCommunity(TLGen_User user, TLGen_Chat community) {
         return (user != null && community != null)
             && (user.bot && user.bot_can_edit || ChatObject.canUserDoAdminAction(community, ChatObject.ACTION_MANAGE_LINKED_CHATS));
     }
 
-    public static boolean canAddChatToCommunity(TLRPC.Chat community) {
+    public static boolean canAddChatToCommunity(TLGen_Chat community) {
         return canUserDoAction(community, ChatObject.ACTION_MANAGE_LINKED_CHATS);
     }
 
@@ -1815,7 +1812,7 @@ public class ChatObject {
 
 
 
-    public static boolean canUserDoAdminAction(TLRPC.Chat chat, int action) {
+    public static boolean canUserDoAdminAction(TLGen_Chat chat, int action) {
         if (chat == null) {
             return false;
         }
@@ -1878,7 +1875,7 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean canUserDoAction(TLRPC.Chat chat, TLRPC.ChannelParticipant participant, int action) {
+    public static boolean canUserDoAction(TLGen_Chat chat, TLRPC.ChannelParticipant participant, int action) {
         if (chat == null) {
             return true;
         }
@@ -1915,7 +1912,7 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean canUserDoAction(TLRPC.Chat chat, int action) {
+    public static boolean canUserDoAction(TLGen_Chat chat, int action) {
         if (chat == null) {
             return true;
         }
@@ -1949,24 +1946,24 @@ public class ChatObject {
         return false;
     }
 
-    private static boolean isForbidden(TLRPC.Chat chat) {
-        return chat instanceof TLRPC.TL_chatForbidden || chat instanceof TLRPC.TL_channelForbidden || chat instanceof TLRPC.TL_communityForbidden;
+    private static boolean isForbidden(TLGen_Chat chat) {
+        return chat instanceof TLGen_Chat_chatForbidden || chat instanceof TLGen_Chat_channelForbidden || chat instanceof TLGen_Chat_communityForbidden;
     }
 
-    public static boolean isLeftFromChat(TLRPC.Chat chat) {
-        return chat == null || chat instanceof TLRPC.TL_chatEmpty || isForbidden(chat) || chat.left || chat.deactivated;
+    public static boolean isLeftFromChat(TLGen_Chat chat) {
+        return chat == null || chat instanceof TLGen_Chat_chatEmpty || isForbidden(chat) || chat.left || chat.deactivated;
     }
 
-    public static boolean isKickedFromChat(TLRPC.Chat chat) {
-        return chat == null || chat instanceof TLRPC.TL_chatEmpty || isForbidden(chat) || chat.kicked || chat.deactivated || chat.banned_rights != null && chat.banned_rights.view_messages;
+    public static boolean isKickedFromChat(TLGen_Chat chat) {
+        return chat == null || chat instanceof TLGen_Chat_chatEmpty || isForbidden(chat) || chat.kicked || chat.deactivated || chat.banned_rights != null && chat.banned_rights.view_messages;
     }
 
-    public static boolean isNotInChat(TLRPC.Chat chat) {
-        return chat == null || chat instanceof TLRPC.TL_chatEmpty || isForbidden(chat) || chat.left || chat.kicked || chat.deactivated;
+    public static boolean isNotInChat(TLGen_Chat chat) {
+        return chat == null || chat instanceof TLGen_Chat_chatEmpty || isForbidden(chat) || chat.left || chat.kicked || chat.deactivated;
     }
 
-    public static boolean isInChat(TLRPC.Chat chat) {
-        if (chat == null || chat instanceof TLRPC.TL_chatEmpty || isForbidden(chat)) {
+    public static boolean isInChat(TLGen_Chat chat) {
+        if (chat == null || chat instanceof TLGen_Chat_chatEmpty || isForbidden(chat)) {
             return false;
         }
         if (chat.left || chat.kicked || chat.deactivated) {
@@ -1975,7 +1972,7 @@ public class ChatObject {
         return true;
     }
 
-    public static boolean canSendAsPeers(TLRPC.Chat chat) {
+    public static boolean canSendAsPeers(TLGen_Chat chat) {
         return ChatObject.isChannel(chat) && (!chat.megagroup && chat.signatures && ChatObject.hasAdminRights(chat) && ChatObject.canWriteToChat(chat) || chat.megagroup && (ChatObject.isPublic(chat) || chat.has_geo || chat.has_link));
     }
 
@@ -1987,11 +1984,11 @@ public class ChatObject {
         }
     }
 
-    public static boolean isHiddenInCommunity(int currentAccount, TLRPC.User user) {
+    public static boolean isHiddenInCommunity(int currentAccount, TLGen_User user) {
         return user != null && isHiddenInCommunity(currentAccount, user.linked_community_id, user.id);
     }
 
-    public static boolean isHiddenInCommunity(int currentAccount, TLRPC.Chat chat) {
+    public static boolean isHiddenInCommunity(int currentAccount, TLGen_Chat chat) {
         return chat != null && isHiddenInCommunity(currentAccount, chat.linked_community_id, -chat.id);
     }
 
@@ -2000,12 +1997,12 @@ public class ChatObject {
             return false;
         }
 
-        final TLRPC.ChatFull communityFull = MessagesController.getInstance(currentAccount).getChatFull(communityId);
+        final TLGen_ChatFull communityFull = MessagesController.getInstance(currentAccount).getChatFull(communityId);
         if (communityFull == null || communityFull.linked_peers == null) {
             return false;
         }
 
-        for (TL_communities.CommunityPeer peer : communityFull.linked_peers) {
+        for (TLGen_CommunityPeer peer : communityFull.linked_peers) {
             if (DialogObject.getPeerDialogId(peer.peer) == dialogId && isCommunityPeerHidden(peer)) {
                 return true;
             }
@@ -2014,7 +2011,7 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean isCommunityPeerHidden(TL_communities.CommunityPeer communityPeer) {
+    public static boolean isCommunityPeerHidden(TLGen_CommunityPeer communityPeer) {
         return communityPeer != null && BitwiseUtils.hasFlag(communityPeer.flags, TLObject.FLAG_0) && !communityPeer.visible;
     }
 
@@ -2027,62 +2024,62 @@ public class ChatObject {
         }
     }
 
-    public static boolean isChatCollapsedInCommunity(LongSparseArray<TLRPC.Chat> chats, TLRPC.Chat chat) {
+    public static boolean isChatCollapsedInCommunity(LongSparseArray<TLGen_Chat> chats, TLGen_Chat chat) {
         if (chat == null || chat.linked_community_id == 0 || chats == null) {
             return false;
         }
-        final TLRPC.Chat community = chats.get(chat.linked_community_id);
+        final TLGen_Chat community = chats.get(chat.linked_community_id);
         return community != null && community.collapsed_in_dialogs;
     }
 
-    public static boolean isChatCollapsedInCommunity(int currentAccount, TLRPC.Chat chat) {
+    public static boolean isChatCollapsedInCommunity(int currentAccount, TLGen_Chat chat) {
         if (chat == null || chat.linked_community_id == 0) {
             return false;
         }
 
-        final TLRPC.Chat community = MessagesController.getInstance(currentAccount).getChat(chat.linked_community_id);
+        final TLGen_Chat community = MessagesController.getInstance(currentAccount).getChat(chat.linked_community_id);
         return community != null && community.collapsed_in_dialogs;
     }
 
-    public static boolean isUserCollapsedInCommunity(LongSparseArray<TLRPC.Chat> chats, TLRPC.User user) {
+    public static boolean isUserCollapsedInCommunity(LongSparseArray<TLGen_Chat> chats, TLGen_User user) {
         if (user == null || user.linked_community_id == 0 || chats == null) {
             return false;
         }
-        final TLRPC.Chat community = chats.get(user.linked_community_id);
+        final TLGen_Chat community = chats.get(user.linked_community_id);
         return community != null && community.collapsed_in_dialogs;
     }
 
-    public static boolean isUserCollapsedInCommunity(int currentAccount, TLRPC.User user) {
+    public static boolean isUserCollapsedInCommunity(int currentAccount, TLGen_User user) {
         if (user == null || user.linked_community_id == 0) {
             return false;
         }
 
-        final TLRPC.Chat community = MessagesController.getInstance(currentAccount).getChat(user.linked_community_id);
+        final TLGen_Chat community = MessagesController.getInstance(currentAccount).getChat(user.linked_community_id);
         return community != null && community.collapsed_in_dialogs;
     }
 
-    public static boolean isCommunity(TLRPC.Chat chat) {
-        return chat instanceof TLRPC.TL_community || chat instanceof TLRPC.TL_communityForbidden;
+    public static boolean isCommunity(TLGen_Chat chat) {
+        return chat instanceof TLGen_Chat_community || chat instanceof TLGen_Chat_communityForbidden;
     }
 
     public static boolean isCommunity(int currentAccount, long dialogId) {
         return dialogId < 0 && isCommunity(MessagesController.getInstance(currentAccount).getChat(-dialogId));
     }
 
-    public static boolean isChannel(TLRPC.Chat chat) {
-        return chat instanceof TLRPC.TL_channel || chat instanceof TLRPC.TL_channelForbidden
+    public static boolean isChannel(TLGen_Chat chat) {
+        return chat instanceof TLGen_Chat_channel || chat instanceof TLGen_Chat_channelForbidden
             || isCommunity(chat);
     }
 
-    public static boolean isChannelOrGiga(TLRPC.Chat chat) {
+    public static boolean isChannelOrGiga(TLGen_Chat chat) {
         return isChannel(chat) && (!chat.megagroup || chat.gigagroup);
     }
 
-    public static boolean isMegagroup(TLRPC.Chat chat) {
+    public static boolean isMegagroup(TLGen_Chat chat) {
         return isChannel(chat) && chat.megagroup;
     }
 
-    public static boolean isChannelAndNotMegaGroup(TLRPC.Chat chat) {
+    public static boolean isChannelAndNotMegaGroup(TLGen_Chat chat) {
         return isChannel(chat) && !isMegagroup(chat);
     }
 
@@ -2091,56 +2088,56 @@ public class ChatObject {
         return isDiscussionGroup(messagesController.getChat(chatId), messagesController.getChatFull(chatId));
     }
 
-    public static boolean isDiscussionGroup(TLRPC.Chat chat, TLRPC.ChatFull chatFull) {
+    public static boolean isDiscussionGroup(TLGen_Chat chat, TLGen_ChatFull chatFull) {
         return isMegagroup(chat) && chatFull != null && chatFull.linked_chat_id != 0;
     }
 
-    public static boolean isBoostSupported(TLRPC.Chat chat) {
+    public static boolean isBoostSupported(TLGen_Chat chat) {
         return (isChannelAndNotMegaGroup(chat) || isMegagroup(chat)) && !isMonoForum(chat) && !false;
     }
 
-    public static boolean isBoosted(TLRPC.ChatFull chatFull) {
+    public static boolean isBoosted(TLGen_ChatFull chatFull) {
         return chatFull != null && chatFull.boosts_applied > 0;
     }
 
-    public static boolean isForum(TLRPC.Chat chat) {
+    public static boolean isForum(TLGen_Chat chat) {
         return chat != null && chat.forum;
     }
 
-    public static boolean isMonoForum(TLRPC.Chat chat) {
+    public static boolean isMonoForum(TLGen_Chat chat) {
         return chat != null && chat.monoforum;
     }
 
-    public static boolean hasStories(TLRPC.Chat chat) {
+    public static boolean hasStories(TLGen_Chat chat) {
         return chat != null && MessagesController.getInstance(UserConfig.selectedAccount).getStoriesController().hasStories(-chat.id);
     }
 
     public static boolean isMegagroup(int currentAccount, long chatId) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
         return ChatObject.isChannel(chat) && chat.megagroup;
     }
 
-    public static boolean hasAdminRights(TLRPC.Chat chat) {
+    public static boolean hasAdminRights(TLGen_Chat chat) {
         return chat != null && (chat.creator || chat.admin_rights != null && chat.admin_rights.flags != 0);
     }
 
-    public static boolean isCreator(TLRPC.Chat chat) {
+    public static boolean isCreator(TLGen_Chat chat) {
         return chat != null && chat.creator;
     }
 
-    public static boolean canChangeChatInfo(TLRPC.Chat chat) {
+    public static boolean canChangeChatInfo(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_CHANGE_INFO);
     }
 
-    public static boolean canAddAdmins(TLRPC.Chat chat) {
+    public static boolean canAddAdmins(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_ADD_ADMINS);
     }
 
-    public static boolean canManageTags(TLRPC.Chat chat) {
+    public static boolean canManageTags(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_MANAGE_TAGS);
     }
 
-    public static boolean canManageMyTag(TLRPC.Chat chat) {
+    public static boolean canManageMyTag(TLGen_Chat chat) {
         if (chat == null) return false;
         if (chat.creator) return true;
         if (chat.banned_rights == null) {
@@ -2150,71 +2147,71 @@ public class ChatObject {
         return !chat.banned_rights.edit_rank;
     }
 
-    public static boolean canBlockUsers(TLRPC.Chat chat) {
+    public static boolean canBlockUsers(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_BLOCK_USERS);
     }
 
-    public static boolean canManageCalls(TLRPC.Chat chat) {
+    public static boolean canManageCalls(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_MANAGE_CALLS);
     }
 
-    public static boolean canSendStickers(TLRPC.Chat chat) {
+    public static boolean canSendStickers(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_STICKERS);
     }
 
-    public static boolean canSendEmbed(TLRPC.Chat chat) {
+    public static boolean canSendEmbed(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_EMBED_LINKS);
     }
 
-    public static boolean canSendPhoto(TLRPC.Chat chat) {
+    public static boolean canSendPhoto(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_PHOTO);
     }
 
-    public static boolean canSendVideo(TLRPC.Chat chat) {
+    public static boolean canSendVideo(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_VIDEO);
     }
 
-    public static boolean canSendMusic(TLRPC.Chat chat) {
+    public static boolean canSendMusic(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_MUSIC);
     }
 
-    public static boolean canSendDocument(TLRPC.Chat chat) {
+    public static boolean canSendDocument(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_DOCUMENTS);
     }
 
-    public static boolean canSendVoice(TLRPC.Chat chat) {
+    public static boolean canSendVoice(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_VOICE);
     }
 
-    public static boolean canSendRoundVideo(TLRPC.Chat chat) {
+    public static boolean canSendRoundVideo(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_ROUND);
     }
 
-    public static boolean canSendPolls(TLRPC.Chat chat) {
+    public static boolean canSendPolls(TLGen_Chat chat) {
         if (ChatObject.isMonoForum(chat) || false) {
             return false;
         }
@@ -2224,7 +2221,7 @@ public class ChatObject {
         return canUserDoAction(chat, ACTION_SEND_POLLS);
     }
 
-    public static boolean canSendMessages(TLRPC.Chat chat) {
+    public static boolean canSendMessages(TLGen_Chat chat) {
         if (isNotInChat(chat) && chat != null && chat.join_to_send) {
             return false;
         }
@@ -2234,32 +2231,32 @@ public class ChatObject {
         return canUserDoAction(chat, ACTION_SEND);
     }
 
-    public static boolean canSendPlain(TLRPC.Chat chat) {
+    public static boolean canSendPlain(TLGen_Chat chat) {
         if (isIgnoredChatRestrictionsForBoosters(chat)) {
             return true;
         }
         return canUserDoAction(chat, ACTION_SEND_PLAIN);
     }
 
-    public static boolean canPost(TLRPC.Chat chat) {
+    public static boolean canPost(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_POST);
     }
 
-    public static boolean canAddUsers(TLRPC.Chat chat) {
+    public static boolean canAddUsers(TLGen_Chat chat) {
         return !false && canUserDoAction(chat, ACTION_INVITE);
     }
 
-    public static boolean shouldSendAnonymously(TLRPC.Chat chat) {
+    public static boolean shouldSendAnonymously(TLGen_Chat chat) {
         return chat != null && chat.admin_rights != null && chat.admin_rights.anonymous;
     }
 
-    public static long getSendAsPeerId(TLRPC.Chat chat, TLRPC.ChatFull chatFull) {
+    public static long getSendAsPeerId(TLGen_Chat chat, TLGen_ChatFull chatFull) {
         return getSendAsPeerId(chat, chatFull, false);
     }
 
-    public static long getSendAsPeerId(TLRPC.Chat chat, TLRPC.ChatFull chatFull, boolean invertChannel) {
+    public static long getSendAsPeerId(TLGen_Chat chat, TLGen_ChatFull chatFull, boolean invertChannel) {
         if (chat != null && chatFull != null && chatFull.default_send_as != null) {
-            TLRPC.Peer p = chatFull.default_send_as;
+            TLGen_Peer p = chatFull.default_send_as;
             return p.user_id != 0 ? p.user_id : invertChannel ? -p.channel_id : p.channel_id;
         }
         if (chat != null && chat.admin_rights != null && chat.admin_rights.anonymous) {
@@ -2271,7 +2268,7 @@ public class ChatObject {
         return UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
     }
 
-    public static boolean canAddBotsToChat(TLRPC.Chat chat) {
+    public static boolean canAddBotsToChat(TLGen_Chat chat) {
         if (isChannel(chat)) {
             if (chat.megagroup && (chat.admin_rights != null && (chat.admin_rights.post_messages || chat.admin_rights.add_admins) || chat.creator)) {
                 return true;
@@ -2284,33 +2281,33 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean canPinMessages(TLRPC.Chat chat) {
+    public static boolean canPinMessages(TLGen_Chat chat) {
         return (canUserDoAction(chat, ACTION_PIN) || ChatObject.isChannel(chat) && !chat.megagroup && chat.admin_rights != null && chat.admin_rights.edit_messages);
     }
 
-    public static boolean canCreateTopic(TLRPC.Chat chat) {
+    public static boolean canCreateTopic(TLGen_Chat chat) {
         return canUserDoAction(chat, ACTION_MANAGE_TOPICS);
     }
 
-    public static boolean canManageTopics(TLRPC.Chat chat) {
+    public static boolean canManageTopics(TLGen_Chat chat) {
         return canUserDoAdminAction(chat, ACTION_MANAGE_TOPICS);
     }
 
-    public static boolean canManageTopic(int currentAccount, TLRPC.Chat chat, TLRPC.TL_forumTopic topic) {
+    public static boolean canManageTopic(int currentAccount, TLGen_Chat chat, TLRPC.TL_forumTopic topic) {
         return canManageTopics(chat) || isMyTopic(currentAccount, topic);
     }
-    public static boolean canManageTopic(int currentAccount, TLRPC.Chat chat, long topicId) {
+    public static boolean canManageTopic(int currentAccount, TLGen_Chat chat, long topicId) {
         return canManageTopics(chat) || isMyTopic(currentAccount, chat, topicId);
     }
 
-    public static boolean canDeleteTopic(int currentAccount, TLRPC.Chat chat, long topicId) {
+    public static boolean canDeleteTopic(int currentAccount, TLGen_Chat chat, long topicId) {
         if (topicId == 1) {
             // general topic can't be deleted
             return false;
         }
         return chat != null && canDeleteTopic(currentAccount, chat, MessagesController.getInstance(currentAccount).getTopicsController().findTopic(chat.id, topicId));
     }
-    public static boolean canDeleteTopic(int currentAccount, TLRPC.Chat chat, TLRPC.TL_forumTopic topic) {
+    public static boolean canDeleteTopic(int currentAccount, TLGen_Chat chat, TLRPC.TL_forumTopic topic) {
         if (topic != null && topic.id == 1) {
             // general topic can't be deleted
             return false;
@@ -2319,10 +2316,10 @@ public class ChatObject {
     }
 
     public static boolean isMyTopic(int currentAccount, TLRPC.TL_forumTopic topic) {
-        return topic != null && (topic.my || topic.from_id instanceof TLRPC.TL_peerUser && topic.from_id.user_id == UserConfig.getInstance(currentAccount).clientUserId);
+        return topic != null && (topic.my || topic.from_id instanceof TLGen_Peer_peerUser && topic.from_id.user_id == UserConfig.getInstance(currentAccount).clientUserId);
     }
 
-    public static boolean isMyTopic(int currentAccount, TLRPC.Chat chat, long topicId) {
+    public static boolean isMyTopic(int currentAccount, TLGen_Chat chat, long topicId) {
         return chat != null && chat.forum && isMyTopic(currentAccount, chat.id, topicId);
     }
 
@@ -2331,26 +2328,26 @@ public class ChatObject {
     }
 
     public static boolean isChannel(long chatId, int currentAccount) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
         return isChannel(chat);
     }
 
     public static boolean isCommunity(long chatId, int currentAccount) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
-        return chat instanceof TLRPC.TL_community || chat instanceof TLRPC.TL_communityForbidden;
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        return chat instanceof TLGen_Chat_community || chat instanceof TLGen_Chat_communityForbidden;
     }
 
     public static boolean isChannelAndNotMegaGroup(long chatId, int currentAccount) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
         return isChannelAndNotMegaGroup(chat);
     }
 
     public static boolean isCanWriteToChannel(long chatId, int currentAccount) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
         return ChatObject.canSendMessages(chat) || chat.megagroup;
     }
 
-    public static boolean canWriteToChat(TLRPC.Chat chat) {
+    public static boolean canWriteToChat(TLGen_Chat chat) {
         return !isChannel(chat) || chat.creator || chat.admin_rights != null && chat.admin_rights.post_messages || !chat.broadcast && !chat.gigagroup || chat.gigagroup && ChatObject.hasAdminRights(chat);
     }
 
@@ -2383,19 +2380,19 @@ public class ChatObject {
         return currentBannedRights;
     }
 
-    public static boolean hasPhoto(TLRPC.Chat chat) {
+    public static boolean hasPhoto(TLGen_Chat chat) {
         return chat != null && chat.photo != null && !(chat.photo instanceof TLRPC.TL_chatPhotoEmpty);
     }
 
-    public static TLRPC.ChatPhoto getPhoto(TLRPC.Chat chat) {
+    public static TLRPC.ChatPhoto getPhoto(TLGen_Chat chat) {
         return hasPhoto(chat) ? chat.photo : null;
     }
 
-    public static String getPublicUsername(TLRPC.Chat chat) {
+    public static String getPublicUsername(TLGen_Chat chat) {
         return getPublicUsername(chat, false);
     }
 
-    public static String getPublicUsername(TLRPC.Chat chat, boolean editable) {
+    public static String getPublicUsername(TLGen_Chat chat, boolean editable) {
         if (chat == null) {
             return null;
         }
@@ -2404,7 +2401,7 @@ public class ChatObject {
         }
         if (chat.usernames != null) {
             for (int i = 0; i < chat.usernames.size(); ++i) {
-                TLRPC.TL_username u = chat.usernames.get(i);
+                TLGen_Username u = chat.usernames.get(i);
                 if (u != null && (u.active && !editable || u.editable) && !TextUtils.isEmpty(u.username)) {
                     return u.username;
                 }
@@ -2416,7 +2413,7 @@ public class ChatObject {
         return null;
     }
 
-    public static boolean hasPublicLink(TLRPC.Chat chat, String username) {
+    public static boolean hasPublicLink(TLGen_Chat chat, String username) {
         if (chat == null) {
             return false;
         }
@@ -2425,7 +2422,7 @@ public class ChatObject {
         }
         if (chat.usernames != null) {
             for (int i = 0; i < chat.usernames.size(); ++i) {
-                TLRPC.TL_username u = chat.usernames.get(i);
+                TLGen_Username u = chat.usernames.get(i);
                 if (u != null && u.active && !TextUtils.isEmpty(u.username) && u.username.equalsIgnoreCase(username)) {
                     return true;
                 }
@@ -2434,11 +2431,11 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean isPublic(TLRPC.Chat chat) {
+    public static boolean isPublic(TLGen_Chat chat) {
         return !TextUtils.isEmpty(getPublicUsername(chat));
     }
 
-    public static String getRestrictedErrorText(TLRPC.Chat chat, int action) {
+    public static String getRestrictedErrorText(TLGen_Chat chat, int action) {
         if (action == ACTION_SEND_GIFS) {
             if (chat == null || ChatObject.isActionBannedByDefault(chat, action)) {
                 return LocaleController.getString(R.string.GlobalAttachGifRestricted);
@@ -2527,14 +2524,14 @@ public class ChatObject {
 
     public static class VideoParticipant {
 
-        public TLRPC.GroupCallParticipant participant;
+        public TLGen_GroupCallParticipant participant;
         public boolean presentation;
         public boolean hasSame;
         public float aspectRatio;// w / h
         public int aspectRatioFromWidth;
         public int aspectRatioFromHeight;
 
-        public VideoParticipant(TLRPC.GroupCallParticipant participant, boolean presentation, boolean hasSame) {
+        public VideoParticipant(TLGen_GroupCallParticipant participant, boolean presentation, boolean hasSame) {
             this.participant = participant;
             this.presentation = presentation;
             this.hasSame = hasSame;
@@ -2568,34 +2565,34 @@ public class ChatObject {
         }
     }
 
-    public static MessagesController.PeerColor getPeerColorForAvatar(int currentAccount, TLRPC.Chat chat) {
+    public static MessagesController.PeerColor getPeerColorForAvatar(int currentAccount, TLGen_Chat chat) {
 //        if (chat != null && chat.profile_color != null && chat.profile_color.color >= 0 && MessagesController.getInstance(currentAccount).profilePeerColors != null) {
 //            return MessagesController.getInstance(currentAccount).profilePeerColors.getColor(chat.profile_color.color);
 //        }
         return null;
     }
 
-    public static int getColorId(TLRPC.Chat chat) {
+    public static int getColorId(TLGen_Chat chat) {
         if (chat == null) return 0;
         if (chat.color instanceof TLRPC.TL_peerColor && (chat.color.flags & 1) != 0)
             return chat.color.color;
         return (int) (chat.id % 7);
     }
 
-    public static long getEmojiId(TLRPC.Chat chat) {
+    public static long getEmojiId(TLGen_Chat chat) {
         if (chat != null && chat.color instanceof TLRPC.TL_peerColor && (chat.color.flags & 2) != 0)
             return chat.color.background_emoji_id;
         return 0;
     }
 
-    public static int getProfileColorId(TLRPC.Chat chat) {
+    public static int getProfileColorId(TLGen_Chat chat) {
         if (chat == null) return 0;
         if (chat.profile_color instanceof TLRPC.TL_peerColor && (chat.profile_color.flags & 1) != 0)
             return chat.profile_color.color;
         return -1;
     }
 
-    public static long getProfileEmojiId(TLRPC.Chat chat) {
+    public static long getProfileEmojiId(TLGen_Chat chat) {
         if (chat != null && chat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
             return ((TLRPC.TL_emojiStatusCollectible) chat.emoji_status).pattern_document_id;
         }
@@ -2604,23 +2601,23 @@ public class ChatObject {
         return 0;
     }
 
-    public static long getOnlyProfileEmojiId(TLRPC.Chat chat) {
+    public static long getOnlyProfileEmojiId(TLGen_Chat chat) {
         if (chat != null && chat.profile_color instanceof TLRPC.TL_peerColor && (chat.profile_color.flags & 2) != 0)
             return chat.profile_color.background_emoji_id;
         return 0;
     }
 
-    public static long getProfileCollectibleId(TLRPC.Chat chat) {
+    public static long getProfileCollectibleId(TLGen_Chat chat) {
         if (chat != null && chat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
             return ((TLRPC.TL_emojiStatusCollectible) chat.emoji_status).collectible_id;
         }
         return 0;
     }
 
-    public static TL_account.RequirementToContact getRequirementToContact(TLRPC.Chat chat) {
+    public static TLGen_RequirementToContact getRequirementToContact(TLGen_Chat chat) {
         if (chat == null) return null;
         if (chat.send_paid_messages_stars != 0) {
-            final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
+            final TLGen_RequirementToContact_requirementToContactPaidMessages r = new TLGen_RequirementToContact_requirementToContactPaidMessages();
             r.stars_amount = chat.send_paid_messages_stars;
             return r;
         } else {
@@ -2628,12 +2625,12 @@ public class ChatObject {
         }
     }
 
-    public static boolean areTabsEnabled(TLRPC.Chat chat) {
+    public static boolean areTabsEnabled(TLGen_Chat chat) {
         return SharedConfig.forceForumTabs || chat != null && chat.forum_tabs;
     }
 
     /** The topics in a panel that slides in from the right: a forum's own choice, apart from its tabs; always in direct messages. */
-    public static boolean isSidebarEnabled(TLRPC.Chat chat) {
+    public static boolean isSidebarEnabled(TLGen_Chat chat) {
         return chat != null && (chat.forum && chat.forum_sidebar || chat.monoforum);
     }
 }

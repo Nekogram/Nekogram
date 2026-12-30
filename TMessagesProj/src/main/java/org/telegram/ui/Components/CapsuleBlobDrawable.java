@@ -21,7 +21,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Random;
@@ -220,7 +220,7 @@ public class CapsuleBlobDrawable extends Drawable {
                 || callState == VoIPService.STATE_RECONNECTING)) {
             setState(STATE_CONNECTING, animated);
         } else if (voIPService.groupCall != null) {
-            TLRPC.GroupCallParticipant participant =
+            TLGen_GroupCallParticipant participant =
                     voIPService.groupCall.participants.get(voIPService.getSelfId());
             if (participant != null && !participant.can_self_unmute && participant.muted
                     && !ChatObject.canManageCalls(voIPService.getChat())

@@ -26,8 +26,7 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 
 import java.io.InputStream;
 import java.util.Iterator;
@@ -59,13 +58,13 @@ public class BillingUtilities {
         }
     }
 
-    public static void fillTitles(TL_wallet.currencyRates rates) {
+    public static void fillTitles(TLGen_payments_CurrencyRates rates) {
         if (rates == null || rates.rates == null) {
             return;
         }
         try (InputStream in = ApplicationLoader.applicationContext.getAssets().open(CURRENCY_FILE)) {
             JSONObject currencies = new JSONObject(new String(Util.toByteArray(in), Charsets.UTF_8));
-            for (TL_wallet.currencyRate rate : rates.rates) {
+            for (TLGen_CurrencyRate rate : rates.rates) {
                 if (rate == null) {
                     continue;
                 }
@@ -108,7 +107,7 @@ public class BillingUtilities {
         }
     }
 
-    public static Pair<String, String> createDeveloperPayload(TLRPC.InputStorePaymentPurpose paymentPurpose, AccountInstance accountInstance) {
+    public static Pair<String, String> createDeveloperPayload(TLGen_InputStorePaymentPurpose paymentPurpose, AccountInstance accountInstance) {
         String obfuscatedAccountId;
         if (accountInstance.getUserConfig().isClientActivated()) {
             long currentAccountId = accountInstance.getUserConfig().getClientUserId();
@@ -121,7 +120,7 @@ public class BillingUtilities {
         return Pair.create(obfuscatedAccountId, savePurpose(paymentPurpose));
     }
 
-    public static String savePurpose(TLRPC.InputStorePaymentPurpose paymentPurpose) {
+    public static String savePurpose(TLGen_InputStorePaymentPurpose paymentPurpose) {
         final long id = Utilities.random.nextLong();
         FileLog.d("BillingUtilities.savePurpose id=" + id + " paymentPurpose=" + paymentPurpose);
 
@@ -162,7 +161,7 @@ public class BillingUtilities {
         return data_hex;
     }
 
-    public static TLRPC.InputStorePaymentPurpose getPurpose(String data_hex) throws RuntimeException {
+    public static TLGen_InputStorePaymentPurpose getPurpose(String data_hex) throws RuntimeException {
         FileLog.d("BillingUtilities.getPurpose " + data_hex);
 
         SerializedData data = new SerializedData(Utilities.hexToBytes(data_hex));
@@ -222,7 +221,7 @@ public class BillingUtilities {
 
         public int flags;
         public long id;
-        public TLRPC.InputStorePaymentPurpose purpose;
+        public TLGen_InputStorePaymentPurpose purpose;
 
         public static TL_savedPurpose TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
             TL_savedPurpose result = null;
@@ -239,7 +238,7 @@ public class BillingUtilities {
             flags = stream.readInt32(exception);
             id = stream.readInt64(exception);
             if ((flags & 1) != 0) {
-                purpose = TLRPC.InputStorePaymentPurpose.TLdeserialize(stream, stream.readInt32(exception), exception);
+                purpose = TLGen_InputStorePaymentPurpose.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -266,7 +265,7 @@ public class BillingUtilities {
         return result;
     }
 
-    public static Pair<AccountInstance, TLRPC.InputStorePaymentPurpose> extractDeveloperPayload(Purchase purchase) {
+    public static Pair<AccountInstance, TLGen_InputStorePaymentPurpose> extractDeveloperPayload(Purchase purchase) {
         AccountIdentifiers identifiers = purchase.getAccountIdentifiers();
         if (identifiers == null) {
             FileLog.d("Billing: Extract payload. No AccountIdentifiers");
@@ -280,7 +279,7 @@ public class BillingUtilities {
         }
 
         try {
-            TLRPC.InputStorePaymentPurpose purpose;
+            TLGen_InputStorePaymentPurpose purpose;
             try {
                 purpose = getPurpose(obfuscatedData);
             } catch (Exception e) {

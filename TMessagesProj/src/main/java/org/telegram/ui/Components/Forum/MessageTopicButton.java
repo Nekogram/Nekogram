@@ -30,7 +30,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.FileLog;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -87,13 +90,16 @@ public class MessageTopicButton {
     private MessagesController.PeerColor userPeerColor;
     private int topicIconColor;
     private int topicIconColorKey = -1;
+    private final ServiceFill serviceFill;
 
     private final static int[] idleState = new int[]{};
     private final static int[] pressedState = new int[]{android.R.attr.state_enabled, android.R.attr.state_pressed};
 
-    public MessageTopicButton(Context context, Theme.ResourcesProvider resourcesProvider) {
+    /** Fills with the service fill of the cell that draws it. */
+    public MessageTopicButton(Context context, Theme.ResourcesProvider resourcesProvider, ServiceFill serviceFill) {
         this.context = context;
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = serviceFill;
     }
 
     protected void onClick() {}
@@ -105,8 +111,8 @@ public class MessageTopicButton {
         isGeneralTopic = false;
         topicClosed = false;
         String title;
-        if (userOrChat instanceof TLRPC.User) {
-            title = UserObject.getForcedFirstName((TLRPC.User) userOrChat);
+        if (userOrChat instanceof TLGen_User) {
+            title = UserObject.getForcedFirstName((TLGen_User) userOrChat);
         } else {
             title = ContactsController.formatName(userOrChat);
         }
@@ -117,12 +123,12 @@ public class MessageTopicButton {
         avatarDrawable = new AvatarDrawable();
         imageReceiver = new ImageReceiver(cell);
         imageReceiver.setRoundRadius(avatarSize / 2);
-        if (userOrChat instanceof TLRPC.User && UserObject.isReplyUser((TLRPC.User) userOrChat)) {
+        if (userOrChat instanceof TLGen_User && UserObject.isReplyUser((TLGen_User) userOrChat)) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
             avatarDrawable.setScaleSize(avatarScale);
             imageReceiver.setImage(null, null, avatarDrawable, null, userOrChat, 0);
             title = LocaleController.getString(R.string.RepliesTitle);
-        } else if (userOrChat instanceof TLRPC.User && UserObject.isUserSelf((TLRPC.User) userOrChat)) {
+        } else if (userOrChat instanceof TLGen_User && UserObject.isUserSelf((TLGen_User) userOrChat)) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_MY_NOTES);
             avatarDrawable.setScaleSize(avatarScale);
             imageReceiver.setImage(null, null, avatarDrawable, null, userOrChat, 0);
@@ -139,10 +145,10 @@ public class MessageTopicButton {
             topicNameColor = getThemedColor(userNameColorKey = Theme.key_chat_outReplyNameText);
         } else {
             int colorId = 0;
-            if (userOrChat instanceof TLRPC.User) {
-                colorId = UserObject.getColorId((TLRPC.User) userOrChat);
-            } else if (userOrChat instanceof TLRPC.Chat) {
-                colorId = ChatObject.getColorId((TLRPC.Chat) userOrChat);
+            if (userOrChat instanceof TLGen_User) {
+                colorId = UserObject.getColorId((TLGen_User) userOrChat);
+            } else if (userOrChat instanceof TLGen_Chat) {
+                colorId = ChatObject.getColorId((TLGen_Chat) userOrChat);
             }
             if (colorId < 7) {
                 topicNameColor = getThemedColor(userNameColorKey = Theme.keys_avatar_nameInMessage[colorId]);
@@ -539,25 +545,7 @@ public class MessageTopicButton {
         if (lastMessageObject != null && lastMessageObject.shouldDrawWithoutBackground()) {
             topicPath.offset(x, y);
 
-            int oldAlpha1 = -1, oldAlpha2 = -1;
-            if (alpha < 1) {
-                oldAlpha1 = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha1 * alpha));
-            }
-            canvas.drawPath(topicPath, getThemedPaint(Theme.key_paint_chatActionBackground));
-            if (hasGradientService()) {
-                if (alpha < 1) {
-                    oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * alpha));
-                }
-                canvas.drawPath(topicPath, Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
-            if (oldAlpha1 >= 0) {
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha1);
-            }
-            if (oldAlpha2 >= 0) {
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
-            }
+            canvas.drawPath(topicPath, serviceFill.getPaint(ServiceType.ACTION, alpha));
             topicPath.offset(-x, -y);
             canvas.translate(x, y);
         } else {
@@ -640,15 +628,6 @@ public class MessageTopicButton {
 
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
-    }
-
-    private Paint getThemedPaint(String key) {
-        Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(key) : null;
-        return paint != null ? paint : Theme.getThemePaint(key);
-    }
-
-    private boolean hasGradientService() {
-        return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
     }
 
 }

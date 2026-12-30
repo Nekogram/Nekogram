@@ -1,0 +1,289 @@
+// A gift's glass drop: a liquid body drawn over the scene as it is (the haze, the shade behind the avatar, the glow, the
+// halo), and its front over the gift (the glass: a thin rim lit from the top left, the groove under it, the glint, the
+// oval specular, the bounce, the fresnel). The same shape for both passes: stretched along the pull, a neighbour's dent,
+// the breathing edge. Under them, as a render effect, the lens: what is behind the drop, magnified in its middle and
+// pulled in from further out into a ring at its rim. The gift's symbol floats in the liquid as a snow globe's stars, some behind the gift (in the body),
+// the others before it (in the front). Local units are dp, the drop's centre at (0, 0), y down. Premultiplied output.
+
+uniform float radius;
+// The size of a pixel in local units, for the edge's antialiasing.
+uniform float pixel;
+// 0: the body under the gift, 1: the front over it, 2: the lens (over `content`).
+uniform float front;
+// The lens: what is behind the drop, the drop's centre in its pixels, its pixels in a local unit.
+uniform shader content;
+uniform float2 lensCenter;
+uniform float lensScale;
+// How much the night club darkens what the lens shows (the backdrop is captured without the club).
+uniform float lensDim;
+// The middle's magnification (under 1: 1 − this), the rim's pull.
+const float LENS_MAGNIFICATION = 0.7;
+const float LENS_RIM_PULL = 1.47;
+// Time (s), the flow's phase, the edge's wobble, the shade behind the avatar.
+uniform float4 motion;
+// The liquid's pull, a neighbour's dent (local units).
+uniform float4 pullSquash;
+// The glow, the fill (1, up to 2.2 held).
+uniform float2 extra;
+layout(color) uniform half4 tint;
+// Eight numbers a star: x, y, size, the turn's cos and sin, the symbol's and the halo's opacity, 1 before the gift.
+uniform float stars[128];
+uniform float starCount;
+// The symbol's white silhouette: 64, 32 and 16 px levels in a row, 2 px apart (118 x 64); hasIcon 0 until it is there.
+uniform shader icon;
+uniform float hasIcon;
+
+float hash(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float noise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+
+float fbm(float2 p) {
+    float sum = 0.0;
+    float amp = 0.5;
+    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6);
+    for (int k = 0; k < 3; k++) {
+        sum += amp * noise(p);
+        p = turn * p + float2(1.7, 9.2);
+        amp *= 0.5;
+    }
+    return sum;
+}
+
+// The edge's breathing by angle.
+float edgeShape(float a, float phase, float wobble) {
+    float k = 0.050 * sin(2.0 * a + 0.90 * phase)
+            + 0.032 * sin(3.0 * a - 1.30 * phase + 1.0)
+            + 0.008 * sin(4.0 * a + 1.70 * phase + 2.0);
+    return 1.0 + wobble * k;
+}
+
+// How far from the middle the drop's shape can reach, stretched by the pull and wobbling: past it the shape need not be
+// computed.
+float shapeReach() {
+    float pullLength = length(pullSquash.xy);
+    return radius * (1.25 + 0.9 * min(pullLength / radius, 0.8)) + 0.45 * pullLength + 2.0;
+}
+
+struct Drop {
+    float2 p;
+    float d;
+    float rho;
+    float r;
+    float follow;
+    float2 side;
+    float stretch;
+};
+
+// The drop's shape at a point; the distance to its edge in local units, so the rim stays a pixel however it is pulled.
+Drop drop(float2 q, float flow, float wobble, float2 pull, float2 squash) {
+    Drop s;
+    float pullLength = length(pull);
+    float2 way = pullLength > 0.01 ? pull / pullLength : float2(1.0, 0.0);
+    s.side = float2(-way.y, way.x);
+    s.stretch = min(pullLength / radius, 0.8);
+    s.follow = 0.45;
+    float st = s.stretch;
+    float along = 1.0 + 0.7 * st;
+    float across = 1.0 + 0.3 * st;
+    float u = (dot(q, way) - s.follow * pullLength) / radius;
+    float ur = u / along;
+    ur -= 0.12 * st * ur * ur;
+    float vr = dot(q, s.side) / radius * across;
+    s.p = (ur * way + vr * s.side) * radius;
+    float ju = (1.0 - 0.24 * st * ur) / along;
+    float jv = across;
+    float dent = length(squash);
+    if (dent > 0.001) {
+        float2 toward = squash / dent;
+        float bump = smoothstep(0.2, 1.0, dot(s.p, toward) / radius);
+        s.p += toward * radius * dent * (1.6 * bump) - s.p * dent * 0.25;
+    }
+    float len = length(s.p);
+    s.r = radius * edgeShape(atan(s.p.y, s.p.x), flow, wobble);
+    float2 n = len > 1e-3 ? s.p / len : float2(0.0, -1.0);
+    float grad = max(length(float2(dot(n, way) * ju, dot(n, s.side) * jv)), 0.3);
+    s.d = (len - s.r) / grad;
+    s.rho = clamp(len / s.r, 0.0, 1.0);
+    return s;
+}
+
+float edgeCoverage(float distance) {
+    return 1.0 - smoothstep(-pixel, pixel, distance);
+}
+
+// The haze at a point: how much, and its shade.
+float smoke(float2 p, float flow, float rho, float3 color, out float3 smokeColor) {
+    float2 uv = p / radius;
+    float drift = flow * 0.35;
+    float2 warp = float2(fbm(uv * 1.7 + float2(0.0, drift)), fbm(uv * 1.7 + float2(5.2, -drift)));
+    float cloud = smoothstep(0.35, 0.80, fbm(uv * 2.2 + warp * 1.5 - drift * 0.6));
+    smokeColor = mix(color, mix(color, float3(1.0), 0.18), warp.y);
+    float rim = smoothstep(0.30, 1.0, rho);
+    return clamp(pow(rim, 1.6) * 0.75 + cloud * (0.30 + 0.45 * rho), 0.0, 1.0);
+}
+
+// The stars of one layer (0 behind the gift, 1 before it) at e, over a soft halo of the gift's colour each.
+float4 starLayer(float2 e, float layer, float3 color) {
+    float4 result = float4(0.0);
+    for (int i = 0; i < 16; i++) {
+        if (float(i) < starCount && (stars[i * 8 + 7] > 0.5 ? 1.0 : 0.0) == layer) {
+            float size = stars[i * 8 + 2];
+            float2 d = e - float2(stars[i * 8], stars[i * 8 + 1]);
+            float reach = size * 1.3;
+            if (abs(d.x) <= reach && abs(d.y) <= reach) {
+                float h = clamp(1.0 - length(d) / reach, 0.0, 1.0);
+                float haloA = stars[i * 8 + 6] * h * h;
+                float cs = stars[i * 8 + 3];
+                float sn = stars[i * 8 + 4];
+                float2 local = float2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y) / size + 0.5;
+                float iconA = 0.0;
+                if (hasIcon > 0.5 && local.x > 0.0 && local.y > 0.0 && local.x < 1.0 && local.y < 1.0) {
+                    float px = size / pixel;
+                    float levelSize = px > 32.0 ? 64.0 : (px > 16.0 ? 32.0 : 16.0);
+                    float levelX = px > 32.0 ? 0.0 : (px > 16.0 ? 66.0 : 100.0);
+                    iconA = float(icon.eval(float2(levelX, 0.0) + 0.5 + local * (levelSize - 1.0)).a) * stars[i * 8 + 5];
+                }
+                float4 star = float4(color * haloA, haloA);
+                star = float4(iconA) + star * (1.0 - iconA);
+                result = star + result * (1.0 - star.a);
+            }
+        }
+    }
+    return result;
+}
+
+// Where the stars are seen at q: they float with the gift, as the liquid's middle does.
+float2 starPlace(float2 q, Drop s, float time) {
+    float2 e = q - pullSquash.xy * s.follow;
+    e += s.side * dot(e, s.side) * 0.1 * s.stretch;
+    e *= 0.98 + 0.02 * s.rho * s.rho;
+    e += float2(sin(s.p.y / radius * 2.8 + time * 1.1), cos(s.p.x / radius * 2.5 + time * 0.9)) * radius * 0.01;
+    return e;
+}
+
+half4 body(float2 q) {
+    float flow = motion.y;
+    float dim = motion.w;
+    float3 color = float3(tint.rgb);
+    float fill = extra.y;
+    float glow = extra.x;
+    float haloWidth = clamp(radius * 0.12, 2.0, 4.5);
+    if (length(q) > shapeReach() + haloWidth * 5.0) {
+        return half4(0.0);
+    }
+
+    Drop s = drop(q, flow, motion.z, pullSquash.xy, pullSquash.zw);
+    float inside = edgeCoverage(s.d);
+    if (s.d > haloWidth * 5.0) {
+        return half4(0.0);
+    }
+    float halo = exp(-max(s.d, 0.0) / (haloWidth * (1.0 + 1.2 * glow))) * (0.18 + 0.18 * glow) * (1.0 - inside);
+    // no hard end at the drawn square's edge
+    halo *= 1.0 - smoothstep(haloWidth * 3.0, haloWidth * 5.0, s.d);
+    if (inside <= 0.0) {
+        return half4(half3(color * halo), half(halo));
+    }
+    float3 smokeColor;
+    float amount = smoke(s.p, flow, s.rho, color, smokeColor);
+    // the scene behind mixed towards the smoke, then shaded behind the avatar
+    float a = min(amount * 0.9 * fill, 0.95);
+    float3 c = smokeColor * a * (1.0 - dim);
+    float alpha = 1.0 - (1.0 - a) * (1.0 - dim);
+    // the liquid glows with its own colour, thicker at the middle
+    c += smokeColor * glow * (0.07 + 0.11 * (1.0 - s.rho * s.rho));
+    float4 back = starLayer(starPlace(q, s, motion.x), 0.0, color);
+    // the smoke before the gift veils them a little
+    float veil = min(amount * 0.45 * fill, 0.7);
+    back.rgb = mix(back.rgb, smokeColor * back.a, veil);
+    c = back.rgb + c * (1.0 - back.a);
+    alpha = back.a + alpha * (1.0 - back.a);
+    float3 bodyColor = c * inside + color * halo;
+    float bodyAlpha = alpha * inside + halo;
+    return half4(half3(bodyColor), half(bodyAlpha));
+}
+
+half4 glass(float2 q) {
+    float flow = motion.y;
+    float dim = motion.w;
+    float3 color = float3(tint.rgb);
+    float fill = extra.y;
+    float glow = extra.x;
+
+    Drop s = drop(q, flow, motion.z, pullSquash.xy, pullSquash.zw);
+    float inside = edgeCoverage(s.d);
+    if (inside <= 0.0) {
+        return half4(0.0);
+    }
+    float rho = s.rho;
+    float4 before = starLayer(starPlace(q, s, motion.x), 1.0, color);
+    float giftAlpha = before.a;
+    float3 smokeColor;
+    float amount = smoke(s.p, flow, rho, color, smokeColor);
+    float3 veiled = mix(before.rgb, smokeColor * giftAlpha, min(amount * 0.45 * fill, 0.7));
+
+    float edge = max(-s.d, 0.0);
+    float held = clamp(fill - 1.0, 0.0, 1.0);
+    float2 dir = normalize(s.p + float2(0.0, -1e-4));
+    float lit = clamp(dot(dir, normalize(float2(-0.55, -0.83))) * 0.5 + 0.5, 0.0, 1.0);
+    lit *= lit;
+    float width = mix(clamp(radius * 0.06, 1.3, 2.2), 2.0, held);
+    float rimMidpoint = width * 0.5;
+    float rimProfile = smoothstep(0.0, rimMidpoint, edge) * (1.0 - smoothstep(rimMidpoint, rimMidpoint + width, edge));
+    float rim = rimProfile * (0.06 + 0.2 * lit) * (1.0 - 0.35 * held);
+    float groove = smoothstep(width * 0.5, width, edge) * (1.0 - smoothstep(width, width * 2.7, edge));
+    float glint = smoothstep(width * 0.7, width * 1.3, edge) * (1.0 - smoothstep(width * 1.3, width * 3.0, edge)) * lit * lit * 0.1 * (1.0 - 0.6 * held);
+    float2 hq = s.p - float2(-0.42, -0.55) * s.r;
+    hq = float2(hq.x * 0.8 + hq.y * 0.6, -hq.x * 0.6 + hq.y * 0.8);
+    hq.x /= 1.5;
+    float hr = clamp(s.r * 0.1, 1.8, mix(5.0, 3.5, held));
+    float spec = exp(-dot(hq, hq) / (hr * hr)) * mix(0.22, 0.14, held);
+    float2 bq = s.p - float2(0.42, 0.52) * s.r;
+    float br = clamp(s.r * 0.22, 3.0, 10.0);
+    float bounce = exp(-dot(bq, bq) / (br * br)) * 0.05;
+    float fres = exp(-edge / 5.0) * 0.06 * (1.0 - 0.5 * held);
+    float shine = rim + glint + spec + bounce + fres;
+    float shade = 0.1 * rho * rho * clamp(dot(dir, float2(0.45, 0.89)), 0.0, 1.0) + 0.05 * groove * (1.0 - 0.6 * lit);
+
+    float3 c = (veiled + shine) * (1.0 - dim);
+    c += color * glow * (0.18 * exp(-rho * rho * 2.5) + 0.04) * (1.0 - 0.7 * giftAlpha);
+    float colorAlpha = max(c.r, max(c.g, c.b));
+    float alpha = max(colorAlpha, 1.0 - (1.0 - giftAlpha) * (1.0 - shade));
+    return half4(half3(c * inside), half(alpha * inside));
+}
+
+// Each point samples what is behind from the middle times a factor: under 1 in the middle (magnified), over 1 towards
+// the rim (the backdrop pulled in from out there, squeezed into a ring), and the liquid sways it a little.
+half4 lens(float2 p) {
+    float2 q = (p - lensCenter) / lensScale;
+    // the capture reaches far past the drop for the rim's pull, the drop shows only within its shape
+    if (length(q) > shapeReach()) {
+        return half4(0.0);
+    }
+    Drop s = drop(q, motion.y, motion.z, pullSquash.xy, pullSquash.zw);
+    float inside = edgeCoverage(s.d);
+    if (inside <= 0.0) {
+        return half4(0.0);
+    }
+    float rho = min(s.rho, 1.0);
+    float factor = 1.0 - LENS_MAGNIFICATION * (1.0 - rho * rho) + LENS_RIM_PULL * pow(rho, 4.0);
+    float2 uv = s.p / radius;
+    float time = motion.x;
+    float2 sway = float2(sin(uv.y * 2.6 + time * 0.9), cos(uv.x * 2.3 - time * 0.8)) * radius * 0.02 * (0.3 + 0.7 * rho);
+    float2 shift = s.p * (factor - 1.0) + sway;
+    half4 seen = content.eval(p + shift * lensScale);
+    seen.rgb *= half(1.0 - lensDim);
+    return seen * half(inside);
+}
+
+half4 main(float2 p) {
+    return front > 1.5 ? lens(p) : front > 0.5 ? glass(p) : body(p);
+}

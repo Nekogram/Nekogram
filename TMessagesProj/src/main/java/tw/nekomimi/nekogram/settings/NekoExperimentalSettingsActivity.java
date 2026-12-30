@@ -13,8 +13,12 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.TLGen_Bool;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_Dialog;
+import org.telegram.tlgen.TLGen_Dialog_dialogFolder;
+import org.telegram.tlgen.TLGen_Peer;
+import org.telegram.tlgen.TLMethod_account_deleteAccount_layer142;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
@@ -100,14 +104,14 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
                 final AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
                 progressDialog.setCanCancel(false);
 
-                ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(getMessagesController().getAllDialogs());
-                for (TLRPC.Dialog TLdialog : dialogs) {
-                    if (TLdialog instanceof TLRPC.TL_dialogFolder) {
+                ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(getMessagesController().getAllDialogs());
+                for (TLGen_Dialog TLdialog : dialogs) {
+                    if (TLdialog instanceof TLGen_Dialog_dialogFolder) {
                         continue;
                     }
-                    TLRPC.Peer peer = getMessagesController().getPeer((int) TLdialog.id);
+                    TLGen_Peer peer = getMessagesController().getPeer((int) TLdialog.id);
                     if (peer.channel_id != 0) {
-                        TLRPC.Chat chat = getMessagesController().getChat(peer.channel_id);
+                        TLGen_Chat chat = getMessagesController().getChat(peer.channel_id);
                         if (!chat.broadcast) {
                             getMessageHelper().deleteUserHistoryWithSearch(NekoExperimentalSettingsActivity.this, TLdialog.id);
                         }
@@ -118,15 +122,15 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
                 }
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    TL_account.deleteAccount req = new TL_account.deleteAccount();
+                    TLMethod_account_deleteAccount_layer142 req = new TLMethod_account_deleteAccount_layer142();
                     req.reason = "Meow";
-                    getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                    getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
                         try {
                             progressDialog.dismiss();
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
-                        if (response instanceof TLRPC.TL_boolTrue) {
+                        if (TLGen_Bool.boolTrue.is(response)) {
                             getMessagesController().performLogout(0);
                         } else if (error == null || error.code != -1000) {
                             String errorText = LocaleController.getString(R.string.ErrorOccurred);
@@ -139,7 +143,7 @@ public class NekoExperimentalSettingsActivity extends BaseNekoSettingsActivity {
                             builder1.setPositiveButton(LocaleController.getString(R.string.OK), null);
                             builder1.show();
                         }
-                    }));
+                    });
                 }, 20000);
                 progressDialog.show();
             });

@@ -175,13 +175,47 @@ public class ChatReplyContainer extends FrameLayout {
             return super.dispatchTouchEvent(ev);
         }
 
+        private boolean isCompactNight() {
+            return Theme.isCompactMode(resourcesProvider) && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
+        }
+
+        /**
+         * Compact Night: the quoted line is the text white at an alpha a step above the input's "Message" hint
+         * (the hint's effective alpha over the panel, times OBJECT_OVER_HINT), not a flat grey. Day keeps its key.
+         */
+        private int getObjectTextColor() {
+            final boolean dark = isCompactNight();
+            if (!dark) {
+                return Theme.getColor(Theme.key_glass_defaultText, resourcesProvider);
+            }
+            final int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, resourcesProvider);
+            final int bg = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_chat_messagePanelBackground, resourcesProvider), 255);
+            final double lb = ColorUtils.calculateLuminance(bg), lt = ColorUtils.calculateLuminance(text);
+            final double lh = ColorUtils.calculateLuminance(ColorUtils.compositeColors(hint, bg));
+            final float hintAlpha = lt - lb > 0.01 ? (float) Math.max(0, Math.min(1, (lh - lb) / (lt - lb))) : .4f;
+            return Theme.multAlpha(text, Math.min(1f, Math.max(hintAlpha, .3f) * OBJECT_OVER_HINT));
+        }
+
+        private static final float OBJECT_OVER_HINT = 1.4f;
+        private static final float NIGHT_ACCENT_TEXT_WHITE = .28f;
+
         @Override
         public void updateColors() {
-            icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_replyPanelIcons, resourcesProvider), PorterDuff.Mode.MULTIPLY));
-            name.setTextColor(Theme.getColor(Theme.key_chat_replyPanelName, resourcesProvider));
-            obj.setTextColor(Theme.getColor(Theme.key_glass_defaultText, resourcesProvider));
+            final boolean dark = isCompactNight();
+            if (dark) {
+                // Night: one accent family with the send button: the icon in its blue, the name that blue +28% white
+                final int send = Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider) | 0xFF000000;
+                icon.setColorFilter(new PorterDuffColorFilter(send, PorterDuff.Mode.SRC_IN));
+                name.setTextColor(ColorUtils.blendARGB(send, 0xFFFFFFFF, NIGHT_ACCENT_TEXT_WHITE));
+            } else {
+                icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_replyPanelIcons, resourcesProvider), PorterDuff.Mode.MULTIPLY));
+                name.setTextColor(Theme.getColor(Theme.key_chat_replyPanelName, resourcesProvider));
+            }
+            final int objColor = getObjectTextColor();
+            obj.setTextColor(objColor);
             obj.setLinkTextColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
-            objHint.setTextColor(Theme.getColor(Theme.key_glass_defaultText, resourcesProvider));
+            objHint.setTextColor(objColor);
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {

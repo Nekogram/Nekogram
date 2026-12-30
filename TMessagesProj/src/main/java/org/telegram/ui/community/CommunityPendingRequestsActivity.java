@@ -21,7 +21,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -60,8 +60,8 @@ public class CommunityPendingRequestsActivity extends BaseFragment implements Fa
     private ButtonWithCounterView buttonDeclineAllView;
 
     private StickerEmptyView emptyView;
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
 
     private CommunityUtils.PendingRequests pendingRequestsList;
 
@@ -198,8 +198,8 @@ public class CommunityPendingRequestsActivity extends BaseFragment implements Fa
     private void onClick(UItem item, View view, int position, float x, float y) {
         if (item.object instanceof CommunityPendingRequestCell.Data) {
             final CommunityPendingRequestCell.Data data = (CommunityPendingRequestCell.Data) item.object;
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-data.dialogToAdd);
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(data.dialogToAdd);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-data.dialogToAdd);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(data.dialogToAdd);
             if (user != null) {
                 presentFragment(ChatActivity.of(user.id));
             } else if (ChatObject.isPublic(chat) || ChatObject.isInChat(chat)) {

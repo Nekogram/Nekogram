@@ -1,0 +1,28 @@
+Subject: Saturate the end of the last sample of a MOV edit
+From: Kacper Michajłow <kasper93@gmail.com>
+Date: Fri, 4 Dec 2026 22:57:51 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/e5031bd8b401d5fe1d731f186288ee34a26de61f
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. The decoding time counter of an edit list and the
+end of its current sample were added without a check and overflowed for
+sample times near INT64_MAX.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 2062e6a..e8c0e58 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -4816,11 +4816,11 @@ static void mov_fix_index(MOVContext *mov, AVStream *st)
+ 
+             // Only start incrementing DTS in frame_duration amounts, when we encounter a frame in edit list.
+             if (edit_list_start_encountered > 0) {
+-                edit_list_dts_counter = edit_list_dts_counter + frame_duration;
++                edit_list_dts_counter = av_sat_add64(edit_list_dts_counter, frame_duration);
+             }
+ 
+             // Break when found first key frame after edit entry completion
+-            if ((curr_cts + frame_duration >= (edit_list_duration + edit_list_media_time)) &&
++            if ((av_sat_add64(curr_cts, frame_duration) >= (edit_list_duration + edit_list_media_time)) &&
+                 ((flags & AVINDEX_KEYFRAME) || ((st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)))) {
+                 if (msc->ctts_count) {
+                     // If we have CTTS and this is the first keyframe after edit elist,

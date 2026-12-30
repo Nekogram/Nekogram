@@ -17,7 +17,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -163,9 +163,9 @@ public class TopicsNotifySettingsFragments extends BaseFragment {
 
     private void removeException(int topicId) {
         getNotificationsController().getNotificationsSettingsFacade().clearPreference(dialogId, topicId);
-        TL_account.updateNotifySettings req = new TL_account.updateNotifySettings();
-        req.settings = new TLRPC.TL_inputPeerNotifySettings();
-        TLRPC.TL_inputNotifyForumTopic topicPeer = new TLRPC.TL_inputNotifyForumTopic();
+        TLMethod_account_updateNotifySettings req = new TLMethod_account_updateNotifySettings();
+        req.settings = new TLGen_InputPeerNotifySettings();
+        TLGen_InputNotifyPeer_inputNotifyForumTopic topicPeer = new TLGen_InputNotifyPeer_inputNotifyForumTopic();
         topicPeer.peer = getMessagesController().getInputPeer(dialogId);
         topicPeer.top_msg_id = topicId;
         req.peer = topicPeer;

@@ -19,7 +19,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -87,7 +87,7 @@ public class PremiumFeatureCell extends FrameLayout {
                     imageDrawable.attach();
                 }
             }
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             Long emojiStatusDocumentId = UserObject.getEmojiStatusDocumentId(user);
             setEmoji(emojiStatusDocumentId == null ? 0 : emojiStatusDocumentId, false);
         } else {

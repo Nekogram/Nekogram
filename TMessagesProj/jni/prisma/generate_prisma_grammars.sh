@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate only the grammar asset; the submodule remains unchanged.
+# Regenerate only the grammar asset, the table of libprisma's Rust engine with every Prism CSS class
+# of a token (prisma/generate.js); the submodule remains unchanged.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JNI_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -9,11 +10,11 @@ trap 'rm -rf -- "$WORK_DIR"' EXIT
 cp "$JNI_DIR/prisma/generate.js" "$PRISMA_SRC/package.json" \
     "$PRISMA_SRC/package-lock.json" "$WORK_DIR/"
 cp -R "$PRISMA_SRC/components" "$WORK_DIR/"
-mkdir -p "$WORK_DIR/libprisma"
+mkdir -p "$WORK_DIR/rust"
 cd "$WORK_DIR"
 npm ci --ignore-scripts --no-audit --no-fund
 npm start
 ASSET_DIR="$JNI_DIR/../src/main/assets"
 mkdir -p "$ASSET_DIR"
-cp "$WORK_DIR/libprisma/grammars.dat" "$ASSET_DIR/grammars.dat"
+cp "$WORK_DIR/rust/grammars.dat" "$ASSET_DIR/grammars.dat"
 echo "Updated $ASSET_DIR/grammars.dat"

@@ -53,6 +53,7 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
+import org.telegram.messenger.simbinding.SimBindController;
 import org.telegram.messenger.ringtone.RingtoneUploader;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
 import org.telegram.tgnet.ConnectionsManager;
@@ -63,12 +64,7 @@ import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_aicompose;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_ephemeral;
-import org.telegram.tgnet.tl.TL_iv;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
@@ -92,6 +88,7 @@ import org.telegram.ui.Components.URLSpanUserMention;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
+import org.telegram.messenger.utils.tlutils.TLInputAiComposeToneHelper;
 import org.telegram.ui.Stories.StoriesStorage;
 import org.telegram.ui.Wallet.WalletEngine2;
 import org.telegram.utils.code.highlight.CodeHighlighting;
@@ -197,9 +194,9 @@ public class MediaDataController extends BaseController {
                         }
                     }
                 } else {
-                    TLRPC.DraftMessage draftMessage = TLRPC.DraftMessage.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                    TLGen_DraftMessage draftMessage = TLGen_DraftMessage.TLdeserialize(serializedData, serializedData.readInt32(true), true);
                     if (draftMessage != null) {
-                        LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(did);
+                        LongSparseArray<TLGen_DraftMessage> threads = drafts.get(did);
                         if (threads == null) {
                             threads = new LongSparseArray<>();
                             drafts.put(did, threads);
@@ -261,15 +258,15 @@ public class MediaDataController extends BaseController {
     public static final int TYPE_GREETINGS = 3;
 
     private long menuBotsUpdateHash;
-    private TLRPC.TL_attachMenuBots attachMenuBots = new TLRPC.TL_attachMenuBots();
+    private TLGen_AttachMenuBots_attachMenuBots attachMenuBots = new TLGen_AttachMenuBots_attachMenuBots();
     private boolean isLoadingMenuBots;
     private boolean menuBotsUpdatedLocal;
     private int menuBotsUpdateDate;
 
     private int reactionsUpdateHash;
-    private List<TLRPC.TL_availableReaction> reactionsList = new ArrayList<>();
-    private List<TLRPC.TL_availableReaction> enabledReactionsList = new ArrayList<>();
-    private HashMap<String, TLRPC.TL_availableReaction> reactionsMap = new HashMap<>();
+    private List<TLGen_AvailableReaction> reactionsList = new ArrayList<>();
+    private List<TLGen_AvailableReaction> enabledReactionsList = new ArrayList<>();
+    private HashMap<String, TLGen_AvailableReaction> reactionsMap = new HashMap<>();
     private String doubleTapReaction;
     private boolean isLoadingReactions;
     private int reactionsUpdateDate;
@@ -333,8 +330,8 @@ public class MediaDataController extends BaseController {
     private long loadFeaturedHash[] = new long[2];
     private int loadFeaturedDate[] = new int[2];
     public boolean loadFeaturedPremium;
-    private ArrayList<TLRPC.StickerSetCovered>[] featuredStickerSets = new ArrayList[]{new ArrayList<>(), new ArrayList<>()};
-    private LongSparseArray<TLRPC.StickerSetCovered>[] featuredStickerSetsById = new LongSparseArray[]{new LongSparseArray<>(), new LongSparseArray<>()};
+    private ArrayList<TLGen_StickerSetCovered>[] featuredStickerSets = new ArrayList[]{new ArrayList<>(), new ArrayList<>()};
+    private LongSparseArray<TLGen_StickerSetCovered>[] featuredStickerSetsById = new LongSparseArray[]{new LongSparseArray<>(), new LongSparseArray<>()};
     private ArrayList<Long> unreadStickerSets[] = new ArrayList[]{new ArrayList<Long>(), new ArrayList<Long>()};
     private ArrayList<Long> readingStickerSets[] = new ArrayList[]{new ArrayList<Long>(), new ArrayList<Long>()};
     private boolean loadingFeaturedStickers[] = new boolean[2];
@@ -471,7 +468,7 @@ public class MediaDataController extends BaseController {
         boolean found = false;
         int discount = 0;
         double currentPrice = 0;
-        for (TLRPC.TL_premiumSubscriptionOption option : premiumPromo.period_options) {
+        for (TLGen_PremiumSubscriptionOption option : premiumPromo.period_options) {
             if (checkTransaction ? option.current && Objects.equals(option.transaction.replaceAll(PremiumPreviewFragment.TRANSACTION_PATTERN, "$1"), BillingController.getInstance().getLastPremiumTransaction()) : option.months == 1) {
                 found = true;
 
@@ -495,7 +492,7 @@ public class MediaDataController extends BaseController {
                 }
             }
         }
-        for (TLRPC.TL_premiumSubscriptionOption option : premiumPromo.period_options) {
+        for (TLGen_PremiumSubscriptionOption option : premiumPromo.period_options) {
             if (found && option.months == 12) {
                 double amount;
                 if (!BuildVars.useInvoiceBilling() && BillingController.PREMIUM_PRODUCT_DETAILS != null) {
@@ -527,7 +524,7 @@ public class MediaDataController extends BaseController {
         return discount;
     }
 
-    public TLRPC.TL_attachMenuBots getAttachMenuBots() {
+    public TLGen_AttachMenuBots_attachMenuBots getAttachMenuBots() {
         return attachMenuBots;
     }
 
@@ -541,15 +538,15 @@ public class MediaDataController extends BaseController {
                 SQLiteCursor c = null;
                 long hash = 0;
                 int date = 0;
-                TLRPC.TL_attachMenuBots bots = null;
+                TLGen_AttachMenuBots_attachMenuBots bots = null;
                 try {
                     c = getMessagesStorage().getDatabase().queryFinalized("SELECT data, hash, date FROM attach_menu_bots");
                     if (c.next()) {
                         NativeByteBuffer data = c.byteBufferValue(0);
                         if (data != null) {
-                            TLRPC.AttachMenuBots attachMenuBots = TLRPC.TL_attachMenuBots.TLdeserialize(data, data.readInt32(false), true);
-                            if (attachMenuBots instanceof TLRPC.TL_attachMenuBots) {
-                                bots = (TLRPC.TL_attachMenuBots) attachMenuBots;
+                            TLGen_AttachMenuBots attachMenuBots = TLGen_AttachMenuBots_attachMenuBots.TLdeserialize(data, data.readInt32(false), true);
+                            if (attachMenuBots instanceof TLGen_AttachMenuBots_attachMenuBots) {
+                                bots = (TLGen_AttachMenuBots_attachMenuBots) attachMenuBots;
                             }
                             data.reuse();
                         }
@@ -573,14 +570,14 @@ public class MediaDataController extends BaseController {
                 processLoadedMenuBots(bots, hash, date, true);
             });
         } else {
-            TLRPC.TL_messages_getAttachMenuBots req = new TLRPC.TL_messages_getAttachMenuBots();
+            TLMethod_messages_getAttachMenuBots req = new TLMethod_messages_getAttachMenuBots();
             req.hash = force ? 0 : menuBotsUpdateHash;
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 int date = (int) (System.currentTimeMillis() / 1000);
-                if (response instanceof TLRPC.TL_attachMenuBotsNotModified) {
+                if (response instanceof TLGen_AttachMenuBots_attachMenuBotsNotModified) {
                     processLoadedMenuBots(null, 0, date, false);
-                } else if (response instanceof TLRPC.TL_attachMenuBots) {
-                    TLRPC.TL_attachMenuBots r = (TLRPC.TL_attachMenuBots) response;
+                } else if (response instanceof TLGen_AttachMenuBots_attachMenuBots) {
+                    TLGen_AttachMenuBots_attachMenuBots r = (TLGen_AttachMenuBots_attachMenuBots) response;
                     processLoadedMenuBots(r, r.hash, date, false);
                 }
                 if (onDone != null) {
@@ -590,7 +587,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public void processLoadedMenuBots(TLRPC.TL_attachMenuBots bots, long hash, int date, boolean cache) {
+    public void processLoadedMenuBots(TLGen_AttachMenuBots_attachMenuBots bots, long hash, int date, boolean cache) {
         if (bots != null && date != 0) {
             attachMenuBots = bots;
             menuBotsUpdateHash = hash;
@@ -628,7 +625,7 @@ public class MediaDataController extends BaseController {
             putMenuBotsToCache(getAttachMenuBots(), menuBotsUpdateHash, menuBotsUpdateDate);
         }
     }
-    private void putMenuBotsToCache(TLRPC.TL_attachMenuBots bots, long hash, int date) {
+    private void putMenuBotsToCache(TLGen_AttachMenuBots_attachMenuBots bots, long hash, int date) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
                 if (bots != null) {
@@ -683,7 +680,7 @@ public class MediaDataController extends BaseController {
                 processLoadedPremiumPromo(premiumPromo, date, true);
             });
         } else {
-            TLRPC.TL_help_getPremiumPromo req = new TLRPC.TL_help_getPremiumPromo();
+            TLMethod_help_getPremiumPromo req = new TLMethod_help_getPremiumPromo();
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 int date = (int) (System.currentTimeMillis() / 1000);
                 if (response instanceof TLRPC.TL_help_premiumPromo) {
@@ -743,7 +740,7 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    public List<TLRPC.TL_availableReaction> getReactionsList() {
+    public List<TLGen_AvailableReaction> getReactionsList() {
         return reactionsList;
     }
 
@@ -754,7 +751,7 @@ public class MediaDataController extends BaseController {
                 SQLiteCursor c = null;
                 int hash = 0;
                 int date = 0;
-                List<TLRPC.TL_availableReaction> reactions = null;
+                List<TLGen_AvailableReaction> reactions = null;
                 try {
                     c = getMessagesStorage().getDatabase().queryFinalized("SELECT data, hash, date FROM reactions");
                     if (c.next()) {
@@ -763,7 +760,7 @@ public class MediaDataController extends BaseController {
                             int count = data.readInt32(false);
                             reactions = new ArrayList<>(count);
                             for (int i = 0; i < count; i++) {
-                                TLRPC.TL_availableReaction react = TLRPC.TL_availableReaction.TLdeserialize(data, data.readInt32(false), true);
+                                TLGen_AvailableReaction react = TLGen_AvailableReaction.TLdeserialize(data, data.readInt32(false), true);
                                 reactions.add(react);
                             }
                             data.reuse();
@@ -778,7 +775,7 @@ public class MediaDataController extends BaseController {
                         c.dispose();
                     }
                 }
-                List<TLRPC.TL_availableReaction> finalReactions = reactions;
+                List<TLGen_AvailableReaction> finalReactions = reactions;
                 int finalHash = hash;
                 int finalDate = date;
                 AndroidUtilities.runOnUIThread(() -> {
@@ -786,21 +783,21 @@ public class MediaDataController extends BaseController {
                 });
             });
         } else {
-            TLRPC.TL_messages_getAvailableReactions req = new TLRPC.TL_messages_getAvailableReactions();
+            TLMethod_messages_getAvailableReactions req = new TLMethod_messages_getAvailableReactions();
             req.hash = lastHash != null ? lastHash : reactionsUpdateHash;
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 int date = (int) (System.currentTimeMillis() / 1000);
-                if (response instanceof TLRPC.TL_messages_availableReactionsNotModified) {
+                if (response instanceof TLGen_messages_AvailableReactions_availableReactionsNotModified) {
                     processLoadedReactions(null, 0, date, false);
-                } else if (response instanceof TLRPC.TL_messages_availableReactions) {
-                    TLRPC.TL_messages_availableReactions r = (TLRPC.TL_messages_availableReactions) response;
+                } else if (response instanceof TLGen_messages_AvailableReactions_availableReactions) {
+                    TLGen_messages_AvailableReactions_availableReactions r = (TLGen_messages_AvailableReactions_availableReactions) response;
                     processLoadedReactions(r.reactions, r.hash, date, false);
                 }
             }));
         }
     }
 
-    public void processLoadedReactions(List<TLRPC.TL_availableReaction> reactions, int hash, int date, boolean cache) {
+    public void processLoadedReactions(List<TLGen_AvailableReaction> reactions, int hash, int date, boolean cache) {
         if (reactions != null && date != 0) {
             reactionsList.clear();
             reactionsMap.clear();
@@ -839,16 +836,16 @@ public class MediaDataController extends BaseController {
             return;
         }
         reactionsCacheGenerated = true;
-        ArrayList<TLRPC.TL_availableReaction> arrayList = new ArrayList<>(reactionsList);
+        ArrayList<TLGen_AvailableReaction> arrayList = new ArrayList<>(reactionsList);
         int N = Math.min(arrayList.size(), 10);
         for (int i = 0; i < N; i++) {
-            TLRPC.TL_availableReaction reaction = arrayList.get(i);
+            TLGen_AvailableReaction reaction = arrayList.get(i);
             preloadImage(ImageLocation.getForDocument(reaction.activate_animation), FileLoader.PRIORITY_LOW);
             preloadImage(ImageLocation.getForDocument(reaction.appear_animation), FileLoader.PRIORITY_LOW);
         }
 
         for (int i = 0; i < N; i++) {
-            TLRPC.TL_availableReaction reaction = arrayList.get(i);
+            TLGen_AvailableReaction reaction = arrayList.get(i);
             preloadImage(ImageLocation.getForDocument(reaction.effect_animation), FileLoader.PRIORITY_LOW);
         }
     }
@@ -866,8 +863,8 @@ public class MediaDataController extends BaseController {
         imageReceiver.setImage(location, filter, null, null, 0, FileLoader.PRELOAD_CACHE_TYPE);
     }
 
-    private void putReactionsToCache(List<TLRPC.TL_availableReaction> reactions, int hash, int date) {
-        ArrayList<TLRPC.TL_availableReaction> reactionsFinal = reactions != null ? new ArrayList<>(reactions) : null;
+    private void putReactionsToCache(List<TLGen_AvailableReaction> reactions, int hash, int date) {
+        ArrayList<TLGen_AvailableReaction> reactionsFinal = reactions != null ? new ArrayList<>(reactions) : null;
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
                 if (reactionsFinal != null) {
@@ -948,9 +945,9 @@ public class MediaDataController extends BaseController {
     }
 
     public void clearRecentStickers() {
-        TLRPC.TL_messages_clearRecentStickers req = new TLRPC.TL_messages_clearRecentStickers();
+        TLMethod_messages_clearRecentStickers req = new TLMethod_messages_clearRecentStickers();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_boolTrue) {
+            if (TLGen_Bool.boolTrue.is(response)) {
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     try {
                         getMessagesStorage().getDatabase().executeFast("DELETE FROM web_recent_v3 WHERE type = " + 3).stepThis().dispose();
@@ -992,8 +989,8 @@ public class MediaDataController extends BaseController {
                 boolean replace = recentStickers[type].size() > getMessagesController().maxFaveStickersCount;
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_STICKER, document, replace ? StickerSetBulletinLayout.TYPE_REPLACED_TO_FAVORITES : StickerSetBulletinLayout.TYPE_ADDED_TO_FAVORITES);
             }
-            TLRPC.TL_messages_faveSticker req = new TLRPC.TL_messages_faveSticker();
-            req.id = new TLRPC.TL_inputDocument();
+            TLMethod_messages_faveSticker req = new TLMethod_messages_faveSticker();
+            req.id = new TLGen_InputDocument_inputDocument();
             req.id.id = document.id;
             req.id.access_hash = document.access_hash;
             req.id.file_reference = document.file_reference;
@@ -1012,8 +1009,8 @@ public class MediaDataController extends BaseController {
         } else {
             if (type == TYPE_IMAGE && remove) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_STICKER, document, StickerSetBulletinLayout.TYPE_REMOVED_FROM_RECENT);
-                TLRPC.TL_messages_saveRecentSticker req = new TLRPC.TL_messages_saveRecentSticker();
-                req.id = new TLRPC.TL_inputDocument();
+                TLMethod_messages_saveRecentSticker req = new TLMethod_messages_saveRecentSticker();
+                req.id = new TLGen_InputDocument_inputDocument();
                 req.id.id = document.id;
                 req.id.access_hash = document.access_hash;
                 req.id.file_reference = document.file_reference;
@@ -1070,8 +1067,8 @@ public class MediaDataController extends BaseController {
                 break;
             }
         }
-        TLRPC.TL_messages_saveGif req = new TLRPC.TL_messages_saveGif();
-        req.id = new TLRPC.TL_inputDocument();
+        TLMethod_messages_saveGif req = new TLMethod_messages_saveGif();
+        req.id = new TLGen_InputDocument_inputDocument();
         req.id.id = document.id;
         req.id.access_hash = document.access_hash;
         req.id.file_reference = document.file_reference;
@@ -1259,9 +1256,9 @@ public class MediaDataController extends BaseController {
         groupStickerSets.put(stickerSet.set.id, stickerSet);
     }
 
-    public static TLRPC.InputStickerSet getInputStickerSet(TLRPC.StickerSet set) {
+    public static TLGen_InputStickerSet getInputStickerSet(TLRPC.StickerSet set) {
         if (set != null) {
-            TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+            TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
             inputStickerSetID.id = set.id;
             inputStickerSetID.access_hash = set.access_hash;
             return inputStickerSetID;
@@ -1271,7 +1268,7 @@ public class MediaDataController extends BaseController {
 
     public static TLRPC.TL_inputStickerSetItem getInputStickerSetItem(TLRPC.Document document, String emoji) {
         TLRPC.TL_inputStickerSetItem item = new TLRPC.TL_inputStickerSetItem();
-        item.document = new TLRPC.TL_inputDocument();
+        item.document = new TLGen_InputDocument_inputDocument();
         item.document.id = document.id;
         item.document.access_hash = document.access_hash;
         item.document.file_reference = document.file_reference;
@@ -1280,7 +1277,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void setPlaceholderImage(BackupImageView imageView, String setName, String emoji, String filter) {
-        final TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+        final TLGen_InputStickerSet inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
         inputStickerSet.short_name = setName;
         MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, 0, false, set -> {
             if (set == null) return;
@@ -1318,28 +1315,28 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    public static String inputSetKey(TLRPC.InputStickerSet i) {
-        if (i instanceof TLRPC.TL_inputStickerSetID)
+    public static String inputSetKey(TLGen_InputStickerSet i) {
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetID)
             return "id" + i.id + "access_hash" + i.access_hash;
-        if (i instanceof TLRPC.TL_inputStickerSetShortName)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetShortName)
             return "short" + i.short_name;
-        if (i instanceof TLRPC.TL_inputStickerSetEmpty)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetEmpty)
             return "empty";
-        if (i instanceof TLRPC.TL_inputStickerSetAnimatedEmoji)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetAnimatedEmoji)
             return "animatedEmoji";
-        if (i instanceof TLRPC.TL_inputStickerSetEmojiGenericAnimations)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetEmojiGenericAnimations)
             return "emojiGenericAnimations";
-        if (i instanceof TLRPC.TL_inputStickerSetEmojiChannelDefaultStatuses)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetEmojiChannelDefaultStatuses)
             return "emojiChannelDefaultStatuses";
-        if (i instanceof TLRPC.TL_inputStickerSetDice)
-            return "dice" + ((TLRPC.TL_inputStickerSetDice) i).emoticon;
-        if (i instanceof TLRPC.TL_inputStickerSetPremiumGifts)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetDice)
+            return "dice" + ((TLGen_InputStickerSet_inputStickerSetDice) i).emoticon;
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetPremiumGifts)
             return "premiumGifts";
-        if (i instanceof TLRPC.TL_inputStickerSetEmojiDefaultTopicIcons)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultTopicIcons)
             return "defaultTopicIcons";
-        if (i instanceof TLRPC.TL_inputStickerSetEmojiDefaultStatuses)
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses)
             return "emojiDefaultStatuses";
-        if (i instanceof TLRPC.TL_inputStickerSetTonGifts) {
+        if (i instanceof TLGen_InputStickerSet_inputStickerSetTonGifts) {
             return "tonGifts";
         }
         return "null";
@@ -1348,37 +1345,37 @@ public class MediaDataController extends BaseController {
     private final HashSet<String> loadingStickerSetsKeys = new HashSet<>();
 
     public TLRPC.TL_messages_stickerSet getStickerSet(TLRPC.StickerSet set, boolean cacheOnly) {
-        TLRPC.TL_inputStickerSetID stickerSetID = new TLRPC.TL_inputStickerSetID();
+        TLGen_InputStickerSet_inputStickerSetID stickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
         stickerSetID.id = set.id;
         stickerSetID.access_hash = set.access_hash;
 
         return getStickerSet(stickerSetID, cacheOnly);
     }
 
-    public TLRPC.TL_messages_stickerSet getStickerSet(TLRPC.InputStickerSet inputStickerSet, boolean cacheOnly) {
+    public TLRPC.TL_messages_stickerSet getStickerSet(TLGen_InputStickerSet inputStickerSet, boolean cacheOnly) {
         return getStickerSet(inputStickerSet, null, cacheOnly, null);
     }
 
-    public TLRPC.TL_messages_stickerSet getStickerSet(TLRPC.InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly) {
+    public TLRPC.TL_messages_stickerSet getStickerSet(TLGen_InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly) {
         return getStickerSet(inputStickerSet, hash, cacheOnly, null);
     }
 
-    public TLRPC.TL_messages_stickerSet getStickerSet(TLRPC.InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly, Utilities.Callback<TLRPC.TL_messages_stickerSet> onResponse) {
+    public TLRPC.TL_messages_stickerSet getStickerSet(TLGen_InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly, Utilities.Callback<TLRPC.TL_messages_stickerSet> onResponse) {
         return getStickerSet(inputStickerSet, hash, cacheOnly, false, onResponse);
     }
 
-    public TLRPC.TL_messages_stickerSet getStickerSet(TLRPC.InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly, boolean runWhenRemote, Utilities.Callback<TLRPC.TL_messages_stickerSet> onResponse) {
+    public TLRPC.TL_messages_stickerSet getStickerSet(TLGen_InputStickerSet inputStickerSet, Integer hash, boolean cacheOnly, boolean runWhenRemote, Utilities.Callback<TLRPC.TL_messages_stickerSet> onResponse) {
         if (inputStickerSet == null) {
             return null;
         }
         TLRPC.TL_messages_stickerSet cacheSet = null;
-        if (inputStickerSet instanceof TLRPC.TL_inputStickerSetID && stickerSetsById.containsKey(inputStickerSet.id)) {
+        if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetID && stickerSetsById.containsKey(inputStickerSet.id)) {
             cacheSet = stickerSetsById.get(inputStickerSet.id);
-        } else if (inputStickerSet instanceof TLRPC.TL_inputStickerSetShortName && inputStickerSet.short_name != null && stickerSetsByName.containsKey(inputStickerSet.short_name.toLowerCase())) {
+        } else if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetShortName && inputStickerSet.short_name != null && stickerSetsByName.containsKey(inputStickerSet.short_name.toLowerCase())) {
             cacheSet = stickerSetsByName.get(inputStickerSet.short_name.toLowerCase());
-        } else if (inputStickerSet instanceof TLRPC.TL_inputStickerSetEmojiDefaultStatuses && stickerSetDefaultStatuses != null) {
+        } else if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses && stickerSetDefaultStatuses != null) {
             cacheSet = stickerSetDefaultStatuses;
-        } else if (inputStickerSet instanceof TLRPC.TL_inputStickerSetEmojiChannelDefaultStatuses && stickerSetDefaultChannelStatuses != null) {
+        } else if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmojiChannelDefaultStatuses && stickerSetDefaultChannelStatuses != null) {
             cacheSet = stickerSetDefaultChannelStatuses;
         }
         if (cacheSet != null) {
@@ -1390,7 +1387,7 @@ public class MediaDataController extends BaseController {
         final String key = inputSetKey(inputStickerSet);
         if (onResponse == null && loadingStickerSetsKeys.contains(key)) return null;
         loadingStickerSetsKeys.add(key);
-        if (inputStickerSet instanceof TLRPC.TL_inputStickerSetID) {
+        if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetID) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 TLRPC.TL_messages_stickerSet cachedSet = getCachedStickerSetInternal(inputStickerSet.id, hash);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1422,7 +1419,7 @@ public class MediaDataController extends BaseController {
                     }
                 });
             });
-        } else if (inputStickerSet instanceof TLRPC.TL_inputStickerSetShortName) {
+        } else if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetShortName) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 TLRPC.TL_messages_stickerSet cachedSet = getCachedStickerSetInternal(inputStickerSet.short_name.toLowerCase(), hash);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1464,10 +1461,10 @@ public class MediaDataController extends BaseController {
                     if (set.set != null) {
                         stickerSetsById.put(set.set.id, set);
                         stickerSetsByName.put(set.set.short_name.toLowerCase(), set);
-                        if (inputStickerSet instanceof TLRPC.TL_inputStickerSetEmojiDefaultStatuses) {
+                        if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses) {
                             stickerSetDefaultStatuses = set;
                         }
-                        if (inputStickerSet instanceof TLRPC.TL_inputStickerSetEmojiDefaultStatuses) {
+                        if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses) {
                             stickerSetDefaultChannelStatuses = set;
                         }
                     }
@@ -1619,7 +1616,7 @@ public class MediaDataController extends BaseController {
 
     private final HashMap<String, ArrayList<Utilities.Callback2<Boolean, TLRPC.TL_messages_stickerSet>>> loadingStickerSets = new HashMap<>();
 
-    private void fetchStickerSetInternal(TLRPC.InputStickerSet inputStickerSet, Utilities.Callback2<Boolean, TLRPC.TL_messages_stickerSet> onDone) {
+    private void fetchStickerSetInternal(TLGen_InputStickerSet inputStickerSet, Utilities.Callback2<Boolean, TLRPC.TL_messages_stickerSet> onDone) {
         if (onDone == null) {
             return;
         }
@@ -1633,7 +1630,7 @@ public class MediaDataController extends BaseController {
             loadingStickerSets.put(key, loading = new ArrayList<>());
         }
         loading.add(onDone);
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
         req.stickerset = inputStickerSet;
         getConnectionsManager().sendRequest(req, (response, error) -> {
             AndroidUtilities.runOnUIThread(() -> {
@@ -1684,8 +1681,8 @@ public class MediaDataController extends BaseController {
                 }
             });
         } else {
-            TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-            req.stickerset = new TLRPC.TL_inputStickerSetID();
+            TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+            req.stickerset = new TLGen_InputStickerSet_inputStickerSetID();
             req.stickerset.id = stickerSet.id;
             req.stickerset.access_hash = stickerSet.access_hash;
             getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -1744,7 +1741,7 @@ public class MediaDataController extends BaseController {
         for (int a = 0, N = arrayList.size(); a < N; a++) {
             TLRPC.TL_messages_stickerSet set = arrayList.get(a);
             for (int b = 0, N2 = set.packs.size(); b < N2; b++) {
-                TLRPC.TL_stickerPack pack = set.packs.get(b);
+                TLGen_StickerPack pack = set.packs.get(b);
                 if (!pack.documents.isEmpty() && TextUtils.equals(pack.emoticon, emoji)) {
                     LongSparseArray<TLRPC.Document> stickerByIds = getStickerByIds(MediaDataController.TYPE_EMOJI);
                     return stickerByIds.get(pack.documents.get(0));
@@ -1770,11 +1767,11 @@ public class MediaDataController extends BaseController {
         return stickersByIds[type];
     }
 
-    public ArrayList<TLRPC.StickerSetCovered> getFeaturedStickerSets() {
+    public ArrayList<TLGen_StickerSetCovered> getFeaturedStickerSets() {
         return featuredStickerSets[0];
     }
 
-    public ArrayList<TLRPC.StickerSetCovered> getFeaturedEmojiSets() {
+    public ArrayList<TLGen_StickerSetCovered> getFeaturedEmojiSets() {
         return featuredStickerSets[1];
     }
 
@@ -1788,7 +1785,7 @@ public class MediaDataController extends BaseController {
 
     public boolean areAllTrendingStickerSetsUnread(boolean emoji) {
         for (int a = 0, N = featuredStickerSets[emoji ? 1 : 0].size(); a < N; a++) {
-            TLRPC.StickerSetCovered pack = featuredStickerSets[emoji ? 1 : 0].get(a);
+            TLGen_StickerSetCovered pack = featuredStickerSets[emoji ? 1 : 0].get(a);
             if (isStickerPackInstalled(pack.set.id) || pack.covers.isEmpty() && pack.cover == null) {
                 continue;
             }
@@ -1820,28 +1817,28 @@ public class MediaDataController extends BaseController {
         return value != null ? value : "";
     }
 
-    public static boolean canShowAttachMenuBotForTarget(TLRPC.TL_attachMenuBot bot, String target) {
-        for (TLRPC.AttachMenuPeerType peerType : bot.peer_types) {
-            if ((peerType instanceof TLRPC.TL_attachMenuPeerTypeSameBotPM || peerType instanceof TLRPC.TL_attachMenuPeerTypeBotPM) && target.equals("bots") ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypeBroadcast && target.equals("channels") ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypeChat && target.equals("groups") ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypePM && target.equals("users")) {
+    public static boolean canShowAttachMenuBotForTarget(TLGen_AttachMenuBot bot, String target) {
+        for (TLGen_AttachMenuPeerType peerType : bot.peer_types) {
+            if ((peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeSameBotPM || peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeBotPM) && target.equals("bots") ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeBroadcast && target.equals("channels") ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeChat && target.equals("groups") ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypePM && target.equals("users")) {
                 return true;
             }
         }
         return false;
     }
 
-    public static boolean canShowAttachMenuBot(TLRPC.TL_attachMenuBot bot, TLObject peer) {
-        TLRPC.User user = peer instanceof TLRPC.User ? (TLRPC.User) peer : null;
-        TLRPC.Chat chat = peer instanceof TLRPC.Chat ? (TLRPC.Chat) peer : null;
+    public static boolean canShowAttachMenuBot(TLGen_AttachMenuBot bot, TLObject peer) {
+        TLGen_User user = peer instanceof TLGen_User ? (TLGen_User) peer : null;
+        TLGen_Chat chat = peer instanceof TLGen_Chat ? (TLGen_Chat) peer : null;
 
-        for (TLRPC.AttachMenuPeerType peerType : bot.peer_types) {
-            if (peerType instanceof TLRPC.TL_attachMenuPeerTypeSameBotPM && user != null && user.bot && user.id == bot.bot_id ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypeBotPM && user != null && user.bot && user.id != bot.bot_id ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypePM && user != null && !user.bot ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypeChat && chat != null && !ChatObject.isChannelAndNotMegaGroup(chat) ||
-                    peerType instanceof TLRPC.TL_attachMenuPeerTypeBroadcast && chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
+        for (TLGen_AttachMenuPeerType peerType : bot.peer_types) {
+            if (peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeSameBotPM && user != null && user.bot && user.id == bot.bot_id ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeBotPM && user != null && user.bot && user.id != bot.bot_id ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypePM && user != null && !user.bot ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeChat && chat != null && !ChatObject.isChannelAndNotMegaGroup(chat) ||
+                    peerType == TLGen_AttachMenuPeerType.attachMenuPeerTypeBroadcast && chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
                 return true;
             }
         }
@@ -1849,8 +1846,8 @@ public class MediaDataController extends BaseController {
     }
 
     @Nullable
-    public static TLRPC.TL_attachMenuBotIcon getAnimatedAttachMenuBotIcon(@NonNull TLRPC.TL_attachMenuBot bot, boolean selected) {
-        for (TLRPC.TL_attachMenuBotIcon icon : bot.icons) {
+    public static TLGen_AttachMenuBotIcon getAnimatedAttachMenuBotIcon(@NonNull TLGen_AttachMenuBot bot, boolean selected) {
+        for (TLGen_AttachMenuBotIcon icon : bot.icons) {
             if (icon.name.equals(selected ? ATTACH_MENU_BOT_ANIMATED_ICON_KEY_2 : ATTACH_MENU_BOT_ANIMATED_ICON_KEY)) {
                 return icon;
             }
@@ -1859,8 +1856,8 @@ public class MediaDataController extends BaseController {
     }
 
     @Nullable
-    public static TLRPC.TL_attachMenuBotIcon getSideMenuBotIcon(@NonNull TLRPC.TL_attachMenuBot bot) {
-        for (TLRPC.TL_attachMenuBotIcon icon : bot.icons) {
+    public static TLGen_AttachMenuBotIcon getSideMenuBotIcon(@NonNull TLGen_AttachMenuBot bot) {
+        for (TLGen_AttachMenuBotIcon icon : bot.icons) {
             if (icon.name.equals(ATTACH_MENU_BOT_SIDE_MENU)) {
                 return icon;
             }
@@ -1869,8 +1866,8 @@ public class MediaDataController extends BaseController {
     }
 
     @Nullable
-    public static TLRPC.TL_attachMenuBotIcon getStaticAttachMenuBotIcon(@NonNull TLRPC.TL_attachMenuBot bot) {
-        for (TLRPC.TL_attachMenuBotIcon icon : bot.icons) {
+    public static TLGen_AttachMenuBotIcon getStaticAttachMenuBotIcon(@NonNull TLGen_AttachMenuBot bot) {
+        for (TLGen_AttachMenuBotIcon icon : bot.icons) {
             if (icon.name.equals(ATTACH_MENU_BOT_STATIC_ICON_KEY)) {
                 return icon;
             }
@@ -1879,8 +1876,8 @@ public class MediaDataController extends BaseController {
     }
 
     @Nullable
-    public static TLRPC.TL_attachMenuBotIcon getSideAttachMenuBotIcon(@NonNull TLRPC.TL_attachMenuBot bot) {
-        for (TLRPC.TL_attachMenuBotIcon icon : bot.icons) {
+    public static TLGen_AttachMenuBotIcon getSideAttachMenuBotIcon(@NonNull TLGen_AttachMenuBot bot) {
+        for (TLGen_AttachMenuBotIcon icon : bot.icons) {
             if (icon.name.equals(ATTACH_MENU_BOT_SIDE_MENU_ICON_KEY)) {
                 return icon;
             }
@@ -1889,8 +1886,8 @@ public class MediaDataController extends BaseController {
     }
 
     @Nullable
-    public static TLRPC.TL_attachMenuBotIcon getPlaceholderStaticAttachMenuBotIcon(@NonNull TLRPC.TL_attachMenuBot bot) {
-        for (TLRPC.TL_attachMenuBotIcon icon : bot.icons) {
+    public static TLGen_AttachMenuBotIcon getPlaceholderStaticAttachMenuBotIcon(@NonNull TLGen_AttachMenuBot bot) {
+        for (TLGen_AttachMenuBotIcon icon : bot.icons) {
             if (icon.name.equals(ATTACH_MENU_BOT_PLACEHOLDER_STATIC_KEY)) {
                 return icon;
             }
@@ -2018,34 +2015,34 @@ public class MediaDataController extends BaseController {
                 }
             }
             if (gif) {
-                TLRPC.TL_messages_getSavedGifs req = new TLRPC.TL_messages_getSavedGifs();
+                TLMethod_messages_getSavedGifs req = new TLMethod_messages_getSavedGifs();
                 req.hash = calcDocumentsHash(recentGifs);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     ArrayList<TLRPC.Document> arrayList = null;
-                    if (response instanceof TLRPC.TL_messages_savedGifs) {
-                        TLRPC.TL_messages_savedGifs res = (TLRPC.TL_messages_savedGifs) response;
+                    if (response instanceof TLGen_messages_SavedGifs_savedGifs) {
+                        TLGen_messages_SavedGifs_savedGifs res = (TLGen_messages_SavedGifs_savedGifs) response;
                         arrayList = res.gifs;
                     }
                     processLoadedRecentDocuments(type, arrayList, true, 0, true);
                 });
             } else {
-                TLObject request;
+                TLMethod<?> request;
                 if (type == TYPE_FAVE) {
-                    TLRPC.TL_messages_getFavedStickers req = new TLRPC.TL_messages_getFavedStickers();
+                    TLMethod_messages_getFavedStickers req = new TLMethod_messages_getFavedStickers();
                     req.hash = calcDocumentsHash(recentStickers[type]);
                     request = req;
                 } else if (type == TYPE_GREETINGS) {
-                    TLRPC.TL_messages_getStickers req = new TLRPC.TL_messages_getStickers();
+                    TLMethod_messages_getStickers req = new TLMethod_messages_getStickers();
                     req.emoticon = "\uD83D\uDC4B" + Emoji.fixEmoji("⭐");
                     req.hash = calcDocumentsHash(recentStickers[type]);
                     request = req;
                 } else if (type == TYPE_PREMIUM_STICKERS) {
-                    TLRPC.TL_messages_getStickers req = new TLRPC.TL_messages_getStickers();
+                    TLMethod_messages_getStickers req = new TLMethod_messages_getStickers();
                     req.emoticon = "\uD83D\uDCC2" + Emoji.fixEmoji("⭐");
                     req.hash = calcDocumentsHash(recentStickers[type]);
                     request = req;
                 } else {
-                    TLRPC.TL_messages_getRecentStickers req = new TLRPC.TL_messages_getRecentStickers();
+                    TLMethod_messages_getRecentStickers req = new TLMethod_messages_getRecentStickers();
                     req.hash = calcDocumentsHash(recentStickers[type]);
                     req.attached = type == TYPE_MASK;
                     request = req;
@@ -2053,18 +2050,18 @@ public class MediaDataController extends BaseController {
                 getConnectionsManager().sendRequest(request, (response, error) -> {
                     ArrayList<TLRPC.Document> arrayList = null;
                     if (type == TYPE_GREETINGS || type == TYPE_PREMIUM_STICKERS) {
-                        if (response instanceof TLRPC.TL_messages_stickers) {
-                            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+                        if (response instanceof TLGen_messages_Stickers_stickers) {
+                            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
                             arrayList = res.stickers;
                         }
                     } else if (type == TYPE_FAVE) {
-                        if (response instanceof TLRPC.TL_messages_favedStickers) {
-                            TLRPC.TL_messages_favedStickers res = (TLRPC.TL_messages_favedStickers) response;
+                        if (response instanceof TLGen_messages_FavedStickers_favedStickers) {
+                            TLGen_messages_FavedStickers_favedStickers res = (TLGen_messages_FavedStickers_favedStickers) response;
                             arrayList = res.stickers;
                         }
                     } else {
-                        if (response instanceof TLRPC.TL_messages_recentStickers) {
-                            TLRPC.TL_messages_recentStickers res = (TLRPC.TL_messages_recentStickers) response;
+                        if (response instanceof TLGen_messages_RecentStickers_recentStickers) {
+                            TLGen_messages_RecentStickers_recentStickers res = (TLGen_messages_RecentStickers_recentStickers) response;
                             arrayList = res.stickers;
                         }
                     }
@@ -2253,7 +2250,7 @@ public class MediaDataController extends BaseController {
             stickersById.put(document.id, document);
         }
         for (int a = 0; a < set.packs.size(); a++) {
-            TLRPC.TL_stickerPack stickerPack = set.packs.get(a);
+            TLGen_StickerPack stickerPack = set.packs.get(a);
             stickerPack.emoticon = stickerPack.emoticon.replace("\uFE0F", "");
             ArrayList<TLRPC.Document> arrayList = allStickers.get(stickerPack.emoticon);
             if (arrayList == null) {
@@ -2283,7 +2280,7 @@ public class MediaDataController extends BaseController {
         loadingFeaturedStickers[emoji ? 1 : 0] = true;
         if (cache) {
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                ArrayList<TLRPC.StickerSetCovered> newStickerArray = null;
+                ArrayList<TLGen_StickerSetCovered> newStickerArray = null;
                 ArrayList<Long> unread = new ArrayList<>();
                 int date = 0;
                 long hash = 0;
@@ -2297,7 +2294,7 @@ public class MediaDataController extends BaseController {
                             newStickerArray = new ArrayList<>();
                             int count = data.readInt32(false);
                             for (int a = 0; a < count; a++) {
-                                TLRPC.StickerSetCovered stickerSet = TLRPC.StickerSetCovered.TLdeserialize(data, data.readInt32(false), false);
+                                TLGen_StickerSetCovered stickerSet = TLGen_StickerSetCovered.TLdeserialize(data, data.readInt32(false), false);
                                 newStickerArray.add(stickerSet);
                             }
                             data.reuse();
@@ -2325,21 +2322,21 @@ public class MediaDataController extends BaseController {
             });
         } else {
             final long hash;
-            TLObject req;
+            TLMethod<?> req;
             if (emoji) {
-                TLRPC.TL_messages_getFeaturedEmojiStickers request = new TLRPC.TL_messages_getFeaturedEmojiStickers();
+                TLMethod_messages_getFeaturedEmojiStickers request = new TLMethod_messages_getFeaturedEmojiStickers();
                 request.hash = hash = loadFeaturedHash[1];
                 req = request;
             } else {
-                TLRPC.TL_messages_getFeaturedStickers request = new TLRPC.TL_messages_getFeaturedStickers();
+                TLMethod_messages_getFeaturedStickers request = new TLMethod_messages_getFeaturedStickers();
                 request.hash = hash = loadFeaturedHash[0];
                 req = request;
             }
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_messages_featuredStickers) {
-                    TLRPC.TL_messages_featuredStickers res = (TLRPC.TL_messages_featuredStickers) response;
+                if (response instanceof TLGen_messages_FeaturedStickers_featuredStickers) {
+                    TLGen_messages_FeaturedStickers_featuredStickers res = (TLGen_messages_FeaturedStickers_featuredStickers) response;
                     processLoadedFeaturedStickers(emoji, res.sets, res.unread, res.premium, false, (int) (System.currentTimeMillis() / 1000), res.hash);
-                } else if (response instanceof TLRPC.TL_messages_featuredStickersNotModified) {
+                } else if (response instanceof TLGen_messages_FeaturedStickers_featuredStickersNotModified) {
                     final int date = (int) (System.currentTimeMillis() / 1000);
                     AndroidUtilities.runOnUIThread(() -> {
                         loadingFeaturedStickers[emoji ? 1 : 0] = false;
@@ -2354,7 +2351,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void processLoadedFeaturedStickers(boolean emoji, ArrayList<TLRPC.StickerSetCovered> res, ArrayList<Long> unreadStickers, boolean premium, boolean cache, int date, long hash) {
+    private void processLoadedFeaturedStickers(boolean emoji, ArrayList<TLGen_StickerSetCovered> res, ArrayList<Long> unreadStickers, boolean premium, boolean cache, int date, long hash) {
         AndroidUtilities.runOnUIThread(() -> {
             loadingFeaturedStickers[emoji ? 1 : 0] = false;
             featuredStickersLoaded[emoji ? 1 : 0] = true;
@@ -2374,11 +2371,11 @@ public class MediaDataController extends BaseController {
             }
             if (res != null) {
                 try {
-                    ArrayList<TLRPC.StickerSetCovered> stickerSetsNew = new ArrayList<>();
-                    LongSparseArray<TLRPC.StickerSetCovered> stickerSetsByIdNew = new LongSparseArray<>();
+                    ArrayList<TLGen_StickerSetCovered> stickerSetsNew = new ArrayList<>();
+                    LongSparseArray<TLGen_StickerSetCovered> stickerSetsByIdNew = new LongSparseArray<>();
 
                     for (int a = 0; a < res.size(); a++) {
-                        TLRPC.StickerSetCovered stickerSet = res.get(a);
+                        TLGen_StickerSetCovered stickerSet = res.get(a);
                         stickerSetsNew.add(stickerSet);
                         stickerSetsByIdNew.put(stickerSet.set.id, stickerSet);
                     }
@@ -2406,8 +2403,8 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    private void putFeaturedStickersToCache(boolean emoji, ArrayList<TLRPC.StickerSetCovered> stickers, ArrayList<Long> unreadStickers, int date, long hash, boolean premium) {
-        ArrayList<TLRPC.StickerSetCovered> stickersFinal = stickers != null ? new ArrayList<>(stickers) : null;
+    private void putFeaturedStickersToCache(boolean emoji, ArrayList<TLGen_StickerSetCovered> stickers, ArrayList<Long> unreadStickers, int date, long hash, boolean premium) {
+        ArrayList<TLGen_StickerSetCovered> stickersFinal = stickers != null ? new ArrayList<>(stickers) : null;
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
                 if (stickersFinal != null) {
@@ -2453,7 +2450,7 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    private long calcFeaturedStickersHash(boolean emoji, ArrayList<TLRPC.StickerSetCovered> sets) {
+    private long calcFeaturedStickersHash(boolean emoji, ArrayList<TLGen_StickerSetCovered> sets) {
         if (sets == null || sets.isEmpty()) {
             return 0;
         }
@@ -2487,7 +2484,7 @@ public class MediaDataController extends BaseController {
         getNotificationCenter().postNotificationName(emoji ? NotificationCenter.featuredEmojiDidLoad : NotificationCenter.featuredStickersDidLoad);
         putFeaturedStickersToCache(emoji, featuredStickerSets[emoji ? 1 : 0], unreadStickerSets[emoji ? 1 : 0], loadFeaturedDate[emoji ? 1 : 0], loadFeaturedHash[emoji ? 1 : 0], loadFeaturedPremium);
         if (query) {
-            TLRPC.TL_messages_readFeaturedStickers req = new TLRPC.TL_messages_readFeaturedStickers();
+            TLMethod_messages_readFeaturedStickers req = new TLMethod_messages_readFeaturedStickers();
             getConnectionsManager().sendRequest(req, (response, error) -> {
 
             });
@@ -2511,7 +2508,7 @@ public class MediaDataController extends BaseController {
             return;
         }
         readingStickerSets[emoji ? 1 : 0].add(id);
-        TLRPC.TL_messages_readFeaturedStickers req = new TLRPC.TL_messages_readFeaturedStickers();
+        TLMethod_messages_readFeaturedStickers req = new TLMethod_messages_readFeaturedStickers();
         req.id.add(id);
         getConnectionsManager().sendRequest(req, (response, error) -> {
 
@@ -2568,7 +2565,7 @@ public class MediaDataController extends BaseController {
             verifyingMessages.put(name, messages);
         }
         messages.add(message);
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
         req.stickerset = MessageObject.getInputStickerSet(message);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             ArrayList<TLRPC.Message> arrayList = verifyingMessages.get(name);
@@ -2610,13 +2607,13 @@ public class MediaDataController extends BaseController {
                 getNotificationCenter().postNotificationName(NotificationCenter.archivedStickersCountDidLoad, type);
             }
         } else {
-            TLRPC.TL_messages_getArchivedStickers req = new TLRPC.TL_messages_getArchivedStickers();
+            TLMethod_messages_getArchivedStickers req = new TLMethod_messages_getArchivedStickers();
             req.limit = 0;
             req.masks = type == TYPE_MASK;
             req.emojis = type == TYPE_EMOJIPACKS;
             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    TLRPC.TL_messages_archivedStickers res = (TLRPC.TL_messages_archivedStickers) response;
+                    TLGen_messages_ArchivedStickers res = (TLGen_messages_ArchivedStickers) response;
                     archivedStickersCount[type] = res.count;
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                     preferences.edit().putInt("archivedStickersCount" + type, res.count).commit();
@@ -2626,11 +2623,11 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void processLoadStickersResponse(int type, TLRPC.TL_messages_allStickers res) {
+    private void processLoadStickersResponse(int type, TLGen_messages_AllStickers_allStickers res) {
         processLoadStickersResponse(type, res, null);
     }
 
-    private void processLoadStickersResponse(int type, TLRPC.TL_messages_allStickers res, Runnable onDone) {
+    private void processLoadStickersResponse(int type, TLGen_messages_AllStickers_allStickers res, Runnable onDone) {
         ArrayList<TLRPC.TL_messages_stickerSet> newStickerArray = new ArrayList<>();
         if (res.sets.isEmpty()) {
             processLoadedStickers(type, newStickerArray, false, (int) (System.currentTimeMillis() / 1000), res.hash2, onDone);
@@ -2656,8 +2653,8 @@ public class MediaDataController extends BaseController {
                 newStickerArray.add(null);
                 int index = a;
 
-                TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-                req.stickerset = new TLRPC.TL_inputStickerSetID();
+                TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+                req.stickerset = new TLGen_InputStickerSet_inputStickerSetID();
                 req.stickerset.id = stickerSet.id;
                 req.stickerset.access_hash = stickerSet.access_hash;
 
@@ -2698,8 +2695,8 @@ public class MediaDataController extends BaseController {
         }
         loadingPremiumGiftStickers = true;
 
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetPremiumGifts();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        req.stickerset = new TLGen_InputStickerSet_inputStickerSetPremiumGifts();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messages_stickerSet) {
                 TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
@@ -2730,8 +2727,8 @@ public class MediaDataController extends BaseController {
         }
         loadingPremiumTonStickers = true;
 
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetTonGifts();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        req.stickerset = new TLGen_InputStickerSet_inputStickerSetTonGifts();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messages_stickerSet) {
                 TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
@@ -2762,8 +2759,8 @@ public class MediaDataController extends BaseController {
         }
         loadingGenericAnimations = true;
 
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetEmojiGenericAnimations();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        req.stickerset = new TLGen_InputStickerSet_inputStickerSetEmojiGenericAnimations();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messages_stickerSet) {
                 TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
@@ -2797,8 +2794,8 @@ public class MediaDataController extends BaseController {
         }
         loadingDefaultTopicIcons = true;
 
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        req.stickerset = new TLRPC.TL_inputStickerSetEmojiDefaultTopicIcons();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        req.stickerset = new TLGen_InputStickerSet_inputStickerSetEmojiDefaultTopicIcons();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messages_stickerSet) {
                 TLRPC.TL_messages_stickerSet stickerSet = (TLRPC.TL_messages_stickerSet) response;
@@ -2841,15 +2838,15 @@ public class MediaDataController extends BaseController {
                 processLoadedDiceStickers(name, isEmoji, stickerSet, true, date);
             });
         } else {
-            TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+            TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
             if (Objects.equals(getUserConfig().premiumGiftsStickerPack, name)) {
-                req.stickerset = new TLRPC.TL_inputStickerSetPremiumGifts();
+                req.stickerset = new TLGen_InputStickerSet_inputStickerSetPremiumGifts();
             } else if (isEmoji) {
-                TLRPC.TL_inputStickerSetDice inputStickerSetDice = new TLRPC.TL_inputStickerSetDice();
+                TLGen_InputStickerSet_inputStickerSetDice inputStickerSetDice = new TLGen_InputStickerSet_inputStickerSetDice();
                 inputStickerSetDice.emoticon = name;
                 req.stickerset = inputStickerSetDice;
             } else {
-                TLRPC.TL_inputStickerSetShortName inputStickerSetShortName = new TLRPC.TL_inputStickerSetShortName();
+                TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName = new TLGen_InputStickerSet_inputStickerSetShortName();
                 inputStickerSetShortName.short_name = name;
                 req.stickerset = inputStickerSetShortName;
             }
@@ -3014,7 +3011,7 @@ public class MediaDataController extends BaseController {
         } else {
             if (type == TYPE_FEATURED || type == TYPE_FEATURED_EMOJIPACKS) {
                 final boolean emoji = type == TYPE_FEATURED_EMOJIPACKS;
-                TLRPC.TL_messages_allStickers response = new TLRPC.TL_messages_allStickers();
+                TLGen_messages_AllStickers_allStickers response = new TLGen_messages_AllStickers_allStickers();
                 response.hash2 = loadFeaturedHash[emoji ? 1 : 0];
                 for (int a = 0, size = featuredStickerSets[emoji ? 1 : 0].size(); a < size; a++) {
                     response.sets.add(featuredStickerSets[emoji ? 1 : 0].get(a).set);
@@ -3025,8 +3022,8 @@ public class MediaDataController extends BaseController {
                     }
                 });
             } else if (type == TYPE_EMOJI) {
-                TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-                req.stickerset = new TLRPC.TL_inputStickerSetAnimatedEmoji();
+                TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+                req.stickerset = new TLGen_InputStickerSet_inputStickerSetAnimatedEmoji();
 
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (response instanceof TLRPC.TL_messages_stickerSet) {
@@ -3046,21 +3043,21 @@ public class MediaDataController extends BaseController {
                     }
                 });
             } else {
-                TLObject req;
+                TLMethod<?> req;
                 long hash;
                 if (type == TYPE_IMAGE) {
-                    req = new TLRPC.TL_messages_getAllStickers();
-                    hash = ((TLRPC.TL_messages_getAllStickers) req).hash = force ? 0 : loadHash[type];
+                    req = new TLMethod_messages_getAllStickers();
+                    hash = ((TLMethod_messages_getAllStickers) req).hash = force ? 0 : loadHash[type];
                 } else if (type == TYPE_EMOJIPACKS) {
-                    req = new TLRPC.TL_messages_getEmojiStickers();
-                    hash = ((TLRPC.TL_messages_getEmojiStickers) req).hash = force ? 0 : loadHash[type];
+                    req = new TLMethod_messages_getEmojiStickers();
+                    hash = ((TLMethod_messages_getEmojiStickers) req).hash = force ? 0 : loadHash[type];
                 } else {
-                    req = new TLRPC.TL_messages_getMaskStickers();
-                    hash = ((TLRPC.TL_messages_getMaskStickers) req).hash = force ? 0 : loadHash[type];
+                    req = new TLMethod_messages_getMaskStickers();
+                    hash = ((TLMethod_messages_getMaskStickers) req).hash = force ? 0 : loadHash[type];
                 }
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response instanceof TLRPC.TL_messages_allStickers) {
-                        processLoadStickersResponse(type, (TLRPC.TL_messages_allStickers) response, () -> {
+                    if (response instanceof TLGen_messages_AllStickers_allStickers) {
+                        processLoadStickersResponse(type, (TLGen_messages_AllStickers_allStickers) response, () -> {
                             if (onFinish != null) {
                                 onFinish.run(null);
                             }
@@ -3118,7 +3115,7 @@ public class MediaDataController extends BaseController {
         if (stickerSet != null) {
             return stickerSet.set.short_name;
         }
-        TLRPC.StickerSetCovered stickerSetCovered;
+        TLGen_StickerSetCovered stickerSetCovered;
         stickerSetCovered = featuredStickerSetsById[0].get(setId);
         if (stickerSetCovered != null) {
             return stickerSetCovered.set.short_name;
@@ -3137,7 +3134,7 @@ public class MediaDataController extends BaseController {
         for (int a = 0; a < document.attributes.size(); a++) {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeSticker || attribute instanceof TLRPC.TL_documentAttributeCustomEmoji) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetID) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetID) {
                     return attribute.stickerset.id;
                 }
                 break;
@@ -3146,11 +3143,11 @@ public class MediaDataController extends BaseController {
         return -1;
     }
 
-    public static TLRPC.InputStickerSet getInputStickerSet(TLRPC.Document document) {
+    public static TLGen_InputStickerSet getInputStickerSet(TLRPC.Document document) {
         for (int a = 0; a < document.attributes.size(); a++) {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeSticker) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetEmpty) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                     return null;
                 }
                 return attribute.stickerset;
@@ -3189,12 +3186,15 @@ public class MediaDataController extends BaseController {
         });
         Utilities.stageQueue.postRunnable(() -> {
             if (cache && (res == null || BuildVars.DEBUG_PRIVATE_VERSION || Math.abs(System.currentTimeMillis() / 1000 - date) >= 60 * 60) || !cache && res == null && hash == 0) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (res != null && hash != 0) {
-                        loadHash[type] = hash;
-                    }
-                    loadStickers(type, false, false);
-                }, res == null && !cache ? 1000 : 0);
+                // a SIM-frozen account fails every request; checkStickers loads the set again after the unfreeze
+                if (res != null || cache || !SimBindController.isFrozen(currentAccount)) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (res != null && hash != 0) {
+                            loadHash[type] = hash;
+                        }
+                        loadStickers(type, false, false);
+                    }, res == null && !cache ? 1000 : 0);
+                }
                 if (res == null) {
                     if (onFinish != null) {
                         onFinish.run();
@@ -3229,7 +3229,7 @@ public class MediaDataController extends BaseController {
                         }
                         if (!stickerSet.set.archived) {
                             for (int b = 0; b < stickerSet.packs.size(); b++) {
-                                TLRPC.TL_stickerPack stickerPack = stickerSet.packs.get(b);
+                                TLGen_StickerPack stickerPack = stickerSet.packs.get(b);
                                 if (stickerPack == null || stickerPack.emoticon == null) {
                                     continue;
                                 }
@@ -3330,7 +3330,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public void preloadStickerSetThumb(TLRPC.StickerSetCovered stickerSet) {
+    public void preloadStickerSetThumb(TLGen_StickerSetCovered stickerSet) {
         if (stickerSet != null && stickerSet.set != null) {
             TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(stickerSet.set.thumbs, 90);
             if (thumb != null) {
@@ -3377,8 +3377,8 @@ public class MediaDataController extends BaseController {
         if (stickerSetObject instanceof TLRPC.TL_messages_stickerSet) {
             messages_stickerSet = ((TLRPC.TL_messages_stickerSet) stickerSetObject);
             stickerSet = messages_stickerSet.set;
-        } else if (stickerSetObject instanceof TLRPC.StickerSetCovered) {
-            stickerSet = ((TLRPC.StickerSetCovered) stickerSetObject).set;
+        } else if (stickerSetObject instanceof TLGen_StickerSetCovered) {
+            stickerSet = ((TLGen_StickerSetCovered) stickerSetObject).set;
             if (toggle != 2) {
                 messages_stickerSet = stickerSetsById.get(stickerSet.id);
                 if (messages_stickerSet == null) {
@@ -3556,19 +3556,19 @@ public class MediaDataController extends BaseController {
     }
 
     private void toggleStickerSetInternal(Context context, int toggle, BaseFragment baseFragment, FrameLayout bulletinContainer, boolean showSettings, TLObject stickerSetObject, TLRPC.StickerSet stickerSet, TLRPC.Document sticker, int type, boolean showTooltip) {
-        TLRPC.TL_inputStickerSetID stickerSetID = new TLRPC.TL_inputStickerSetID();
+        TLGen_InputStickerSet_inputStickerSetID stickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
         stickerSetID.access_hash = stickerSet.access_hash;
         stickerSetID.id = stickerSet.id;
 
         if (toggle != 0) {
-            TLRPC.TL_messages_installStickerSet req = new TLRPC.TL_messages_installStickerSet();
+            TLMethod_messages_installStickerSet req = new TLMethod_messages_installStickerSet();
             req.stickerset = stickerSetID;
             req.archived = toggle == 1;
             markSetInstalling(stickerSet.id, true);
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 removingStickerSetsUndos.remove(stickerSet.id);
-                if (response instanceof TLRPC.TL_messages_stickerSetInstallResultArchive) {
-                    processStickerSetInstallResultArchive(baseFragment, showSettings, type, (TLRPC.TL_messages_stickerSetInstallResultArchive) response);
+                if (response instanceof TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive) {
+                    processStickerSetInstallResultArchive(baseFragment, showSettings, type, (TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive) response);
                 }
                 loadStickers(type, false, false, true, p -> {
                     markSetInstalling(stickerSet.id, false);
@@ -3583,7 +3583,7 @@ public class MediaDataController extends BaseController {
             }));
         } else {
             markSetUninstalling(stickerSet.id, true);
-            TLRPC.TL_messages_uninstallStickerSet req = new TLRPC.TL_messages_uninstallStickerSet();
+            TLMethod_messages_uninstallStickerSet req = new TLMethod_messages_uninstallStickerSet();
             req.stickerset = stickerSetID;
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 removingStickerSetsUndos.remove(stickerSet.id);
@@ -3599,11 +3599,11 @@ public class MediaDataController extends BaseController {
      */
     public void toggleStickerSets(ArrayList<TLRPC.StickerSet> stickerSetList, int type, int toggle, BaseFragment baseFragment, boolean showSettings) {
         int stickerSetListSize = stickerSetList.size();
-        ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>(stickerSetListSize);
+        ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>(stickerSetListSize);
 
         for (int i = 0; i < stickerSetListSize; i++) {
             TLRPC.StickerSet stickerSet = stickerSetList.get(i);
-            TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetID();
+            TLGen_InputStickerSet inputStickerSet = new TLGen_InputStickerSet_inputStickerSetID();
             inputStickerSet.access_hash = stickerSet.access_hash;
             inputStickerSet.id = stickerSet.id;
             inputStickerSets.add(inputStickerSet);
@@ -3630,7 +3630,7 @@ public class MediaDataController extends BaseController {
         putStickersToCache(type, this.stickerSets[type], loadDate[type], loadHash[type]);
         getNotificationCenter().postNotificationName(NotificationCenter.stickersDidLoad, type, true);
 
-        TLRPC.TL_messages_toggleStickerSets req = new TLRPC.TL_messages_toggleStickerSets();
+        TLMethod_messages_toggleStickerSets req = new TLMethod_messages_toggleStickerSets();
         req.stickersets = inputStickerSets;
         switch (toggle) {
             case 0:
@@ -3645,8 +3645,8 @@ public class MediaDataController extends BaseController {
         }
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (toggle != 0) {
-                if (response instanceof TLRPC.TL_messages_stickerSetInstallResultArchive) {
-                    processStickerSetInstallResultArchive(baseFragment, showSettings, type, (TLRPC.TL_messages_stickerSetInstallResultArchive) response);
+                if (response instanceof TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive) {
+                    processStickerSetInstallResultArchive(baseFragment, showSettings, type, (TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive) response);
                 }
                 loadStickers(type, false, false, true);
             } else {
@@ -3655,7 +3655,7 @@ public class MediaDataController extends BaseController {
         }));
     }
 
-    public void processStickerSetInstallResultArchive(BaseFragment baseFragment, boolean showSettings, int type, TLRPC.TL_messages_stickerSetInstallResultArchive response) {
+    public void processStickerSetInstallResultArchive(BaseFragment baseFragment, boolean showSettings, int type, TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive response) {
         for (int i = 0, size = response.sets.size(); i < size; i++) {
             installedStickerSetsById.remove(response.sets.get(i).set.id);
         }
@@ -3676,8 +3676,8 @@ public class MediaDataController extends BaseController {
     private ReactionsLayoutInBubble.VisibleReaction lastReaction;
     private int lastReqId;
     private int lastGuid;
-    private TLRPC.User lastSearchUser;
-    private TLRPC.Chat lastSearchChat;
+    private TLGen_User lastSearchUser;
+    private TLGen_Chat lastSearchChat;
     private int messagesLocalSearchCount;
     private int[] messagesSearchCount = new int[]{0, 0};
     private boolean[] messagesSearchEndReached = new boolean[]{false, false};
@@ -3687,7 +3687,7 @@ public class MediaDataController extends BaseController {
     private SparseArray<MessageObject>[] searchServerResultMessagesMap = new SparseArray[]{new SparseArray<>(), new SparseArray<>()};
     private ArrayList<MessageObject> deletedFromResultMessages = new ArrayList<>();
     private String lastSearchQuery;
-    private TLRPC.MessagesFilter lastSearchFilter;
+    private TLGen_MessagesFilter lastSearchFilter;
     private int lastReturnedNum;
     private boolean loadingMoreSearchMessages;
     private boolean loadingSearchLocal;
@@ -3805,7 +3805,7 @@ public class MediaDataController extends BaseController {
         return searchServerResultMessagesMap[mergeDialog ? 1 : 0].indexOfKey(messageId) >= 0;
     }
 
-    public void searchMessagesInChat(String query, long dialogId, long mergeDialogId, int guid, int direction, long replyMessageId, TLRPC.User user, TLRPC.Chat chat, ReactionsLayoutInBubble.VisibleReaction reaction, TLRPC.MessagesFilter filter) {
+    public void searchMessagesInChat(String query, long dialogId, long mergeDialogId, int guid, int direction, long replyMessageId, TLGen_User user, TLGen_Chat chat, ReactionsLayoutInBubble.VisibleReaction reaction, TLGen_MessagesFilter filter) {
         searchMessagesInChat(query, dialogId, mergeDialogId, guid, direction, replyMessageId, false, user, chat, true, reaction, filter);
     }
 
@@ -3855,7 +3855,7 @@ public class MediaDataController extends BaseController {
         return reqId != 0;
     }
 
-    public void searchMessagesInChat(String query, long dialogId, long mergeDialogId, int guid, int direction, long replyMessageId, boolean internal, TLRPC.User user, TLRPC.Chat chat, boolean jumpToMessage, ReactionsLayoutInBubble.VisibleReaction reaction, TLRPC.MessagesFilter filter) {
+    public void searchMessagesInChat(String query, long dialogId, long mergeDialogId, int guid, int direction, long replyMessageId, boolean internal, TLGen_User user, TLGen_Chat chat, boolean jumpToMessage, ReactionsLayoutInBubble.VisibleReaction reaction, TLGen_MessagesFilter filter) {
         int max_id = 0;
         long queryWithDialog = dialogId;
         boolean firstQuery = !internal;
@@ -3932,11 +3932,11 @@ public class MediaDataController extends BaseController {
         }
         if (queryWithDialog == dialogId && firstQuery) {
             if (mergeDialogId != 0) {
-                TLRPC.InputPeer inputPeer = getMessagesController().getInputPeer(mergeDialogId);
+                TLGen_InputPeer inputPeer = getMessagesController().getInputPeer(mergeDialogId);
                 if (inputPeer == null) {
                     return;
                 }
-                TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+                TLMethod_messages_search req = new TLMethod_messages_search();
                 req.peer = inputPeer;
                 lastMergeDialogId = mergeDialogId;
                 req.limit = 1;
@@ -3962,7 +3962,7 @@ public class MediaDataController extends BaseController {
                     req.flags |= 8;
                 }
                 if (filter == null) {
-                    req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+                    req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
                 } else {
                     req.filter = filter;
                 }
@@ -3970,9 +3970,9 @@ public class MediaDataController extends BaseController {
                     if (lastMergeDialogId == mergeDialogId) {
                         mergeReqId = 0;
                         if (response != null) {
-                            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                            TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                             messagesSearchEndReached[1] = res.messages.isEmpty();
-                            messagesSearchCount[1] = res instanceof TLRPC.TL_messages_messagesSlice ? res.count : res.messages.size();
+                            messagesSearchCount[1] = res instanceof TLGen_messages_Messages_messagesSlice ? res.count : res.messages.size();
                             searchMessagesInChat(req.q, dialogId, mergeDialogId, guid, direction, replyMessageId, true, user, chat, jumpToMessage, reaction, filter);
                         } else {
                             messagesSearchEndReached[1] = true;
@@ -3988,7 +3988,7 @@ public class MediaDataController extends BaseController {
                 messagesSearchCount[1] = 0;
             }
         }
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = getMessagesController().getInputPeer(queryWithDialog);
         if (req.peer == null) {
             loadingMoreSearchMessages = false;
@@ -4052,7 +4052,7 @@ public class MediaDataController extends BaseController {
             req.flags |= 8;
         }
         if (filter == null) {
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         } else {
             req.filter = filter;
         }
@@ -4063,7 +4063,7 @@ public class MediaDataController extends BaseController {
             ArrayList<MessageObject> messageObjects = new ArrayList<>();
 
             if (error == null) {
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 int N = Math.min(res.messages.size(), req.limit - 1);
                 for (int a = 0; a < N; a++) {
                     TLRPC.Message message = res.messages.get(a);
@@ -4082,10 +4082,10 @@ public class MediaDataController extends BaseController {
                         loadingMoreSearchMessages = false;
                     }
                     if (response != null) {
-                        TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         for (int a = 0; a < res.messages.size(); a++) {
                             TLRPC.Message message = res.messages.get(a);
-                            if (message instanceof TLRPC.TL_messageEmpty || message.action instanceof TLRPC.TL_messageActionHistoryClear) {
+                            if (message instanceof TLRPC.TL_messageEmpty || message.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
                                 res.messages.remove(a);
                                 a--;
                             }
@@ -4112,7 +4112,7 @@ public class MediaDataController extends BaseController {
                             }
                             updateSearchResults();
                             messagesSearchEndReached[queryWithDialogFinal == dialogId ? 0 : 1] = res.messages.size() < req.limit;
-                            messagesSearchCount[queryWithDialogFinal == dialogId ? 0 : 1] = res instanceof TLRPC.TL_messages_messagesSlice || res instanceof TLRPC.TL_messages_channelMessages ? res.count : res.messages.size();
+                            messagesSearchCount[queryWithDialogFinal == dialogId ? 0 : 1] = res instanceof TLGen_messages_Messages_messagesSlice || res instanceof TLGen_messages_Messages_channelMessages ? res.count : res.messages.size();
                             if (searchServerResultMessages.isEmpty()) {
                                 getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable, guid, 0, getMask(), (long) 0, 0, 0, jumpToMessage);
                             } else {
@@ -4184,7 +4184,7 @@ public class MediaDataController extends BaseController {
         if (fromCache != 0 && TextUtils.isEmpty(query) || DialogObject.isEncryptedDialog(dialogId)) {
             loadMediaDatabase(dialogId, count, max_id, min_id, type, topicId, tag, classGuid, isChannel, fromCache, requestIndex);
         } else {
-            TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+            TLMethod_messages_search req = new TLMethod_messages_search();
             req.limit = count;
             if (min_id != 0) {
                 req.offset_id = min_id;
@@ -4198,23 +4198,23 @@ public class MediaDataController extends BaseController {
             }
 
             if (type == MEDIA_PHOTOVIDEO) {
-                req.filter = new TLRPC.TL_inputMessagesFilterPhotoVideo();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo();
             } else if (type == MEDIA_PHOTOS_ONLY) {
-                req.filter = new TLRPC.TL_inputMessagesFilterPhotos();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotos();
             } else if (type == MEDIA_VIDEOS_ONLY) {
-                req.filter = new TLRPC.TL_inputMessagesFilterVideo();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterVideo();
             } else if (type == MEDIA_FILE) {
-                req.filter = new TLRPC.TL_inputMessagesFilterDocument();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterDocument();
             } else if (type == MEDIA_AUDIO) {
-                req.filter = new TLRPC.TL_inputMessagesFilterRoundVoice();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterRoundVoice();
             } else if (type == MEDIA_URL) {
-                req.filter = new TLRPC.TL_inputMessagesFilterUrl();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterUrl();
             } else if (type == MEDIA_MUSIC) {
-                req.filter = new TLRPC.TL_inputMessagesFilterMusic();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
             } else if (type == MEDIA_GIF) {
-                req.filter = new TLRPC.TL_inputMessagesFilterGif();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterGif();
             } else if (type == MEDIA_POLL) {
-                req.filter = new TLRPC.TL_inputMessagesFilterPoll();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterPoll();
             }
             if (!TextUtils.isEmpty(query)) {
                 req.q = query;
@@ -4236,7 +4236,7 @@ public class MediaDataController extends BaseController {
             }
             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
-                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                    TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                     getMessagesController().removeDeletedMessagesFromArray(dialogId, res.messages);
                     boolean topReached;
                     if (min_id != 0) {
@@ -4288,7 +4288,7 @@ public class MediaDataController extends BaseController {
                     AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, counts));
                 } else {
                     boolean missing = false;
-                    TLRPC.TL_messages_getSearchCounters req = new TLRPC.TL_messages_getSearchCounters();
+                    TLMethod_messages_getSearchCounters req = new TLMethod_messages_getSearchCounters();
                     req.peer = getMessagesController().getInputPeer(dialogId);
                     if (topicId != 0) {
                         if (dialogId == getUserConfig().getClientUserId()) {
@@ -4306,23 +4306,23 @@ public class MediaDataController extends BaseController {
                         }
                         if (counts[a] == -1 || old[a] == 1) {
                             if (a == MEDIA_PHOTOVIDEO) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterPhotoVideo());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo());
                             } else if (a == MEDIA_FILE) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterDocument());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterDocument());
                             } else if (a == MEDIA_AUDIO) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterRoundVoice());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterRoundVoice());
                             } else if (a == MEDIA_URL) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterUrl());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterUrl());
                             } else if (a == MEDIA_MUSIC) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterMusic());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterMusic());
                             } else if (a == MEDIA_PHOTOS_ONLY) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterPhotos());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterPhotos());
                             } else if (a == MEDIA_VIDEOS_ONLY) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterVideo());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterVideo());
                             } else if (a == MEDIA_POLL) {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterPoll());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterPoll());
                             } else {
-                                req.filters.add(new TLRPC.TL_inputMessagesFilterGif());
+                                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterGif());
                             }
                             if (counts[a] == -1) {
                                 missing = true;
@@ -4341,25 +4341,25 @@ public class MediaDataController extends BaseController {
                             if (response instanceof Vector) {
                                 Vector res = (Vector) response;
                                 for (int a = 0, N = res.objects.size(); a < N; a++) {
-                                    TLRPC.TL_messages_searchCounter searchCounter = (TLRPC.TL_messages_searchCounter) res.objects.get(a);
+                                    TLGen_messages_SearchCounter searchCounter = (TLGen_messages_SearchCounter) res.objects.get(a);
                                     int type;
-                                    if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterPhotoVideo) {
+                                    if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterPhotoVideo) {
                                         type = MEDIA_PHOTOVIDEO;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterDocument) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterDocument) {
                                         type = MEDIA_FILE;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterRoundVoice) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterRoundVoice) {
                                         type = MEDIA_AUDIO;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterUrl) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterUrl) {
                                         type = MEDIA_URL;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterMusic) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterMusic) {
                                         type = MEDIA_MUSIC;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterGif) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterGif) {
                                         type = MEDIA_GIF;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterPhotos) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterPhotos) {
                                         type = MEDIA_PHOTOS_ONLY;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterVideo) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterVideo) {
                                         type = MEDIA_VIDEOS_ONLY;
-                                    } else if (searchCounter.filter instanceof TLRPC.TL_inputMessagesFilterPoll) {
+                                    } else if (searchCounter.filter instanceof TLGen_MessagesFilter_inputMessagesFilterPoll) {
                                         type = MEDIA_POLL;
                                     } else {
                                         continue;
@@ -4386,21 +4386,21 @@ public class MediaDataController extends BaseController {
         if (fromCache || DialogObject.isEncryptedDialog(dialogId)) {
             getMediaCountDatabase(dialogId, topicId, type, classGuid);
         } else {
-            TLRPC.TL_messages_getSearchCounters req = new TLRPC.TL_messages_getSearchCounters();
+            TLMethod_messages_getSearchCounters req = new TLMethod_messages_getSearchCounters();
             if (type == MEDIA_PHOTOVIDEO) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterPhotoVideo());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo());
             } else if (type == MEDIA_FILE) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterDocument());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterDocument());
             } else if (type == MEDIA_AUDIO) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterRoundVoice());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterRoundVoice());
             } else if (type == MEDIA_URL) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterUrl());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterUrl());
             } else if (type == MEDIA_MUSIC) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterMusic());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterMusic());
             } else if (type == MEDIA_GIF) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterGif());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterGif());
             } else if (type == MEDIA_POLL) {
-                req.filters.add(new TLRPC.TL_inputMessagesFilterPoll());
+                req.filters.add(new TLGen_MessagesFilter_inputMessagesFilterPoll());
             }
             if (topicId != 0) {
                 if (dialogId == getUserConfig().getClientUserId()) {
@@ -4419,7 +4419,7 @@ public class MediaDataController extends BaseController {
                 if (response instanceof Vector) {
                     final Vector res = (Vector) response;
                     if (!res.objects.isEmpty()) {
-                        final TLRPC.TL_messages_searchCounter counter = (TLRPC.TL_messages_searchCounter) res.objects.get(0);
+                        final TLGen_messages_SearchCounter counter = (TLGen_messages_SearchCounter) res.objects.get(0);
                         processLoadedMediaCount(counter.count, dialogId, topicId, type, classGuid, false, 0);
                     }
                 }
@@ -4498,7 +4498,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void processLoadedMedia(TLRPC.messages_Messages res, long dialogId, int count, int max_id, int min_id, int type, long topicId, int fromCache, int classGuid, boolean isChannel, boolean topReached, int requestIndex) {
+    private void processLoadedMedia(TLGen_messages_Messages res, long dialogId, int count, int max_id, int min_id, int type, long topicId, int fromCache, int classGuid, boolean isChannel, boolean topReached, int requestIndex) {
         if (BuildVars.LOGS_ENABLED) {
             int messagesCount = 0;
             if (res != null && res.messages != null) {
@@ -4519,9 +4519,9 @@ public class MediaDataController extends BaseController {
             }
 
             Utilities.searchQueue.postRunnable(() -> {
-                LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
+                LongSparseArray<TLGen_User> usersDict = new LongSparseArray<>();
                 for (int a = 0; a < res.users.size(); a++) {
-                    TLRPC.User u = res.users.get(a);
+                    TLGen_User u = res.users.get(a);
                     usersDict.put(u.id, u);
                 }
                 ArrayList<MessageObject> objects = new ArrayList<>();
@@ -4642,7 +4642,7 @@ public class MediaDataController extends BaseController {
             public void run() {
                 boolean topReached = false;
                 final long selfId = getUserConfig().getClientUserId();
-                TLRPC.TL_messages_messages res = new TLRPC.TL_messages_messages();
+                TLGen_messages_Messages_messages res = new TLGen_messages_Messages_messages();
                 try {
                     ArrayList<Long> usersToLoad = new ArrayList<>();
                     ArrayList<Long> chatsToLoad = new ArrayList<>();
@@ -5003,10 +5003,10 @@ public class MediaDataController extends BaseController {
     }
     //---------------- MEDIA END ----------------
 
-    public ArrayList<TLRPC.TL_topPeer> hints = new ArrayList<>();
-    public ArrayList<TLRPC.TL_topPeer> inlineBots = new ArrayList<>();
-    public ArrayList<TLRPC.TL_topPeer> guestBots = new ArrayList<>();
-    public ArrayList<TLRPC.TL_topPeer> webapps = new ArrayList<>();
+    public ArrayList<TLGen_TopPeer> hints = new ArrayList<>();
+    public ArrayList<TLGen_TopPeer> inlineBots = new ArrayList<>();
+    public ArrayList<TLGen_TopPeer> guestBots = new ArrayList<>();
+    public ArrayList<TLGen_TopPeer> webapps = new ArrayList<>();
     boolean loaded;
     boolean loading;
 
@@ -5022,7 +5022,7 @@ public class MediaDataController extends BaseController {
         if (maxShortcuts <= 0) {
             maxShortcuts = 5;
         }
-        ArrayList<TLRPC.TL_topPeer> hintsFinal = new ArrayList<>();
+        ArrayList<TLGen_TopPeer> hintsFinal = new ArrayList<>();
         if (SharedConfig.passcodeHash.length() <= 0) {
             for (int a = 0; a < hints.size(); a++) {
                 hintsFinal.add(hints.get(a));
@@ -5050,7 +5050,7 @@ public class MediaDataController extends BaseController {
                     if (currentShortcuts != null && !currentShortcuts.isEmpty()) {
                         newShortcutsIds.add("compose");
                         for (int a = 0; a < hintsFinal.size(); a++) {
-                            TLRPC.TL_topPeer hint = hintsFinal.get(a);
+                            TLGen_TopPeer hint = hintsFinal.get(a);
                             newShortcutsIds.add("did3_" + MessageObject.getPeerId(hint.peer));
                         }
                         for (int a = 0; a < currentShortcuts.size(); a++) {
@@ -5098,10 +5098,10 @@ public class MediaDataController extends BaseController {
 
                 for (int a = 0; a < hintsFinal.size(); a++) {
                     Intent shortcutIntent = new Intent(ApplicationLoader.applicationContext, OpenChatReceiver.class);
-                    TLRPC.TL_topPeer hint = hintsFinal.get(a);
+                    TLGen_TopPeer hint = hintsFinal.get(a);
 
-                    TLRPC.User user = null;
-                    TLRPC.Chat chat = null;
+                    TLGen_User user = null;
+                    TLGen_Chat chat = null;
                     long peerId = MessageObject.getPeerId(hint.peer);
                     if (DialogObject.isUserDialog(peerId)) {
                         shortcutIntent.putExtra("userId", peerId);
@@ -5217,12 +5217,12 @@ public class MediaDataController extends BaseController {
             }
             loading = true;
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                ArrayList<TLRPC.TL_topPeer> hintsNew = new ArrayList<>();
-                ArrayList<TLRPC.TL_topPeer> inlineBotsNew = new ArrayList<>();
-                ArrayList<TLRPC.TL_topPeer> guestsBotsNew = new ArrayList<>();
-                ArrayList<TLRPC.TL_topPeer> webappsNew = new ArrayList<>();
-                ArrayList<TLRPC.User> users = new ArrayList<>();
-                ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+                ArrayList<TLGen_TopPeer> hintsNew = new ArrayList<>();
+                ArrayList<TLGen_TopPeer> inlineBotsNew = new ArrayList<>();
+                ArrayList<TLGen_TopPeer> guestsBotsNew = new ArrayList<>();
+                ArrayList<TLGen_TopPeer> webappsNew = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
+                ArrayList<TLGen_Chat> chats = new ArrayList<>();
                 long selfUserId = getUserConfig().getClientUserId();
                 try {
                     ArrayList<Long> usersToLoad = new ArrayList<>();
@@ -5234,14 +5234,14 @@ public class MediaDataController extends BaseController {
                             continue;
                         }
                         int type = cursor.intValue(1);
-                        TLRPC.TL_topPeer peer = new TLRPC.TL_topPeer();
+                        TLGen_TopPeer peer = new TLGen_TopPeer();
                         peer.rating = cursor.doubleValue(2);
                         if (did > 0) {
-                            peer.peer = new TLRPC.TL_peerUser();
+                            peer.peer = new TLGen_Peer_peerUser();
                             peer.peer.user_id = did;
                             usersToLoad.add(did);
                         } else {
-                            peer.peer = new TLRPC.TL_peerChat();
+                            peer.peer = new TLGen_Peer_peerChat();
                             peer.peer.chat_id = -did;
                             chatsToLoad.add(-did);
                         }
@@ -5288,7 +5288,7 @@ public class MediaDataController extends BaseController {
             loaded = true;
         } else {
             loading = true;
-            TLRPC.TL_contacts_getTopPeers req = new TLRPC.TL_contacts_getTopPeers();
+            TLMethod_contacts_getTopPeers req = new TLMethod_contacts_getTopPeers();
             req.hash = 0;
             req.bots_pm = false;
             req.correspondents = true;
@@ -5300,28 +5300,28 @@ public class MediaDataController extends BaseController {
             req.offset = 0;
             req.limit = 20;
             getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
-                if (response instanceof TLRPC.TL_contacts_topPeers) {
-                    TLRPC.TL_contacts_topPeers topPeers = (TLRPC.TL_contacts_topPeers) response;
+                if (response instanceof TLGen_contacts_TopPeers_topPeers) {
+                    TLGen_contacts_TopPeers_topPeers topPeers = (TLGen_contacts_TopPeers_topPeers) response;
                     getMessagesController().putUsers(topPeers.users, false);
                     getMessagesController().putChats(topPeers.chats, false);
 
                     final int time = (int) (System.currentTimeMillis() / 1000);
                     for (int a = 0; a < topPeers.categories.size(); a++) {
-                        TLRPC.TL_topPeerCategoryPeers category = topPeers.categories.get(a);
-                        if (category.category instanceof TLRPC.TL_topPeerCategoryBotsInline) {
+                        TLGen_TopPeerCategoryPeers category = topPeers.categories.get(a);
+                        if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsInline) {
                             inlineBots = category.peers;
                             getUserConfig().botRatingLoadTime = time;
-                        } else if (category.category instanceof TLRPC.TL_topPeerCategoryBotsApp) {
+                        } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsApp) {
                             webapps = category.peers;
                             getUserConfig().webappRatingLoadTime = time;
-                        } else if (category.category instanceof TLRPC.TL_topPeerCategoryBotsGuestChat) {
+                        } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsGuestChat) {
                             guestBots = category.peers;
                             getUserConfig().botGuestRatingLoadTime = time;
                         } else {
                             hints = category.peers;
                             long selfUserId = getUserConfig().getClientUserId();
                             for (int b = 0; b < hints.size(); b++) {
-                                TLRPC.TL_topPeer topPeer = hints.get(b);
+                                TLGen_TopPeer topPeer = hints.get(b);
                                 if (topPeer.peer.user_id == selfUserId) {
                                     hints.remove(b);
                                     break;
@@ -5345,18 +5345,18 @@ public class MediaDataController extends BaseController {
                             SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("REPLACE INTO chat_hints VALUES(?, ?, ?, ?)");
                             for (int a = 0; a < topPeers.categories.size(); a++) {
                                 int type;
-                                TLRPC.TL_topPeerCategoryPeers category = topPeers.categories.get(a);
-                                if (category.category instanceof TLRPC.TL_topPeerCategoryBotsInline) {
+                                TLGen_TopPeerCategoryPeers category = topPeers.categories.get(a);
+                                if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsInline) {
                                     type = TOP_PEER_TYPE_BOT_INLINE;
-                                } else if (category.category instanceof TLRPC.TL_topPeerCategoryBotsApp) {
+                                } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsApp) {
                                     type = 2;
-                                } else if (category.category instanceof TLRPC.TL_topPeerCategoryBotsGuestChat) {
+                                } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsGuestChat) {
                                     type = TOP_PEER_TYPE_BOT_GUEST;
                                 } else {
                                     type = 0;
                                 }
                                 for (int b = 0; b < category.peers.size(); b++) {
-                                    TLRPC.TL_topPeer peer = category.peers.get(b);
+                                    TLGen_TopPeer peer = category.peers.get(b);
                                     state.requery();
                                     state.bindLong(1, MessageObject.getPeerId(peer.peer));
                                     state.bindInteger(2, type);
@@ -5378,7 +5378,7 @@ public class MediaDataController extends BaseController {
                             FileLog.e(e);
                         }
                     });
-                } else if (response instanceof TLRPC.TL_contacts_topPeersDisabled) {
+                } else if (response instanceof TLGen_contacts_TopPeers_topPeersDisabled) {
                     getUserConfig().suggestContacts = false;
                     getUserConfig().lastHintsSyncTime = (int) (System.currentTimeMillis() / 1000);
                     getUserConfig().saveConfig(false);
@@ -5427,19 +5427,19 @@ public class MediaDataController extends BaseController {
             dt = 60;
         }
 
-        final ArrayList<TLRPC.TL_topPeer> topPeers = guest ? guestBots : inlineBots;
+        final ArrayList<TLGen_TopPeer> topPeers = guest ? guestBots : inlineBots;
 
-        TLRPC.TL_topPeer peer = null;
+        TLGen_TopPeer peer = null;
         for (int a = 0; a < topPeers.size(); a++) {
-            TLRPC.TL_topPeer p = topPeers.get(a);
+            TLGen_TopPeer p = topPeers.get(a);
             if (p.peer.user_id == uid) {
                 peer = p;
                 break;
             }
         }
         if (peer == null) {
-            peer = new TLRPC.TL_topPeer();
-            peer.peer = new TLRPC.TL_peerUser();
+            peer = new TLGen_TopPeer();
+            peer.peer = new TLGen_Peer_peerUser();
             peer.peer.user_id = uid;
             topPeers.add(peer);
         }
@@ -5460,7 +5460,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void increaseWebappRating(long uid) {
-        final TLRPC.User user = getMessagesController().getUser(uid);
+        final TLGen_User user = getMessagesController().getUser(uid);
         if (user == null || !user.bot) return;
 
         int dt;
@@ -5470,17 +5470,17 @@ public class MediaDataController extends BaseController {
             dt = 60;
         }
 
-        TLRPC.TL_topPeer peer = null;
+        TLGen_TopPeer peer = null;
         for (int a = 0; a < webapps.size(); a++) {
-            TLRPC.TL_topPeer p = webapps.get(a);
+            TLGen_TopPeer p = webapps.get(a);
             if (p.peer.user_id == uid) {
                 peer = p;
                 break;
             }
         }
         if (peer == null) {
-            peer = new TLRPC.TL_topPeer();
-            peer.peer = new TLRPC.TL_peerUser();
+            peer = new TLGen_TopPeer();
+            peer.peer = new TLGen_Peer_peerUser();
             peer.peer.user_id = uid;
             webapps.add(peer);
         }
@@ -5505,12 +5505,12 @@ public class MediaDataController extends BaseController {
     }
 
     private void removeInline(long dialogId, boolean guest) {
-        final ArrayList<TLRPC.TL_topPeer> topPeers = guest ? guestBots : inlineBots;
+        final ArrayList<TLGen_TopPeer> topPeers = guest ? guestBots : inlineBots;
         for (int a = 0; a < topPeers.size(); a++) {
             if (topPeers.get(a).peer.user_id == dialogId) {
                 topPeers.remove(a);
-                TLRPC.TL_contacts_resetTopPeerRating req = new TLRPC.TL_contacts_resetTopPeerRating();
-                req.category = new TLRPC.TL_topPeerCategoryBotsInline();
+                TLMethod_contacts_resetTopPeerRating req = new TLMethod_contacts_resetTopPeerRating();
+                req.category = TLGen_TopPeerCategory.topPeerCategoryBotsInline;
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
 
@@ -5526,8 +5526,8 @@ public class MediaDataController extends BaseController {
         for (int a = 0; a < webapps.size(); a++) {
             if (webapps.get(a).peer.user_id == dialogId) {
                 webapps.remove(a);
-                TLRPC.TL_contacts_resetTopPeerRating req = new TLRPC.TL_contacts_resetTopPeerRating();
-                req.category = new TLRPC.TL_topPeerCategoryBotsApp();
+                TLMethod_contacts_resetTopPeerRating req = new TLMethod_contacts_resetTopPeerRating();
+                req.category = TLGen_TopPeerCategory.topPeerCategoryBotsApp;
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
 
@@ -5553,8 +5553,8 @@ public class MediaDataController extends BaseController {
             if (hints.get(a).peer.user_id == uid) {
                 hints.remove(a);
                 getNotificationCenter().postNotificationName(NotificationCenter.reloadHints);
-                TLRPC.TL_contacts_resetTopPeerRating req = new TLRPC.TL_contacts_resetTopPeerRating();
-                req.category = new TLRPC.TL_topPeerCategoryCorrespondents();
+                TLMethod_contacts_resetTopPeerRating req = new TLMethod_contacts_resetTopPeerRating();
+                req.category = TLGen_TopPeerCategory.topPeerCategoryCorrespondents;
                 req.peer = getMessagesController().getInputPeer(uid);
                 deletePeer(uid, 0);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -5572,7 +5572,7 @@ public class MediaDataController extends BaseController {
         if (!DialogObject.isUserDialog(dialogId)) {
             return;
         }
-        TLRPC.User user = getMessagesController().getUser(dialogId);
+        TLGen_User user = getMessagesController().getUser(dialogId);
         if (user == null || user.bot || user.self) {
             return;
         }
@@ -5595,17 +5595,17 @@ public class MediaDataController extends BaseController {
             }
             double dtFinal = dt;
             AndroidUtilities.runOnUIThread(() -> {
-                TLRPC.TL_topPeer peer = null;
+                TLGen_TopPeer peer = null;
                 for (int a = 0; a < hints.size(); a++) {
-                    TLRPC.TL_topPeer p = hints.get(a);
+                    TLGen_TopPeer p = hints.get(a);
                     if (p.peer.user_id == dialogId) {
                         peer = p;
                         break;
                     }
                 }
                 if (peer == null) {
-                    peer = new TLRPC.TL_topPeer();
-                    peer.peer = new TLRPC.TL_peerUser();
+                    peer = new TLGen_TopPeer();
+                    peer.peer = new TLGen_Peer_peerUser();
                     peer.peer.user_id = dialogId;
                     hints.add(peer);
                 }
@@ -5710,8 +5710,8 @@ public class MediaDataController extends BaseController {
                 }
                 return;
             }
-            TLRPC.User user = null;
-            TLRPC.Chat chat = null;
+            TLGen_User user = null;
+            TLGen_Chat chat = null;
             if (DialogObject.isEncryptedDialog(dialogId)) {
                 int encryptedChatId = DialogObject.getEncryptedChatId(dialogId);
                 TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(encryptedChatId);
@@ -5910,8 +5910,8 @@ public class MediaDataController extends BaseController {
                     shortcutManager.removeLongLivedShortcuts(arrayList);
                 }
             } else {
-                TLRPC.User user = null;
-                TLRPC.Chat chat = null;
+                TLGen_User user = null;
+                TLGen_Chat chat = null;
                 if (DialogObject.isEncryptedDialog(dialogId)) {
                     int encryptedChatId = DialogObject.getEncryptedChatId(dialogId);
                     TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(encryptedChatId);
@@ -5992,27 +5992,27 @@ public class MediaDataController extends BaseController {
             return;
         }
         loadingPinnedMessages.put(dialogId, true);
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = getMessagesController().getInputPeer(dialogId);
         req.limit = 40;
         req.offset_id = maxId;
         req.q = "";
-        req.filter = new TLRPC.TL_inputMessagesFilterPinned();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterPinned();
         getConnectionsManager().sendRequest(req, (response, error) -> {
             ArrayList<Integer> ids = new ArrayList<>();
             HashMap<Integer, MessageObject> messages = new HashMap<>();
             int totalCount = 0;
             boolean endReached;
-            if (response instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
-                LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
+            if (response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
+                LongSparseArray<TLGen_User> usersDict = new LongSparseArray<>();
                 for (int a = 0; a < res.users.size(); a++) {
-                    TLRPC.User user = res.users.get(a);
+                    TLGen_User user = res.users.get(a);
                     usersDict.put(user.id, user);
                 }
-                LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
+                LongSparseArray<TLGen_Chat> chatsDict = new LongSparseArray<>();
                 for (int a = 0; a < res.chats.size(); a++) {
-                    TLRPC.Chat chat = res.chats.get(a);
+                    TLGen_Chat chat = res.chats.get(a);
                     chatsDict.put(chat.id, chat);
                 }
                 getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
@@ -6071,8 +6071,8 @@ public class MediaDataController extends BaseController {
             }
 
             ArrayList<TLRPC.Message> results = new ArrayList<>();
-            ArrayList<TLRPC.User> users = new ArrayList<>();
-            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            ArrayList<TLGen_User> users = new ArrayList<>();
+            ArrayList<TLGen_Chat> chats = new ArrayList<>();
             ArrayList<Long> usersToLoad = new ArrayList<>();
             ArrayList<Long> chatsToLoad = new ArrayList<>();
 
@@ -6083,7 +6083,7 @@ public class MediaDataController extends BaseController {
                 NativeByteBuffer data = cursor.byteBufferValue(0);
                 if (data != null) {
                     TLRPC.Message result = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                    if (!(result.action instanceof TLRPC.TL_messageActionHistoryClear)) {
+                    if (!(result.action instanceof TLGen_MessageAction_messageActionHistoryClear)) {
                         result.readAttachPath(data, selfUserId);
                         result.id = cursor.intValue(1);
                         result.date = cursor.intValue(2);
@@ -6103,7 +6103,7 @@ public class MediaDataController extends BaseController {
                     NativeByteBuffer data = cursor.byteBufferValue(0);
                     if (data != null) {
                         TLRPC.Message result = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                        if (!(result.action instanceof TLRPC.TL_messageActionHistoryClear)) {
+                        if (!(result.action instanceof TLGen_MessageAction_messageActionHistoryClear)) {
                             result.readAttachPath(data, selfUserId);
                             result.dialog_id = dialogId;
                             MessagesStorage.addUsersAndChatsFromMessage(result, usersToLoad, chatsToLoad, null);
@@ -6118,16 +6118,16 @@ public class MediaDataController extends BaseController {
 
             if (!midsCopy.isEmpty()) {
                 if (channelId != 0) {
-                    TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                    TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                     req.channel = getMessagesController().getInputChannel(channelId);
-                    req.id = midsCopy;
+                    req.id = MessagesController.getInputMessages(midsCopy);
                     getConnectionsManager().sendRequest(req, (response, error) -> {
                         boolean ok = false;
                         if (error == null) {
-                            TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                            TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                             removeEmptyMessages(messagesRes.messages);
                             if (!messagesRes.messages.isEmpty()) {
-                                TLRPC.Chat chat = getMessagesController().getChat(channelId);
+                                TLGen_Chat chat = getMessagesController().getChat(channelId);
                                 ImageLoader.saveMessagesThumbs(messagesRes.messages);
                                 broadcastPinnedMessage(messagesRes.messages, messagesRes.users, messagesRes.chats, false, false);
                                 getMessagesStorage().putUsersAndChats(messagesRes.users, messagesRes.chats, true, true);
@@ -6136,16 +6136,16 @@ public class MediaDataController extends BaseController {
                             }
                         }
                         if (!ok) {
-                            getMessagesStorage().updatePinnedMessages(dialogId, req.id, false, -1, 0, false, null);
+                            getMessagesStorage().updatePinnedMessages(dialogId, midsCopy, false, -1, 0, false, null);
                         }
                     });
                 } else {
-                    TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-                    req.id = midsCopy;
+                    TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+                    req.id = MessagesController.getInputMessages(midsCopy);
                     getConnectionsManager().sendRequest(req, (response, error) -> {
                         boolean ok = false;
                         if (error == null) {
-                            TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                            TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                             removeEmptyMessages(messagesRes.messages);
                             if (!messagesRes.messages.isEmpty()) {
                                 ImageLoader.saveMessagesThumbs(messagesRes.messages);
@@ -6156,7 +6156,7 @@ public class MediaDataController extends BaseController {
                             }
                         }
                         if (!ok) {
-                            getMessagesStorage().updatePinnedMessages(dialogId, req.id, false, -1, 0, false, null);
+                            getMessagesStorage().updatePinnedMessages(dialogId, midsCopy, false, -1, 0, false, null);
                         }
                     });
                 }
@@ -6209,18 +6209,18 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    private ArrayList<MessageObject> broadcastPinnedMessage(ArrayList<TLRPC.Message> results, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats, boolean isCache, boolean returnValue) {
+    private ArrayList<MessageObject> broadcastPinnedMessage(ArrayList<TLRPC.Message> results, ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats, boolean isCache, boolean returnValue) {
         if (results.isEmpty()) {
             return null;
         }
-        LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
+        LongSparseArray<TLGen_User> usersDict = new LongSparseArray<>();
         for (int a = 0; a < users.size(); a++) {
-            TLRPC.User user = users.get(a);
+            TLGen_User user = users.get(a);
             usersDict.put(user.id, user);
         }
-        LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
+        LongSparseArray<TLGen_Chat> chatsDict = new LongSparseArray<>();
         for (int a = 0; a < chats.size(); a++) {
-            TLRPC.Chat chat = chats.get(a);
+            TLGen_Chat chat = chats.get(a);
             chatsDict.put(chat.id, chat);
         }
         ArrayList<MessageObject> messageObjects = new ArrayList<>();
@@ -6259,7 +6259,7 @@ public class MediaDataController extends BaseController {
     private static void removeEmptyMessages(ArrayList<TLRPC.Message> messages) {
         for (int a = 0; a < messages.size(); a++) {
             TLRPC.Message message = messages.get(a);
-            if (message == null || message instanceof TLRPC.TL_messageEmpty || message.action instanceof TLRPC.TL_messageActionHistoryClear) {
+            if (message == null || message instanceof TLRPC.TL_messageEmpty || message.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
                 messages.remove(a);
                 a--;
             }
@@ -6376,15 +6376,15 @@ public class MediaDataController extends BaseController {
                         if (messages.get(j) != null && messages.get(j).getRealId() == reply_to_id) {
                             messageObject.replyMessageObject = messages.get(j);
                             messageObject.applyTimestampsHighlightForReplyMsg();
-                            if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
+                            if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionPinMessage) {
                                 messageObject.generatePinMessageText(null, null);
-                            } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGameScore) {
+                            } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGameScore) {
                                 messageObject.generateGameMessageText(null);
-                            } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPaymentSent) {
+                            } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSent) {
                                 messageObject.generatePaymentSentMessageText(null, false);
-                            } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPaymentSentMe) {
+                            } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSentMe) {
                                 messageObject.generatePaymentSentMessageText(null, true);
-                            } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval) {
+                            } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval) {
                                 messageObject.generateSuggestionApprovalMessageText();
                             }
                             break;
@@ -6457,7 +6457,7 @@ public class MediaDataController extends BaseController {
                     }
 
                     if (dialogId != UserObject.REPLY_BOT && channelId != 0 && messageObject.getDialogId() != -channelId) {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(channelId);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(channelId);
                         if (chat != null && !ChatObject.isPublic(chat)) {
                             continue;
                         }
@@ -6550,8 +6550,8 @@ public class MediaDataController extends BaseController {
                     Timer.Task t5 = Timer.start(logLogger, "loadReplyMessagesForMessages: getting reply messages");
 
                     ArrayList<TLRPC.Message> result = new ArrayList<>();
-                    ArrayList<TLRPC.User> users = new ArrayList<>();
-                    ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+                    ArrayList<TLGen_User> users = new ArrayList<>();
+                    ArrayList<TLGen_Chat> chats = new ArrayList<>();
                     ArrayList<Long> usersToLoad = new ArrayList<>();
                     ArrayList<Long> chatsToLoad = new ArrayList<>();
 
@@ -6605,9 +6605,9 @@ public class MediaDataController extends BaseController {
                             }
                         }
                         if (!ephemeralIds.isEmpty()) {
-                            ArrayList<TL_ephemeral.EphemeralMessage> ephemeralMessages = getMessagesStorage().getEphemeralMessagesInternal(dialogId, ephemeralIds);
+                            ArrayList<TLGen_EphemeralMessage> ephemeralMessages = getMessagesStorage().getEphemeralMessagesInternal(dialogId, ephemeralIds);
                             if (ephemeralMessages != null) {
-                                for (TL_ephemeral.EphemeralMessage ephemeralMessage : ephemeralMessages) {
+                                for (TLGen_EphemeralMessage ephemeralMessage : ephemeralMessages) {
                                     TLRPC.Message convetedEphemeralMessage = EphemeralMessagesHelper.convertEphemeralToFakeDefault(ephemeralMessage);
                                     MessagesStorage.addUsersAndChatsFromMessage(convetedEphemeralMessage, usersToLoad, chatsToLoad, null);
                                     result.add(convetedEphemeralMessage);
@@ -6630,13 +6630,13 @@ public class MediaDataController extends BaseController {
                             long channelId = dialogReplyMessagesIds.keyAt(a);
                             if (scheduled) {
                                 Timer.Task t6 = Timer.start(logLogger, "loadReplyMessagesForMessages: load scheduled");
-                                TLRPC.TL_messages_getScheduledMessages req = new TLRPC.TL_messages_getScheduledMessages();
+                                TLMethod_messages_getScheduledMessages req = new TLMethod_messages_getScheduledMessages();
                                 req.peer = getMessagesController().getInputPeer(dialogId);
                                 req.id = dialogReplyMessagesIds.valueAt(a);
                                 int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
                                     Timer.done(t6);
                                     if (error == null) {
-                                        TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                                        TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                                         for (int i = 0; i < messagesRes.messages.size(); i++) {
                                             TLRPC.Message message = messagesRes.messages.get(i);
                                             if (message instanceof TLRPC.TL_messageEmpty) {
@@ -6645,20 +6645,20 @@ public class MediaDataController extends BaseController {
                                             }
                                         }
                                         if (messagesRes.messages.size() < req.id.size()) {
-                                            TLObject req2;
+                                            TLMethod<?> req2;
                                             if (channelId != 0) {
-                                                TLRPC.TL_channels_getMessages reqInner = new TLRPC.TL_channels_getMessages();
+                                                TLMethod_channels_getMessages reqInner = new TLMethod_channels_getMessages();
                                                 reqInner.channel = getMessagesController().getInputChannel(channelId);
-                                                reqInner.id = req.id;
+                                                reqInner.id = MessagesController.getInputMessages(req.id);
                                                 req2 = reqInner;
                                             } else {
-                                                TLRPC.TL_messages_getMessages reqInner = new TLRPC.TL_messages_getMessages();
-                                                reqInner.id = req.id;
+                                                TLMethod_messages_getMessages reqInner = new TLMethod_messages_getMessages();
+                                                reqInner.id = MessagesController.getInputMessages(req.id);
                                                 req2 = reqInner;
                                             }
                                             getConnectionsManager().sendRequest(req2, (response2, error2) -> {
                                                 if (error == null) {
-                                                    TLRPC.messages_Messages messagesRes2 = (TLRPC.messages_Messages) response2;
+                                                    TLGen_messages_Messages messagesRes2 = (TLGen_messages_Messages) response2;
                                                     messagesRes.messages.addAll(messagesRes2.messages);
                                                     messagesRes.users.addAll(messagesRes2.users);
                                                     messagesRes.chats.addAll(messagesRes2.chats);
@@ -6702,13 +6702,13 @@ public class MediaDataController extends BaseController {
                                 }
                             } else if (channelId != 0) {
                                 Timer.Task t6 = Timer.start(logLogger, "loadReplyMessagesForMessages: load channel messages");
-                                TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                                TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                                 req.channel = getMessagesController().getInputChannel(channelId);
-                                req.id = dialogReplyMessagesIds.valueAt(a);
+                                req.id = MessagesController.getInputMessages(dialogReplyMessagesIds.valueAt(a));
                                 int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
                                     Timer.done(t6);
                                     if (error == null) {
-                                        TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                                        TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                                         for (int i = 0; i < messagesRes.messages.size(); i++) {
                                             TLRPC.Message message = messagesRes.messages.get(i);
                                             if (message.dialog_id == 0) {
@@ -6734,12 +6734,12 @@ public class MediaDataController extends BaseController {
                                 }
                             } else {
                                 Timer.Task t6 = Timer.start(logLogger, "loadReplyMessagesForMessages: load messages");
-                                TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-                                req.id = dialogReplyMessagesIds.valueAt(a);
+                                TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+                                req.id = MessagesController.getInputMessages(dialogReplyMessagesIds.valueAt(a));
                                 int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
                                     Timer.done(t6);
                                     if (error == null) {
-                                        TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                                        TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                                         for (int i = 0; i < messagesRes.messages.size(); i++) {
                                             TLRPC.Message message = messagesRes.messages.get(i);
                                             if (message.dialog_id == 0) {
@@ -6835,15 +6835,15 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    private void broadcastReplyMessages(ArrayList<TLRPC.Message> result, LongSparseArray<SparseArray<ArrayList<MessageObject>>> replyMessageOwners, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats, long dialog_id, boolean isCache) {
-        LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
+    private void broadcastReplyMessages(ArrayList<TLRPC.Message> result, LongSparseArray<SparseArray<ArrayList<MessageObject>>> replyMessageOwners, ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats, long dialog_id, boolean isCache) {
+        LongSparseArray<TLGen_User> usersDict = new LongSparseArray<>();
         for (int a = 0; a < users.size(); a++) {
-            TLRPC.User user = users.get(a);
+            TLGen_User user = users.get(a);
             usersDict.put(user.id, user);
         }
-        LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
+        LongSparseArray<TLGen_Chat> chatsDict = new LongSparseArray<>();
         for (int a = 0; a < chats.size(); a++) {
-            TLRPC.Chat chat = chats.get(a);
+            TLGen_Chat chat = chats.get(a);
             chatsDict.put(chat.id, chat);
         }
         ArrayList<MessageObject> messageObjects = new ArrayList<>();
@@ -6867,15 +6867,15 @@ public class MediaDataController extends BaseController {
                         MessageObject m = arrayList.get(b);
                         m.replyMessageObject = messageObject;
                         m.applyTimestampsHighlightForReplyMsg();
-                        if (m.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
+                        if (m.messageOwner.action instanceof TLGen_MessageAction_messageActionPinMessage) {
                             m.generatePinMessageText(null, null);
-                        } else if (m.messageOwner.action instanceof TLRPC.TL_messageActionGameScore) {
+                        } else if (m.messageOwner.action instanceof TLGen_MessageAction_messageActionGameScore) {
                             m.generateGameMessageText(null);
-                        } else if (m.messageOwner.action instanceof TLRPC.TL_messageActionPaymentSent) {
+                        } else if (m.messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSent) {
                             m.generatePaymentSentMessageText(null, false);
-                        } else if (m.messageOwner.action instanceof TLRPC.TL_messageActionPaymentSentMe) {
+                        } else if (m.messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSentMe) {
                             m.generatePaymentSentMessageText(null, true);
-                        }else if (m.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval) {
+                        }else if (m.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval) {
                             m.generateSuggestionApprovalMessageText();
                         }
                     }
@@ -7019,7 +7019,7 @@ public class MediaDataController extends BaseController {
         addTextStyleRuns(MessageFilterHelper.checkBlockedEntities(msg), msg.messageText, text, -1);
     }
 
-    public static void addTextStyleRuns(TLRPC.DraftMessage msg, Spannable text, int allowedFlags) {
+    public static void addTextStyleRuns(TLGen_DraftMessage msg, Spannable text, int allowedFlags) {
         addTextStyleRuns(msg.entities, msg.message, text, allowedFlags);
     }
 
@@ -7904,7 +7904,7 @@ public class MediaDataController extends BaseController {
     // draftMessageEmpty.ai_style in dialog.draft, messages.getAllDrafts, updateDraftMessage). Kept apart from the drafts
     // map on purpose: a draftMessageEmpty carrying only a style is not a draft for the dialog list.
 
-    private final LongSparseArray<TL_aicompose.inputAiComposeStyle> aiChatStyles = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_InputAiComposeStyle> aiChatStyles = new LongSparseArray<>();
     private SharedPreferences aiChatStylesPrefs;
 
     private SharedPreferences aiChatStylesPrefs() {
@@ -7913,7 +7913,7 @@ public class MediaDataController extends BaseController {
             for (Map.Entry<String, ?> entry : aiChatStylesPrefs.getAll().entrySet()) {
                 try {
                     final SerializedData data = new SerializedData(Utilities.hexToBytes((String) entry.getValue()));
-                    final TL_aicompose.inputAiComposeStyle style = TL_aicompose.inputAiComposeStyle.TLdeserialize(data, data.readInt32(true), true);
+                    final TLGen_InputAiComposeStyle style = TLGen_InputAiComposeStyle.TLdeserialize(data, data.readInt32(true), true);
                     data.cleanup();
                     if (style != null) {
                         aiChatStyles.put(Utilities.parseLong(entry.getKey()), style);
@@ -7926,22 +7926,22 @@ public class MediaDataController extends BaseController {
         return aiChatStylesPrefs;
     }
 
-    public TL_aicompose.inputAiComposeStyle getAiChatStyle(long dialogId) {
+    public TLGen_InputAiComposeStyle getAiChatStyle(long dialogId) {
         aiChatStylesPrefs();
         return aiChatStyles.get(dialogId);
     }
 
-    private static boolean isEmptyAiChatStyle(TL_aicompose.inputAiComposeStyle style) {
+    private static boolean isEmptyAiChatStyle(TLGen_InputAiComposeStyle style) {
         return style == null || style.tone == null && TextUtils.isEmpty(style.to_lang) && !style.emojify;
     }
 
-    private static boolean aiChatStylesEqual(TL_aicompose.inputAiComposeStyle a, TL_aicompose.inputAiComposeStyle b) {
+    private static boolean aiChatStylesEqual(TLGen_InputAiComposeStyle a, TLGen_InputAiComposeStyle b) {
         if (isEmptyAiChatStyle(a) || isEmptyAiChatStyle(b)) return isEmptyAiChatStyle(a) == isEmptyAiChatStyle(b);
-        return a.emojify == b.emojify && TextUtils.equals(a.to_lang, b.to_lang) && TL_aicompose.InputAiComposeTone.equals(a.tone, b.tone);
+        return a.emojify == b.emojify && TextUtils.equals(a.to_lang, b.to_lang) && TLInputAiComposeToneHelper.equals(a.tone, b.tone);
     }
 
     /** Local state only (no request); posts aiChatStyleUpdated when it changed. */
-    private void putAiChatStyle(long dialogId, TL_aicompose.inputAiComposeStyle style) {
+    private void putAiChatStyle(long dialogId, TLGen_InputAiComposeStyle style) {
         aiChatStylesPrefs();
         if (isEmptyAiChatStyle(style)) style = null;
         if (aiChatStylesEqual(aiChatStyles.get(dialogId), style)) return;
@@ -7965,18 +7965,18 @@ public class MediaDataController extends BaseController {
     }
 
     /** Saves the style on the server (null / empty = reset); local state changes at once and reverts on an error. */
-    public void setAiChatStyle(long dialogId, TL_aicompose.inputAiComposeStyle style) {
+    public void setAiChatStyle(long dialogId, TLGen_InputAiComposeStyle style) {
         if (DialogObject.isEncryptedDialog(dialogId)) return;
-        final TLRPC.InputPeer peer = getMessagesController().getInputPeer(dialogId);
+        final TLGen_InputPeer peer = getMessagesController().getInputPeer(dialogId);
         if (peer == null) return;
-        final TL_aicompose.inputAiComposeStyle previous = getAiChatStyle(dialogId);
+        final TLGen_InputAiComposeStyle previous = getAiChatStyle(dialogId);
         if (isEmptyAiChatStyle(style)) style = null;
         if (aiChatStylesEqual(previous, style)) return;
         putAiChatStyle(dialogId, style);
-        final TL_aicompose.setChatStyle req = new TL_aicompose.setChatStyle();
+        final TLMethod_aicompose_setChatStyle req = new TLMethod_aicompose_setChatStyle();
         req.peer = peer;
         req.style = style;
-        final TL_aicompose.inputAiComposeStyle sent = style;
+        final TLGen_InputAiComposeStyle sent = style;
         getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (err != null) {
                 FileLog.e("aicompose.setChatStyle failed: " + err.text);
@@ -7991,7 +7991,7 @@ public class MediaDataController extends BaseController {
      * A draft from the server for (dialogId, threadId). Its ai_style is the chat's style; a draft of the main thread
      * (threadId 0, incl. null = no draft) without one means the chat has no style.
      */
-    public void processServerAiChatStyle(long dialogId, long threadId, TLRPC.DraftMessage draft) {
+    public void processServerAiChatStyle(long dialogId, long threadId, TLGen_DraftMessage draft) {
         if (draft != null && draft.ai_style != null) {
             putAiChatStyle(dialogId, draft.ai_style);
         } else if (threadId == 0) {
@@ -8005,7 +8005,7 @@ public class MediaDataController extends BaseController {
     }
 
     private LongSparseArray<Integer> draftsFolderIds = new LongSparseArray<>();
-    private LongSparseArray<LongSparseArray<TLRPC.DraftMessage>> drafts = new LongSparseArray<>();
+    private LongSparseArray<LongSparseArray<TLGen_DraftMessage>> drafts = new LongSparseArray<>();
     private LongSparseArray<LongSparseArray<TLRPC.Message>> draftMessages = new LongSparseArray<>();
     private boolean inTransaction;
     private SharedPreferences draftPreferences;
@@ -8016,11 +8016,11 @@ public class MediaDataController extends BaseController {
             return;
         }
         loadingDrafts = true;
-        getConnectionsManager().sendRequest(new TLRPC.TL_messages_getAllDrafts(), (response, error) -> {
+        getConnectionsManager().sendRequest(new TLMethod_messages_getAllDrafts(), (response, error) -> {
             if (error != null) {
                 AndroidUtilities.runOnUIThread(() -> loadingDrafts = false);
             } else {
-                getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                getMessagesController().processUpdates((TLGen_Updates) response, false);
                 AndroidUtilities.runOnUIThread(() -> {
                     loadingDrafts = false;
                     UserConfig userConfig = getUserConfig();
@@ -8043,20 +8043,20 @@ public class MediaDataController extends BaseController {
         draftsFolderIds.clear();
     }
 
-    public LongSparseArray<LongSparseArray<TLRPC.DraftMessage>> getDrafts() {
+    public LongSparseArray<LongSparseArray<TLGen_DraftMessage>> getDrafts() {
         return drafts;
     }
 
-    public TLRPC.DraftMessage getDraft(long dialogId, long threadId) {
-        LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
+    public TLGen_DraftMessage getDraft(long dialogId, long threadId) {
+        LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
         if (threads == null) {
             return null;
         }
         return threads.get(threadId);
     }
 
-    public Pair<Long, TLRPC.DraftMessage> getOneThreadDraft(long dialogId) {
-        LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
+    public Pair<Long, TLGen_DraftMessage> getOneThreadDraft(long dialogId) {
+        LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
         if (threads == null || threads.size() <= 0) {
             return null;
         }
@@ -8075,19 +8075,19 @@ public class MediaDataController extends BaseController {
         saveDraft(dialogId, threadId, message, entities, replyToMessage, null, null, effectId, noWebpage, false);
     }
 
-    public void saveDraft(long dialogId, long threadId, CharSequence message, ArrayList<TLRPC.MessageEntity> entities, TLRPC.Message replyToMessage, ChatActivity.ReplyQuote quote, TLRPC.SuggestedPost suggestedPost, long effectId, boolean noWebpage, boolean clean) {
+    public void saveDraft(long dialogId, long threadId, CharSequence message, ArrayList<TLRPC.MessageEntity> entities, TLRPC.Message replyToMessage, ChatActivity.ReplyQuote quote, TLGen_SuggestedPost suggestedPost, long effectId, boolean noWebpage, boolean clean) {
         saveDraft(dialogId, threadId, message, entities, replyToMessage, quote, suggestedPost, effectId, noWebpage, clean, null);
     }
 
-    public void saveDraft(long dialogId, long threadId, CharSequence message, ArrayList<TLRPC.MessageEntity> entities, TLRPC.Message replyToMessage, ChatActivity.ReplyQuote quote, TLRPC.SuggestedPost suggestedPost, long effectId, boolean noWebpage, boolean clean, TL_iv.RichMessage richMessage) {
-        TLRPC.DraftMessage draftMessage;
+    public void saveDraft(long dialogId, long threadId, CharSequence message, ArrayList<TLRPC.MessageEntity> entities, TLRPC.Message replyToMessage, ChatActivity.ReplyQuote quote, TLGen_SuggestedPost suggestedPost, long effectId, boolean noWebpage, boolean clean, TLGen_RichMessage richMessage) {
+        TLGen_DraftMessage draftMessage;
         if (getMessagesController().isForum(dialogId) && threadId == 0) {
             replyToMessage = null;
         }
         if (!TextUtils.isEmpty(message) || replyToMessage != null || richMessage != null) {
-            draftMessage = new TLRPC.TL_draftMessage();
+            draftMessage = new TLGen_DraftMessage_draftMessage();
         } else {
-            draftMessage = new TLRPC.TL_draftMessageEmpty();
+            draftMessage = new TLGen_DraftMessage_draftMessageEmpty();
         }
         draftMessage.rich_message = richMessage;
         draftMessage.date = (int) (System.currentTimeMillis() / 1000);
@@ -8098,7 +8098,7 @@ public class MediaDataController extends BaseController {
             draftMessage.effect = effectId;
         }
         if (replyToMessage != null) {
-            draftMessage.reply_to = new TLRPC.TL_inputReplyToMessage();
+            draftMessage.reply_to = new TLGen_InputReplyTo_inputReplyToMessage();
             draftMessage.flags |= 16;
             draftMessage.reply_to.reply_to_msg_id = replyToMessage.id;
             if (quote != null) {
@@ -8122,8 +8122,8 @@ public class MediaDataController extends BaseController {
                     }
                 }
                 if (quote.message != null && quote.message.messageOwner != null) {
-                    TLRPC.Peer peer2 = getMessagesController().getPeer(dialogId);
-                    TLRPC.Peer thisPeer = quote.message.messageOwner.peer_id;
+                    TLGen_Peer peer2 = getMessagesController().getPeer(dialogId);
+                    TLGen_Peer thisPeer = quote.message.messageOwner.peer_id;
                     if (peer2 != null && !MessageObject.peersEqual(peer2, thisPeer)) {
                         draftMessage.reply_to.flags |= 2;
                         draftMessage.reply_to.reply_to_peer_id = getMessagesController().getInputPeer(thisPeer);
@@ -8139,11 +8139,11 @@ public class MediaDataController extends BaseController {
             draftMessage.flags |= 8;
         }
 
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         if (ChatObject.isMonoForum(chat) && ChatObject.canManageMonoForum(currentAccount, chat)) {
             draftMessage.flags |= 16;
             if (draftMessage.reply_to == null) {
-                draftMessage.reply_to = new TLRPC.TL_inputReplyToMonoForum();
+                draftMessage.reply_to = new TLGen_InputReplyTo_inputReplyToMonoForum();
                 draftMessage.reply_to.monoforum_peer_id = getMessagesController().getInputPeer(threadId);
             } else {
                 draftMessage.reply_to.monoforum_peer_id = getMessagesController().getInputPeer(threadId);
@@ -8154,8 +8154,8 @@ public class MediaDataController extends BaseController {
             draftMessage.suggested_post = suggestedPost;
         }
 
-        LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
-        TLRPC.DraftMessage currentDraft = threads == null ? null : threads.get(threadId);
+        LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
+        TLGen_DraftMessage currentDraft = threads == null ? null : threads.get(threadId);
         if (!clean) {
             boolean sameDraft;
             if (currentDraft != null) {
@@ -8181,7 +8181,7 @@ public class MediaDataController extends BaseController {
 
         if (threadId == 0 || ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)) {
             if (!DialogObject.isEncryptedDialog(dialogId)) {
-                TLRPC.TL_messages_saveDraft req = new TLRPC.TL_messages_saveDraft();
+                TLMethod_messages_saveDraft req = new TLMethod_messages_saveDraft();
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 if (req.peer == null) {
                     return;
@@ -8208,7 +8208,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private static boolean suggestedPostEquals(TLRPC.SuggestedPost a, TLRPC.SuggestedPost b) {
+    private static boolean suggestedPostEquals(TLGen_SuggestedPost a, TLGen_SuggestedPost b) {
         if (a == b) {
             return true;
         }
@@ -8225,7 +8225,7 @@ public class MediaDataController extends BaseController {
         return true;
     }
 
-    private static boolean richMessageEquals(TL_iv.RichMessage a, TL_iv.RichMessage b) {
+    private static boolean richMessageEquals(TLGen_RichMessage a, TLGen_RichMessage b) {
         if (a == b) {
             return true;
         }
@@ -8244,8 +8244,8 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private TL_iv.TL_inputRichMessage toInputRichMessage(TL_iv.RichMessage rich) {
-        TL_iv.TL_inputRichMessage input = new TL_iv.TL_inputRichMessage();
+    private TLGen_InputRichMessage_inputRichMessage toInputRichMessage(TLGen_RichMessage rich) {
+        TLGen_InputRichMessage_inputRichMessage input = new TLGen_InputRichMessage_inputRichMessage();
         input.rtl = rich.rtl;
         input.blocks = new ArrayList<>(rich.blocks.size());
         for (int i = 0; i < rich.blocks.size(); i++) {
@@ -8254,7 +8254,7 @@ public class MediaDataController extends BaseController {
         if (rich.photos != null && !rich.photos.isEmpty()) {
             for (int i = 0; i < rich.photos.size(); i++) {
                 TLRPC.Photo p = rich.photos.get(i);
-                TLRPC.TL_inputPhoto ip = new TLRPC.TL_inputPhoto();
+                TLGen_InputPhoto_inputPhoto ip = new TLGen_InputPhoto_inputPhoto();
                 ip.id = p.id;
                 ip.access_hash = p.access_hash;
                 ip.file_reference = p.file_reference != null ? p.file_reference : new byte[0];
@@ -8265,7 +8265,7 @@ public class MediaDataController extends BaseController {
         if (rich.documents != null && !rich.documents.isEmpty()) {
             for (int i = 0; i < rich.documents.size(); i++) {
                 TLRPC.Document d = rich.documents.get(i);
-                TLRPC.TL_inputDocument id = new TLRPC.TL_inputDocument();
+                TLGen_InputDocument_inputDocument id = new TLGen_InputDocument_inputDocument();
                 id.id = d.id;
                 id.access_hash = d.access_hash;
                 id.file_reference = d.file_reference != null ? d.file_reference : new byte[0];
@@ -8276,14 +8276,14 @@ public class MediaDataController extends BaseController {
         return input;
     }
 
-    private static boolean replyToEquals(TLRPC.InputReplyTo a, TLRPC.InputReplyTo b) {
+    private static boolean replyToEquals(TLGen_InputReplyTo a, TLGen_InputReplyTo b) {
         if (a == b) {
             return true;
         }
-        if (a instanceof TLRPC.TL_inputReplyToMessage != b instanceof TLRPC.TL_inputReplyToMessage) {
+        if (a instanceof TLGen_InputReplyTo_inputReplyToMessage != b instanceof TLGen_InputReplyTo_inputReplyToMessage) {
             return false;
         }
-        if (a instanceof TLRPC.TL_inputReplyToMessage) {
+        if (a instanceof TLGen_InputReplyTo_inputReplyToMessage) {
             if (!MessageObject.peersEqual(a.reply_to_peer_id, b.reply_to_peer_id)) {
                 return false;
             }
@@ -8295,20 +8295,20 @@ public class MediaDataController extends BaseController {
             }
             return a.reply_to_msg_id == b.reply_to_msg_id;
         }
-        if (a instanceof TLRPC.TL_inputReplyToStory) {
+        if (a instanceof TLGen_InputReplyTo_inputReplyToStory) {
             return MessageObject.peersEqual(a.peer, b.peer) && a.story_id == b.story_id;
         }
         return true;
     }
 
-    private static TLRPC.InputReplyTo toInputReplyTo(int currentAccount, TLRPC.MessageReplyHeader reply_to) {
+    private static TLGen_InputReplyTo toInputReplyTo(int currentAccount, TLRPC.MessageReplyHeader reply_to) {
         if (reply_to instanceof TLRPC.TL_messageReplyStoryHeader) {
-            TLRPC.TL_inputReplyToStory inputReplyTo = new TLRPC.TL_inputReplyToStory();
+            TLGen_InputReplyTo_inputReplyToStory inputReplyTo = new TLGen_InputReplyTo_inputReplyToStory();
             inputReplyTo.peer = MessagesController.getInstance(currentAccount).getInputPeer(reply_to.peer);
             inputReplyTo.story_id = reply_to.story_id;
             return inputReplyTo;
         } else if (reply_to instanceof TLRPC.TL_messageReplyHeader) {
-            TLRPC.TL_inputReplyToMessage inputReplyTo = new TLRPC.TL_inputReplyToMessage();
+            TLGen_InputReplyTo_inputReplyToMessage inputReplyTo = new TLGen_InputReplyTo_inputReplyToMessage();
             inputReplyTo.reply_to_msg_id = reply_to.reply_to_msg_id;
             if ((reply_to.flags & 1) != 0) {
                 inputReplyTo.reply_to_peer_id = MessagesController.getInstance(currentAccount).getInputPeer(reply_to.reply_to_peer_id);
@@ -8341,17 +8341,17 @@ public class MediaDataController extends BaseController {
         return null;
     }
 
-    public void saveDraft(long dialogId, long threadId, TLRPC.DraftMessage draft, TLRPC.Message replyToMessage, boolean fromServer) {
+    public void saveDraft(long dialogId, long threadId, TLGen_DraftMessage draft, TLRPC.Message replyToMessage, boolean fromServer) {
         if (getMessagesController().isForum(dialogId) && threadId == 0 && TextUtils.isEmpty(draft.message)) {
-            if (draft.reply_to instanceof TLRPC.TL_inputReplyToMessage) {
-                ((TLRPC.TL_inputReplyToMessage) draft.reply_to).reply_to_msg_id = 0;
+            if (draft.reply_to instanceof TLGen_InputReplyTo_inputReplyToMessage) {
+                ((TLGen_InputReplyTo_inputReplyToMessage) draft.reply_to).reply_to_msg_id = 0;
             }
         }
         SharedPreferences.Editor editor = draftPreferences.edit();
         MessagesController messagesController = getMessagesController();
-        if (draft == null || draft instanceof TLRPC.TL_draftMessageEmpty) {
+        if (draft == null || draft instanceof TLGen_DraftMessage_draftMessageEmpty) {
             {
-                LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
+                LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
                 if (threads != null) {
                     threads.remove(threadId);
                     if (threads.size() == 0) {
@@ -8375,7 +8375,7 @@ public class MediaDataController extends BaseController {
             }
             messagesController.removeDraftDialogIfNeed(dialogId);
         } else {
-            LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
+            LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
             if (threads == null) {
                 threads = new LongSparseArray<>();
                 drafts.put(dialogId, threads);
@@ -8436,8 +8436,8 @@ public class MediaDataController extends BaseController {
         if (fromServer && (threadId == 0 || getMessagesController().isForum(dialogId))) {
             if (draft != null && draft.reply_to != null && draft.reply_to.reply_to_msg_id != 0 && (replyToMessage == null || replyToMessage.reply_to instanceof TLRPC.TL_messageReplyHeader && replyToMessage.replyMessage == null)) {
                 final long replyDialogId = (draft.reply_to.flags & 2) != 0 ? DialogObject.getPeerDialogId(draft.reply_to.reply_to_peer_id) : dialogId;
-                TLRPC.User user = null;
-                TLRPC.Chat chat = null;
+                TLGen_User user = null;
+                TLGen_Chat chat = null;
                 if (DialogObject.isUserDialog(replyDialogId)) {
                     user = getMessagesController().getUser(replyDialogId);
                 } else {
@@ -8489,23 +8489,23 @@ public class MediaDataController extends BaseController {
                             cursor.dispose();
                             if (message == null) {
                                 if (channelId != 0) {
-                                    TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                                    TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                                     req.channel = getMessagesController().getInputChannel(channelId);
-                                    req.id.add(messageId);
+                                    req.id.add(MessagesController.getInputMessage(messageId));
                                     getConnectionsManager().sendRequest(req, (response, error) -> {
                                         if (error == null) {
-                                            TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                                            TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                                             if (!messagesRes.messages.isEmpty()) {
                                                 saveDraftReplyMessage(dialogId, threadId, messagesRes.messages.get(0));
                                             }
                                         }
                                     });
                                 } else {
-                                    TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-                                    req.id.add(messageId);
+                                    TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+                                    req.id.add(MessagesController.getInputMessage(messageId));
                                     getConnectionsManager().sendRequest(req, (response, error) -> {
                                         if (error == null) {
-                                            TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                                            TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
                                             if (!messagesRes.messages.isEmpty()) {
                                                 saveDraftReplyMessage(dialogId, threadId, messagesRes.messages.get(0));
                                             }
@@ -8530,8 +8530,8 @@ public class MediaDataController extends BaseController {
             return;
         }
         AndroidUtilities.runOnUIThread(() -> {
-            LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
-            TLRPC.DraftMessage draftMessage = threads != null ? threads.get(threadId) : null;
+            LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
+            TLGen_DraftMessage draftMessage = threads != null ? threads.get(threadId) : null;
             if (draftMessage != null && draftMessage.reply_to != null && draftMessage.reply_to.reply_to_msg_id == message.id) {
                 LongSparseArray<TLRPC.Message> threads2 = draftMessages.get(dialogId);
                 if (threads2 == null) {
@@ -8560,14 +8560,14 @@ public class MediaDataController extends BaseController {
     }
 
     public void cleanDraft(long dialogId, long threadId, boolean replyOnly) {
-        LongSparseArray<TLRPC.DraftMessage> threads2 = drafts.get(dialogId);
-        TLRPC.DraftMessage draftMessage = threads2 != null ? threads2.get(threadId) : null;
+        LongSparseArray<TLGen_DraftMessage> threads2 = drafts.get(dialogId);
+        TLGen_DraftMessage draftMessage = threads2 != null ? threads2.get(threadId) : null;
         if (draftMessage == null) {
             return;
         }
         if (!replyOnly) {
             {
-                LongSparseArray<TLRPC.DraftMessage> threads = drafts.get(dialogId);
+                LongSparseArray<TLGen_DraftMessage> threads = drafts.get(dialogId);
                 if (threads != null) {
                     threads.remove(threadId);
                     if (threads.size() == 0) {
@@ -8610,7 +8610,7 @@ public class MediaDataController extends BaseController {
 
     //---------------- DRAFT END ----------------
 
-    private HashMap<String, TL_bots.BotInfo> botInfos = new HashMap<>();
+    private HashMap<String, TLGen_BotInfo> botInfos = new HashMap<>();
     private LongSparseArray<ArrayList<TLRPC.Message>> botDialogKeyboards = new LongSparseArray<>();
     private HashMap<MessagesStorage.TopicKey, TLRPC.Message> botKeyboards = new HashMap<>();
     private LongSparseArray<MessagesStorage.TopicKey> botKeyboardsByMids = new LongSparseArray();
@@ -8706,8 +8706,8 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    private TL_bots.BotInfo loadBotInfoInternal(long uid, long dialogId) throws SQLiteException {
-        TL_bots.BotInfo botInfo = null;
+    private TLGen_BotInfo loadBotInfoInternal(long uid, long dialogId) throws SQLiteException {
+        TLGen_BotInfo botInfo = null;
         SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized(String.format(Locale.US, "SELECT info FROM bot_info_v2 WHERE uid = %d AND dialogId = %d", uid, dialogId));
         if (cursor.next()) {
             NativeByteBuffer data;
@@ -8715,7 +8715,7 @@ public class MediaDataController extends BaseController {
             if (!cursor.isNull(0)) {
                 data = cursor.byteBufferValue(0);
                 if (data != null) {
-                    botInfo = TL_bots.BotInfo.TLdeserialize(data, data.readInt32(false), false);
+                    botInfo = TLGen_BotInfo.TLdeserialize(data, data.readInt32(false), false);
                     data.reuse();
                 }
             }
@@ -8724,16 +8724,16 @@ public class MediaDataController extends BaseController {
         return botInfo;
     }
 
-    public TL_bots.BotInfo getBotInfoCached(long uid, long dialogId) {
+    public TLGen_BotInfo getBotInfoCached(long uid, long dialogId) {
         return botInfos.get(uid + "_" + dialogId);
     }
 
     public void loadBotInfo(long uid, long dialogId, boolean cache, int classGuid) {
         loadBotInfo(uid, dialogId, cache, classGuid, null);
     }
-    public void loadBotInfo(long uid, long dialogId, boolean cache, int classGuid, Utilities.Callback<TL_bots.BotInfo> whenReceived) {
+    public void loadBotInfo(long uid, long dialogId, boolean cache, int classGuid, Utilities.Callback<TLGen_BotInfo> whenReceived) {
         if (cache) {
-            TL_bots.BotInfo botInfo = botInfos.get(uid + "_" + dialogId);
+            TLGen_BotInfo botInfo = botInfos.get(uid + "_" + dialogId);
             if (botInfo != null) {
                 getNotificationCenter().postNotificationName(NotificationCenter.botInfoDidLoad, botInfo, classGuid);
                 return;
@@ -8741,12 +8741,12 @@ public class MediaDataController extends BaseController {
         }
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
-                TL_bots.BotInfo storedBotInfo = loadBotInfoInternal(uid, dialogId);
+                TLGen_BotInfo storedBotInfo = loadBotInfoInternal(uid, dialogId);
                 if (storedBotInfo != null) {
                     AndroidUtilities.runOnUIThread(() -> {
                         // the network answer may have arrived while the database was being read
-                        final TL_bots.BotInfo loadedBotInfo = botInfos.get(uid + "_" + dialogId);
-                        final TL_bots.BotInfo botInfo = loadedBotInfo != null ? loadedBotInfo : storedBotInfo;
+                        final TLGen_BotInfo loadedBotInfo = botInfos.get(uid + "_" + dialogId);
+                        final TLGen_BotInfo botInfo = loadedBotInfo != null ? loadedBotInfo : storedBotInfo;
                         if (whenReceived != null) {
                             whenReceived.run(botInfo);
                         }
@@ -8832,7 +8832,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public void putBotInfo(long dialogId, TL_bots.BotInfo botInfo) {
+    public void putBotInfo(long dialogId, TLGen_BotInfo botInfo) {
         if (botInfo == null) {
             return;
         }
@@ -8855,15 +8855,15 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    public void updateBotInfo(long dialogId, TL_update.TL_updateBotCommands update) {
-        TL_bots.BotInfo botInfo = botInfos.get(update.bot_id + "_" + dialogId);
+    public void updateBotInfo(long dialogId, TLGen_Update_updateBotCommands update) {
+        TLGen_BotInfo botInfo = botInfos.get(update.bot_id + "_" + dialogId);
         if (botInfo != null) {
             botInfo.commands = update.commands;
             getNotificationCenter().postNotificationName(NotificationCenter.botInfoDidLoad, botInfo, 0);
         }
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
-                TL_bots.BotInfo info = loadBotInfoInternal(update.bot_id, dialogId);
+                TLGen_BotInfo info = loadBotInfoInternal(update.bot_id, dialogId);
                 if (info != null) {
                     info.commands = update.commands;
                 }
@@ -8883,7 +8883,7 @@ public class MediaDataController extends BaseController {
         });
     }
 
-    public HashMap<String, TLRPC.TL_availableReaction> getReactionsMap() {
+    public HashMap<String, TLGen_AvailableReaction> getReactionsMap() {
         return reactionsMap;
     }
 
@@ -8907,7 +8907,7 @@ public class MediaDataController extends BaseController {
         doubleTapReaction = reaction;
     }
 
-    public List<TLRPC.TL_availableReaction> getEnabledReactionsList() {
+    public List<TLGen_AvailableReaction> getEnabledReactionsList() {
         return enabledReactionsList;
     }
 
@@ -8948,15 +8948,15 @@ public class MediaDataController extends BaseController {
                 }
             }
         }
-        TL_account.saveRingtone saveRingtone = new TL_account.saveRingtone();
-        saveRingtone.id = new TLRPC.TL_inputDocument();
+        TLMethod_account_saveRingtone saveRingtone = new TLMethod_account_saveRingtone();
+        saveRingtone.id = new TLGen_InputDocument_inputDocument();
         saveRingtone.id.id = document.id;
         saveRingtone.id.file_reference = document.file_reference;
         saveRingtone.id.access_hash = document.access_hash;
         ConnectionsManager.getInstance(currentAccount).sendRequest(saveRingtone, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
-                if (response instanceof TL_account.TL_savedRingtoneConverted) {
-                    ringtoneDataStore.addTone(((TL_account.TL_savedRingtoneConverted) response).document);
+                if (response instanceof TLGen_account_SavedRingtone_savedRingtoneConverted) {
+                    ringtoneDataStore.addTone(((TLGen_account_SavedRingtone_savedRingtoneConverted) response).document);
                 } else {
                     ringtoneDataStore.addTone(document);
                 }
@@ -8983,7 +8983,7 @@ public class MediaDataController extends BaseController {
             }
             return;
         }
-        final TLRPC.TL_messages_getStickers req2 = new TLRPC.TL_messages_getStickers();
+        final TLMethod_messages_getStickers req2 = new TLMethod_messages_getStickers();
         req2.emoticon = Emoji.fixEmoji("⭐") + Emoji.fixEmoji("⭐");
         req2.hash = 0;
         previewStickersLoading = true;
@@ -8992,7 +8992,7 @@ public class MediaDataController extends BaseController {
                 return;
             }
             previewStickersLoading = false;
-            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
             premiumPreviewStickers.clear();
             premiumPreviewStickers.addAll(res.stickers);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.premiumStickersPreviewLoaded);
@@ -9042,7 +9042,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public void applyAttachMenuBot(TLRPC.TL_attachMenuBotsBot attachMenuBot) {
+    public void applyAttachMenuBot(TLGen_AttachMenuBotsBot attachMenuBot) {
         attachMenuBots.bots.add(attachMenuBot.bot);
         loadAttachMenuBots(false, true);
     }
@@ -9056,7 +9056,7 @@ public class MediaDataController extends BaseController {
         return false;
     }
 
-    public TLRPC.TL_attachMenuBot findBotInAttachMenu(long id) {
+    public TLGen_AttachMenuBot findBotInAttachMenu(long id) {
         for (int i = 0; i < attachMenuBots.bots.size(); i++) {
             if (attachMenuBots.bots.get(i).bot_id == id) {
                 return attachMenuBots.bots.get(i);
@@ -9129,13 +9129,13 @@ public class MediaDataController extends BaseController {
                     });
                     return;
                 }
-                TLObject request;
+                TLMethod<?> request;
                 if (version == -1) {
-                    TLRPC.TL_messages_getEmojiKeywords req = new TLRPC.TL_messages_getEmojiKeywords();
+                    TLMethod_messages_getEmojiKeywords req = new TLMethod_messages_getEmojiKeywords();
                     req.lang_code = langCode;
                     request = req;
                 } else {
-                    TLRPC.TL_messages_getEmojiKeywordsDifference req = new TLRPC.TL_messages_getEmojiKeywordsDifference();
+                    TLMethod_messages_getEmojiKeywordsDifference req = new TLMethod_messages_getEmojiKeywordsDifference();
                     req.lang_code = langCode;
                     req.from_version = version;
                     request = req;
@@ -9144,7 +9144,7 @@ public class MediaDataController extends BaseController {
                 int versionFinal = version;
                 getConnectionsManager().sendRequest(request, (response, error) -> {
                     if (response != null) {
-                        TLRPC.TL_emojiKeywordsDifference res = (TLRPC.TL_emojiKeywordsDifference) response;
+                        TLGen_EmojiKeywordsDifference res = (TLGen_EmojiKeywordsDifference) response;
                         if (versionFinal != -1 && !res.lang_code.equals(aliasFinal)) {
                             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                                 try {
@@ -9181,7 +9181,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void putEmojiKeywords(String lang, TLRPC.TL_emojiKeywordsDifference res) {
+    private void putEmojiKeywords(String lang, TLGen_EmojiKeywordsDifference res) {
         if (res == null) {
             return;
         }
@@ -9192,9 +9192,9 @@ public class MediaDataController extends BaseController {
                     SQLitePreparedStatement deleteState = getMessagesStorage().getDatabase().executeFast("DELETE FROM emoji_keywords_v2 WHERE lang = ? AND keyword = ? AND emoji = ?");
                     getMessagesStorage().getDatabase().beginTransaction();
                     for (int a = 0, N = res.keywords.size(); a < N; a++) {
-                        TLRPC.EmojiKeyword keyword = res.keywords.get(a);
-                        if (keyword instanceof TLRPC.TL_emojiKeyword) {
-                            TLRPC.TL_emojiKeyword emojiKeyword = (TLRPC.TL_emojiKeyword) keyword;
+                        TLGen_EmojiKeyword keyword = res.keywords.get(a);
+                        if (keyword instanceof TLGen_EmojiKeyword_emojiKeyword) {
+                            TLGen_EmojiKeyword_emojiKeyword emojiKeyword = (TLGen_EmojiKeyword_emojiKeyword) keyword;
                             String key = emojiKeyword.keyword.toLowerCase();
                             for (int b = 0, N2 = emojiKeyword.emoticons.size(); b < N2; b++) {
                                 insertState.requery();
@@ -9203,8 +9203,8 @@ public class MediaDataController extends BaseController {
                                 insertState.bindString(3, emojiKeyword.emoticons.get(b));
                                 insertState.step();
                             }
-                        } else if (keyword instanceof TLRPC.TL_emojiKeywordDeleted) {
-                            TLRPC.TL_emojiKeywordDeleted keywordDeleted = (TLRPC.TL_emojiKeywordDeleted) keyword;
+                        } else if (keyword instanceof TLGen_EmojiKeyword_emojiKeywordDeleted) {
+                            TLGen_EmojiKeyword_emojiKeywordDeleted keywordDeleted = (TLGen_EmojiKeyword_emojiKeywordDeleted) keyword;
                             String key = keywordDeleted.keyword.toLowerCase();
                             for (int b = 0, N2 = keywordDeleted.emoticons.size(); b < N2; b++) {
                                 deleteState.requery();
@@ -9246,14 +9246,14 @@ public class MediaDataController extends BaseController {
             return;
         }
         final ArrayList<TLRPC.TL_messages_stickerSet> stickerSets = getStickerSets(TYPE_EMOJIPACKS);
-        final ArrayList<TLRPC.StickerSetCovered> featuredStickerSets = getFeaturedEmojiSets();
+        final ArrayList<TLGen_StickerSetCovered> featuredStickerSets = getFeaturedEmojiSets();
         Utilities.searchQueue.postRunnable(() -> {
             ArrayList<Long> fullMatch = new ArrayList<>();
             ArrayList<Long> halfMatch = new ArrayList<>();
             String queryLowercased = query.toLowerCase();
             for (int i = 0; i < stickerSets.size(); ++i) {
                 if (stickerSets.get(i).keywords != null) {
-                    ArrayList<TLRPC.TL_stickerKeyword> keywords = stickerSets.get(i).keywords;
+                    ArrayList<TLGen_StickerKeyword> keywords = stickerSets.get(i).keywords;
                     for (int j = 0; j < keywords.size(); ++j) {
                         for (int k = 0; k < keywords.get(j).keyword.size(); ++k) {
                             String keyword = keywords.get(j).keyword.get(k);
@@ -9268,9 +9268,9 @@ public class MediaDataController extends BaseController {
             }
 
             for (int i = 0; i < featuredStickerSets.size(); ++i) {
-                if (featuredStickerSets.get(i) instanceof TLRPC.TL_stickerSetFullCovered &&
-                    ((TLRPC.TL_stickerSetFullCovered) featuredStickerSets.get(i)).keywords != null) {
-                    ArrayList<TLRPC.TL_stickerKeyword> keywords = ((TLRPC.TL_stickerSetFullCovered) featuredStickerSets.get(i)).keywords;
+                if (featuredStickerSets.get(i) instanceof TLGen_StickerSetCovered_stickerSetFullCovered &&
+                    ((TLGen_StickerSetCovered_stickerSetFullCovered) featuredStickerSets.get(i)).keywords != null) {
+                    ArrayList<TLGen_StickerKeyword> keywords = ((TLGen_StickerSetCovered_stickerSetFullCovered) featuredStickerSets.get(i)).keywords;
                     for (int j = 0; j < keywords.size(); ++j) {
                         for (int k = 0; k < keywords.get(j).keyword.size(); ++k) {
                             String keyword = keywords.get(j).keyword.get(k);
@@ -9514,7 +9514,7 @@ public class MediaDataController extends BaseController {
         final ArrayList<TLRPC.TL_messages_stickerSet>[] emojiPacks = new ArrayList[1];
         emojiPacks[0] = getStickerSets(TYPE_EMOJIPACKS);
         final Runnable fillRunnable = () -> {
-            ArrayList<TLRPC.StickerSetCovered> featuredSets = getFeaturedEmojiSets();
+            ArrayList<TLGen_StickerSetCovered> featuredSets = getFeaturedEmojiSets();
             ArrayList<KeywordResult> animatedResult = new ArrayList<>();
             HashSet<Long> foundEmojis = new HashSet<>();
             ArrayList<TLRPC.Document> animatedEmoji = new ArrayList<>();
@@ -9572,7 +9572,7 @@ public class MediaDataController extends BaseController {
                         TLRPC.TL_messages_stickerSet set = emojiPacks[0].get(j);
                         if (set != null && set.packs != null) {
                             for (int k = 0; k < set.packs.size(); ++k) {
-                                TLRPC.TL_stickerPack pack = set.packs.get(k);
+                                TLGen_StickerPack pack = set.packs.get(k);
                                 if (pack != null && pack.emoticon != null && pack.emoticon.replace("\uFE0F", "").contains(emoji)) {
                                     for (int d = 0; d < pack.documents.size(); ++d) {
                                         long documentId = pack.documents.get(d);
@@ -9628,11 +9628,11 @@ public class MediaDataController extends BaseController {
                 }
                 if (animatedEmoji.size() < maxAnimatedPerEmoji && featuredSets != null) {
                     for (int j = 0; j < featuredSets.size(); ++j) {
-                        TLRPC.StickerSetCovered set = featuredSets.get(j);
+                        TLGen_StickerSetCovered set = featuredSets.get(j);
                         if (set == null) {
                             continue;
                         }
-                        ArrayList<TLRPC.Document> documents = set instanceof TLRPC.TL_stickerSetFullCovered ? ((TLRPC.TL_stickerSetFullCovered) set).documents : set.covers;
+                        ArrayList<TLRPC.Document> documents = set instanceof TLGen_StickerSetCovered_stickerSetFullCovered ? ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents : set.covers;
                         if (documents == null) {
                             continue;
                         }
@@ -9846,7 +9846,7 @@ public class MediaDataController extends BaseController {
                 emojiStatuses[type].remove(emojiStatuses[type].size() - 1);
             }
 
-            TL_account.TL_emojiStatuses statuses = new TL_account.TL_emojiStatuses();
+            TLGen_account_EmojiStatuses_emojiStatuses statuses = new TLGen_account_EmojiStatuses_emojiStatuses();
             // todo: calc hash
             statuses.hash = emojiStatusesHash[type];
             statuses.statuses = emojiStatuses[type];
@@ -9867,8 +9867,8 @@ public class MediaDataController extends BaseController {
                     if (cursor.next() && cursor.getColumnCount() > 0 && !cursor.isNull(0)) {
                         NativeByteBuffer data = cursor.byteBufferValue(0);
                         if (data != null) {
-                            TL_account.EmojiStatuses response = TL_account.EmojiStatuses.TLdeserialize(data, data.readInt32(false), false);
-                            if (response instanceof TL_account.TL_emojiStatuses) {
+                            TLGen_account_EmojiStatuses response = TLGen_account_EmojiStatuses.TLdeserialize(data, data.readInt32(false), false);
+                            if (response instanceof TLGen_account_EmojiStatuses_emojiStatuses) {
                                 emojiStatusesHash[type] = response.hash;
                                 emojiStatuses[type] = response.statuses;
                                 done = true;
@@ -9891,26 +9891,26 @@ public class MediaDataController extends BaseController {
                 }
             });
         } else {
-            TLObject req;
+            TLMethod<?> req;
             if (type == 0) {
-                TL_account.getRecentEmojiStatuses recentReq = new TL_account.getRecentEmojiStatuses();
+                TLMethod_account_getRecentEmojiStatuses recentReq = new TLMethod_account_getRecentEmojiStatuses();
                 recentReq.hash = emojiStatusesHash[type];
                 req = recentReq;
             } else if (type == 1) {
-                TL_account.getDefaultEmojiStatuses defaultReq = new TL_account.getDefaultEmojiStatuses();
+                TLMethod_account_getDefaultEmojiStatuses defaultReq = new TLMethod_account_getDefaultEmojiStatuses();
                 defaultReq.hash = emojiStatusesHash[type];
                 req = defaultReq;
             } else {
-                TL_account.getChannelDefaultEmojiStatuses defaultReq = new TL_account.getChannelDefaultEmojiStatuses();
+                TLMethod_account_getChannelDefaultEmojiStatuses defaultReq = new TLMethod_account_getChannelDefaultEmojiStatuses();
                 defaultReq.hash = emojiStatusesHash[type];
                 req = defaultReq;
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                 emojiStatusesFetchDate[type] = System.currentTimeMillis() / 1000;
-                if (res instanceof TL_account.TL_emojiStatusesNotModified) {
+                if (res instanceof TLGen_account_EmojiStatuses_emojiStatusesNotModified) {
                     emojiStatusesFetching[type] = false;
-                } else if (res instanceof TL_account.TL_emojiStatuses) {
-                    TL_account.TL_emojiStatuses response = (TL_account.TL_emojiStatuses) res;
+                } else if (res instanceof TLGen_account_EmojiStatuses_emojiStatuses) {
+                    TLGen_account_EmojiStatuses_emojiStatuses response = (TLGen_account_EmojiStatuses_emojiStatuses) res;
                     emojiStatusesHash[type] = response.hash;
                     emojiStatuses[type] = response.statuses;
                     updateEmojiStatuses(type, response);
@@ -9922,7 +9922,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void updateEmojiStatuses(int type, TL_account.TL_emojiStatuses response) {
+    private void updateEmojiStatuses(int type, TLGen_account_EmojiStatuses_emojiStatuses response) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
                 getMessagesStorage().getDatabase().executeFast("DELETE FROM emoji_statuses WHERE type = " + type).stepThis().dispose();
@@ -9957,7 +9957,7 @@ public class MediaDataController extends BaseController {
         recentReactions.clear();
         SharedPreferences recentReactionsPref = ApplicationLoader.applicationContext.getSharedPreferences("recent_reactions_" + currentAccount, Context.MODE_PRIVATE);
         recentReactionsPref.edit().clear().apply();
-        TLRPC.TL_messages_clearRecentReactions clearRecentReaction = new TLRPC.TL_messages_clearRecentReactions();
+        TLMethod_messages_clearRecentReactions clearRecentReaction = new TLMethod_messages_clearRecentReactions();
         ConnectionsManager.getInstance(currentAccount).sendRequest(clearRecentReaction, new RequestDelegate() {
             @Override
             public void run(TLObject response, TLRPC.TL_error error) {
@@ -9989,19 +9989,19 @@ public class MediaDataController extends BaseController {
         if (loadFromServer) {
             boolean[] loaded = new boolean[2];
 
-            TLRPC.TL_messages_getRecentReactions recentReactionsRequest = new TLRPC.TL_messages_getRecentReactions();
+            TLMethod_messages_getRecentReactions recentReactionsRequest = new TLMethod_messages_getRecentReactions();
             recentReactionsRequest.hash = recentReactionsPref.getLong("hash", 0);
             recentReactionsRequest.limit = 50;
             ConnectionsManager.getInstance(currentAccount).sendRequest(recentReactionsRequest, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_messages_reactions) {
-                        TLRPC.TL_messages_reactions reactions = (TLRPC.TL_messages_reactions) response;
+                    if (response instanceof TLGen_messages_Reactions_reactions) {
+                        TLGen_messages_Reactions_reactions reactions = (TLGen_messages_Reactions_reactions) response;
                         recentReactions.clear();
                         recentReactions.addAll(reactions.reactions);
 
                         saveReactionsToPref(recentReactionsPref, reactions.hash, reactions.reactions);
                     }
-                    if (response instanceof TLRPC.TL_messages_reactionsNotModified) {
+                    if (response instanceof TLGen_messages_Reactions_reactionsNotModified) {
 
                     }
                 }
@@ -10012,20 +10012,20 @@ public class MediaDataController extends BaseController {
                 }
             }));
 
-            TLRPC.TL_messages_getTopReactions topReactionsRequest = new TLRPC.TL_messages_getTopReactions();
+            TLMethod_messages_getTopReactions topReactionsRequest = new TLMethod_messages_getTopReactions();
             topReactionsRequest.hash = topReactionsPref.getLong("hash", 0);
             topReactionsRequest.limit = 100;
             ConnectionsManager.getInstance(currentAccount).sendRequest(topReactionsRequest, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_messages_reactions) {
-                        TLRPC.TL_messages_reactions reactions = (TLRPC.TL_messages_reactions) response;
+                    if (response instanceof TLGen_messages_Reactions_reactions) {
+                        TLGen_messages_Reactions_reactions reactions = (TLGen_messages_Reactions_reactions) response;
                         topReactions.clear();
                         topReactions.addAll(reactions.reactions);
 
                         saveReactionsToPref(topReactionsPref, reactions.hash, reactions.reactions);
 
                     }
-                    if (response instanceof TLRPC.TL_messages_reactionsNotModified) {
+                    if (response instanceof TLGen_messages_Reactions_reactionsNotModified) {
 
                     }
                 }
@@ -10054,12 +10054,12 @@ public class MediaDataController extends BaseController {
 
         boolean loadFromServer = true;
         if (loadFromServer) {
-            TLRPC.TL_messages_getDefaultTagReactions recentReactionsRequest = new TLRPC.TL_messages_getDefaultTagReactions();
+            TLMethod_messages_getDefaultTagReactions recentReactionsRequest = new TLMethod_messages_getDefaultTagReactions();
             recentReactionsRequest.hash = savedReactionsPref.getLong("hash", 0);
             ConnectionsManager.getInstance(currentAccount).sendRequest(recentReactionsRequest, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_messages_reactions) {
-                        TLRPC.TL_messages_reactions reactions = (TLRPC.TL_messages_reactions) response;
+                    if (response instanceof TLGen_messages_Reactions_reactions) {
+                        TLGen_messages_Reactions_reactions reactions = (TLGen_messages_Reactions_reactions) response;
                         savedReactions.clear();
                         savedReactions.addAll(reactions.reactions);
 
@@ -10067,7 +10067,7 @@ public class MediaDataController extends BaseController {
 
                         getNotificationCenter().postNotificationName(NotificationCenter.savedReactionTagsUpdate, 0L);
                     }
-                    if (response instanceof TLRPC.TL_messages_reactionsNotModified) {
+                    if (response instanceof TLGen_messages_Reactions_reactionsNotModified) {
 
                     }
                 }
@@ -10108,8 +10108,8 @@ public class MediaDataController extends BaseController {
         return objects;
     }
 
-    public TLRPC.TL_emojiList profileAvatarConstructorDefault;
-    public TLRPC.TL_emojiList groupAvatarConstructorDefault;
+    public TLGen_EmojiList_emojiList profileAvatarConstructorDefault;
+    public TLGen_EmojiList_emojiList groupAvatarConstructorDefault;
 
     private void loadAvatarConstructor(boolean profile) {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("avatar_constructor" + currentAccount, Context.MODE_PRIVATE);
@@ -10124,11 +10124,11 @@ public class MediaDataController extends BaseController {
         }
 
 
-        TLRPC.TL_emojiList emojiList = null;
+        TLGen_EmojiList_emojiList emojiList = null;
         if (value != null) {
             SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
             try {
-                emojiList = (TLRPC.TL_emojiList) TLRPC.TL_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                emojiList = (TLGen_EmojiList_emojiList) TLGen_EmojiList_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
                 if (profile) {
                     profileAvatarConstructorDefault = emojiList;
                 } else {
@@ -10140,21 +10140,21 @@ public class MediaDataController extends BaseController {
         }
 
         if (emojiList == null || (System.currentTimeMillis() - lastCheckTime) > 24 * 60 * 60 * 1000 || BuildVars.DEBUG_PRIVATE_VERSION) {
-            TL_account.getDefaultProfilePhotoEmojis req = new TL_account.getDefaultProfilePhotoEmojis();
+            TLMethod_account_getDefaultProfilePhotoEmojis req = new TLMethod_account_getDefaultProfilePhotoEmojis();
             if (emojiList != null) {
                 req.hash = emojiList.hash;
             }
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_emojiList) {
+                if (response instanceof TLGen_EmojiList_emojiList) {
                     SerializedData data = new SerializedData(response.getObjectSize());
                     response.serializeToStream(data);
                     SharedPreferences.Editor editor = preferences.edit();
                     if (profile) {
-                        profileAvatarConstructorDefault = (TLRPC.TL_emojiList) response;
+                        profileAvatarConstructorDefault = (TLGen_EmojiList_emojiList) response;
                         editor.putString("profile",  Utilities.bytesToHex(data.toByteArray()));
                         editor.putLong("profile_last_check", System.currentTimeMillis());
                     } else {
-                        groupAvatarConstructorDefault = (TLRPC.TL_emojiList) response;
+                        groupAvatarConstructorDefault = (TLGen_EmojiList_emojiList) response;
                         editor.putString("group",  Utilities.bytesToHex(data.toByteArray()));
                         editor.putLong("group_last_check", System.currentTimeMillis());
                     }
@@ -10164,18 +10164,18 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public TLRPC.TL_emojiList replyIconsDefault;
+    public TLGen_EmojiList_emojiList replyIconsDefault;
     public void loadReplyIcons() {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("replyicons_" + currentAccount, Context.MODE_PRIVATE);
 
         String value = preferences.getString("replyicons", null);
         long lastCheckTime = preferences.getLong("replyicons_last_check", 0);
 
-        TLRPC.TL_emojiList emojiList = null;
+        TLGen_EmojiList_emojiList emojiList = null;
         if (value != null) {
             SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
             try {
-                emojiList = (TLRPC.TL_emojiList) TLRPC.TL_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                emojiList = (TLGen_EmojiList_emojiList) TLGen_EmojiList_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
                 replyIconsDefault = emojiList;
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -10183,16 +10183,16 @@ public class MediaDataController extends BaseController {
         }
 
         if (emojiList == null || (System.currentTimeMillis() - lastCheckTime) > 24 * 60 * 60 * 1000 || BuildVars.DEBUG_PRIVATE_VERSION) {
-            TL_account.getDefaultBackgroundEmojis req = new TL_account.getDefaultBackgroundEmojis();
+            TLMethod_account_getDefaultBackgroundEmojis req = new TLMethod_account_getDefaultBackgroundEmojis();
             if (emojiList != null) {
                 req.hash = emojiList.hash;
             }
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_emojiList) {
+                if (response instanceof TLGen_EmojiList_emojiList) {
                     SerializedData data = new SerializedData(response.getObjectSize());
                     response.serializeToStream(data);
                     SharedPreferences.Editor editor = preferences.edit();
-                    replyIconsDefault = (TLRPC.TL_emojiList) response;
+                    replyIconsDefault = (TLGen_EmojiList_emojiList) response;
                     editor.putString("replyicons",  Utilities.bytesToHex(data.toByteArray()));
                     editor.putLong("replyicons_last_check", System.currentTimeMillis());
 
@@ -10202,18 +10202,18 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public TLRPC.TL_emojiList restrictedStatusEmojis;
+    public TLGen_EmojiList_emojiList restrictedStatusEmojis;
     public void loadRestrictedStatusEmojis() {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("restrictedstatuses_" + currentAccount, Context.MODE_PRIVATE);
 
         String value = preferences.getString("restrictedstatuses", null);
         long lastCheckTime = preferences.getLong("restrictedstatuses_last_check", 0);
 
-        TLRPC.TL_emojiList emojiList = null;
+        TLGen_EmojiList_emojiList emojiList = null;
         if (value != null) {
             SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
             try {
-                emojiList = (TLRPC.TL_emojiList) TLRPC.TL_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                emojiList = (TLGen_EmojiList_emojiList) TLGen_EmojiList_emojiList.TLdeserialize(serializedData, serializedData.readInt32(true), true);
                 restrictedStatusEmojis = emojiList;
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -10221,16 +10221,16 @@ public class MediaDataController extends BaseController {
         }
 
         if (emojiList == null || (System.currentTimeMillis() - lastCheckTime) > 24 * 60 * 60 * 1000) {
-            TL_account.getChannelRestrictedStatusEmojis req = new TL_account.getChannelRestrictedStatusEmojis();
+            TLMethod_account_getChannelRestrictedStatusEmojis req = new TLMethod_account_getChannelRestrictedStatusEmojis();
             if (emojiList != null) {
                 req.hash = emojiList.hash;
             }
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_emojiList) {
+                if (response instanceof TLGen_EmojiList_emojiList) {
                     SerializedData data = new SerializedData(response.getObjectSize());
                     response.serializeToStream(data);
                     SharedPreferences.Editor editor = preferences.edit();
-                    restrictedStatusEmojis = (TLRPC.TL_emojiList) response;
+                    restrictedStatusEmojis = (TLGen_EmojiList_emojiList) response;
                     editor.putString("restrictedstatuses",  Utilities.bytesToHex(data.toByteArray()));
                     editor.putLong("restrictedstatuses_last_check", System.currentTimeMillis());
 
@@ -10292,11 +10292,7 @@ public class MediaDataController extends BaseController {
 
     public static class DraftVoice {
         public String path;
-        public long samplesCount;
-        public int writedFrame;
         public long recordTimeCount;
-        public long id;
-        public short[] recordSamples;
         public boolean once;
         public float left = 0.0f, right = 1.0f;
 
@@ -10306,32 +10302,26 @@ public class MediaDataController extends BaseController {
             }
             DraftVoice draft = new DraftVoice();
             draft.path = path;
-            draft.samplesCount = mediaController.samplesCount;
-            draft.writedFrame = mediaController.writtenFrame;
             draft.recordTimeCount = mediaController.recordTimeCount;
-            draft.id = mediaController.recordingAudio.id;
-            draft.recordSamples = mediaController.recordSamples;
             draft.once = once;
             draft.left = left;
             draft.right = right;
             return draft;
         }
 
+        // The zero lines stand for fields of the old recorder (the last one for its waveform samples):
+        // older versions read a draft only with all six lines. The waveform now comes from the file.
         @NonNull
         @Override
         public String toString() {
-            char[] recordSamplesArray = new char[recordSamples.length];
-            for (int i = 0; i < recordSamples.length; ++i) {
-                recordSamplesArray[i] = (char) recordSamples[i];
-            }
             return (
                 "@" +
                 path + "\n" +
-                samplesCount + "\n" +
-                writedFrame + "\n" +
+                "0\n" +
+                "0\n" +
                 recordTimeCount + "\n" +
                 (once ? 1 : 0) + ";" + left + ";" + right + "\n" +
-                new String(recordSamplesArray)
+                "0"
             );
         }
 
@@ -10340,11 +10330,9 @@ public class MediaDataController extends BaseController {
                 if (string == null) return null;
                 if (!string.startsWith("@")) return null;
                 String[] parts = string.substring(1).split("\n");
-                if (parts.length < 6) return null;
+                if (parts.length < 5) return null;
                 DraftVoice draft = new DraftVoice();
                 draft.path = parts[0];
-                draft.samplesCount = Long.parseLong(parts[1]);
-                draft.writedFrame = Integer.parseInt(parts[2]);
                 draft.recordTimeCount = Long.parseLong(parts[3]);
                 if (parts[4].contains(";")) {
                     String[] oparts = parts[4].split(";");
@@ -10355,15 +10343,6 @@ public class MediaDataController extends BaseController {
                     draft.once = Integer.parseInt(parts[4]) != 0;
                     draft.left = 0.0f;
                     draft.right = 1.0f;
-                }
-                String[] recordSamplesParts = new String[parts.length - 5];
-                for (int i = 0; i < recordSamplesParts.length; ++i) {
-                    recordSamplesParts[i] = parts[5 + i];
-                }
-                String recordSamplesString = TextUtils.join("\n", recordSamplesParts);
-                draft.recordSamples = new short[recordSamplesString.length()];
-                for (int i = 0; i < draft.recordSamples.length; ++i) {
-                    draft.recordSamples[i] = (short) recordSamplesString.charAt(i);
                 }
                 return draft;
             } catch (Exception e) {
@@ -10401,7 +10380,7 @@ public class MediaDataController extends BaseController {
     private static class SearchStickersResult {
         public final ArrayList<TLRPC.Document> documents = new ArrayList<>();
         public Integer next_offset;
-        public void apply(TLRPC.TL_messages_foundStickers r) {
+        public void apply(TLGen_messages_FoundStickers_foundStickers r) {
             documents.addAll(r.stickers);
             next_offset = (r.flags & 1) != 0 ? r.next_offset : null;
         }
@@ -10426,7 +10405,7 @@ public class MediaDataController extends BaseController {
                         s.append(r.emoji);
                     }
                 }
-                TLRPC.TL_messages_searchStickers req = new TLRPC.TL_messages_searchStickers();
+                TLMethod_messages_searchStickers req = new TLMethod_messages_searchStickers();
                 req.emojis = key.emojis;
                 if (!TextUtils.isEmpty(key.lang_code)) {
                     req.lang_code.add(key.lang_code);
@@ -10438,8 +10417,8 @@ public class MediaDataController extends BaseController {
                 final int reqId = getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
                     loadingSearchStickersKeys.remove(key);
                     SearchStickersResult finalResult = cached != null ? cached : new SearchStickersResult();
-                    if (res instanceof TLRPC.TL_messages_foundStickers) {
-                        finalResult.apply((TLRPC.TL_messages_foundStickers) res);
+                    if (res instanceof TLGen_messages_FoundStickers_foundStickers) {
+                        finalResult.apply((TLGen_messages_FoundStickers_foundStickers) res);
                     }
                     searchStickerResults.put(key, finalResult);
                     whenDone.run(finalResult.documents);
@@ -10461,22 +10440,22 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    public void searchStickerSets(boolean emojis, String query, Utilities.Callback<ArrayList<TLRPC.StickerSetCovered>> callback) {
-        TLMethod<TLRPC.messages_FoundStickerSets> r;
+    public void searchStickerSets(boolean emojis, String query, Utilities.Callback<ArrayList<TLGen_StickerSetCovered>> callback) {
+        TLMethod<TLGen_messages_FoundStickerSets> r;
         if (emojis) {
-            TLRPC.TL_messages_searchEmojiStickerSets req = new TLRPC.TL_messages_searchEmojiStickerSets();
+            TLMethod_messages_searchEmojiStickerSets req = new TLMethod_messages_searchEmojiStickerSets();
             req.q = query;
             r = req;
         } else {
-            TLRPC.TL_messages_searchStickerSets req = new TLRPC.TL_messages_searchStickerSets();
+            TLMethod_messages_searchStickerSets req = new TLMethod_messages_searchStickerSets();
             req.q = query;
             r = req;
         }
 
         getConnectionsManager().sendRequestTyped(r, AndroidUtilities::runOnUIThread, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_foundStickerSets) {
-                final TLRPC.TL_messages_foundStickerSets foundStickerSets = (TLRPC.TL_messages_foundStickerSets) res;
-                final ArrayList<TLRPC.StickerSetCovered> stickerSetsCovereds = foundStickerSets.sets;
+            if (res instanceof TLGen_messages_FoundStickerSets_foundStickerSets) {
+                final TLGen_messages_FoundStickerSets_foundStickerSets foundStickerSets = (TLGen_messages_FoundStickerSets_foundStickerSets) res;
+                final ArrayList<TLGen_StickerSetCovered> stickerSetsCovereds = foundStickerSets.sets;
                 final long hash = foundStickerSets.hash;
 
                 callback.run(stickerSetsCovereds);

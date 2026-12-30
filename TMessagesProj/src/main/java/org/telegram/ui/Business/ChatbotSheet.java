@@ -25,8 +25,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -47,8 +46,8 @@ import java.util.ArrayList;
 
 public class ChatbotSheet extends BottomSheetWithRecyclerListView {
 
-    private final TL_account.TL_connectedBot bot;
-    private final TLRPC.User user;
+    private final TLGen_ConnectedBot bot;
+    private final TLGen_User user;
 
     private final BusinessRecipientsHelper recipientsHelper;
     private final LinearLayout topView;
@@ -62,7 +61,7 @@ public class ChatbotSheet extends BottomSheetWithRecyclerListView {
     private final ButtonWithCounterView terminateButton;
     private final ButtonWithCounterView updateButton;
 
-    public ChatbotSheet(Context context, TL_account.TL_connectedBot bot, Runnable onTerminated, Theme.ResourcesProvider resourcesProvider) {
+    public ChatbotSheet(Context context, TLGen_ConnectedBot bot, Runnable onTerminated, Theme.ResourcesProvider resourcesProvider) {
         super(context, null, false, false, false, ActionBarType.SLIDING, resourcesProvider);
         this.bot = bot;
         this.user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
@@ -145,10 +144,10 @@ public class ChatbotSheet extends BottomSheetWithRecyclerListView {
             if (terminateButton.isLoading()) return;
             terminateButton.setLoading(true);
 
-            final TL_account.updateConnectedBot req = new TL_account.updateConnectedBot();
+            final TLMethod_account_updateConnectedBot req = new TLMethod_account_updateConnectedBot();
             req.deleted = true;
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot.bot_id);
-            req.recipients = new TL_account.TL_inputBusinessBotRecipients();
+            req.recipients = new TLGen_InputBusinessBotRecipients();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                 AndroidUtilities.runOnUIThread(() -> {
                     BusinessChatbotController.getInstance(currentAccount).invalidate(true);
@@ -167,10 +166,10 @@ public class ChatbotSheet extends BottomSheetWithRecyclerListView {
             if (updateButton.isLoading()) return;
             updateButton.setLoading(true);
 
-            final TL_account.updateConnectedBot req = new TL_account.updateConnectedBot();
+            final TLMethod_account_updateConnectedBot req = new TLMethod_account_updateConnectedBot();
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot.bot_id);
             req.recipients = recipientsHelper.getBotInputValue();
-            final TL_account.TL_businessBotRecipients settings = recipientsHelper.getBotValue();
+            final TLGen_BusinessBotRecipients settings = recipientsHelper.getBotValue();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                 AndroidUtilities.runOnUIThread(() -> {
                     BusinessChatbotController.getInstance(currentAccount).invalidate(true);

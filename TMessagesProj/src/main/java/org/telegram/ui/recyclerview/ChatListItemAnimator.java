@@ -100,6 +100,9 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     }
                 }
             }
+            if (hasPendingAdditionInPlace()) {
+                runTranslationFromBottom = false;
+            }
         }
 
         onAnimationStart();
@@ -120,6 +123,24 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         });
         valueAnimator.setDuration(getRemoveDuration() + getMoveDuration());
         valueAnimator.start();
+    }
+
+    /** A bot's answer that comes into the room kept for it under the user's message: it fades in at its place, nothing moves. */
+    private static boolean isAddedInPlace(RecyclerView.ViewHolder holder) {
+        if (!(holder.itemView instanceof ChatMessageCell)) {
+            return false;
+        }
+        final ChatMessageCell cell = (ChatMessageCell) holder.itemView;
+        return cell.getAdditionalPaddingHeight() > 0 && cell.getMessageObject() != null && !cell.getMessageObject().isOutOwner();
+    }
+
+    private boolean hasPendingAdditionInPlace() {
+        for (int i = 0; i < mPendingAdditions.size(); i++) {
+            if (isAddedInPlace(mPendingAdditions.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     long alphaEnterDelay;
@@ -310,7 +331,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 }
             }
             int addedItemsHeight = 0;
-            if (runTranslationFromBottom) {
+            if (runTranslationFromBottom && !hasPendingAdditionInPlace()) {
                 for (int i = 0; i < mPendingAdditions.size(); i++) {
                     addedItemsHeight += mPendingAdditions.get(i).itemView.getHeight();
                 }
@@ -327,7 +348,10 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
     public boolean animateAdd(RecyclerView.ViewHolder holder) {
         resetAnimation(holder);
         holder.itemView.setAlpha(0);
-        if (!shouldAnimateEnterFromBottom) {
+        if (isAddedInPlace(holder)) {
+            holder.itemView.setScaleX(1f);
+            holder.itemView.setScaleY(1f);
+        } else if (!shouldAnimateEnterFromBottom) {
             holder.itemView.setScaleX(0.9f);
             holder.itemView.setScaleY(0.9f);
         } else {
@@ -1022,6 +1046,12 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
     }
 
     @Override
+    public boolean canReuseUpdatedViewHolder(@NonNull RecyclerView.ViewHolder viewHolder, @NonNull List<Object> payloads) {
+        // the bot description keeps its centering translation only in animateMove, a crossfade drops it down
+        return viewHolder.itemView instanceof BotHelpCell || super.canReuseUpdatedViewHolder(viewHolder, payloads);
+    }
+
+    @Override
     public boolean animateChange(RecyclerView.ViewHolder oldHolder, RecyclerView.ViewHolder newHolder, ItemHolderInfo info,
                                  int fromX, int fromY, int toX, int toY) {
         if (oldHolder == newHolder) {
@@ -1431,7 +1461,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             view.animate().translationX(0).translationY(0).setDuration(getAddDuration()).start();
         }
 
-        boolean useScale = true;
+        boolean useScale = !isAddedInPlace(holder);
         long currentDelay = (long) ((1f - Math.max(0, Math.min(1f, view.getBottom() / (float) recyclerListView.getMeasuredHeight()))) * 100);
 
         if (view instanceof ChatMessageCell){

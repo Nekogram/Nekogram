@@ -14,6 +14,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -48,12 +49,12 @@ public class GiftInfoBottomSheet extends BottomSheetWithRecyclerListView {
             if (giftCode.from_id == null) {
                 TLRPC.TL_premiumGiftOption giftOption = new TLRPC.TL_premiumGiftOption();
                 giftOption.months = giftCode.months;
-                TLRPC.User user = null;
+                TLGen_User user = null;
                 if (fragment instanceof ChatActivity) {
                     user = ((ChatActivity) fragment).getCurrentUser();
                 }
                 if (user == null || user.self) {
-                    user = new TLRPC.TL_user();
+                    user = new TLGen_User_user();
                 }
                 boolean isUsed = giftCode.used_date != 0;
                 PremiumPreviewGiftLinkBottomSheet.show(slug, giftOption, user, isUsed);
@@ -166,10 +167,10 @@ public class GiftInfoBottomSheet extends BottomSheetWithRecyclerListView {
             @Override
             protected void onObjectClicked(TLObject object) {
                 dismiss();
-                if (object instanceof TLRPC.Chat) {
-                    getBaseFragment().presentFragment(ChatActivity.of(-((TLRPC.Chat) object).id));
-                } else if (object instanceof TLRPC.User) {
-                    getBaseFragment().presentFragment(ChatActivity.of(((TLRPC.User) object).id));
+                if (object instanceof TLGen_Chat) {
+                    getBaseFragment().presentFragment(ChatActivity.of(-((TLGen_Chat) object).id));
+                } else if (object instanceof TLGen_User) {
+                    getBaseFragment().presentFragment(ChatActivity.of(((TLGen_User) object).id));
                 } else {
                     Bundle bundle = new Bundle();
                     bundle.putLong("chat_id", -DialogObject.getPeerDialogId(giftCode.from_id));

@@ -17,7 +17,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 public class AttachBotIntroTopView extends View {
@@ -49,8 +49,8 @@ public class AttachBotIntroTopView extends View {
         paint.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    public void setAttachBot(TLRPC.TL_attachMenuBot bot) {
-        TLRPC.TL_attachMenuBotIcon icon = MediaDataController.getStaticAttachMenuBotIcon(bot);
+    public void setAttachBot(TLGen_AttachMenuBot bot) {
+        TLGen_AttachMenuBotIcon icon = MediaDataController.getStaticAttachMenuBotIcon(bot);
         if (icon != null) {
             imageReceiver.setImage(ImageLocation.getForDocument(icon.icon), "42_42", DocumentObject.getSvgThumb(icon.icon, Theme.key_dialogTextGray2, 1.0f), "svg", bot, 0);
         }

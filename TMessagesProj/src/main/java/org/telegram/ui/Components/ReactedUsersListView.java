@@ -24,6 +24,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.ReactedUserHolderView;
@@ -53,8 +54,8 @@ public class ReactedUsersListView extends FrameLayout {
 
     private FlickerLoadingView loadingView;
 
-    private List<TLRPC.MessagePeerReaction> userReactions = new ArrayList<>();
-    private LongSparseArray<ArrayList<TLRPC.MessagePeerReaction>> peerReactionMap = new LongSparseArray<>();
+    private List<TLGen_MessagePeerReaction> userReactions = new ArrayList<>();
+    private LongSparseArray<ArrayList<TLGen_MessagePeerReaction>> peerReactionMap = new LongSparseArray<>();
     private String offset;
     public boolean isLoading, isLoaded, canLoadMore = true;
     private boolean onlySeenNow;
@@ -64,7 +65,7 @@ public class ReactedUsersListView extends FrameLayout {
     private OnProfileSelectedListener onProfileSelectedLongListener;
     private OnCustomEmojiSelectedListener onCustomEmojiSelectedListener;
     ArrayList<ReactionsLayoutInBubble.VisibleReaction> customReactionsEmoji = new ArrayList<>();
-    ArrayList<TLRPC.InputStickerSet> customEmojiStickerSets = new ArrayList<>();
+    ArrayList<TLGen_InputStickerSet> customEmojiStickerSets = new ArrayList<>();
     MessageContainsEmojiButton messageContainsEmojiButton;
     Theme.ResourcesProvider resourcesProvider;
 
@@ -209,7 +210,7 @@ public class ReactedUsersListView extends FrameLayout {
                 TLObject user = p.user;
                 if (user != null && p.date > 0) {
                     for (int i = 0; i < userReactions.size(); ++i) {
-                        TLRPC.MessagePeerReaction react = userReactions.get(i);
+                        TLGen_MessagePeerReaction react = userReactions.get(i);
                         if (react != null && react.date <= 0 && MessageObject.getPeerId(react.peer_id) == p.dialogId) {
                             react.date = p.date;
                             react.dateIsSeen = true;
@@ -219,20 +220,20 @@ public class ReactedUsersListView extends FrameLayout {
                 }
             }
         }
-        List<TLRPC.TL_messagePeerReaction> nr = new ArrayList<>(users.size());
+        List<TLGen_MessagePeerReaction> nr = new ArrayList<>(users.size());
         for (ReactedHeaderView.UserSeen p : users) {
-            ArrayList<TLRPC.MessagePeerReaction> userReactions = peerReactionMap.get(p.dialogId);
+            ArrayList<TLGen_MessagePeerReaction> userReactions = peerReactionMap.get(p.dialogId);
             if (userReactions != null) {
                continue;
             }
-            TLRPC.TL_messagePeerReaction r = new TLRPC.TL_messagePeerReaction();
+            TLGen_MessagePeerReaction r = new TLGen_MessagePeerReaction_messagePeerReaction();
             r.reaction = null;
-            if (p.user instanceof TLRPC.User) {
-                r.peer_id = new TLRPC.TL_peerUser();
-                r.peer_id.user_id = ((TLRPC.User) p.user).id;
-            } else  if (p.user instanceof TLRPC.Chat) {
-                r.peer_id = new TLRPC.TL_peerChat();
-                r.peer_id.chat_id = ((TLRPC.Chat) p.user).id;
+            if (p.user instanceof TLGen_User) {
+                r.peer_id = new TLGen_Peer_peerUser();
+                r.peer_id.user_id = ((TLGen_User) p.user).id;
+            } else  if (p.user instanceof TLGen_Chat) {
+                r.peer_id = new TLGen_Peer_peerChat();
+                r.peer_id.chat_id = ((TLGen_Chat) p.user).id;
             }
             r.date = p.date;
             r.dateIsSeen = true;
@@ -265,20 +266,16 @@ public class ReactedUsersListView extends FrameLayout {
         isLoading = true;
 
         MessagesController ctrl = MessagesController.getInstance(currentAccount);
-        TLRPC.TL_messages_getMessageReactionsList getList = new TLRPC.TL_messages_getMessageReactionsList();
+        TLMethod_messages_getMessageReactionsList getList = new TLMethod_messages_getMessageReactionsList();
         getList.peer = ctrl.getInputPeer(message.getDialogId());
         getList.id = message.getId();
         getList.limit = getLoadCount();
         getList.reaction = filter;
         getList.offset = offset;
-        if (filter != null)
-            getList.flags |= 1;
-        if (offset != null)
-            getList.flags |= 2;
         ConnectionsManager.getInstance(currentAccount).sendRequest(getList, (response, error) -> {
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).doOnIdle(() -> {
-                if (response instanceof TLRPC.TL_messages_messageReactionsList) {
-                    TLRPC.TL_messages_messageReactionsList res = (TLRPC.TL_messages_messageReactionsList) response;
+                if (response instanceof TLGen_messages_MessageReactionsList) {
+                    TLGen_messages_MessageReactionsList res = (TLGen_messages_MessageReactionsList) response;
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
 
@@ -286,7 +283,7 @@ public class ReactedUsersListView extends FrameLayout {
                     for (int i = 0; i < res.reactions.size(); i++) {
                         userReactions.add(res.reactions.get(i));
                         long peerId = MessageObject.getPeerId(res.reactions.get(i).peer_id);
-                        ArrayList<TLRPC.MessagePeerReaction> currentUserReactions = peerReactionMap.get(peerId);
+                        ArrayList<TLGen_MessagePeerReaction> currentUserReactions = peerReactionMap.get(peerId);
                         if (currentUserReactions == null) {
                             currentUserReactions = new ArrayList<>();
                         }
@@ -349,10 +346,10 @@ public class ReactedUsersListView extends FrameLayout {
 
     private void updateCustomReactionsButton() {
         customEmojiStickerSets.clear();
-        ArrayList<TLRPC.InputStickerSet> sets = new ArrayList<>();
+        ArrayList<TLGen_InputStickerSet> sets = new ArrayList<>();
         HashSet<Long> setIds = new HashSet<>();
         for (int i = 0; i < customReactionsEmoji.size(); i++) {
-            TLRPC.InputStickerSet stickerSet = MessageObject.getInputStickerSet(AnimatedEmojiDrawable.findDocument(currentAccount, customReactionsEmoji.get(i).documentId));
+            TLGen_InputStickerSet stickerSet = MessageObject.getInputStickerSet(AnimatedEmojiDrawable.findDocument(currentAccount, customReactionsEmoji.get(i).documentId));
             if (stickerSet != null && !setIds.contains(stickerSet.id)) {
                 sets.add(stickerSet);
                 setIds.add(stickerSet.id);
@@ -410,11 +407,11 @@ public class ReactedUsersListView extends FrameLayout {
     }
 
     public interface OnProfileSelectedListener {
-        void onProfileSelected(ReactedUsersListView view, long userId, TLRPC.MessagePeerReaction messagePeerReaction);
+        void onProfileSelected(ReactedUsersListView view, long userId, TLGen_MessagePeerReaction messagePeerReaction);
     }
 
     public interface OnCustomEmojiSelectedListener {
-        void showCustomEmojiAlert(ReactedUsersListView reactedUsersListView, ArrayList<TLRPC.InputStickerSet> stickerSets);
+        void showCustomEmojiAlert(ReactedUsersListView reactedUsersListView, ArrayList<TLGen_InputStickerSet> stickerSets);
     }
 
     public void setPredictiveCount(int predictiveCount) {

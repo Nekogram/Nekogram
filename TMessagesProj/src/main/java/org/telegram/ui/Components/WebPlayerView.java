@@ -62,6 +62,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.FileNotFoundException;
 import java.io.InputStream;
@@ -273,7 +274,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return;
             }
             try {
-                new JSONObject(expr).toString();
+                SafeJson.parseObject(expr).toString();
                 return;
             } catch (Exception e) {
                 //ignore
@@ -893,7 +894,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject json = new JSONObject(playerCode);
+                JSONObject json = SafeJson.parseObject(playerCode);
                 JSONObject files = json.getJSONObject("request").getJSONObject("files");
                 if (files.has("hls")) {
                     JSONObject hls = files.getJSONObject("hls");
@@ -954,7 +955,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 Matcher filelist = aparatFileListPattern.matcher(playerCode);
                 if (filelist.find()) {
                     String jsonCode = filelist.group(1);
-                    JSONArray json = new JSONArray(jsonCode);
+                    JSONArray json = SafeJson.parseArray(jsonCode);
                     for (int a = 0; a < json.length(); a++) {
                         JSONArray array = json.getJSONArray(a);
                         if (array.length() == 0) {
@@ -1012,7 +1013,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 Matcher filelist = twitchClipFilePattern.matcher(playerCode);
                 if (filelist.find()) {
                     String jsonCode = filelist.group(1);
-                    JSONObject json = new JSONObject(jsonCode);
+                    JSONObject json = SafeJson.parseObject(jsonCode);
                     JSONArray array = json.getJSONArray("quality_options");
                     JSONObject obj = array.getJSONObject(0);
                     results[0] = obj.getString("source");
@@ -1065,10 +1066,10 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject obj = new JSONObject(streamCode);
+                JSONObject obj = SafeJson.parseObject(streamCode);
                 JSONObject stream = obj.getJSONObject("stream");
                 String accessTokenCode = downloadUrlContent(this, String.format(Locale.US, "https://api.twitch.tv/api/channels/%s/access_token", videoId), headers, false);
-                JSONObject accessToken = new JSONObject(accessTokenCode);
+                JSONObject accessToken = SafeJson.parseObject(accessTokenCode);
                 String sig = URLEncoder.encode(accessToken.getString("sig"), "UTF-8");
                 String token = URLEncoder.encode(accessToken.getString("token"), "UTF-8");
                 URLEncoder.encode("https://youtube.googleapis.com/v/" + videoId, "UTF-8");
@@ -1136,7 +1137,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject json = new JSONObject(playerCode).getJSONObject("file_versions").getJSONObject("mobile");
+                JSONObject json = SafeJson.parseObject(playerCode).getJSONObject("file_versions").getJSONObject("mobile");
                 String video = json.getString("video");
                 String audio = json.getJSONArray("audio").getString(0);
                 if (video != null && audio != null) {

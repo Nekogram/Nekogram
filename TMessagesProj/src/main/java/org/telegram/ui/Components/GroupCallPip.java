@@ -34,7 +34,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.voip.GroupCallPipContent;
 import org.telegram.ui.Components.voip.RtmpStreamPipContent;
 import org.telegram.ui.GroupCallActivity;
@@ -128,7 +128,7 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
                     VoIPService voIPService = VoIPService.getSharedInstance();
                     if (voIPService != null && voIPService.isMicMute()) {
                         ChatObject.Call call = voIPService.groupCall;
-                        TLRPC.GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
+                        TLGen_GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
                         if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(voIPService.getChat())) {
                             return;
                         }
@@ -695,7 +695,7 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
                 long selfId = voIPService.getSelfId();
                 for (int a = 0, N = call.sortedParticipants.size(), k = 0; k < 2; a++) {
                     if (a < N) {
-                        TLRPC.GroupCallParticipant participant = call.sortedParticipants.get(a);
+                        TLGen_GroupCallParticipant participant = call.sortedParticipants.get(a);
                         if (MessageObject.getPeerId(participant.peer) == selfId || (SystemClock.uptimeMillis() - participant.lastSpeakTime > 500)) {
                             continue;
                         }

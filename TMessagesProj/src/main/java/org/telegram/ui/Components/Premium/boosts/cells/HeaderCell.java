@@ -37,7 +37,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -142,7 +142,7 @@ public class HeaderCell extends FrameLayout {
         setWillNotDraw(false);
     }
 
-    public void setBoostViaGifsText(TLRPC.Chat currentChat) {
+    public void setBoostViaGifsText(TLGen_Chat currentChat) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             setOutlineProvider(new ViewOutlineProvider() {
                 @Override
@@ -182,7 +182,7 @@ public class HeaderCell extends FrameLayout {
         titleView.setText(LocaleController.formatString("BoostingGiftLink", R.string.BoostingGiftLink));
 
         CharSequence description = AndroidUtilities.replaceTags(LocaleController.getString(R.string.BoostingLinkAllowsToUser));
-        TLRPC.User toUser = MessagesController.getInstance(UserConfig.selectedAccount).getUser(toUserId);
+        TLGen_User toUser = MessagesController.getInstance(UserConfig.selectedAccount).getUser(toUserId);
 
         SpannableStringBuilder link = AndroidUtilities.replaceSingleTag(
                 "**" + UserObject.getUserName(toUser) + "**",

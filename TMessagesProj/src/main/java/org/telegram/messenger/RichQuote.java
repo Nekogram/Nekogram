@@ -7,6 +7,7 @@ import android.text.TextUtils;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.iv.RichTextStyle;
 
@@ -33,7 +34,7 @@ public class RichQuote {
 
     /* ---------- quotable nodes ---------- */
 
-    public static ArrayList<TL_iv.RichText> collectNodes(TL_iv.RichMessage message) {
+    public static ArrayList<TL_iv.RichText> collectNodes(TLGen_RichMessage message) {
         final ArrayList<TL_iv.RichText> out = new ArrayList<>();
         if (message != null) {
             collect(message.blocks, out);
@@ -75,26 +76,26 @@ public class RichQuote {
             add(block.text, out);
             add(((TL_iv.pageBlockPullquote) block).caption, out);
         } else if (block instanceof TL_iv.pageBlockList) {
-            for (TL_iv.PageListItem item : ((TL_iv.pageBlockList) block).items) {
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    add(((TL_iv.TL_pageListItemText) item).text, out);
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    collect(((TL_iv.TL_pageListItemBlocks) item).blocks, out);
+            for (TLGen_PageListItem item : ((TL_iv.pageBlockList) block).items) {
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    add(((TLGen_PageListItem_pageListItemText) item).text, out);
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    collect(((TLGen_PageListItem_pageListItemBlocks) item).blocks, out);
                 }
             }
         } else if (block instanceof TL_iv.pageBlockOrderedList) {
-            for (TL_iv.PageListOrderedItem item : ((TL_iv.pageBlockOrderedList) block).items) {
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    add(((TL_iv.TL_pageListOrderedItemText) item).text, out);
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    collect(((TL_iv.TL_pageListOrderedItemBlocks) item).blocks, out);
+            for (TLGen_PageListOrderedItem item : ((TL_iv.pageBlockOrderedList) block).items) {
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    add(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text, out);
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    collect(((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks, out);
                 }
             }
         } else if (block instanceof TL_iv.pageBlockTable) {
             final TL_iv.pageBlockTable table = (TL_iv.pageBlockTable) block;
             add(table.title, out);
-            for (TL_iv.pageTableRow row : table.rows) {
-                for (TL_iv.pageTableCell cell : row.cells) {
+            for (TLGen_PageTableRow row : table.rows) {
+                for (TLGen_PageTableCell cell : row.cells) {
                     add(cell.text, out);
                 }
             }
@@ -115,7 +116,7 @@ public class RichQuote {
         }
     }
 
-    private static void addCaption(TL_iv.PageCaption caption, ArrayList<TL_iv.RichText> out) {
+    private static void addCaption(TLGen_PageCaption caption, ArrayList<TL_iv.RichText> out) {
         if (caption == null) return;
         add(caption.text, out);
         add(caption.credit, out);
@@ -398,7 +399,7 @@ public class RichQuote {
     }
 
     /** whether the flat text of a quote is still in the message, see findQuote() */
-    public static boolean containsQuote(TL_iv.RichMessage message, String quote) {
+    public static boolean containsQuote(TLGen_RichMessage message, String quote) {
         if (message == null || TextUtils.isEmpty(quote)) {
             return false;
         }

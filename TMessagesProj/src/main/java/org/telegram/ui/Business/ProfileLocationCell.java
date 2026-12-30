@@ -25,7 +25,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.WebFile;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
@@ -104,7 +104,7 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
     }
 
     private boolean needDivider;
-    public void set(TLRPC.TL_businessLocation value, boolean divider) {
+    public void set(TLGen_BusinessLocation value, boolean divider) {
         if (value != null) {
             textView1.setText(value.address);
             if (value.geo_point != null) {
@@ -143,9 +143,9 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
     }
 
-    public static void openLocation(Activity activity, TLRPC.TL_businessLocation location) {
+    public static void openLocation(Activity activity, TLGen_BusinessLocation location) {
         if (activity == null || location == null) return;
-        if (location.geo_point != null && !(location.geo_point instanceof TLRPC.TL_geoPointEmpty)) {
+        if (location.geo_point != null && !(location.geo_point instanceof TLGen_GeoPoint_geoPointEmpty)) {
             try {
                 String uri = String.format(Locale.ENGLISH, "geo:%f,%f", location.geo_point.lat, location.geo_point._long);
                 if (!TextUtils.isEmpty(location.address)) {
@@ -171,10 +171,10 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             view.setId(item.id);
-            ((ProfileLocationCell) view).set((TLRPC.TL_businessLocation) item.object, divider);
+            ((ProfileLocationCell) view).set((TLGen_BusinessLocation) item.object, divider);
         }
 
-        public static UItem of(int id, TLRPC.TL_businessLocation value) {
+        public static UItem of(int id, TLGen_BusinessLocation value) {
             final UItem item = UItem.ofFactory(ProfileLocationCell.Factory.class);
             item.id = id;
             item.object = value;

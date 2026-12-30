@@ -9,7 +9,8 @@ import org.telegram.schemetests.tl.TlVersioned
  * Only ids unique on both sides are trusted: a constructor id met once among the tested
  * constructors and all methods, and once among tgnet classes. A type is then linked
  *  1. to the class of its only constructor, if that class can deserialize statically;
- *  2. to every class whose static `TLdeserialize` instantiates classes linked to this type.
+ *  2. to the enum that has the ids of its constructors;
+ *  3. to every class whose static `TLdeserialize` instantiates classes linked to this type.
  */
 internal class Linker(
     private val constructors: List<TlVersioned>,
@@ -26,6 +27,7 @@ internal class Linker(
     fun deserializersByType(): Map<String, List<TgnetClass>> {
         val links = LinkedHashSet<Pair<String, TgnetClass>>()
         linkSingleConstructorTypes(links)
+        linkEnums(links)
         linkByInstantiatedClasses(links)
         return links.groupBy({ it.first }, { it.second })
     }
@@ -36,6 +38,13 @@ internal class Linker(
             if (cls.hasStaticDeserializer) {
                 links += only.type to cls
             }
+        }
+    }
+
+    private fun linkEnums(links: MutableSet<Pair<String, TgnetClass>>) {
+        val typeById = constructors.associate { it.key.id to it.type }
+        for (cls in classes) {
+            cls.enumIds?.mapNotNull { typeById[it] }?.distinct()?.forEach { links += it to cls }
         }
     }
 

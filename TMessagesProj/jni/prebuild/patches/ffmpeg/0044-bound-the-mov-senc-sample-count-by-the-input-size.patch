@@ -1,0 +1,31 @@
+Subject: Bound the MOV senc sample count by the size of the input
+
+Not upstream as of master f2cd33c924. With a constant IV and no
+subsamples an entry of a senc atom takes no bytes, so the atom declared
+hundreds of millions of samples and mov_read_senc() allocated two
+gigabytes for every fragment of a file of a few hundred bytes. A sample
+takes at least a byte of the input, so a larger count is rejected.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 6087388..46976a6 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -8099,6 +8099,7 @@ static int mov_read_senc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     MOVStreamContext *sc;
+     int use_subsamples, ret;
+     unsigned int sample_count, i, alloc_size = 0;
++    int64_t size;
+ 
+     ret = get_current_encryption_info(c, &encryption_index, &sc);
+     if (ret != 1)
+@@ -8116,6 +8117,10 @@ static int mov_read_senc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     sample_count = avio_rb32(pb);
+     if (sample_count >= INT_MAX / sizeof(*encrypted_samples))
+         return AVERROR(ENOMEM);
++    // with a constant IV an entry takes no bytes of the atom
++    size = avio_size(c->fc->pb);
++    if (size > 0 && sample_count > size)
++        return AVERROR_INVALIDDATA;
+ 
+     for (i = 0; i < sample_count; i++) {
+         unsigned int min_samples = FFMIN(FFMAX(i + 1, 1024 * 1024), sample_count);

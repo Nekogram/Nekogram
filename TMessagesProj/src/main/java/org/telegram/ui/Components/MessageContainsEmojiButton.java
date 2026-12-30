@@ -29,6 +29,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -38,7 +39,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
 
     private int currentAccount;
     private Theme.ResourcesProvider resourcesProvider;
-    private TLRPC.InputStickerSet inputStickerSet;
+    private TLGen_InputStickerSet inputStickerSet;
 
     private Rect emojiDrawableBounds = new Rect();
     private AnimatedEmojiDrawable emojiDrawable;
@@ -91,7 +92,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         }
     }
 
-    public MessageContainsEmojiButton(int currentAccount, Context context, Theme.ResourcesProvider resourcesProvider, @NonNull ArrayList<TLRPC.InputStickerSet> inputStickerSets, int type) {
+    public MessageContainsEmojiButton(int currentAccount, Context context, Theme.ResourcesProvider resourcesProvider, @NonNull ArrayList<TLGen_InputStickerSet> inputStickerSets, int type) {
         super(context);
 
         this.currentAccount = currentAccount;

@@ -14,6 +14,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -130,7 +131,7 @@ public class AnimatedEmojiEffect {
             String emojicon = MessageObject.findAnimatedEmojiEmoticon(document, null);
             boolean imageSet = false;
             if (emojicon != null) {
-                TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(emojicon);
+                TLGen_AvailableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(emojicon);
                 if (reaction != null && reaction.around_animation != null) {
                     if (longAnimation) {
                         effectImageReceiver.setUniqKeyPrefix(currentIndex++ + " ");

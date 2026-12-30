@@ -34,9 +34,10 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.AlertDialogDecor;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -84,11 +85,11 @@ public class FactCheckController {
         currentAccount = account;
     }
 
-    private final LongSparseArray<TLRPC.TL_factCheck> localCache = new LongSparseArray<>();
-    private final LongSparseArray<HashMap<Key, Utilities.Callback<TLRPC.TL_factCheck>>> toload = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_FactCheck> localCache = new LongSparseArray<>();
+    private final LongSparseArray<HashMap<Key, Utilities.Callback<TLGen_FactCheck>>> toload = new LongSparseArray<>();
     private final ArrayList<Key> loading = new ArrayList<>();
 
-    public TLRPC.TL_factCheck getFactCheck(MessageObject messageObject) {
+    public TLGen_FactCheck getFactCheck(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return null;
         }
@@ -107,7 +108,7 @@ public class FactCheckController {
         if (key == null) return null;
         if (key.messageId < 0) return null;
 
-        TLRPC.TL_factCheck cached = localCache.get(key.hash);
+        TLGen_FactCheck cached = localCache.get(key.hash);
         if (cached != null) {
             return messageObject.messageOwner.factcheck = cached;
         }
@@ -116,7 +117,7 @@ public class FactCheckController {
             return messageObject.messageOwner.factcheck;
         }
 
-        HashMap<Key, Utilities.Callback<TLRPC.TL_factCheck>> msgs = toload.get(key.dialogId);
+        HashMap<Key, Utilities.Callback<TLGen_FactCheck>> msgs = toload.get(key.dialogId);
         if (msgs == null) {
             toload.put(key.dialogId, msgs = new HashMap<>());
         }
@@ -142,14 +143,14 @@ public class FactCheckController {
         for (int i = 0; i < this.toload.size(); ++i) {
             long dialogId = this.toload.keyAt(i);
 
-            HashMap<Key, Utilities.Callback<TLRPC.TL_factCheck>> msgs = this.toload.valueAt(i);
+            HashMap<Key, Utilities.Callback<TLGen_FactCheck>> msgs = this.toload.valueAt(i);
             this.toload.removeAt(i);
             i--;
 
             ArrayList<Key> keys = new ArrayList<>(msgs.keySet());
             loading.addAll(keys);
             getFromDatabase(keys, results -> {
-                TLRPC.TL_getFactCheck req = new TLRPC.TL_getFactCheck();
+                TLMethod_messages_getFactCheck req = new TLMethod_messages_getFactCheck();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
 
                 ArrayList<Key> reqKeys = new ArrayList<>();
@@ -157,13 +158,13 @@ public class FactCheckController {
                 int processed = 0;
                 for (int k = 0; k < results.size(); ++k) {
                     final Key key = keys.get(k);
-                    final TLRPC.TL_factCheck factCheck = results.get(k);
+                    final TLGen_FactCheck factCheck = results.get(k);
                     if (factCheck == null) {
                         reqKeys.add(key);
                         req.msg_id.add(key.messageId);
                     } else {
                         loading.remove(key);
-                        final Utilities.Callback<TLRPC.TL_factCheck> callback = msgs.get(key);
+                        final Utilities.Callback<TLGen_FactCheck> callback = msgs.get(key);
                         if (callback != null) {
                             callback.run(factCheck);
                             processed++;
@@ -176,20 +177,20 @@ public class FactCheckController {
 
                 if (!req.msg_id.isEmpty()) {
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                        ArrayList<TLRPC.TL_factCheck> factChecks = new ArrayList<>();
+                        ArrayList<TLGen_FactCheck> factChecks = new ArrayList<>();
                         if (res instanceof Vector) {
                             ArrayList<Object> objects = ((Vector) res).objects;
                             for (int k = 0; k < objects.size(); ++k) {
-                                if (objects.get(k) instanceof TLRPC.TL_factCheck) {
-                                    factChecks.add((TLRPC.TL_factCheck) objects.get(k));
+                                if (objects.get(k) instanceof TLGen_FactCheck) {
+                                    factChecks.add((TLGen_FactCheck) objects.get(k));
                                 }
                             }
                         }
 
-                        HashMap<Integer, TLRPC.TL_factCheck> map = new HashMap<>();
+                        HashMap<Integer, TLGen_FactCheck> map = new HashMap<>();
                         for (int k = 0; k < Math.min(req.msg_id.size(), factChecks.size()); ++k) {
                             final int messageId = req.msg_id.get(k);
-                            final TLRPC.TL_factCheck factCheck = factChecks.get(k);
+                            final TLGen_FactCheck factCheck = factChecks.get(k);
                             map.put(messageId, factCheck);
                         }
 
@@ -197,8 +198,8 @@ public class FactCheckController {
                         for (int k = 0; k < req.msg_id.size(); ++k) {
                             final Key key = reqKeys.get(k);
                             final int messageId = req.msg_id.get(k);
-                            final TLRPC.TL_factCheck factCheck = map.get(messageId);
-                            final Utilities.Callback<TLRPC.TL_factCheck> callback = msgs.get(key);
+                            final TLGen_FactCheck factCheck = map.get(messageId);
+                            final Utilities.Callback<TLGen_FactCheck> callback = msgs.get(key);
                             if (factCheck != null && !factCheck.need_check && callback != null) {
                                 callback.run(factCheck);
                                 processed2++;
@@ -240,7 +241,7 @@ public class FactCheckController {
         }
     }
 
-    private void getFromDatabase(ArrayList<Key> keys, Utilities.Callback<ArrayList<TLRPC.TL_factCheck>> whenGot) {
+    private void getFromDatabase(ArrayList<Key> keys, Utilities.Callback<ArrayList<TLGen_FactCheck>> whenGot) {
         if (whenGot == null) {
             return;
         }
@@ -250,7 +251,7 @@ public class FactCheckController {
         }
         final MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
         storage.getStorageQueue().postRunnable(() -> {
-            ArrayList<TLRPC.TL_factCheck> result = new ArrayList<>();
+            ArrayList<TLGen_FactCheck> result = new ArrayList<>();
             SQLiteCursor cursor = null;
             try {
                 SQLiteDatabase db = storage.getDatabase();
@@ -264,7 +265,7 @@ public class FactCheckController {
                 cursor = db.queryFinalized("SELECT data FROM fact_checks WHERE hash IN (" + TextUtils.join(", ", hashes) + ")");
                 while (cursor.next()) {
                     NativeByteBuffer data = cursor.byteBufferValue(0);
-                    TLRPC.TL_factCheck factCheck = TLRPC.TL_factCheck.TLdeserialize(data, data.readInt32(false), false);
+                    TLGen_FactCheck factCheck = TLGen_FactCheck.TLdeserialize(data, data.readInt32(false), false);
                     if (factCheck == null) {
                         continue;
                     }
@@ -299,7 +300,7 @@ public class FactCheckController {
         });
     }
 
-    private void saveToDatabase(TLRPC.TL_factCheck factCheck) {
+    private void saveToDatabase(TLGen_FactCheck factCheck) {
         if (factCheck == null) return;
         final MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
         storage.getStorageQueue().postRunnable(() -> {
@@ -461,7 +462,7 @@ public class FactCheckController {
         editText.setBackgroundDrawable(null);
         editText.setPadding(0, dp(6), 0, dp(6));
 
-        TLRPC.TL_factCheck factCheck = messageObject.getFactCheck();
+        TLGen_FactCheck factCheck = messageObject.getFactCheck();
         if (factCheck != null && factCheck.text != null) {
             CharSequence text = SpannableStringBuilder.valueOf(factCheck.text.text);
             MessageObject.addEntitiesToText(text, factCheck.text.entities, false, true, false, false);
@@ -554,18 +555,18 @@ public class FactCheckController {
     }
 
     public void applyFactCheck(MessageObject messageObject, TLRPC.TL_textWithEntities text, boolean created) {
-        TLObject req;
+        TLMethod<?> req;
 
         if (text == null || TextUtils.isEmpty(text.text)) {
             if (created) {
                 return;
             }
-            TLRPC.TL_deleteFactCheck r = new TLRPC.TL_deleteFactCheck();
+            TLMethod_messages_deleteFactCheck r = new TLMethod_messages_deleteFactCheck();
             r.peer = MessagesController.getInstance(currentAccount).getInputPeer(messageObject.getDialogId());
             r.msg_id = messageObject.getId();
             req = r;
         } else {
-            TLRPC.TL_editFactCheck r = new TLRPC.TL_editFactCheck();
+            TLMethod_messages_editFactCheck r = new TLMethod_messages_editFactCheck();
             r.peer = MessagesController.getInstance(currentAccount).getInputPeer(messageObject.getDialogId());
             r.msg_id = messageObject.getId();
             r.text = text;
@@ -576,9 +577,9 @@ public class FactCheckController {
         final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(320);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.Updates) {
+            if (res instanceof TLGen_Updates) {
                 Utilities.stageQueue.postRunnable(() -> {
-                    MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                    MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                 });
 
                 BaseFragment fragment = LaunchActivity.getSafeLastFragment();

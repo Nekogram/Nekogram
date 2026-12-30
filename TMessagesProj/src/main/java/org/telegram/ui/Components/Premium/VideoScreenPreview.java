@@ -5,8 +5,10 @@ import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
@@ -14,7 +16,6 @@ import android.os.Build;
 import android.view.TextureView;
 import android.widget.FrameLayout;
 
-import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.drawable.RoundedBitmapDrawable;
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
@@ -43,9 +44,24 @@ import java.net.URLEncoder;
 
 public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, NotificationCenter.NotificationCenterDelegate {
 
+    // Sizes of the device bezel in the design, for a screen that is BEZEL_SCREEN_WIDTH wide.
+    // Every outline has its own smoothing: an outline offset by the border is less smooth than the screen itself.
+    private static final float BEZEL_SCREEN_WIDTH = 780f;
+    private static final float BEZEL_SCREEN_RADIUS = 110f;
+    private static final float BEZEL_SCREEN_SMOOTHING = 0.6f;
+    private static final float BEZEL_INNER_BORDER = 18f;
+    private static final float BEZEL_INNER_SMOOTHING = 0.56f;
+    private static final float BEZEL_OUTER_BORDER = 14f;
+    private static final float BEZEL_OUTER_SMOOTHING = 0.54f;
+    private static final float SCREEN_ASPECT_RATIO = 780f / 1170f;
+
     private final SvgHelper.SvgDrawable svgIcon;
-    Paint phoneFrame1 = new Paint(Paint.ANTI_ALIAS_FLAG);
-    Paint phoneFrame2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bezelInnerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bezelOuterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path bezelInnerPath = new Path();
+    private final Path bezelOuterPath = new Path();
+    private final Path screenPath = new Path();
+    private final RectF screenRect = new RectF();
 
     boolean fromTop = false;
     File file;
@@ -74,10 +90,10 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
                     retriever.release();
                     aspectRatio = width / (float) height;
                 } catch (Exception e) {
-                    aspectRatio = 0.671f;
+                    aspectRatio = SCREEN_ASPECT_RATIO;
                 }
             } else {
-                aspectRatio = 0.671f;
+                aspectRatio = SCREEN_ASPECT_RATIO;
             }
 
             if (allowPlay) {
@@ -118,8 +134,8 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
         this.type = type;
         this.svgIcon = svgDrawable;
 
-        phoneFrame1.setColor(Color.BLACK);
-        phoneFrame2.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_premiumGradient2, resourcesProvider), Color.BLACK, 0.5f));
+        bezelInnerPaint.setColor(Color.BLACK);
+        bezelOuterPaint.setColor(0x80000000);
         imageReceiver.setLayerNum(Integer.MAX_VALUE);
         setVideo();
 
@@ -197,14 +213,8 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                clipPath.reset();
-                if (fromTop) {
-                    AndroidUtilities.rectTmp.set(0, -roundRadius, getMeasuredWidth(), getMeasuredHeight());
-                } else {
-                    AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth(), (int) (getMeasuredHeight() + roundRadius));
-                }
-                float rad = roundRadius - AndroidUtilities.dp(3);
-                clipPath.addRoundRect(AndroidUtilities.rectTmp, rad, rad, Path.Direction.CW);
+                AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
+                buildOutline(clipPath, AndroidUtilities.rectTmp, roundRadius, BEZEL_SCREEN_SMOOTHING, fromTop);
             }
 
             @Override
@@ -275,30 +285,79 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
         }
     }
 
+    private void updateBezel(int width, int height) {
+        final int screenHeight = (int) (Math.min(width, height) * 0.9f);
+        final int screenWidth = Math.round(screenHeight * SCREEN_ASPECT_RATIO);
+        final int left = (width - screenWidth) / 2;
+        final int top = fromTop ? 0 : height - screenHeight;
+        screenRect.set(left, top, left + screenWidth, top + screenHeight);
+
+        final float scale = screenWidth / BEZEL_SCREEN_WIDTH;
+        roundRadius = BEZEL_SCREEN_RADIUS * scale;
+        buildOutline(screenPath, screenRect, roundRadius, BEZEL_SCREEN_SMOOTHING, fromTop);
+
+        final float inner = BEZEL_INNER_BORDER * scale;
+        AndroidUtilities.rectTmp.set(screenRect);
+        AndroidUtilities.rectTmp.inset(-inner, -inner);
+        buildOutline(bezelInnerPath, AndroidUtilities.rectTmp, roundRadius + inner, BEZEL_INNER_SMOOTHING, fromTop);
+
+        final float outer = inner + BEZEL_OUTER_BORDER * scale;
+        AndroidUtilities.rectTmp.set(screenRect);
+        AndroidUtilities.rectTmp.inset(-outer, -outer);
+        buildOutline(bezelOuterPath, AndroidUtilities.rectTmp, roundRadius + outer, BEZEL_OUTER_SMOOTHING, fromTop);
+    }
+
+    /**
+     * A rectangle with two smoothed corners, the same curve as "corner smoothing" in Figma: an arc of the given radius
+     * in the middle and a cubic on each side of it. The corners are at the bottom if roundBottom is set, else at the top.
+     */
+    private static void buildOutline(Path path, RectF rect, float radius, float smoothing, boolean roundBottom) {
+        final float beta = 45f * smoothing;
+        final float sweep = 90f * (1f - smoothing);
+        final double betaRad = Math.toRadians(beta);
+        final float length = radius * (1f + smoothing);
+        final float arc = (float) (Math.sin(Math.toRadians(sweep / 2f)) * radius * Math.sqrt(2));
+        final float c = (float) (radius * Math.tan(betaRad / 2) * Math.cos(betaRad));
+        final float d = (float) (c * Math.tan(betaRad));
+        final float b = (length - arc - c - d) / 3f;
+        final float p1 = length - 2f * b;
+        final float p2 = p1 - b;
+        final float p3 = p2 - c;
+
+        final float l = rect.left, r = rect.right, t = rect.top;
+        path.rewind();
+        path.moveTo(l, rect.bottom);
+        path.lineTo(l, t + length);
+        path.cubicTo(l, t + p1, l, t + p2, l + d, t + p3);
+        path.arcTo(new RectF(l, t, l + 2f * radius, t + 2f * radius), 180f + beta, sweep);
+        path.cubicTo(l + p2, t, l + p1, t, l + length, t);
+        path.lineTo(r - length, t);
+        path.cubicTo(r - p1, t, r - p2, t, r - p3, t + d);
+        path.arcTo(new RectF(r - 2f * radius, t, r, t + 2f * radius), 270f + beta, sweep);
+        path.cubicTo(r, t + p2, r, t + p1, r, t + length);
+        path.lineTo(r, rect.bottom);
+        path.close();
+        if (roundBottom) {
+            final Matrix matrix = new Matrix();
+            matrix.setScale(1f, -1f, 0f, rect.centerY());
+            path.transform(matrix);
+        }
+    }
+
     int size;
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int measuredWidth = MeasureSpec.getSize(widthMeasureSpec);
         int measuredHeight = MeasureSpec.getSize(heightMeasureSpec);
-        int size = (int) (Math.min(measuredHeight, measuredWidth) * 0.9f);
-        float h = size;
-        float w = size * 0.671f;
-
-        float horizontalPadding = (measuredWidth - w) / 2f;
-        roundRadius = size * 0.0671f;
+        updateBezel(measuredWidth, measuredHeight);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             aspectRatioFrameLayout.invalidateOutline();
         }
-        if (fromTop) {
-            AndroidUtilities.rectTmp.set(horizontalPadding, 0, measuredWidth - horizontalPadding, h);
-        } else {
-            AndroidUtilities.rectTmp.set(horizontalPadding, measuredHeight - h, measuredWidth - horizontalPadding, measuredHeight);
-        }
-        aspectRatioFrameLayout.getLayoutParams().width = (int) AndroidUtilities.rectTmp.width();
-        aspectRatioFrameLayout.getLayoutParams().height = (int) AndroidUtilities.rectTmp.height();
-        ((MarginLayoutParams) aspectRatioFrameLayout.getLayoutParams()).leftMargin = (int) AndroidUtilities.rectTmp.left;
-        ((MarginLayoutParams) aspectRatioFrameLayout.getLayoutParams()).topMargin = (int) AndroidUtilities.rectTmp.top;
+        aspectRatioFrameLayout.getLayoutParams().width = (int) screenRect.width();
+        aspectRatioFrameLayout.getLayoutParams().height = (int) screenRect.height();
+        ((MarginLayoutParams) aspectRatioFrameLayout.getLayoutParams()).leftMargin = (int) screenRect.left;
+        ((MarginLayoutParams) aspectRatioFrameLayout.getLayoutParams()).topMargin = (int) screenRect.top;
 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 //        super.onMeasure(
@@ -312,15 +371,11 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
         super.onLayout(changed, left, top, right, bottom);
         int sizeInternal = getMeasuredWidth() << 16 + getMeasuredHeight();
 
-        int size = (int) (Math.min(getMeasuredWidth(), getMeasuredHeight()) * 0.9f);
-        float h = size;
-        float w = size * 0.671f;
-        float horizontalPadding = (getMeasuredWidth() - w) / 2f;
-
+        AndroidUtilities.rectTmp.set(screenRect);
         if (fromTop) {
-            AndroidUtilities.rectTmp.set(horizontalPadding, -roundRadius, getMeasuredWidth() - horizontalPadding, h);
+            AndroidUtilities.rectTmp.top -= roundRadius;
         } else {
-            AndroidUtilities.rectTmp.set(horizontalPadding, getMeasuredHeight() - h, getMeasuredWidth() - horizontalPadding, getMeasuredHeight() + roundRadius);
+            AndroidUtilities.rectTmp.bottom += roundRadius;
         }
 
         if (this.size != sizeInternal) {
@@ -406,29 +461,9 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
             canvas.restore();
             invalidate();
         }
-        int size = (int) (Math.min(getMeasuredWidth(), getMeasuredHeight()) * 0.9f);
-        float h = size;
-        float w = size * 0.671f;
-        float horizontalPadding = (getMeasuredWidth() - w) / 2f;
-        roundRadius = size * 0.0671f;
-        if (fromTop) {
-            AndroidUtilities.rectTmp.set(horizontalPadding, -roundRadius, getMeasuredWidth() - horizontalPadding, h);
-        } else {
-            AndroidUtilities.rectTmp.set(horizontalPadding, getMeasuredHeight() - h, getMeasuredWidth() - horizontalPadding, getMeasuredHeight() + roundRadius);
-        }
-        AndroidUtilities.rectTmp.inset(-AndroidUtilities.dp(3), -AndroidUtilities.dp(3));
-        AndroidUtilities.rectTmp.inset(-AndroidUtilities.dp(3), -AndroidUtilities.dp(3));
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius + AndroidUtilities.dp(3), roundRadius + AndroidUtilities.dp(3), phoneFrame2);
-        AndroidUtilities.rectTmp.inset(AndroidUtilities.dp(3), AndroidUtilities.dp(3));
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius, roundRadius, phoneFrame1);
+        canvas.drawPath(bezelOuterPath, bezelOuterPaint);
+        canvas.drawPath(bezelInnerPath, bezelInnerPaint);
 
-        if (fromTop) {
-            AndroidUtilities.rectTmp.set(horizontalPadding, 0, getMeasuredWidth() - horizontalPadding, h);
-        } else {
-            AndroidUtilities.rectTmp.set(horizontalPadding, getMeasuredHeight() - h, getMeasuredWidth() - horizontalPadding, getMeasuredHeight());
-        }
-
-        roundRadius -= AndroidUtilities.dp(3);
         if (roundedBitmapDrawable != null) {
             roundedBitmapDrawable.setCornerRadius(roundRadius);
         }
@@ -441,15 +476,13 @@ public class VideoScreenPreview extends FrameLayout implements PagerHeaderView, 
             imageReceiver.setRoundRadius((int) roundRadius, (int) roundRadius, 0, 0);
         }
         if (!firstFrameRendered) {
-            imageReceiver.setImageCoords(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top, AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height());
+            canvas.save();
+            canvas.clipPath(screenPath);
+            imageReceiver.setImageCoords(screenRect.left, screenRect.top, screenRect.width(), screenRect.height());
             imageReceiver.draw(canvas);
+            canvas.restore();
         }
         super.dispatchDraw(canvas);
-
-        if (!fromTop) {
-            canvas.drawCircle(imageReceiver.getCenterX(), imageReceiver.getImageY() + AndroidUtilities.dp(12), AndroidUtilities.dp(6), phoneFrame1);
-        }
-
     }
 
     @Override

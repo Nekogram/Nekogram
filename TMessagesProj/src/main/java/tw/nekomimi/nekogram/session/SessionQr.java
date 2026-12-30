@@ -10,8 +10,10 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.TLGen_InputUser_inputUserSelf;
+import org.telegram.tlgen.TLGen_auth_Authorization;
+import org.telegram.tlgen.TLGen_auth_Authorization_authorization;
+import org.telegram.tlgen.TLMethod_users_getUsers;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
@@ -106,7 +108,7 @@ public class SessionQr {
         }
     }
 
-    public static void importSession(Context context, int currentAccount, Session session, BiConsumer<TLRPC.auth_Authorization, String> done) {
+    public static void importSession(Context context, int currentAccount, Session session, BiConsumer<TLGen_auth_Authorization, String> done) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             var userConfig = UserConfig.getInstance(a);
             if (!userConfig.isClientActivated()) {
@@ -131,28 +133,26 @@ public class SessionQr {
         });
     }
 
-    private static void importAuthKey(int currentAccount, boolean testBackend, int dcId, byte[] authKey, BiConsumer<TLRPC.auth_Authorization, String> done) {
+    private static void importAuthKey(int currentAccount, boolean testBackend, int dcId, byte[] authKey, BiConsumer<TLGen_auth_Authorization, String> done) {
         var currentTestBackend = ConnectionsManager.getInstance(currentAccount).isTestBackend();
         if (currentTestBackend != testBackend) {
             ConnectionsManager.getInstance(currentAccount).switchBackend(false);
         }
         ConnectionsManager.getInstance(currentAccount).cleanup(false);
         ConnectionsManager.getInstance(currentAccount).importAuthKey(dcId, authKey);
-        var req = new TLRPC.TL_users_getUsers();
-        req.id.add(new TLRPC.TL_inputUserSelf());
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        var req = new TLMethod_users_getUsers();
+        req.id.add(new TLGen_InputUser_inputUserSelf());
+        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
             if (error != null) {
                 done.accept(null, error.text);
                 return;
             }
-            //noinspection unchecked
-            var res = (Vector<TLRPC.User>) response;
             var user = res.objects.get(0);
 
-            var fakeAuthorization = new TLRPC.TL_auth_authorization();
+            var fakeAuthorization = new TLGen_auth_Authorization_authorization();
             fakeAuthorization.user = user;
 
             done.accept(fakeAuthorization, null);
-        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
     }
 }

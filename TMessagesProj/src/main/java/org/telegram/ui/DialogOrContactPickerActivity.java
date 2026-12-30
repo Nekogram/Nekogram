@@ -29,7 +29,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -99,7 +99,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
             if (!DialogObject.isUserDialog(did)) {
                 return true;
             }
-            TLRPC.User user = getMessagesController().getUser(did);
+            TLGen_User user = getMessagesController().getUser(did);
             showBlockAlert(user);
             return true;
         });
@@ -623,7 +623,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         fragmentView.invalidate();
     }
 
-    private void showBlockAlert(TLRPC.User user) {
+    private void showBlockAlert(TLGen_User user) {
         if (user == null) {
             return;
         }

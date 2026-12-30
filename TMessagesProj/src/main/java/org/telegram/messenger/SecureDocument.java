@@ -1,19 +1,19 @@
 package org.telegram.messenger;
 
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class SecureDocument extends TLObject {
 
     public SecureDocumentKey secureDocumentKey;
-    public TLRPC.TL_secureFile secureFile;
+    public TLGen_SecureFile_secureFile secureFile;
     public String path;
-    public TLRPC.TL_inputFile inputFile;
+    public TLGen_InputFile_inputFile inputFile;
     public byte[] fileSecret;
     public byte[] fileHash;
     public int type;
 
-    public SecureDocument(SecureDocumentKey key, TLRPC.TL_secureFile file, String p, byte[] fh, byte[] secret) {
+    public SecureDocument(SecureDocumentKey key, TLGen_SecureFile_secureFile file, String p, byte[] fh, byte[] secret) {
         secureDocumentKey = key;
         secureFile = file;
         path = p;

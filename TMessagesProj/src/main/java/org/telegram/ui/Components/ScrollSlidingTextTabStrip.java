@@ -19,10 +19,11 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.os.SystemClock;
 import android.text.Layout;
 import android.util.Log;
@@ -656,12 +657,12 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             TextView tab = (TextView) tabsContainer.getChildAt(a);
             tab.setTextColor(processColor(Theme.getColor(currentPosition == a ? activeTextColorKey : unactiveTextColorKey, resourcesProvider)));
 //            tab.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f), 3));
-            tab.setBackground(
-                new InsetDrawable(
-                    Theme.createSelectorDrawable(Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f), Theme.RIPPLE_MASK_ROUNDRECT_6DP, dp(14)),
-                    dp(4), dp(4), dp(4), dp(4)
-                )
-            );
+            tab.setBackground(new TabBackground(
+                Theme.createSelectorDrawable(Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f), Theme.RIPPLE_MASK_ROUNDRECT_6DP, dp(14))
+            ));
+            if (compactPills) {
+                tab.setPadding(dp(16), 0, dp(16), 0);
+            }
         }
 //        selectorDrawable.setColor(processColor(Theme.getColor(tabLineColorKey, resourcesProvider)));
         selectorDrawable.setColor(Theme.multAlpha(processColor(Theme.getColor(activeTextColorKey, resourcesProvider)), .15f));
@@ -671,6 +672,60 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         }
         invalidate();
     }
+    /** Height of the selected-tab pill in compact mode. */
+    private static final int PILL_HEIGHT_DP = 28;
+
+    private boolean compactPills;
+
+    /**
+     * For strips without a glass background: draws the selector and tab ripple as a centered
+     * 28dp pill and keeps the tabs' 16dp horizontal padding. Off by default; other strips keep
+     * the 4dp-inset look the glass strips are designed for.
+     */
+    public void setCompactPills(boolean compact) {
+        if (compactPills == compact) return;
+        compactPills = compact;
+        updateColors();
+        requestLayout();
+    }
+
+    /** Vertical inset of the selector and tab ripple inside a tab of the given height. */
+    private int getPillInset(int height) {
+        if (!compactPills || backgroundDrawable != null) {
+            return dp(4);
+        }
+        return Math.max(dp(4), (height - dp(PILL_HEIGHT_DP)) / 2);
+    }
+
+    /**
+     * Tab ripple drawn in the same pill as the selector. Outside compact mode it reports 4dp
+     * padding like the InsetDrawable it replaces, which sets the tabs' padding as before; in
+     * compact mode it reports none, so the tabs keep their own horizontal padding.
+     */
+    private class TabBackground extends DrawableWrapper {
+        TabBackground(Drawable drawable) {
+            super(drawable);
+        }
+
+        @Override
+        protected void onBoundsChange(Rect bounds) {
+            final Drawable drawable = getDrawable();
+            if (drawable == null) return;
+            final int vertical = getPillInset(bounds.height());
+            drawable.setBounds(bounds.left + dp(4), bounds.top + vertical, bounds.right - dp(4), bounds.bottom - vertical);
+        }
+
+        @Override
+        public boolean getPadding(Rect padding) {
+            if (compactPills) {
+                padding.set(0, 0, 0, 0);
+                return false;
+            }
+            padding.set(dp(4), dp(4), dp(4), dp(4));
+            return true;
+        }
+    }
+
     @Override
     public void addColorKeys(HashSet<Integer> colors) {
         colors.add(activeTextColorKey);
@@ -764,11 +819,12 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
 //                (int) r,
 //                height
 //            );
+            final int vertical = getPillInset(height - getPaddingTop() - getPaddingBottom());
             selectorDrawable.setBounds(
                 getPaddingLeft() + (int) l + dp(4),
-                getPaddingTop() + dp(4),
+                getPaddingTop() + vertical,
                 getPaddingLeft() + (int) r - dp(4),
-                height - getPaddingBottom() - dp(4)
+                height - getPaddingBottom() - vertical
             );
             selectorDrawable.draw(canvas);
             selectorDrawable.setAlpha(wasAlpha);

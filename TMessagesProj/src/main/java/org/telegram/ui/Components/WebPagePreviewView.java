@@ -17,6 +17,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -56,7 +57,7 @@ public class WebPagePreviewView extends FrameLayout {
         canvas.restore();
     }
 
-    public void setWebPage(TLRPC.WebPage webPage) {
+    public void setWebPage(TLGen_WebPage webPage) {
         removeAllViews();
 
         final boolean hasThumb = webPage.photo != null;
@@ -117,7 +118,7 @@ public class WebPagePreviewView extends FrameLayout {
         setPadding(dp(10), dp(2), dp(7), dp(6));
     }
 
-    public static boolean hasPreview(TLRPC.WebPage webPage) {
+    public static boolean hasPreview(TLGen_WebPage webPage) {
         return webPage != null && (webPage.site_name != null || webPage.title != null || webPage.description != null || webPage.photo != null || webPage.document != null);
     }
 }

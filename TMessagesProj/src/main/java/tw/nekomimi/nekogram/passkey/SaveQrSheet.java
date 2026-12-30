@@ -45,7 +45,7 @@ import org.telegram.messenger.TelegramQRCodeWriter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_User;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.EditTextCell;
@@ -331,7 +331,7 @@ public class SaveQrSheet extends BottomSheet {
         canvas.drawRect(x, y, x + width, y + height, bitmapPaint);
     }
 
-    private void drawFallbackAvatar(Canvas canvas, float x, float y, int size, TLRPC.User user) {
+    private void drawFallbackAvatar(Canvas canvas, float x, float y, int size, TLGen_User user) {
         var avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(user);
         avatarDrawable.setTextSize(Math.round(size * 0.55f));
@@ -340,7 +340,7 @@ public class SaveQrSheet extends BottomSheet {
     }
 
     @Nullable
-    private Bitmap getAvatarBitmap(TLRPC.User user, int size) {
+    private Bitmap getAvatarBitmap(TLGen_User user, int size) {
         if (user.photo == null || user.photo.photo_small == null) {
             return null;
         }

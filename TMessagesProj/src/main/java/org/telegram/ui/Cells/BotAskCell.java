@@ -12,21 +12,22 @@ import androidx.annotation.NonNull;
 
 
 
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.TopicSeparator;
 
 @SuppressLint("ViewConstructor")
 public class BotAskCell extends View {
-    private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
     private final BotAskCellDrawable drawable;
     private final TopicSeparator askBotForumSeparator;
 
     public BotAskCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         super(context);
-        this.resourcesProvider = resourcesProvider;
-        drawable = new BotAskCellDrawable(context, currentAccount, resourcesProvider);
-        askBotForumSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, true);
+        serviceFill = new ServiceFill(resourcesProvider);
+        drawable = new BotAskCellDrawable(context, currentAccount, resourcesProvider, serviceFill);
+        askBotForumSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, serviceFill, true);
         askBotForumSeparator.setText("");
     }
 
@@ -53,7 +54,7 @@ public class BotAskCell extends View {
         final int bx = (getMeasuredWidth() - drawable.getBubbleWidth() + sideMenuWidth) / 2;
         final int by = dp(34);
 
-        applyServiceShaderMatrix(getMeasuredWidth(), sideMenuWidth / 2f);
+        setServicePosition(getMeasuredWidth(), sideMenuWidth / 2f);
         askBotForumSeparator.draw(canvas, getWidth(), sideMenuWidth, 0, 1.0f, 1f, false);
         drawable.setBounds(bx, by, bx + drawable.getBubbleWidth(), by + drawable.getBubbleHeight());
         drawable.draw(canvas);
@@ -68,11 +69,7 @@ public class BotAskCell extends View {
         viewTop = visibleTop;
     }
 
-    private void applyServiceShaderMatrix(int measuredWidth, float x) {
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-        } else {
-            Theme.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-        }
+    private void setServicePosition(int measuredWidth, float x) {
+        serviceFill.setPosition(measuredWidth, backgroundHeight, x, viewTop);
     }
 }

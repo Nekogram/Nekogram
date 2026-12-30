@@ -1,0 +1,25 @@
+Subject: Ignore MOV sample descriptions among HEIF item properties
+
+Not upstream as of master bb656ea1c5. Since 053454894b (n8.1.4, a6e9b539f7
+on master) mov_read_stsd() takes the stream of the item whose properties are
+read, while ff_mov_read_stsd_entries() still fills the last stream, so an
+stsd property of one item wrote its entries past the extradata arrays that
+a smaller stsd had sized for another stream.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index b8beeee..f3ce637 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -3483,6 +3483,12 @@ static int mov_read_stsd(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     MOVStreamContext *sc;
+     int ret, entries;
+ 
++    /* ff_mov_read_stsd_entries() fills the last stream, not the item's one. */
++    if (c->cur_item_id != -1) {
++        av_log(c->fc, AV_LOG_WARNING, "Ignoring stsd in an item property\n");
++        return 0;
++    }
++
+     st = get_curr_st(c);
+     if (!st)
+         return 0;

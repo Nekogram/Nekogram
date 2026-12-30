@@ -20,6 +20,7 @@ import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -82,13 +83,13 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     private int mode = QrShareView.FEE_PAID;
     /** The free mode of the last time is restored once, when the fee is first known (the settings may come later). */
     private boolean freeModeRestored;
-    private @Nullable TLRPC.TL_exportedNoPaidMessagesToken token;
+    private @Nullable TLGen_ExportedNoPaidMessagesToken token;
     private long tokenTime;
     private int tokenRequestId;
-    private @Nullable TLRPC.TL_exportedContactToken contactToken;
+    private @Nullable TLGen_ExportedContactToken contactToken;
     private long contactTokenRequestTime;
 
-    private @Nullable TLRPC.ShareTheme pendingTheme;
+    private @Nullable TLGen_ShareTheme pendingTheme;
     private int themeRequestId;
     private boolean themeChangedByUser;
     /** A colour chosen before the palette with the server ids has come: saved once it does. */
@@ -106,7 +107,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         final MessagesController controller = MessagesController.getInstance(account);
         final String prefix = "https://" + controller.linkPrefix + "/";
         if (userId == 0 && chatId != 0) {
-            final TLRPC.Chat chat = controller.getChat(chatId);
+            final TLGen_Chat chat = controller.getChat(chatId);
             final String username = ChatObject.getPublicUsername(chat);
             if (username != null) {
                 // the server sets the theme of a public chat only (PEER_PUBLIC_REQUIRED)
@@ -115,7 +116,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             return new Link(prefix, chat != null ? chat.title : "", false, false, false, -chatId, false);
         }
         final boolean self = userId == UserConfig.getInstance(account).getClientUserId();
-        final TLRPC.User user = controller.getUser(userId);
+        final TLGen_User user = controller.getUser(userId);
         final String username = user != null ? UserObject.getPublicUsername(user) : null;
         if (username != null) {
             return new Link(prefix + username, username, true, false, self, userId, self);
@@ -127,7 +128,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             final String phone = user.phone.startsWith("+") ? user.phone : "+" + user.phone;
             return new Link(prefix + phone, phone, false, false, true, userId, true);
         }
-        final TLRPC.TL_exportedContactToken cached = controller.getCachedContactToken();
+        final TLGen_ExportedContactToken cached = controller.getCachedContactToken();
         // until a token comes, there is no code
         return new Link(cached != null ? cached.url : null, user != null ? UserObject.getUserName(user) : "", false, true, true, userId, true);
     }
@@ -142,7 +143,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         view.setTimerOnly(link.contactToken);
         view.setTemporaryLink(link.contactToken);
         final LocalTheme local = localThemes(account).get(link.peerId);
-        final TLRPC.ShareTheme cached = local != null ? local.theme : memoryFullTheme();
+        final TLGen_ShareTheme cached = local != null ? local.theme : memoryFullTheme();
         if (cached != null) {
             view.setInstantTheme(true);
             applyTheme(cached);
@@ -194,10 +195,10 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             updateFee();
         } else if (id == NotificationCenter.userInfoDidLoad) {
             if ((Long) args[0] == link.peerId) {
-                onFullTheme(((TLRPC.UserFull) args[1]).share_theme);
+                onFullTheme(((TLGen_UserFull) args[1]).share_theme);
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            final TLRPC.ChatFull full = (TLRPC.ChatFull) args[0];
+            final TLGen_ChatFull full = (TLGen_ChatFull) args[0];
             if (full != null && -full.id == link.peerId) {
                 onFullTheme(full.share_theme);
             }
@@ -231,7 +232,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     }
 
     private long getPaidMessagesStars() {
-        final TLRPC.GlobalPrivacySettings settings = ContactsController.getInstance(account).getGlobalPrivacySettings();
+        final TLGen_GlobalPrivacySettings settings = ContactsController.getInstance(account).getGlobalPrivacySettings();
         if (settings == null) {
             ContactsController.getInstance(account).loadGlobalPrivacySetting();
             return 0;
@@ -293,7 +294,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             return;
         }
         if (mode == QrShareView.FEE_PERMANENT) {
-            final TLRPC.TL_exportedNoPaidMessagesToken cached = getCachedPermanentToken();
+            final TLGen_ExportedNoPaidMessagesToken cached = getCachedPermanentToken();
             if (cached != null) {
                 token = cached;
                 view.setFreeLink(getFreeLink(cached));
@@ -316,7 +317,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     }
 
     /** A temporary code has an expiry (its flag differs between the constructors, the value does not). */
-    private static boolean isTemporary(@Nullable TLRPC.TL_exportedNoPaidMessagesToken token) {
+    private static boolean isTemporary(@Nullable TLGen_ExportedNoPaidMessagesToken token) {
         return token != null && token.expires != 0;
     }
 
@@ -325,7 +326,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         if (tokenRequestId != 0) {
             ConnectionsManager.getInstance(account).cancelRequest(tokenRequestId, true);
         }
-        final TLRPC.TL_contacts_exportNoPaidMessagesToken req = new TLRPC.TL_contacts_exportNoPaidMessagesToken();
+        final TLMethod_contacts_exportNoPaidMessagesToken req = new TLMethod_contacts_exportNoPaidMessagesToken();
         req.revoke = revoke;
         req.temporary = temporary;
         final int[] requestId = new int[1];
@@ -361,12 +362,12 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     }
 
     @Nullable
-    private TLRPC.TL_exportedNoPaidMessagesToken getCachedPermanentToken() {
+    private TLGen_ExportedNoPaidMessagesToken getCachedPermanentToken() {
         final String cachedToken = getPrefs().getString(PREF_NO_PAID_TOKEN, null);
         if (TextUtils.isEmpty(cachedToken)) {
             return null;
         }
-        final TLRPC.TL_exportedNoPaidMessagesToken cached = new TLRPC.TL_exportedNoPaidMessagesToken();
+        final TLGen_ExportedNoPaidMessagesToken cached = new TLGen_ExportedNoPaidMessagesToken_exportedNoPaidMessagesToken();
         cached.token = cachedToken;
         cached.url = getPrefs().getString(PREF_NO_PAID_URL, null);
         return cached;
@@ -374,7 +375,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
 
     /** The server's link of the code; a permanent token cached by an older version may have none: built then. */
     @Nullable
-    private String getFreeLink(TLRPC.TL_exportedNoPaidMessagesToken token) {
+    private String getFreeLink(TLGen_ExportedNoPaidMessagesToken token) {
         if (!TextUtils.isEmpty(token.url) || link.url == null || link.contactToken) {
             return TextUtils.isEmpty(token.url) ? null : token.url;
         }
@@ -387,14 +388,14 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     private void loadTheme() {
         final MessagesController controller = MessagesController.getInstance(account);
         if (link.peerId > 0) {
-            final TLRPC.User user = controller.getUser(link.peerId);
+            final TLGen_User user = controller.getUser(link.peerId);
             if (user == null) {
                 return;
             }
             NotificationCenter.getInstance(account).addWeakObserver(this, NotificationCenter.userInfoDidLoad);
             controller.loadUserInfo(user, true, 0);
         } else {
-            final TLRPC.Chat chat = controller.getChat(-link.peerId);
+            final TLGen_Chat chat = controller.getChat(-link.peerId);
             if (chat == null) {
                 return;
             }
@@ -403,11 +404,11 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         }
     }
 
-    private void onFullTheme(@Nullable TLRPC.ShareTheme res) {
+    private void onFullTheme(@Nullable TLGen_ShareTheme res) {
         if (released) {
             return;
         }
-        final TLRPC.ShareTheme theme = themeOf(res);
+        final TLGen_ShareTheme theme = themeOf(res);
         final LocalTheme local = localThemes(account).get(link.peerId);
         if (local != null) {
             if (same(theme, local.theme)) {
@@ -435,27 +436,27 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
 
     /** The theme of the full user / chat in memory; null without a full, the default when it has no share_theme. */
     @Nullable
-    private TLRPC.ShareTheme memoryFullTheme() {
+    private TLGen_ShareTheme memoryFullTheme() {
         final MessagesController controller = MessagesController.getInstance(account);
         if (link.peerId > 0) {
-            final TLRPC.UserFull full = controller.getUserFull(link.peerId);
+            final TLGen_UserFull full = controller.getUserFull(link.peerId);
             return full != null ? themeOf(full.share_theme) : null;
         }
-        final TLRPC.ChatFull full = controller.getChatFull(-link.peerId);
+        final TLGen_ChatFull full = controller.getChatFull(-link.peerId);
         return full != null ? themeOf(full.share_theme) : null;
     }
 
     /** A choice made here: into the full user / chat in memory and in the database, ahead of the server. */
-    private void putFullTheme(TLRPC.ShareTheme theme) {
+    private void putFullTheme(TLGen_ShareTheme theme) {
         final MessagesController controller = MessagesController.getInstance(account);
         if (link.peerId > 0) {
-            final TLRPC.UserFull full = controller.getUserFull(link.peerId);
+            final TLGen_UserFull full = controller.getUserFull(link.peerId);
             if (full != null) {
                 full.share_theme = theme;
                 MessagesStorage.getInstance(account).updateUserInfo(full, false);
             }
         } else {
-            final TLRPC.ChatFull full = controller.getChatFull(-link.peerId);
+            final TLGen_ChatFull full = controller.getChatFull(-link.peerId);
             if (full != null) {
                 full.share_theme = theme;
                 MessagesStorage.getInstance(account).updateChatInfo(full, false);
@@ -463,8 +464,8 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         }
     }
 
-    private static TLRPC.ShareTheme themeOf(@Nullable TLRPC.ShareTheme theme) {
-        return theme != null ? theme : new TLRPC.TL_shareThemeDefault(); // no share_theme: the default one
+    private static TLGen_ShareTheme themeOf(@Nullable TLGen_ShareTheme theme) {
+        return theme != null ? theme : new TLGen_ShareTheme_shareThemeDefault(); // no share_theme: the default one
     }
 
     /** The same theme, byte for byte: nothing to apply again. */
@@ -495,7 +496,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
      * launch): a full asked for before the save went through still has the previous theme and must not bring it back.
      */
     private static final class LocalTheme {
-        TLRPC.ShareTheme theme;
+        TLGen_ShareTheme theme;
         long savedAt; // elapsedRealtime of the confirmed save, 0 while it is on its way
     }
 
@@ -512,15 +513,15 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         return localThemes[account];
     }
 
-    private @Nullable TLRPC.ShareTheme loadedTheme;
+    private @Nullable TLGen_ShareTheme loadedTheme;
 
     @Nullable
-    private TLRPC.InputPeer getInputPeer() {
+    private TLGen_InputPeer getInputPeer() {
         if (link.self) {
-            return new TLRPC.TL_inputPeerSelf();
+            return new TLGen_InputPeer_inputPeerSelf();
         }
-        final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(link.peerId);
-        return peer instanceof TLRPC.TL_inputPeerEmpty ? null : peer;
+        final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(link.peerId);
+        return peer instanceof TLGen_InputPeer_inputPeerEmpty ? null : peer;
     }
 
     /**
@@ -533,19 +534,19 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         }
         if (backdropWaitsForIds) {
             onThemeChanged();
-        } else if (!themeChangedByUser && loadedTheme instanceof TLRPC.TL_shareThemeEmojiBackdrop
-            && (((TLRPC.TL_shareThemeEmojiBackdrop) loadedTheme).flags & 1) != 0) {
+        } else if (!themeChangedByUser && loadedTheme instanceof TLGen_ShareTheme_shareThemeEmojiBackdrop
+            && (((TLGen_ShareTheme_shareThemeEmojiBackdrop) loadedTheme).flags & 1) != 0) {
             applyTheme(loadedTheme);
         }
     }
 
-    private void applyTheme(TLRPC.ShareTheme theme) {
+    private void applyTheme(TLGen_ShareTheme theme) {
         loadedTheme = theme;
-        if (theme instanceof TLRPC.TL_shareThemeGift && ((TLRPC.TL_shareThemeGift) theme).stargift instanceof TL_stars.TL_starGiftUnique) {
-            view.applyThemeGift((TL_stars.TL_starGiftUnique) ((TLRPC.TL_shareThemeGift) theme).stargift);
-        } else if (theme instanceof TLRPC.TL_shareThemeEmojiBackdrop) {
+        if (theme instanceof TLGen_ShareTheme_shareThemeGift && ((TLGen_ShareTheme_shareThemeGift) theme).stargift instanceof TL_stars.TL_starGiftUnique) {
+            view.applyThemeGift((TL_stars.TL_starGiftUnique) ((TLGen_ShareTheme_shareThemeGift) theme).stargift);
+        } else if (theme instanceof TLGen_ShareTheme_shareThemeEmojiBackdrop) {
             // emoji and / or a backdrop, together in one theme
-            final TLRPC.TL_shareThemeEmojiBackdrop t = (TLRPC.TL_shareThemeEmojiBackdrop) theme;
+            final TLGen_ShareTheme_shareThemeEmojiBackdrop t = (TLGen_ShareTheme_shareThemeEmojiBackdrop) theme;
             view.applyThemeEmojiBackdrop((t.flags & 1) != 0, t.backdrop_id, (t.flags & 2) != 0 ? t.emojis : null);
         } else {
             // the default, or a profile color of the previous screen (not in the palette)
@@ -560,22 +561,22 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         if (!link.themeEditable) {
             return;
         }
-        final TLRPC.ShareTheme theme;
+        final TLGen_ShareTheme theme;
         // what the server will return, for the cache
-        TLRPC.ShareTheme shown = null;
+        TLGen_ShareTheme shown = null;
         final TL_stars.TL_starGiftUnique gift = view.getThemeGift();
         final ArrayList<TLRPC.Reaction> emoji = view.getPickedEmoji();
         if (gift != null) {
-            final TL_stars.InputSavedStarGift input = getInputGift(gift);
+            final TLGen_InputSavedStarGift input = getInputGift(gift);
             if (input == null) {
                 // cannot be saved; an earlier choice still waiting is outdated
                 cancelThemeSave();
                 return;
             }
-            final TLRPC.TL_inputShareThemeGift giftTheme = new TLRPC.TL_inputShareThemeGift();
+            final TLGen_ShareTheme_inputShareThemeGift giftTheme = new TLGen_ShareTheme_inputShareThemeGift();
             giftTheme.stargift = input;
             theme = giftTheme;
-            final TLRPC.TL_shareThemeGift shownGift = new TLRPC.TL_shareThemeGift();
+            final TLGen_ShareTheme_shareThemeGift shownGift = new TLGen_ShareTheme_shareThemeGift();
             shownGift.stargift = gift;
             shown = shownGift;
         } else {
@@ -589,9 +590,9 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
                 return;
             }
             if (!backdrop && emoji.isEmpty()) {
-                theme = new TLRPC.TL_shareThemeDefault();
+                theme = new TLGen_ShareTheme_shareThemeDefault();
             } else {
-                final TLRPC.TL_shareThemeEmojiBackdrop t = new TLRPC.TL_shareThemeEmojiBackdrop();
+                final TLGen_ShareTheme_shareThemeEmojiBackdrop t = new TLGen_ShareTheme_shareThemeEmojiBackdrop();
                 if (backdrop) {
                     t.flags |= 1;
                     t.backdrop_id = Backdrops.IDS[index];
@@ -615,21 +616,21 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
 
     /** The own gift goes by its slug; a chat's one by the chat and its saved id, it must be the chat's own gift. */
     @Nullable
-    private TL_stars.InputSavedStarGift getInputGift(TL_stars.TL_starGiftUnique gift) {
+    private TLGen_InputSavedStarGift getInputGift(TL_stars.TL_starGiftUnique gift) {
         if (link.self) {
             if (TextUtils.isEmpty(gift.slug)) {
                 return null;
             }
-            final TL_stars.TL_inputSavedStarGiftSlug input = new TL_stars.TL_inputSavedStarGiftSlug();
+            final TLGen_InputSavedStarGift_inputSavedStarGiftSlug input = new TLGen_InputSavedStarGift_inputSavedStarGiftSlug();
             input.slug = gift.slug;
             return input;
         }
         final long savedId = view.getThemeGiftSavedId();
-        final TLRPC.InputPeer peer = getInputPeer();
+        final TLGen_InputPeer peer = getInputPeer();
         if (savedId == 0 || peer == null) {
             return null;
         }
-        final TL_stars.TL_inputSavedStarGiftChat input = new TL_stars.TL_inputSavedStarGiftChat();
+        final TLGen_InputSavedStarGift_inputSavedStarGiftChat input = new TLGen_InputSavedStarGift_inputSavedStarGiftChat();
         input.peer = peer;
         input.saved_id = savedId;
         return input;
@@ -648,7 +649,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         if (pendingTheme == null) {
             return;
         }
-        final TLRPC.TL_messages_setShareTheme req = new TLRPC.TL_messages_setShareTheme();
+        final TLMethod_messages_setShareTheme req = new TLMethod_messages_setShareTheme();
         req.peer = getInputPeer();
         req.theme = pendingTheme;
         pendingTheme = null;
@@ -686,19 +687,19 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     /* Phone */
 
     private static boolean isPhonePublic(int account) {
-        ArrayList<TLRPC.PrivacyRule> rules = ContactsController.getInstance(account).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_PHONE);
+        ArrayList<TLGen_PrivacyRule> rules = ContactsController.getInstance(account).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_PHONE);
         if (rules == null) {
             return false;
         }
         int type = 2;
-        for (TLRPC.PrivacyRule rule : rules) {
-            if (rule instanceof TLRPC.TL_privacyValueAllowAll) {
+        for (TLGen_PrivacyRule rule : rules) {
+            if (rule instanceof TLGen_PrivacyRule_privacyValueAllowAll) {
                 type = 0;
                 break;
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowAll) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowAll) {
                 type = 2;
                 break;
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowContacts) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowContacts) {
                 type = 1;
                 break;
             }
@@ -708,10 +709,10 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             if (rules == null || rules.isEmpty()) {
                 return true;
             }
-            for (TLRPC.PrivacyRule rule : rules) {
-                if (rule instanceof TLRPC.TL_privacyValueAllowAll) {
+            for (TLGen_PrivacyRule rule : rules) {
+                if (rule instanceof TLGen_PrivacyRule_privacyValueAllowAll) {
                     return true;
-                } else if (rule instanceof TLRPC.TL_privacyValueDisallowAll || rule instanceof TLRPC.TL_privacyValueAllowContacts) {
+                } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowAll || rule instanceof TLGen_PrivacyRule_privacyValueAllowContacts) {
                     return false;
                 }
             }

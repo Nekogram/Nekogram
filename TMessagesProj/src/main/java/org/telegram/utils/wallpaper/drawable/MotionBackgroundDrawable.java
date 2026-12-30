@@ -13,6 +13,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -34,6 +35,7 @@ import org.telegram.utils.wallpaper.WallpaperGiftPatternPosition;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Random;
+import java.util.WeakHashMap;
 
 /**
  * Animated four-point gradient wallpaper with an optional pattern mask, drawn the same on every
@@ -51,6 +53,23 @@ import java.util.Random;
  * {@link #setPatternAlpha} and the intensity.
  */
 public class MotionBackgroundDrawable extends Drawable {
+
+    /** Told on the main thread after the pixels of a gradient bitmap changed in place. */
+    public interface PixelsListener {
+        void onPixelsChanged(@NonNull Bitmap bitmap);
+    }
+
+    /** Weak: a listener lives as long as its owner keeps it. */
+    private static final WeakHashMap<PixelsListener, Boolean> pixelsListeners = new WeakHashMap<>();
+
+    /**
+     * Copies of the gradient (e.g. service backgrounds baked from it) follow its animation through this: a view
+     * drawn before a change keeps its recorded drawing, so a copy has to change in place right away, as the
+     * gradient bitmap itself does.
+     */
+    public static void addPixelsListener(@NonNull PixelsListener listener) {
+        pixelsListeners.put(listener, Boolean.TRUE);
+    }
 
     private static final int ANIMATION_CACHE_BITMAPS_COUNT = 3;
 
@@ -265,6 +284,35 @@ public class MotionBackgroundDrawable extends Drawable {
         return patternBitmap != null;
     }
 
+    private final RectF gradientRect = new RectF(), gradientBitmapRect = new RectF();
+    private long patternGeneration;
+
+    /**
+     * Sets out to lay a copy of the gradient of a size where the wallpaper drawn in these bounds has it: the rect its
+     * drawing stretches the gradient over.
+     */
+    public void getGradientMatrix(int bitmapWidth, int bitmapHeight, float left, float top, float right, float bottom, @NonNull Matrix out) {
+        final Bitmap pattern = patternBitmap;
+        if (pattern != null && intensity < 0) {
+            gradientRect.set(left, top, right, bottom);
+        } else {
+            // the gradient covers the pattern's place, or the bounds without a pattern
+            final Bitmap cover = pattern != null ? pattern : currentBitmap;
+            final float w = right - left, h = bottom - top;
+            final float scale = Math.max(w / cover.getWidth(), h / cover.getHeight());
+            final float width = cover.getWidth() * scale, height = cover.getHeight() * scale;
+            final float x = left + (w - width) / 2, y = top + (h - height) / 2;
+            gradientRect.set(x, y, x + width, y + height);
+        }
+        gradientBitmapRect.set(0, 0, bitmapWidth, bitmapHeight);
+        out.setRectToRect(gradientBitmapRect, gradientRect, Matrix.ScaleToFit.FILL);
+    }
+
+    /** Changes with the pattern and its intensity, which decide where the gradient lies. */
+    public long getPatternGeneration() {
+        return patternGeneration;
+    }
+
     public int[] getColors() {
         return colors;
     }
@@ -330,6 +378,7 @@ public class MotionBackgroundDrawable extends Drawable {
         this.intensity = intensity;
         this.patternBitmap = bitmap;
         this.doNotScalePattern = doNotScale;
+        patternGeneration++;
         invalidateParent();
     }
 
@@ -947,6 +996,13 @@ public class MotionBackgroundDrawable extends Drawable {
     }
 
     private void invalidateParent() {
+        if (currentBitmap != null && Looper.myLooper() == Looper.getMainLooper() && !pixelsListeners.isEmpty()) {
+            for (PixelsListener listener : pixelsListeners.keySet().toArray(new PixelsListener[0])) {
+                if (listener != null) {
+                    listener.onPixelsChanged(currentBitmap);
+                }
+            }
+        }
         invalidateSelf();
         if (parentView != null && parentView.get() != null) {
             parentView.get().invalidate();

@@ -27,7 +27,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_communities;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -105,7 +105,7 @@ public class CommunityUtils {
 
     public static void fillPendingRequests(int currentAccount,
                                            ArrayList<UItem> items,
-                                           ArrayList<TL_communities.CommunityPeerRequest> pendingRequests,
+                                           ArrayList<TLGen_CommunityPeerRequest> pendingRequests,
                                            LongSparseArray<Void> hiddenJoinRequests,
                                            CommunityPendingRequestCell.ClickDelegate delegate
     ) {
@@ -114,13 +114,13 @@ public class CommunityUtils {
         }
 
         for (int a = 0, N = pendingRequests.size(); a < N; a++) {
-            final TL_communities.CommunityPeerRequest request = pendingRequests.get(a);
+            final TLGen_CommunityPeerRequest request = pendingRequests.get(a);
             final long dialogId = DialogObject.getPeerDialogId(request.peer);
             if (hiddenJoinRequests != null && hiddenJoinRequests.containsKey(dialogId)) {
                 continue;
             }
 
-            final TLRPC.User requestedBy = MessagesController.getInstance(currentAccount).getUser(request.requested_by);
+            final TLGen_User requestedBy = MessagesController.getInstance(currentAccount).getUser(request.requested_by);
             items.add(CommunityPendingRequestCell.Factory.asPendingRequest(dialogId, requestedBy, !request.visible, delegate, a < N - 1));
         }
     }
@@ -131,7 +131,7 @@ public class CommunityUtils {
         private final BulletinFactory bulletinFactory;
         private final int currentAccount;
         private final long communityId;
-        private TLRPC.Chat community;
+        private TLGen_Chat community;
 
         private final LongSparseArray<Void> hiddenJoinRequests = new LongSparseArray<>();
         private Delegate delegate;
@@ -180,7 +180,7 @@ public class CommunityUtils {
 
 
 
-        private ArrayList<TL_communities.CommunityPeerRequest> pendingRequests = new ArrayList<>();
+        private ArrayList<TLGen_CommunityPeerRequest> pendingRequests = new ArrayList<>();
         private String nextOffset;
         private int totalCount;
         private boolean loading;
@@ -198,7 +198,7 @@ public class CommunityUtils {
             return totalCount;
         }
 
-        public ArrayList<TL_communities.CommunityPeerRequest> getPendingRequests() {
+        public ArrayList<TLGen_CommunityPeerRequest> getPendingRequests() {
             return pendingRequests;
         }
 
@@ -227,7 +227,7 @@ public class CommunityUtils {
             }
 
             for (int a = 0, N = pendingRequests.size(); a < N; a++) {
-                final TL_communities.CommunityPeerRequest request = pendingRequests.get(a);
+                final TLGen_CommunityPeerRequest request = pendingRequests.get(a);
                 final long dialogId = DialogObject.getPeerDialogId(request.peer);
                 if (hiddenJoinRequests.containsKey(dialogId)) {
                     continue;
@@ -309,7 +309,7 @@ public class CommunityUtils {
                 hiddenJoinRequests.remove(dialogId);
                 if (pendingRequests != null) {
                     for (int N = pendingRequests.size(), a = N - 1; a >= 0; a--) {
-                        final TL_communities.CommunityPeerRequest request = pendingRequests.get(a);
+                        final TLGen_CommunityPeerRequest request = pendingRequests.get(a);
                         if (DialogObject.getPeerDialogId(request.peer) == dialogId) {
                             pendingRequests.remove(a);
                         }
@@ -447,7 +447,7 @@ public class CommunityUtils {
 
 
 
-    public static void showChatsToAddToCommunity(AlertDialog[] progressDialog, BaseFragment baseFragment, int currentAccount, TLRPC.Chat community) {
+    public static void showChatsToAddToCommunity(AlertDialog[] progressDialog, BaseFragment baseFragment, int currentAccount, TLGen_Chat community) {
         if (progressDialog[0] != null) {
             return;
         }
@@ -479,7 +479,7 @@ public class CommunityUtils {
         });
     }
 
-    private static void showChatsToAddSheet(BaseFragment fragment, int currentAccount, TLRPC.Chat community, ArrayList<TLRPC.Chat> chats) {
+    private static void showChatsToAddSheet(BaseFragment fragment, int currentAccount, TLGen_Chat community, ArrayList<TLGen_Chat> chats) {
         if (!chats.isEmpty()) {
             //fragment.showDialog(new CommunityChatsToAddSheet(fragment.getContext(), chats, (chat) -> {
             fragment.showDialog(new CommunitySheet(fragment, 0, chats, (chat) -> {
@@ -494,7 +494,7 @@ public class CommunityUtils {
 
     public static void linkToCommunityAndConvertIfNeeded(BaseFragment baseFragment,
                                                          int currentAccount,
-                                                         TLRPC.Chat chat,
+                                                         TLGen_Chat chat,
                                                          long communityId,
                                                          boolean isHidden
     ) {
@@ -609,8 +609,8 @@ public class CommunityUtils {
 
     public static CommunityChatType getCommunityChatType(int currentAccount, long dialogId) {
         final long linkedCommunityId;
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         if (dialogId > 0) {
             user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user == null) {
@@ -628,12 +628,12 @@ public class CommunityUtils {
             return null;
         }
 
-        final TLRPC.ChatFull communityFull = MessagesController.getInstance(currentAccount).getChatFull(linkedCommunityId);
+        final TLGen_ChatFull communityFull = MessagesController.getInstance(currentAccount).getChatFull(linkedCommunityId);
         if (communityFull == null || communityFull.linked_peers == null) {
             return null;
         }
 
-        for (TL_communities.CommunityPeer communityPeer : communityFull.linked_peers) {
+        for (TLGen_CommunityPeer communityPeer : communityFull.linked_peers) {
             if (DialogObject.getPeerDialogId(communityPeer.peer) == dialogId) {
                 return getCommunityChatType(chat, user,
                     user != null ? MessagesController.getInstance(currentAccount).getDialog(user.id) : null, communityPeer);
@@ -643,7 +643,7 @@ public class CommunityUtils {
         return null;
     }
 
-    public static CommunityChatType getCommunityChatType(TLRPC.Chat chat, TLRPC.User user, TLRPC.Dialog dialog, TL_communities.CommunityPeer peer)  {
+    public static CommunityChatType getCommunityChatType(TLGen_Chat chat, TLGen_User user, TLGen_Dialog dialog, TLGen_CommunityPeer peer)  {
         if (peer == null) {
             return null;
         }
@@ -672,7 +672,7 @@ public class CommunityUtils {
                                                        boolean isBot
     ) {
         final TLRPC.Message message = messageObject.messageOwner;
-        final TLRPC.TL_messageActionChangeCommunity action = (TLRPC.TL_messageActionChangeCommunity) message.action;
+        final TLGen_MessageAction_messageActionChangeCommunity action = (TLGen_MessageAction_messageActionChangeCommunity) message.action;
         final boolean isUnknown = DialogObject.getPeerDialogId(message.peer_id) == DialogObject.getPeerDialogId(message.from_id);
         final boolean isRemoved = action.community_id == 0;
 
@@ -742,11 +742,11 @@ public class CommunityUtils {
             DialogCell cell = (DialogCell) view;
             cell.setDialogCellDelegate((DialogCell.DialogCellDelegate) item.object2);
 
-            if (item.object instanceof TLRPC.Chat) {
-                TLRPC.Chat chat = (TLRPC.Chat) item.object;
+            if (item.object instanceof TLGen_Chat) {
+                TLGen_Chat chat = (TLGen_Chat) item.object;
 
                 cell.isHiddenInCommunity = ChatObject.isHiddenInCommunity(UserConfig.selectedAccount, chat);
-                TLRPC.Dialog dialog = MessagesController.getInstance(UserConfig.selectedAccount).getDialog(-chat.id);
+                TLGen_Dialog dialog = MessagesController.getInstance(UserConfig.selectedAccount).getDialog(-chat.id);
                 cell.insideCommunityListNoDialog = dialog == null;
                 if (dialog != null) {
                     cell.setCustomMessageWithoutRebuild(null);
@@ -755,11 +755,11 @@ public class CommunityUtils {
                     cell.setCustomMessageWithoutRebuild(formatPluralString("Members", chat.participants_count));
                     cell.setDialog(-chat.id, null, 0, false, false);
                 }
-            } else if (item.object instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) item.object;
+            } else if (item.object instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) item.object;
 
                 cell.isHiddenInCommunity = ChatObject.isHiddenInCommunity(UserConfig.selectedAccount, user);
-                TLRPC.Dialog dialog = MessagesController.getInstance(UserConfig.selectedAccount).getDialog(user.id);
+                TLGen_Dialog dialog = MessagesController.getInstance(UserConfig.selectedAccount).getDialog(user.id);
                 cell.insideCommunityListNoDialog = dialog == null;
                 if (dialog != null) {
                     cell.setCustomMessageWithoutRebuild(null);
@@ -776,7 +776,7 @@ public class CommunityUtils {
         }
 
         public static UItem asCell(
-                TLRPC.User user, DialogCell.DialogCellDelegate delegate
+                TLGen_User user, DialogCell.DialogCellDelegate delegate
         ) {
             final UItem item = UItem.ofFactory(DialogCellFactory.class);
             item.longValue = user != null ? user.id : 0;
@@ -787,7 +787,7 @@ public class CommunityUtils {
         }
 
         public static UItem asCell(
-                TLRPC.Chat chat, DialogCell.DialogCellDelegate delegate
+                TLGen_Chat chat, DialogCell.DialogCellDelegate delegate
         ) {
             final UItem item = UItem.ofFactory(DialogCellFactory.class);
             item.longValue = chat != null ?  -chat.id : 0;

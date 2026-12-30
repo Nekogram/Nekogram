@@ -3,7 +3,7 @@ package org.telegram.messenger;
 import android.text.TextUtils;
 import android.util.LongSparseArray;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -153,7 +153,7 @@ public class CacheByChatsController {
             if (dialogId >= 0) {
                 type = KEEP_MEDIA_TYPE_USER;
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 if (chat == null) {
                     chat = MessagesStorage.getInstance(currentAccount).getChatSync(-dialogId);
                 }

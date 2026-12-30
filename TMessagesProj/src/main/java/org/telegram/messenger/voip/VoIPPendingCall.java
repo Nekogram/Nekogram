@@ -10,7 +10,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.voip.VoIPHelper;
 
 public final class VoIPPendingCall {
@@ -52,9 +52,9 @@ public final class VoIPPendingCall {
     private boolean onConnectionStateUpdated(boolean force) {
         if (!released && (force || isConnected(accountInstance) || isAirplaneMode())) {
             final MessagesController messagesController = accountInstance.getMessagesController();
-            final TLRPC.User user = messagesController.getUser(userId);
+            final TLGen_User user = messagesController.getUser(userId);
             if (user != null) {
-                final TLRPC.UserFull userFull = messagesController.getUserFull(user.id);
+                final TLGen_UserFull userFull = messagesController.getUserFull(user.id);
                 VoIPHelper.startCall(user, video, userFull != null && userFull.video_calls_available, activity, userFull, accountInstance);
             } else if (isAirplaneMode()) {
                 VoIPHelper.startCall(null, video, false, activity, null, accountInstance);

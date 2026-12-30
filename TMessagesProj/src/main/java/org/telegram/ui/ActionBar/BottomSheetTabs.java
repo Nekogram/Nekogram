@@ -46,7 +46,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ArticleViewer;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AnimatedColor;
@@ -192,15 +192,15 @@ public class BottomSheetTabs extends FrameLayout {
         return null;
     }
 
-    public WebTabData tryReopenTab(TLRPC.WebPage webpage) {
+    public WebTabData tryReopenTab(TLGen_WebPage webpage) {
         if (webpage == null) return null;
         final ArrayList<WebTabData> tabs = getTabs();
         for (int i = 0; i < tabs.size(); ++i) {
             WebTabData tab = tabs.get(i);
             if (tab.articleViewer != null && !tab.articleViewer.pagesStack.isEmpty()) {
                 Object lastPage = tab.articleViewer.pagesStack.get(tab.articleViewer.pagesStack.size() - 1);
-                if (lastPage instanceof TLRPC.WebPage) {
-                    TLRPC.WebPage pageWebPage = (TLRPC.WebPage) lastPage;
+                if (lastPage instanceof TLGen_WebPage) {
+                    TLGen_WebPage pageWebPage = (TLGen_WebPage) lastPage;
                     if (pageWebPage != null && pageWebPage.id == webpage.id) {
                         openTab(tab);
                         return tab;
@@ -427,7 +427,7 @@ public class BottomSheetTabs extends FrameLayout {
         }
 
         String botName = null;
-        TLRPC.User user = MessagesController.getInstance(tab.props.currentAccount).getUser(tab.props.botId);
+        TLGen_User user = MessagesController.getInstance(tab.props.currentAccount).getUser(tab.props.botId);
         if (user != null) {
             botName = ContactsController.formatName(user.first_name, user.last_name);
         } else if (tab.props.type == BotWebViewSheet.TYPE_FAKE_WEB_VIEW) {
@@ -1026,7 +1026,7 @@ public class BottomSheetTabs extends FrameLayout {
             if (props.type == BotWebViewSheet.TYPE_FAKE_WEB_VIEW) {
                 return props.buttonText;
             }
-            TLRPC.User user = MessagesController.getInstance(props.currentAccount).getUser(props.botId);
+            TLGen_User user = MessagesController.getInstance(props.currentAccount).getUser(props.botId);
             return UserObject.getUserName(user);
         }
 

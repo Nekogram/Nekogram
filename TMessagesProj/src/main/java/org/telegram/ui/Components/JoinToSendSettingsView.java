@@ -18,7 +18,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -38,9 +38,9 @@ public class JoinToSendSettingsView extends LinearLayout {
     public TextInfoPrivacyCell joinRequestInfoCell;
 
     public boolean isJoinToSend, isJoinRequest;
-    private TLRPC.Chat currentChat;
+    private TLGen_Chat currentChat;
 
-    public JoinToSendSettingsView(Context context, TLRPC.Chat currentChat) {
+    public JoinToSendSettingsView(Context context, TLGen_Chat currentChat) {
         super(context);
         this.currentChat = currentChat;
 
@@ -101,7 +101,7 @@ public class JoinToSendSettingsView extends LinearLayout {
         return joinToSendInfoCell.getAlpha() * joinToSendInfoCell.getHeight() + joinRequestInfoCell.getAlpha() * joinRequestInfoCell.getHeight();
     }
 
-    public void setChat(TLRPC.Chat chat) {
+    public void setChat(TLGen_Chat chat) {
         this.currentChat = chat;
         joinToSendCell.setEnabled(currentChat.creator || currentChat.admin_rights != null && currentChat.admin_rights.ban_users);
         joinRequestCell.setEnabled(currentChat.creator || currentChat.admin_rights != null && currentChat.admin_rights.ban_users);
@@ -141,7 +141,7 @@ public class JoinToSendSettingsView extends LinearLayout {
         requestLayout();
     }
 
-    public void setFullInfo(BaseFragment fragment, TLRPC.ChatFull chatFull) {
+    public void setFullInfo(BaseFragment fragment, TLGen_ChatFull chatFull) {
         final boolean isChannel = ChatObject.isChannelAndNotMegaGroup(currentChat);
         final boolean isPublic = ChatObject.isPublic(currentChat);
 

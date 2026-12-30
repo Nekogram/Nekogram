@@ -33,6 +33,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -82,11 +83,11 @@ public class BotVerifySheet {
                 String dialogTitle;
                 TLObject dialog;
                 if (dialogId >= 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     dialogTitle = UserObject.getForcedFirstName(user);
                     dialog = user;
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     dialogTitle = chat == null ? "" : chat.title;
                     dialog = chat;
                 }
@@ -104,11 +105,11 @@ public class BotVerifySheet {
             return;
         }
 
-        TLRPC.User botUser = MessagesController.getInstance(currentAccount).getUser(botId);
+        TLGen_User botUser = MessagesController.getInstance(currentAccount).getUser(botId);
         String dialogTitle;
         TLObject dialog;
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         if (dialogId >= 0) {
             user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             dialogTitle = UserObject.getForcedFirstName(user);
@@ -311,9 +312,8 @@ public class BotVerifySheet {
 
             button.setLoading(true);
 
-            TL_bots.setCustomVerification req = new TL_bots.setCustomVerification();
+            TLMethod_bots_setCustomVerification req = new TLMethod_bots_setCustomVerification();
             req.enabled = true;
-            req.flags |= 1;
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             if (settings.can_modify_custom_description) {
@@ -328,7 +328,7 @@ public class BotVerifySheet {
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 button.setLoading(false);
-                if (res instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(res)) {
                     sheet.dismiss();
                     whenSent.run(false);
                 } else {
@@ -349,8 +349,8 @@ public class BotVerifySheet {
 
         String dialogTitle;
         TLObject dialog;
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         if (dialogId >= 0) {
             user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             dialogTitle = UserObject.getForcedFirstName(user);
@@ -398,15 +398,14 @@ public class BotVerifySheet {
                 if (loading[0]) return;
                 loading[0] = true;
 
-                TL_bots.setCustomVerification req = new TL_bots.setCustomVerification();
+                TLMethod_bots_setCustomVerification req = new TLMethod_bots_setCustomVerification();
                 req.enabled = false;
-                req.flags |= 1;
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
 
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     loading[0] = false;
-                    if (res instanceof TLRPC.TL_boolTrue) {
+                    if (TLGen_Bool.boolTrue.is(res)) {
                         whenSent.run(true);
                     } else {
 

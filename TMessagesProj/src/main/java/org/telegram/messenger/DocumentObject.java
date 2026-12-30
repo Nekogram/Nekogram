@@ -4,6 +4,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -12,17 +13,17 @@ public class DocumentObject {
 
     public static class ThemeDocument extends TLRPC.TL_document {
 
-        public TLRPC.ThemeSettings themeSettings;
+        public TLGen_ThemeSettings themeSettings;
         public TLRPC.Document wallpaper;
         public Theme.ThemeInfo baseTheme;
         public Theme.ThemeAccent accent;
 
-        public ThemeDocument(TLRPC.ThemeSettings settings) {
+        public ThemeDocument(TLGen_ThemeSettings settings) {
             themeSettings = settings;
             baseTheme = Theme.getTheme(Theme.getBaseThemeKey(settings));
             accent = baseTheme.createNewAccent(settings);
-            if (themeSettings.wallpaper instanceof TLRPC.TL_wallPaper) {
-                TLRPC.TL_wallPaper object = (TLRPC.TL_wallPaper) themeSettings.wallpaper;
+            if (themeSettings.wallpaper instanceof TLGen_WallPaper_wallPaper) {
+                TLGen_WallPaper_wallPaper object = (TLGen_WallPaper_wallPaper) themeSettings.wallpaper;
                 wallpaper = object.document;
                 id = wallpaper.id;
                 access_hash = wallpaper.access_hash;
@@ -76,7 +77,7 @@ public class DocumentObject {
         if (photoPathSize != null && w != 0 && h != 0) {
             SvgHelper.SvgDrawable pathThumb = SvgHelper.getDrawableByPath(photoPathSize.svgPath, w, h);
             if (pathThumb != null) {
-                pathThumb.setupGradient(colorKey, alpha, false);
+                pathThumb.setupGradient(colorKey, alpha);
             }
             return pathThumb;
         }
@@ -95,7 +96,7 @@ public class DocumentObject {
             drawable.paints.put(circle, new Paint(Paint.ANTI_ALIAS_FLAG));
             drawable.width = 512;
             drawable.height = 512;
-            drawable.setupGradient(colorKey, alpha, false);
+            drawable.setupGradient(colorKey, alpha);
             return drawable;
         } catch (Exception e) {
             FileLog.e(e);
@@ -116,7 +117,7 @@ public class DocumentObject {
         drawable.paints.put(path, new Paint(Paint.ANTI_ALIAS_FLAG));
         drawable.width = 512;
         drawable.height = 512;
-        drawable.setupGradient(colorKey, alpha, false);
+        drawable.setupGradient(colorKey, alpha);
         return drawable;
     }
 
@@ -143,7 +144,7 @@ public class DocumentObject {
                 if (w != 0 && h != 0) {
                     pathThumb = SvgHelper.getDrawableByPath(((TLRPC.TL_photoPathSize) size).svgPath, (int) (w * zoom), (int) (h * zoom));
                     if (pathThumb != null) {
-                        pathThumb.setupGradient(colorKey, resourcesProvider, alpha, false);
+                        pathThumb.setupGradient(colorKey, resourcesProvider, alpha);
                     }
                 }
                 break;
@@ -155,7 +156,7 @@ public class DocumentObject {
     public static SvgHelper.SvgDrawable getSvgThumb(int resourceId, int colorKey, float alpha) {
         SvgHelper.SvgDrawable pathThumb = SvgHelper.getDrawable(resourceId, 0xffff0000);
         if (pathThumb != null) {
-            pathThumb.setupGradient(colorKey, alpha, false);
+            pathThumb.setupGradient(colorKey, alpha);
         }
         return pathThumb;
     }

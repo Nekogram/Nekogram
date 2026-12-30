@@ -72,7 +72,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -365,7 +365,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
                     dialogId == UserConfig.getInstance(currentAccount).getClientUserId() || isAdmin(),
                     R.drawable.msg_delete, getString(R.string.Delete), () -> {
                         if (isMe(message.dialogId)) {
-                            final TL_phone.deleteGroupCallMessages req = new TL_phone.deleteGroupCallMessages();
+                            final TLMethod_phone_deleteGroupCallMessages req = new TLMethod_phone_deleteGroupCallMessages();
                             req.call = inputCall;
                             req.messages.add(message.id);
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
@@ -374,7 +374,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
                         }
                         openDeleteMessage(getContext(), message.dialogId, (report, deleteAll, ban) -> {
                             if (deleteAll) {
-                                final TL_phone.deleteGroupCallParticipantMessages req = new TL_phone.deleteGroupCallParticipantMessages();
+                                final TLMethod_phone_deleteGroupCallParticipantMessages req = new TLMethod_phone_deleteGroupCallParticipantMessages();
                                 req.call = inputCall;
                                 req.participant = MessagesController.getInstance(currentAccount).getInputPeer(message.dialogId);
                                 req.report_spam = report;
@@ -382,7 +382,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
 
                                 deleteAllFrom(message.dialogId);
                             } else {
-                                final TL_phone.deleteGroupCallMessages req = new TL_phone.deleteGroupCallMessages();
+                                final TLMethod_phone_deleteGroupCallMessages req = new TLMethod_phone_deleteGroupCallMessages();
                                 req.call = inputCall;
                                 req.messages.add(message.id);
                                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
@@ -680,8 +680,8 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
 
     private long dialogId;
     private final int currentAccount = UserConfig.selectedAccount;
-    private TLRPC.InputGroupCall inputCall;
-    public boolean setup(long dialogId, final TLRPC.InputGroupCall inputCall) {
+    private TLGen_InputGroupCall inputCall;
+    public boolean setup(long dialogId, final TLGen_InputGroupCall inputCall) {
         boolean changed = false;
         if ((this.inputCall == null ? 0 : this.inputCall.id) != (inputCall == null ? 0 : inputCall.id)) {
             this.clear();
@@ -764,7 +764,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
         AndroidUtilities.cancelRunOnUIThread(pollStarsRunnable);
         polling = true;
 
-        final TL_phone.getGroupCallStars req = new TL_phone.getGroupCallStars();
+        final TLMethod_phone_getGroupCallStars req = new TLMethod_phone_getGroupCallStars();
         req.call = inputCall;
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             polling = false;
@@ -869,11 +869,11 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
 
     public void openStarsSheet(boolean disabledPaidFeatures) {
         closeBulletin.run();
-        final ArrayList<TLRPC.MessageReactor> reactors = new ArrayList<>();
+        final ArrayList<TLGen_MessageReactor> reactors = new ArrayList<>();
         if (topDonors != null) {
             for (int i = 0; i < topDonors.size(); ++i) {
                 final TL_phone.groupCallDonor donor = topDonors.get(i);
-                final TLRPC.TL_messageReactor r = new TLRPC.TL_messageReactor();
+                final TLGen_MessageReactor r = new TLGen_MessageReactor_messageReactor();
                 r.anonymous = donor.anonymous;
                 r.my = donor.my;
                 r.count = (int) donor.stars;
@@ -882,7 +882,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
             }
         }
         long send_as = UserConfig.getInstance(currentAccount).getClientUserId();
-        final TLRPC.Peer sendAsPeer = getDefaultSendAs();
+        final TLGen_Peer sendAsPeer = getDefaultSendAs();
         if (sendAsPeer != null)
             send_as = DialogObject.getPeerDialogId(sendAsPeer);
         final StarsReactionsSheet sheet = new StarsReactionsSheet(getContext(), currentAccount, dialogId, null, null, reactors, !disabledPaidFeatures, true, send_as, new DarkThemeResourceProvider() {
@@ -1002,13 +1002,13 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
             final long callId = (long) args[0];
             final TLObject obj = (TLObject) args[1];
             final boolean isHistory = (boolean) args[2];
-            if (obj instanceof TL_update.TL_updateGroupCallMessage) {
-                final TL_update.TL_updateGroupCallMessage update = (TL_update.TL_updateGroupCallMessage) obj;
+            if (obj instanceof TLGen_Update_updateGroupCallMessage) {
+                final TLGen_Update_updateGroupCallMessage update = (TLGen_Update_updateGroupCallMessage) obj;
                 if (inputCall != null && inputCall.id == callId) {
                     push(update.message.date, update.message.id, update.message.from_admin, DialogObject.getPeerDialogId(update.message.from_id), update.message.message, update.message.paid_message_stars, isHistory);
                 }
-            } else if (obj instanceof TL_update.TL_updateDeleteGroupCallMessages) {
-                final TL_update.TL_updateDeleteGroupCallMessages update = (TL_update.TL_updateDeleteGroupCallMessages) obj;
+            } else if (obj instanceof TLGen_Update_updateDeleteGroupCallMessages) {
+                final TLGen_Update_updateDeleteGroupCallMessages update = (TLGen_Update_updateDeleteGroupCallMessages) obj;
                 if (inputCall != null && inputCall.id == callId) {
                     for (int msgId : update.messages) {
                         delete(msgId);
@@ -1102,7 +1102,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
         }
     }
 
-    protected TLRPC.Peer getDefaultSendAs() {
+    protected TLGen_Peer getDefaultSendAs() {
         return null;
     }
 
@@ -1119,13 +1119,13 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
             if (livePlayer != null && (inputCall != null && inputCall.id == livePlayer.getCallId()) && livePlayer.isCreator()) {
                 return true;
             }
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             return ChatObject.canManageCalls(chat);
         }
     }
 
     private long getDefaultPeerId() {
-        final TLRPC.Peer defPeer = getDefaultSendAs();
+        final TLGen_Peer defPeer = getDefaultSendAs();
         if (livePlayer != null && livePlayer.isAdmin() && livePlayer.sendAsDisabled()) {
             return dialogId;
         }
@@ -1138,7 +1138,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
 
     public int send(long send_as, TLRPC.TL_textWithEntities text, long stars) {
         final int id = UserConfig.getInstance(currentAccount).getNewMessageId();
-        final TL_phone.sendGroupCallMessage req = new TL_phone.sendGroupCallMessage();
+        final TLMethod_phone_sendGroupCallMessage req = new TLMethod_phone_sendGroupCallMessage();
         req.call = inputCall;
         req.message = text;
         if (stars > 0) {
@@ -1149,9 +1149,9 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
         req.flags |= TLObject.FLAG_1;
         req.send_as = MessagesController.getInstance(currentAccount).getInputPeer(send_as);
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.Updates) {
-                final TLRPC.Updates updates = (TLRPC.Updates) res;
-                for (TL_update.TL_updateMessageID u : findUpdatesAndRemove(updates, TL_update.TL_updateMessageID.class)) {
+            if (res instanceof TLGen_Updates) {
+                final TLGen_Updates updates = (TLGen_Updates) res;
+                for (TLGen_Update_updateMessageID u : findUpdatesAndRemove(updates, TLGen_Update_updateMessageID.class)) {
                     if (req.random_id == u.random_id) {
                         updateMessageId(id, u.id);
                     }
@@ -1673,12 +1673,12 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
             final String title;
             int backgroundColor1, backgroundColor2;
             if (message.dialogId >= 0) {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(message.dialogId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(message.dialogId);
                 avatarDrawable.setInfo(user);
                 avatarView.setForUserOrChat(user, avatarDrawable);
                 title = UserObject.getForcedFirstName(user);
             } else {
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-message.dialogId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-message.dialogId);
                 avatarDrawable.setInfo(chat);
                 avatarView.setForUserOrChat(chat, avatarDrawable);
                 title = chat == null ? "" : chat.title;
@@ -1983,11 +1983,11 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
         public void set(TopSender sender) {
             this.sender = sender;
             if (sender.dialogId >= 0) {
-                final TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(sender.dialogId);
+                final TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(sender.dialogId);
                 avatarDrawable.setInfo(user);
                 avatarView.setForUserOrChat(user, avatarDrawable);
             } else {
-                final TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-sender.dialogId);
+                final TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-sender.dialogId);
                 avatarDrawable.setInfo(chat);
                 avatarView.setForUserOrChat(chat, avatarDrawable);
             }

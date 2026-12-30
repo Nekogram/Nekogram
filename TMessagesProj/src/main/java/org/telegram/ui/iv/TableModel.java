@@ -2,6 +2,7 @@ package org.telegram.ui.iv;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,10 +19,10 @@ public class TableModel {
     public final TL_iv.pageBlockTable block;
     public int rowCount;
     public int colCount;
-    public TL_iv.pageTableCell[][] grid;
+    public TLGen_PageTableCell[][] grid;
     public int[][] anchorR;
     public int[][] anchorC;
-    private final ArrayList<TL_iv.pageTableCell> anchorsRowMajor = new ArrayList<>();
+    private final ArrayList<TLGen_PageTableCell> anchorsRowMajor = new ArrayList<>();
 
     public TableModel(TL_iv.pageBlockTable block) {
         this.block = block;
@@ -33,7 +34,7 @@ public class TableModel {
 
         int estCols = 0;
         for (int r = 0; r < rowCount; r++) {
-            TL_iv.pageTableRow row = block.rows.get(r);
+            TLGen_PageTableRow row = block.rows.get(r);
             int sum = 0;
             for (int i = 0; i < row.cells.size(); i++) {
                 sum += spanCol(row.cells.get(i));
@@ -41,7 +42,7 @@ public class TableModel {
             if (sum > estCols) estCols = sum;
         }
 
-        TL_iv.pageTableCell[][] tmpGrid = new TL_iv.pageTableCell[Math.max(rowCount, 1)][Math.max(estCols, 1)];
+        TLGen_PageTableCell[][] tmpGrid = new TLGen_PageTableCell[Math.max(rowCount, 1)][Math.max(estCols, 1)];
         int[][] tmpAR = new int[Math.max(rowCount, 1)][Math.max(estCols, 1)];
         int[][] tmpAC = new int[Math.max(rowCount, 1)][Math.max(estCols, 1)];
         for (int r = 0; r < tmpAR.length; r++) {
@@ -53,10 +54,10 @@ public class TableModel {
 
         int filledCols = 0;
         for (int r = 0; r < rowCount; r++) {
-            TL_iv.pageTableRow row = block.rows.get(r);
+            TLGen_PageTableRow row = block.rows.get(r);
             int c = 0;
             for (int i = 0; i < row.cells.size(); i++) {
-                TL_iv.pageTableCell cell = row.cells.get(i);
+                TLGen_PageTableCell cell = row.cells.get(i);
                 int cs = spanCol(cell);
                 int rs = spanRow(cell);
 
@@ -83,7 +84,7 @@ public class TableModel {
 
         colCount = filledCols;
 
-        grid = new TL_iv.pageTableCell[Math.max(rowCount, 1)][Math.max(colCount, 1)];
+        grid = new TLGen_PageTableCell[Math.max(rowCount, 1)][Math.max(colCount, 1)];
         anchorR = new int[Math.max(rowCount, 1)][Math.max(colCount, 1)];
         anchorC = new int[Math.max(rowCount, 1)][Math.max(colCount, 1)];
         for (int r = 0; r < rowCount; r++) {
@@ -92,7 +93,7 @@ public class TableModel {
                 anchorR[r][c] = tmpAR[r][c];
                 anchorC[r][c] = tmpAC[r][c];
                 if (grid[r][c] == null) {
-                    TL_iv.pageTableCell empty = newEmptyCell();
+                    TLGen_PageTableCell empty = newEmptyCell();
                     grid[r][c] = empty;
                     anchorR[r][c] = r;
                     anchorC[r][c] = c;
@@ -109,20 +110,20 @@ public class TableModel {
             && anchorR[r][c] == r && anchorC[r][c] == c;
     }
 
-    public List<TL_iv.pageTableCell> anchors() {
+    public List<TLGen_PageTableCell> anchors() {
         return anchorsRowMajor;
     }
 
-    public int flatIndexOfAnchor(TL_iv.pageTableCell cell) {
+    public int flatIndexOfAnchor(TLGen_PageTableCell cell) {
         return anchorsRowMajor.indexOf(cell);
     }
 
-    public TL_iv.pageTableCell anchorAt(int flatIndex) {
+    public TLGen_PageTableCell anchorAt(int flatIndex) {
         if (flatIndex < 0 || flatIndex >= anchorsRowMajor.size()) return null;
         return anchorsRowMajor.get(flatIndex);
     }
 
-    public int anchorRowOf(TL_iv.pageTableCell cell) {
+    public int anchorRowOf(TLGen_PageTableCell cell) {
         for (int r = 0; r < rowCount; r++) {
             for (int c = 0; c < colCount; c++) {
                 if (grid[r][c] == cell) return anchorR[r][c];
@@ -131,7 +132,7 @@ public class TableModel {
         return -1;
     }
 
-    public int anchorColOf(TL_iv.pageTableCell cell) {
+    public int anchorColOf(TLGen_PageTableCell cell) {
         for (int r = 0; r < rowCount; r++) {
             for (int c = 0; c < colCount; c++) {
                 if (grid[r][c] == cell) return anchorC[r][c];
@@ -140,21 +141,21 @@ public class TableModel {
         return -1;
     }
 
-    public static int spanCol(TL_iv.pageTableCell cell) {
+    public static int spanCol(TLGen_PageTableCell cell) {
         return cell.colspan != 0 ? cell.colspan : 1;
     }
 
-    public static int spanRow(TL_iv.pageTableCell cell) {
+    public static int spanRow(TLGen_PageTableCell cell) {
         return cell.rowspan != 0 ? cell.rowspan : 1;
     }
 
-    public static TL_iv.pageTableCell newEmptyCell() {
-        TL_iv.pageTableCell cell = new TL_iv.pageTableCell();
+    public static TLGen_PageTableCell newEmptyCell() {
+        TLGen_PageTableCell cell = new TLGen_PageTableCell();
         applyPlainText(cell, "");
         return cell;
     }
 
-    public static void setHeader(TL_iv.pageTableCell cell, boolean header) {
+    public static void setHeader(TLGen_PageTableCell cell, boolean header) {
         if (cell == null) return;
         cell.header = header;
         if (header) cell.flags |= TLObject.FLAG_0; else cell.flags &= ~TLObject.FLAG_0;
@@ -165,21 +166,21 @@ public class TableModel {
     // Vertical alignment: 0 = top, 1 = middle, 2 = bottom.
     public static final int VALIGN_TOP = 0, VALIGN_MIDDLE = 1, VALIGN_BOTTOM = 2;
 
-    public static int alignOf(TL_iv.pageTableCell cell) {
+    public static int alignOf(TLGen_PageTableCell cell) {
         if (cell == null) return ALIGN_LEFT;
         if (cell.align_right) return ALIGN_RIGHT;
         if (cell.align_center) return ALIGN_CENTER;
         return ALIGN_LEFT;
     }
 
-    public static int valignOf(TL_iv.pageTableCell cell) {
+    public static int valignOf(TLGen_PageTableCell cell) {
         if (cell == null) return VALIGN_TOP;
         if (cell.valign_bottom) return VALIGN_BOTTOM;
         if (cell.valign_middle) return VALIGN_MIDDLE;
         return VALIGN_TOP;
     }
 
-    public static void setAlign(TL_iv.pageTableCell cell, int align) {
+    public static void setAlign(TLGen_PageTableCell cell, int align) {
         if (cell == null) return;
         cell.align_center = align == ALIGN_CENTER;
         cell.align_right = align == ALIGN_RIGHT;
@@ -187,7 +188,7 @@ public class TableModel {
         if (cell.align_right) cell.flags |= TLObject.FLAG_4; else cell.flags &= ~TLObject.FLAG_4;
     }
 
-    public static void setVAlign(TL_iv.pageTableCell cell, int valign) {
+    public static void setVAlign(TLGen_PageTableCell cell, int valign) {
         if (cell == null) return;
         cell.valign_middle = valign == VALIGN_MIDDLE;
         cell.valign_bottom = valign == VALIGN_BOTTOM;
@@ -196,7 +197,7 @@ public class TableModel {
     }
 
     public void addRow() {
-        TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+        TLGen_PageTableRow row = new TLGen_PageTableRow();
         row.cells = new ArrayList<>();
         int cols = Math.max(colCount, 1);
         for (int c = 0; c < cols; c++) row.cells.add(newEmptyCell());
@@ -206,12 +207,12 @@ public class TableModel {
 
     public void addColumn() {
         if (block.rows.isEmpty()) {
-            TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+            TLGen_PageTableRow row = new TLGen_PageTableRow();
             row.cells = new ArrayList<>();
             row.cells.add(newEmptyCell());
             block.rows.add(row);
         } else {
-            for (TL_iv.pageTableRow row : block.rows) {
+            for (TLGen_PageTableRow row : block.rows) {
                 if (row.cells == null) row.cells = new ArrayList<>();
                 row.cells.add(newEmptyCell());
             }
@@ -224,9 +225,9 @@ public class TableModel {
         if (idx < 0) idx = 0;
         if (idx > rowCount) idx = rowCount;
         final int insertAt = idx;
-        IdentityHashMap<TL_iv.pageTableCell, int[]> meta = new IdentityHashMap<>();
+        IdentityHashMap<TLGen_PageTableCell, int[]> meta = new IdentityHashMap<>();
         boolean[] coveredCols = new boolean[colCount];
-        for (TL_iv.pageTableCell c : anchorsRowMajor) {
+        for (TLGen_PageTableCell c : anchorsRowMajor) {
             int oldR = anchorRowOf(c), oldC = anchorColOf(c);
             int rs = spanRow(c), cs = spanCol(c);
             int newR = oldR >= insertAt ? oldR + 1 : oldR;
@@ -251,9 +252,9 @@ public class TableModel {
         if (idx < 0) idx = 0;
         if (idx > colCount) idx = colCount;
         final int insertAt = idx;
-        IdentityHashMap<TL_iv.pageTableCell, int[]> meta = new IdentityHashMap<>();
+        IdentityHashMap<TLGen_PageTableCell, int[]> meta = new IdentityHashMap<>();
         boolean[] coveredRows = new boolean[rowCount];
-        for (TL_iv.pageTableCell c : anchorsRowMajor) {
+        for (TLGen_PageTableCell c : anchorsRowMajor) {
             int oldR = anchorRowOf(c), oldC = anchorColOf(c);
             int rs = spanRow(c), cs = spanCol(c);
             int newC = oldC >= insertAt ? oldC + 1 : oldC;
@@ -273,16 +274,16 @@ public class TableModel {
         return true;
     }
 
-    public boolean mergeCells(Set<TL_iv.pageTableCell> sel) {
+    public boolean mergeCells(Set<TLGen_PageTableCell> sel) {
         if (sel == null || sel.size() < 2) return false;
         int minR = Integer.MAX_VALUE, minC = Integer.MAX_VALUE, maxR = -1, maxC = -1;
-        for (TL_iv.pageTableCell c : sel) {
+        for (TLGen_PageTableCell c : sel) {
             int ar = anchorRowOf(c), ac = anchorColOf(c);
             int rs = spanRow(c), cs = spanCol(c);
             minR = Math.min(minR, ar); minC = Math.min(minC, ac);
             maxR = Math.max(maxR, ar + rs - 1); maxC = Math.max(maxC, ac + cs - 1);
         }
-        HashSet<TL_iv.pageTableCell> coveredAnchors = new HashSet<>();
+        HashSet<TLGen_PageTableCell> coveredAnchors = new HashSet<>();
         for (int r = minR; r <= maxR; r++) {
             for (int c = minC; c <= maxC; c++) {
                 if (r < 0 || c < 0 || r >= rowCount || c >= colCount) return false;
@@ -292,13 +293,13 @@ public class TableModel {
         if (!coveredAnchors.equals(new HashSet<>(sel))) return false;
 
         StringBuilder mergedText = new StringBuilder();
-        ArrayList<TL_iv.pageTableCell> ordered = new ArrayList<>(coveredAnchors);
+        ArrayList<TLGen_PageTableCell> ordered = new ArrayList<>(coveredAnchors);
         Collections.sort(ordered, (a, b) -> {
             int ra = anchorRowOf(a), rb = anchorRowOf(b);
             if (ra != rb) return Integer.compare(ra, rb);
             return Integer.compare(anchorColOf(a), anchorColOf(b));
         });
-        for (TL_iv.pageTableCell c : ordered) {
+        for (TLGen_PageTableCell c : ordered) {
             String t = readPlainText(c);
             if (!t.isEmpty()) {
                 if (mergedText.length() > 0) mergedText.append("\n");
@@ -306,7 +307,7 @@ public class TableModel {
             }
         }
 
-        TL_iv.pageTableCell topLeft = grid[minR][minC];
+        TLGen_PageTableCell topLeft = grid[minR][minC];
         int newCs = maxC - minC + 1;
         int newRs = maxR - minR + 1;
         topLeft.colspan = newCs > 1 ? newCs : 0;
@@ -315,7 +316,7 @@ public class TableModel {
         if (topLeft.rowspan > 0) topLeft.flags |= TLObject.FLAG_2; else topLeft.flags &= ~TLObject.FLAG_2;
         applyPlainText(topLeft, mergedText.toString());
 
-        for (TL_iv.pageTableCell c : coveredAnchors) {
+        for (TLGen_PageTableCell c : coveredAnchors) {
             if (c == topLeft) continue;
             int ar = anchorRowOf(c);
             if (ar >= 0 && ar < block.rows.size()) {
@@ -326,7 +327,7 @@ public class TableModel {
         return true;
     }
 
-    public boolean unmergeCell(TL_iv.pageTableCell anchorCell) {
+    public boolean unmergeCell(TLGen_PageTableCell anchorCell) {
         if (anchorCell == null) return false;
         int anchorR = anchorRowOf(anchorCell);
         int anchorC = anchorColOf(anchorCell);
@@ -341,14 +342,14 @@ public class TableModel {
         anchorCell.flags &= ~TLObject.FLAG_2;
 
         for (int rr = anchorR; rr < anchorR + rs && rr < rowCount; rr++) {
-            TL_iv.pageTableRow row = block.rows.get(rr);
+            TLGen_PageTableRow row = block.rows.get(rr);
             ArrayList<Object[]> items = new ArrayList<>();
-            for (TL_iv.pageTableCell ec : row.cells) {
+            for (TLGen_PageTableCell ec : row.cells) {
                 items.add(new Object[] { ec, anchorColOf(ec) });
             }
             for (int cc = anchorC; cc < anchorC + cs; cc++) {
                 if (rr == anchorR && cc == anchorC) continue;
-                TL_iv.pageTableCell nc = new TL_iv.pageTableCell();
+                TLGen_PageTableCell nc = new TLGen_PageTableCell();
                 nc.header = anchorCell.header;
                 nc.align_center = anchorCell.align_center;
                 nc.align_right = anchorCell.align_right;
@@ -359,7 +360,7 @@ public class TableModel {
             }
             Collections.sort(items, Comparator.comparingInt(a -> (int) a[1]));
             row.cells.clear();
-            for (Object[] item : items) row.cells.add((TL_iv.pageTableCell) item[0]);
+            for (Object[] item : items) row.cells.add((TLGen_PageTableCell) item[0]);
         }
         rebuildFromBlock();
         return true;
@@ -380,8 +381,8 @@ public class TableModel {
             rebuildFromBlock();
             return true;
         }
-        java.util.IdentityHashMap<TL_iv.pageTableCell, int[]> meta = new java.util.IdentityHashMap<>();
-        for (TL_iv.pageTableCell c : anchorsRowMajor) {
+        java.util.IdentityHashMap<TLGen_PageTableCell, int[]> meta = new java.util.IdentityHashMap<>();
+        for (TLGen_PageTableCell c : anchorsRowMajor) {
             int oldR = anchorRowOf(c);
             int oldC = anchorColOf(c);
             int rs = spanRow(c);
@@ -417,8 +418,8 @@ public class TableModel {
             rebuildFromBlock();
             return true;
         }
-        java.util.IdentityHashMap<TL_iv.pageTableCell, int[]> meta = new java.util.IdentityHashMap<>();
-        for (TL_iv.pageTableCell c : anchorsRowMajor) {
+        java.util.IdentityHashMap<TLGen_PageTableCell, int[]> meta = new java.util.IdentityHashMap<>();
+        for (TLGen_PageTableCell c : anchorsRowMajor) {
             int oldR = anchorRowOf(c);
             int oldC = anchorColOf(c);
             int rs = spanRow(c);
@@ -439,18 +440,18 @@ public class TableModel {
         return true;
     }
 
-    private void rewriteBlockRows(IdentityHashMap<TL_iv.pageTableCell, int[]> meta, int newRowCount) {
+    private void rewriteBlockRows(IdentityHashMap<TLGen_PageTableCell, int[]> meta, int newRowCount) {
         block.rows.clear();
         for (int newR = 0; newR < newRowCount; newR++) {
-            final TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+            final TLGen_PageTableRow row = new TLGen_PageTableRow();
             row.cells = new ArrayList<>();
-            ArrayList<TL_iv.pageTableCell> rowCells = new ArrayList<>();
-            for (Map.Entry<TL_iv.pageTableCell, int[]> e : meta.entrySet()) {
+            ArrayList<TLGen_PageTableCell> rowCells = new ArrayList<>();
+            for (Map.Entry<TLGen_PageTableCell, int[]> e : meta.entrySet()) {
                 if (e.getValue()[0] == newR) rowCells.add(e.getKey());
             }
-            final IdentityHashMap<TL_iv.pageTableCell, int[]> metaFinal = meta;
+            final IdentityHashMap<TLGen_PageTableCell, int[]> metaFinal = meta;
             Collections.sort(rowCells, Comparator.comparingInt(a -> metaFinal.get(a)[1]));
-            for (TL_iv.pageTableCell c : rowCells) {
+            for (TLGen_PageTableCell c : rowCells) {
                 int[] m = meta.get(c);
                 c.rowspan = m[2] > 1 ? m[2] : 0;
                 c.colspan = m[3] > 1 ? m[3] : 0;
@@ -467,10 +468,10 @@ public class TableModel {
         if (t.title == null) t.title = new TL_iv.textEmpty();
         if (t.rows == null) return;
         for (int r = 0; r < t.rows.size(); r++) {
-            final TL_iv.pageTableRow row = t.rows.get(r);
+            final TLGen_PageTableRow row = t.rows.get(r);
             if (row.cells == null) continue;
             for (int c = 0; c < row.cells.size(); c++) {
-                TL_iv.pageTableCell cell = row.cells.get(c);
+                TLGen_PageTableCell cell = row.cells.get(c);
                 if (cell.text == null) {
                     applyPlainText(cell, "");
                 } else {
@@ -482,17 +483,17 @@ public class TableModel {
         }
     }
 
-    public static String readPlainText(TL_iv.pageTableCell cell) {
+    public static String readPlainText(TLGen_PageTableCell cell) {
         if (cell == null || cell.text == null) return "";
         return RichTextStyle.plainOf(cell.text);
     }
 
-    public static CharSequence readStyledText(TL_iv.pageTableCell cell) {
+    public static CharSequence readStyledText(TLGen_PageTableCell cell) {
         if (cell == null || cell.text == null) return "";
         return RichTextStyle.toSpannable(cell.text);
     }
 
-    public static void applyPlainText(TL_iv.pageTableCell cell, String text) {
+    public static void applyPlainText(TLGen_PageTableCell cell, String text) {
         final TL_iv.textPlain plain = new TL_iv.textPlain();
         plain.text = text == null ? "" : text;
         cell.text = plain;
@@ -501,7 +502,7 @@ public class TableModel {
         if (cell.rowspan > 1) cell.flags |= TLObject.FLAG_2; else cell.flags &= ~TLObject.FLAG_2;
     }
 
-    public static void applyStyledText(TL_iv.pageTableCell cell, CharSequence styled) {
+    public static void applyStyledText(TLGen_PageTableCell cell, CharSequence styled) {
         cell.text = RichTextStyle.fromSpannable(styled);
         cell.flags |= TLObject.FLAG_7;
         if (cell.colspan > 1) cell.flags |= TLObject.FLAG_1; else cell.flags &= ~TLObject.FLAG_1;
@@ -510,7 +511,7 @@ public class TableModel {
 
     private void rebuildAnchorList() {
         anchorsRowMajor.clear();
-        LinkedHashSet<TL_iv.pageTableCell> seen = new LinkedHashSet<>();
+        LinkedHashSet<TLGen_PageTableCell> seen = new LinkedHashSet<>();
         for (int r = 0; r < rowCount; r++) {
             for (int c = 0; c < colCount; c++) {
                 if (isAnchor(r, c)) {
@@ -522,8 +523,8 @@ public class TableModel {
         }
     }
 
-    private static TL_iv.pageTableCell[][] growCols(TL_iv.pageTableCell[][] src, int newCols) {
-        TL_iv.pageTableCell[][] dst = new TL_iv.pageTableCell[src.length][newCols];
+    private static TLGen_PageTableCell[][] growCols(TLGen_PageTableCell[][] src, int newCols) {
+        TLGen_PageTableCell[][] dst = new TLGen_PageTableCell[src.length][newCols];
         for (int r = 0; r < src.length; r++) {
             System.arraycopy(src[r], 0, dst[r], 0, src[r].length);
         }

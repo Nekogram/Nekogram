@@ -1,0 +1,32 @@
+{
+  "name": "tlgen",
+  "displayName": "tlgen",
+  "description": "Highlighting of .tlgen files (TMessagesProj/src/main/tlgen)",
+  "version": "1.0.0",
+  "publisher": "telegram",
+  "private": true,
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "tlgen",
+        "aliases": [
+          "tlgen"
+        ],
+        "extensions": [
+          ".tlgen"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tlgen",
+        "scopeName": "source.tlgen",
+        "path": "./syntaxes/tlgen.tmLanguage.json"
+      }
+    ]
+  }
+}

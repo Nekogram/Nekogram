@@ -18,7 +18,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -31,14 +31,14 @@ class ChooseChannelFragment extends UniversalFragment {
 
     private final UserInfoActivity.AdminedChannelsFetcher channels;
     private final long selectedChannel;
-    private final Utilities.Callback<TLRPC.Chat> whenSelected;
+    private final Utilities.Callback<TLGen_Chat> whenSelected;
 
     private String query;
 
     public ChooseChannelFragment(
             UserInfoActivity.AdminedChannelsFetcher channels,
             long selectedChannel,
-            Utilities.Callback<TLRPC.Chat> whenSelected
+            Utilities.Callback<TLGen_Chat> whenSelected
     ) {
         super();
         this.channels = channels;
@@ -112,7 +112,7 @@ class ChooseChannelFragment extends UniversalFragment {
             items.add(UItem.asHeader(getString(R.string.EditProfileChannelSelect)));
         }
         int count = 0;
-        for (TLRPC.Chat chat : channels.chats) {
+        for (TLGen_Chat chat : channels.chats) {
             if (chat == null || ChatObject.isMegagroup(chat)) continue;
             count++;
             if (!TextUtils.isEmpty(query)) {

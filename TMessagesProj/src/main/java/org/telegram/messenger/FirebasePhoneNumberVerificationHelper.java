@@ -35,7 +35,7 @@ import com.google.firebase.pnv.VerificationSupportResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.web.BotWebViewContainer;
 
 import java.util.ArrayList;
@@ -179,13 +179,13 @@ public class FirebasePhoneNumberVerificationHelper {
     }
 
     @OptIn(markerClass = ExperimentalDigitalCredentialApi.class)
-    public static Task<TLRPC.auth_Authorization> loginViaFirebasePhoneNumberVerification(
+    public static Task<TLGen_auth_Authorization> loginViaFirebasePhoneNumberVerification(
         Context context,
         int currentAccount,
         CancellationToken cancellationToken,
         @Nullable Runnable onVerifying
     ) {
-        final TaskCompletionSource<TLRPC.auth_Authorization> taskSource = new TaskCompletionSource<>(cancellationToken);
+        final TaskCompletionSource<TLGen_auth_Authorization> taskSource = new TaskCompletionSource<>(cancellationToken);
         final CredentialManager credentialManager = CredentialManager.create(context);
         final Runnable[] cancel = new Runnable[1];
 
@@ -195,8 +195,8 @@ public class FirebasePhoneNumberVerificationHelper {
             }
         });
 
-        final TLRPC.TL_auth_initFirebasePnvLogin req =
-                new TLRPC.TL_auth_initFirebasePnvLogin();
+        final TLMethod_auth_initFirebasePnvLogin req =
+                new TLMethod_auth_initFirebasePnvLogin();
         req.api_id = BuildVars.APP_ID;
         req.api_hash = BuildVars.APP_HASH;
         req.except_ids = UserConfig.getLoggedInAccountIds();
@@ -279,8 +279,8 @@ public class FirebasePhoneNumberVerificationHelper {
                                 onVerifying.run();
                             }
 
-                            final TLRPC.TL_auth_finishFirebasePnvLogin finishRequest =
-                                new TLRPC.TL_auth_finishFirebasePnvLogin();
+                            final TLMethod_auth_finishFirebasePnvLogin finishRequest =
+                                new TLMethod_auth_finishFirebasePnvLogin();
                             finishRequest.google_token = googleToken;
 
                             final int finishRequestId =

@@ -14,8 +14,7 @@ import androidx.annotation.NonNull;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 
@@ -23,7 +22,7 @@ import java.util.ArrayList;
 
 public class DialogObject {
 
-    public static boolean isChannel(TLRPC.Dialog dialog) {
+    public static boolean isChannel(TLGen_Dialog dialog) {
         return dialog != null && (dialog.flags & 1) != 0;
     }
 
@@ -35,11 +34,11 @@ public class DialogObject {
         return (dialogId & 0x2000000000000000L) != 0 && (dialogId & 0x8000000000000000L) == 0;
     }
 
-    public static void initDialog(TLRPC.Dialog dialog) {
+    public static void initDialog(TLGen_Dialog dialog) {
         if (dialog == null || dialog.id != 0) {
             return;
         }
-        if (dialog instanceof TLRPC.TL_dialog) {
+        if (dialog instanceof TLGen_Dialog_dialog) {
             if (dialog.peer == null) {
                 return;
             }
@@ -50,25 +49,25 @@ public class DialogObject {
             } else {
                 dialog.id = -dialog.peer.channel_id;
             }
-        } else if (dialog instanceof TLRPC.TL_dialogFolder) {
-            TLRPC.TL_dialogFolder dialogFolder = (TLRPC.TL_dialogFolder) dialog;
+        } else if (dialog instanceof TLGen_Dialog_dialogFolder) {
+            TLGen_Dialog_dialogFolder dialogFolder = (TLGen_Dialog_dialogFolder) dialog;
             dialog.id = makeFolderDialogId(dialogFolder.folder.id);
-        } else if (dialog instanceof TLRPC.TL_dialogCommunity) {
+        } else if (dialog instanceof TLGen_Dialog_dialogCommunity) {
             dialog.id = -dialog.community_id;
         }
     }
 
     public static long getDialogId(TLObject obj) {
-        if (obj instanceof TLRPC.User) {
-            return ((TLRPC.User) obj).id;
-        } else if (obj instanceof TLRPC.Chat) {
-            return -((TLRPC.Chat) obj).id;
+        if (obj instanceof TLGen_User) {
+            return ((TLGen_User) obj).id;
+        } else if (obj instanceof TLGen_Chat) {
+            return -((TLGen_Chat) obj).id;
         } else {
             return 0;
         }
     }
 
-    public static long getPeerDialogId(TLRPC.Peer peer) {
+    public static long getPeerDialogId(TLGen_Peer peer) {
         if (peer == null) {
             return 0;
         }
@@ -81,7 +80,7 @@ public class DialogObject {
         }
     }
 
-    public static long getPeerDialogId(TLRPC.InputPeer peer) {
+    public static long getPeerDialogId(TLGen_InputPeer peer) {
         if (peer == null) {
             return 0;
         }
@@ -94,7 +93,7 @@ public class DialogObject {
         }
     }
 
-    public static long getLastMessageOrDraftDate(TLRPC.Dialog dialog, TLRPC.DraftMessage draftMessage) {
+    public static long getLastMessageOrDraftDate(TLGen_Dialog dialog, TLGen_DraftMessage draftMessage) {
         return draftMessage != null && draftMessage.date >= dialog.last_message_date ? draftMessage.date : dialog.last_message_date;
     }
 
@@ -123,11 +122,11 @@ public class DialogObject {
     }
 
     public static String getShortTitle(TLObject dialog) {
-        if (dialog instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) dialog;
+        if (dialog instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) dialog;
             return UserObject.getForcedFirstName(user);
-        } else if (dialog instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) dialog).title;
+        } else if (dialog instanceof TLGen_Chat) {
+            return ((TLGen_Chat) dialog).title;
         }
         return "";
     }
@@ -138,8 +137,8 @@ public class DialogObject {
 
     public static String setDialogPhotoTitle(ImageReceiver imageReceiver, AvatarDrawable avatarDrawable, TLObject dialog) {
         String title = "";
-        if (dialog instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) dialog;
+        if (dialog instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) dialog;
             if (UserObject.isReplyUser(user)) {
                 title = LocaleController.getString(R.string.RepliesTitle);
                 if (avatarDrawable != null) {
@@ -165,8 +164,8 @@ public class DialogObject {
                     imageReceiver.setForUserOrChat(dialog, avatarDrawable);
                 }
             }
-        } else if (dialog instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) dialog;
+        } else if (dialog instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) dialog;
             title = chat.title;
             if (avatarDrawable != null) {
                 avatarDrawable.setInfo(chat);
@@ -200,10 +199,10 @@ public class DialogObject {
 
     @NonNull
     public static String getName(TLObject obj) {
-        if (obj instanceof TLRPC.User) {
-            return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName((TLRPC.User) obj)));
-        } else if (obj instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_User) {
+            return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName((TLGen_User) obj)));
+        } else if (obj instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) obj;
             return chat != null ? chat.title : "";
         } else {
             return "";
@@ -212,10 +211,10 @@ public class DialogObject {
 
     @NonNull
     public static String getStatus(int currentAccount, TLObject obj) {
-        if (obj instanceof TLRPC.User) {
-            return LocaleController.formatUserStatus(currentAccount, (TLRPC.User) obj, null, null);
-        } else if (obj instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_User) {
+            return LocaleController.formatUserStatus(currentAccount, (TLGen_User) obj, null, null);
+        } else if (obj instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) obj;
             if (chat.participants_count > 1) {
                 if (ChatObject.isChannelAndNotMegaGroup(chat)) {
                     return LocaleController.formatPluralStringComma("Subscribers", chat.participants_count);
@@ -246,10 +245,10 @@ public class DialogObject {
 
     @NonNull
     public static String getShortName(TLObject obj) {
-        if (obj instanceof TLRPC.User) {
-            return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getForcedFirstName((TLRPC.User) obj)));
-        } else if (obj instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_User) {
+            return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getForcedFirstName((TLGen_User) obj)));
+        } else if (obj instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) obj;
             return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(chat != null ? chat.title : ""));
         } else {
             return "";
@@ -257,10 +256,10 @@ public class DialogObject {
     }
 
     public static boolean hasPhoto(TLObject obj) {
-        if (obj instanceof TLRPC.User) {
-            return ((TLRPC.User) obj).photo != null;
-        } else if (obj instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) obj).photo != null;
+        if (obj instanceof TLGen_User) {
+            return ((TLGen_User) obj).photo != null;
+        } else if (obj instanceof TLGen_Chat) {
+            return ((TLGen_Chat) obj).photo != null;
         }
         return false;
     }
@@ -273,34 +272,34 @@ public class DialogObject {
     }
 
     public static String getPublicUsername(TLObject dialog) {
-        if (dialog instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) dialog;
+        if (dialog instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) dialog;
             return getPublicUsername(chat.username, chat.usernames, false);
-        } else if (dialog instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) dialog;
+        } else if (dialog instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) dialog;
             return getPublicUsername(user.username, user.usernames, false);
         }
         return null;
     }
 
     public static String getPublicUsername(TLObject dialog, String query) {
-        if (dialog instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) dialog;
+        if (dialog instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) dialog;
             return query == null ? getPublicUsername(chat.username, chat.usernames, false) : getSimilarPublicUsername(chat.username, chat.usernames, query);
-        } else if (dialog instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) dialog;
+        } else if (dialog instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) dialog;
             return query == null ? getPublicUsername(user.username, user.usernames, false) : getSimilarPublicUsername(user.username, user.usernames, query);
         }
         return null;
     }
 
-    public static String getPublicUsername(String username, ArrayList<TLRPC.TL_username> usernames, boolean editable) {
+    public static String getPublicUsername(String username, ArrayList<TLGen_Username> usernames, boolean editable) {
         if (!TextUtils.isEmpty(username) && !editable) {
             return username;
         }
         if (usernames != null) {
             for (int i = 0; i < usernames.size(); ++i) {
-                TLRPC.TL_username u = usernames.get(i);
+                TLGen_Username u = usernames.get(i);
                 if (u != null && (u.active && !editable || u.editable) && !TextUtils.isEmpty(u.username)) {
                     return u.username;
                 }
@@ -312,12 +311,12 @@ public class DialogObject {
         return null;
     }
 
-    public static String getSimilarPublicUsername(String obj_username, ArrayList<TLRPC.TL_username> obj_usernames, String query) {
+    public static String getSimilarPublicUsername(String obj_username, ArrayList<TLGen_Username> obj_usernames, String query) {
         double bestSimilarity = -1;
         String bestUsername = null;
         if (obj_usernames != null) {
             for (int i = 0; i < obj_usernames.size(); ++i) {
-                TLRPC.TL_username u = obj_usernames.get(i);
+                TLGen_Username u = obj_usernames.get(i);
                 if (u != null && u.active && !TextUtils.isEmpty(u.username)) {
                     double s = bestSimilarity < 0 ? 0 : similarity(u.username, query);
                     if (s > bestSimilarity) {
@@ -376,11 +375,11 @@ public class DialogObject {
 
     public static boolean isEmojiStatusCollectible(long dialogId) {
         if (dialogId >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
+            final TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
             if (user == null) return false;
             return isEmojiStatusCollectible(user.emoji_status);
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
             if (chat == null) return false;
             return isEmojiStatusCollectible(chat.emoji_status);
         }
@@ -399,11 +398,11 @@ public class DialogObject {
 
     public static long getEmojiStatusDocumentId(long dialogId) {
         if (dialogId >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
+            final TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(dialogId);
             if (user == null) return 0;
             return getEmojiStatusDocumentId(user.emoji_status);
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-dialogId);
             if (chat == null) return 0;
             return getEmojiStatusDocumentId(chat.emoji_status);
         }
@@ -468,19 +467,19 @@ public class DialogObject {
         );
     }
 
-    public static TLRPC.TL_username findUsername(String username, TLRPC.User user) {
+    public static TLGen_Username findUsername(String username, TLGen_User user) {
         if (user == null) return null;
         return findUsername(username, user.usernames);
     }
 
-    public static TLRPC.TL_username findUsername(String username, TLRPC.Chat chat) {
+    public static TLGen_Username findUsername(String username, TLGen_Chat chat) {
         if (chat == null) return null;
         return findUsername(username, chat.usernames);
     }
 
-    public static TLRPC.TL_username findUsername(String username, ArrayList<TLRPC.TL_username> usernames) {
+    public static TLGen_Username findUsername(String username, ArrayList<TLGen_Username> usernames) {
         if (usernames == null) return null;
-        for (TLRPC.TL_username u : usernames) {
+        for (TLGen_Username u : usernames) {
             if (u != null && TextUtils.equals(u.username, username)) {
                 return u;
             }
@@ -488,37 +487,37 @@ public class DialogObject {
         return null;
     }
 
-    public static TL_bots.BotVerification getBotVerification(TLObject object) {
-        if (object instanceof TLRPC.UserFull) {
-            return ((TLRPC.UserFull) object).bot_verification;
-        } else if (object instanceof TLRPC.ChatFull) {
-            return ((TLRPC.ChatFull) object).bot_verification;
+    public static TLGen_BotVerification getBotVerification(TLObject object) {
+        if (object instanceof TLGen_UserFull) {
+            return ((TLGen_UserFull) object).bot_verification;
+        } else if (object instanceof TLGen_ChatFull) {
+            return ((TLGen_ChatFull) object).bot_verification;
         } else {
             return null;
         }
     }
 
     public static long getBotVerificationIcon(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            return ((TLRPC.User) object).bot_verification_icon;
-        } else if (object instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) object).bot_verification_icon;
+        if (object instanceof TLGen_User) {
+            return ((TLGen_User) object).bot_verification_icon;
+        } else if (object instanceof TLGen_Chat) {
+            return ((TLGen_Chat) object).bot_verification_icon;
         } else {
             return 0;
         }
     }
 
-    public static boolean isEmpty(TL_account.RequirementToContact value) {
-        return value == null || value instanceof TL_account.requirementToContactEmpty;
+    public static boolean isEmpty(TLGen_RequirementToContact value) {
+        return value == null || value instanceof TLGen_RequirementToContact_requirementToContactEmpty;
     }
 
-    public static boolean isPremiumBlocked(TL_account.RequirementToContact value) {
-        return value instanceof TL_account.requirementToContactPremium;
+    public static boolean isPremiumBlocked(TLGen_RequirementToContact value) {
+        return value instanceof TLGen_RequirementToContact_requirementToContactPremium;
     }
 
-    public static long getMessagesStarsPrice(TL_account.RequirementToContact value) {
-        if (value instanceof TL_account.requirementToContactPaidMessages) {
-            return ((TL_account.requirementToContactPaidMessages) value).stars_amount;
+    public static long getMessagesStarsPrice(TLGen_RequirementToContact value) {
+        if (value instanceof TLGen_RequirementToContact_requirementToContactPaidMessages) {
+            return ((TLGen_RequirementToContact_requirementToContactPaidMessages) value).stars_amount;
         }
         return 0;
     }

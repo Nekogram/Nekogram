@@ -24,6 +24,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_InputStickerSet;
+import org.telegram.tlgen.TLGen_Peer;
+import org.telegram.tlgen.TLGen_User;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
@@ -50,10 +54,10 @@ public class MessageDetailsActivity extends BaseNekoSettingsActivity implements 
     private final MessageObject messageObject;
     private final boolean noforwards;
 
-    private TLRPC.Chat toChat;
-    private TLRPC.User fromUser;
-    private TLRPC.Chat fromChat;
-    private TLRPC.Peer forwardFromPeer;
+    private TLGen_Chat toChat;
+    private TLGen_User fromUser;
+    private TLGen_Chat fromChat;
+    private TLGen_Peer forwardFromPeer;
     private String filePath;
     private String fileName;
     private int width;
@@ -151,7 +155,7 @@ public class MessageDetailsActivity extends BaseNekoSettingsActivity implements 
             for (var entity : messageObject.messageOwner.entities) {
                 if (entity instanceof TLRPC.TL_messageEntityCustomEmoji) {
                     TLRPC.Document document = AnimatedEmojiDrawable.findDocument(currentAccount, ((TLRPC.TL_messageEntityCustomEmoji) entity).document_id);
-                    TLRPC.InputStickerSet stickerSet = MessageObject.getInputStickerSet(document);
+                    TLGen_InputStickerSet stickerSet = MessageObject.getInputStickerSet(document);
                     if (stickerSet == null) {
                         continue;
                     }
@@ -459,7 +463,7 @@ public class MessageDetailsActivity extends BaseNekoSettingsActivity implements 
                 ll.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
                 var builder = new StringBuilder();
-                TLRPC.User user = getMessagesController().getUser(emojiSetOwner);
+                TLGen_User user = getMessagesController().getUser(emojiSetOwner);
                 if (user != null) {
                     appendUserOrChat(user, builder);
                 } else {
@@ -544,7 +548,7 @@ public class MessageDetailsActivity extends BaseNekoSettingsActivity implements 
     }
 
     private void appendUserOrChat(TLObject object, StringBuilder builder) {
-        if (object instanceof TLRPC.User user) {
+        if (object instanceof TLGen_User user) {
             builder.append(ContactsController.formatName(user.first_name, user.last_name));
             builder.append("\n");
             var username = UserObject.getPublicUsername(user);
@@ -554,7 +558,7 @@ public class MessageDetailsActivity extends BaseNekoSettingsActivity implements 
                 builder.append("\n");
             }
             builder.append(user.id);
-        } else if (object instanceof TLRPC.Chat chat) {
+        } else if (object instanceof TLGen_Chat chat) {
             builder.append(chat.title);
             builder.append("\n");
             var username = ChatObject.getPublicUsername(chat);

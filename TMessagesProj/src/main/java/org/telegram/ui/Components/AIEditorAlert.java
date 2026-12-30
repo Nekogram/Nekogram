@@ -71,12 +71,13 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.messenger.utils.tlutils.TLInputAiComposeToneHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.iv.RichTextStyle;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -101,31 +102,31 @@ import java.util.HashSet;
 
 public class AIEditorAlert extends BottomSheetWithRecyclerListView implements NotificationCenter.NotificationCenterDelegate {
 
-    public static class PromptTone extends TL_aicompose.AiComposeTone {}
+    public static class PromptTone extends TLGen_AiComposeTone {}
 
     public static final int TAB_TRANSLATE = 0;
     public static final int TAB_STYLE = 1;
     public static final int TAB_FIX = 2;
 
     private CharSequence text;
-    private TL_iv.RichMessage textRich;
+    private TLGen_RichMessage textRich;
     private boolean translatedTextLoading;
     private CharSequence translatedText;
-    private TL_iv.RichMessage translatedTextRich;
+    private TLGen_RichMessage translatedTextRich;
     private boolean styledTextLoading;
     private CharSequence styledText;
-    private TL_iv.RichMessage styledTextRich;
+    private TLGen_RichMessage styledTextRich;
     private boolean fixedTextLoading;
     private CharSequence fixedText;
-    private TL_iv.RichMessage fixedTextRich;
+    private TLGen_RichMessage fixedTextRich;
     private CharSequence fixedTextToCopy;
 
     private Utilities.Callback<CharSequence> onUseListener;
-    private Utilities.Callback<TL_iv.RichMessage> onUseRichListener;
+    private Utilities.Callback<TLGen_RichMessage> onUseRichListener;
     private long dialogId;
     private boolean editing;
     private Utilities.Callback4<CharSequence, Integer, Integer, Boolean> onSendListener;
-    private Utilities.Callback4<TL_iv.RichMessage, Integer, Integer, Boolean> onSendRichListener;
+    private Utilities.Callback4<TLGen_RichMessage, Integer, Integer, Boolean> onSendRichListener;
 
     private final boolean[] accusative = new boolean[1];
     private final boolean[] genitive = new boolean[1];
@@ -133,7 +134,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private String to_lang;
     private String translateTone;
     private String translateToneTitle;
-    private TL_aicompose.AiComposeTone translateToneObj; // [AI-ALWAYS] style picked in the Translate language popup (null = Neutral)
+    private TLGen_AiComposeTone translateToneObj; // [AI-ALWAYS] style picked in the Translate language popup (null = Neutral)
     private boolean emojify;
 
     private final AiTonesController tonesController;
@@ -210,16 +211,16 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         styleTabs.setPadding(dp(8), dp(8), dp(8), dp(8));
         styleTabs.setRoundRadius(12);
         styleTabs.setOnItemLongClick(tab -> {
-            if (tab.tone instanceof TL_aicompose.TL_aiComposeTone) {
-                final TL_aicompose.TL_aiComposeTone tone = (TL_aicompose.TL_aiComposeTone) tab.tone;
+            if (tab.tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                final TLGen_AiComposeTone_aiComposeTone tone = (TLGen_AiComposeTone_aiComposeTone) tab.tone;
                 ItemOptions.makeOptions(container, resourcesProvider, tab)
                     .setScrimViewBackground(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)))
                     .addIf(tone.creator, R.drawable.msg_edit, getString(R.string.AIEditorEditStyle), () -> {
                         new CreateAiStyleAlert(getContext(), resourcesProvider)
                             .setEditing(tone)
                             .setOnToneEdited(newTone -> {
-                                if (newTone instanceof TL_aicompose.TL_aiComposeTone) {
-                                    tonesController.edit((TL_aicompose.TL_aiComposeTone) newTone);
+                                if (newTone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                                    tonesController.edit((TLGen_AiComposeTone_aiComposeTone) newTone);
                                 }
                                 updateStyles();
                             })
@@ -229,7 +230,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                         final String link = "https://t.me/addstyle/" + tone.slug;
                         new ShareAlert(context, null, link, false, link, false, resourcesProvider) {
                             @Override
-                            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                                 if (!showToast) return;
                                 final BulletinFactory bulletinFactory = BulletinFactory.of(bulletinContainer, resourcesProvider);
                                 if (bulletinFactory != null) {
@@ -238,10 +239,10 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                                         if (did == UserConfig.getInstance(currentAccount).clientUserId) {
                                             bulletinFactory.createSimpleBulletin(R.raw.saved_messages, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.AIEditorStyleSharedToSavedMessages)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                         } else if (did < 0) {
-                                            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                                            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                                             bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.AIEditorStyleSharedTo, topic != null ? topic.title : chat.title)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                         } else {
-                                            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                                            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                                             bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.AIEditorStyleSharedTo, user.first_name)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                         }
                                     } else {
@@ -266,8 +267,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                                 final Browser.Progress progress = di.makeButtonLoading(BUTTON_POSITIVE);
 
                                 progress.init();
-                                final TL_aicompose.deleteTone req = new TL_aicompose.deleteTone();
-                                req.tone = TL_aicompose.InputAiComposeTone.from(tone);
+                                final TLMethod_aicompose_deleteTone req = new TLMethod_aicompose_deleteTone();
+                                req.tone = TLInputAiComposeToneHelper.of(tone);
                                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (bool, err) -> {
                                     progress.end();
 
@@ -422,13 +423,13 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
 
     private void updateStyles() {
-        final TL_aicompose.AiComposeTone wasSelectedTone = styleTabs.getSelectedTone();
+        final TLGen_AiComposeTone wasSelectedTone = styleTabs.getSelectedTone();
         styleTabs.clearTabs();
         if (isRich()) {
             styleTabs.addTab(new PromptTone(), this::selectStyle);
         }
         styleTabs.addTab(null, this::selectStyle);
-        for (TL_aicompose.AiComposeTone tone : tonesController.tones) {
+        for (TLGen_AiComposeTone tone : tonesController.tones) {
             styleTabs.addTab(tone, this::selectStyle);
         }
         if (wasSelectedTone != styleTabs.getSelectedTone()) {
@@ -501,7 +502,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 button.setText(getString(R.string.AIEditorApply));
                 button.setOnClickListener(v -> {
                     if (onUseRichListener != null) {
-                        final TL_iv.RichMessage rich = getResultRich();
+                        final TLGen_RichMessage rich = getResultRich();
                         if (rich != null) {
                             onUseRichListener.run(rich);
                         }
@@ -652,7 +653,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         ).show();
     }
 
-    private void selectStyle(TL_aicompose.AiComposeTone tone) {
+    private void selectStyle(TLGen_AiComposeTone tone) {
         if (styleHint != null) {
             styleHint.hide();
         }
@@ -773,7 +774,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         return s;
     }
 
-    public AIEditorAlert setText(TL_iv.RichMessage richMessage) {
+    public AIEditorAlert setText(TLGen_RichMessage richMessage) {
         this.textRich = richMessage;
         if (LanguageDetector.hasSupport()) {
             LanguageDetector.detectLanguage(format(textRich), lng -> {
@@ -787,7 +788,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         return this;
     }
 
-    private static String format(TL_iv.RichMessage richMessage) {
+    private static String format(TLGen_RichMessage richMessage) {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < richMessage.blocks.size(); ++i) {
             if (i > 0) s.append("\n");
@@ -838,11 +839,11 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             final TL_iv.pageBlockList list = (TL_iv.pageBlockList) block;
             for (int i = 0; i < list.items.size(); ++i) {
                 if (i > 0) out.append("\n");
-                final TL_iv.PageListItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    format(((TL_iv.TL_pageListItemText) item).text, out);
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListItemBlocks) item).blocks;
+                final TLGen_PageListItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    format(((TLGen_PageListItem_pageListItemText) item).text, out);
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListItem_pageListItemBlocks) item).blocks;
                     for (int j = 0; j < blocks.size(); ++j) {
                         if (j > 0) out.append("\n");
                         format(blocks.get(j), out);
@@ -853,11 +854,11 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             final TL_iv.pageBlockOrderedList list = (TL_iv.pageBlockOrderedList) block;
             for (int i = 0; i < list.items.size(); ++i) {
                 if (i > 0) out.append("\n");
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    format(((TL_iv.TL_pageListOrderedItemText) item).text, out);
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListOrderedItemBlocks) item).blocks;
+                final TLGen_PageListOrderedItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    format(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text, out);
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks;
                     for (int j = 0; j < blocks.size(); ++j) {
                         if (j > 0) out.append("\n");
                         format(blocks.get(j), out);
@@ -869,7 +870,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
     // Flatten a rich message into a single styled CharSequence (blocks joined by newlines), preserving
     // inline formatting via RichTextStyle. Used to write an AI rich result back into a plain selection.
-    public static CharSequence formatStyled(TL_iv.RichMessage richMessage) {
+    public static CharSequence formatStyled(TLGen_RichMessage richMessage) {
         final SpannableStringBuilder s = new SpannableStringBuilder();
         if (richMessage == null) return s;
         for (int i = 0; i < richMessage.blocks.size(); ++i) {
@@ -910,11 +911,11 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             final TL_iv.pageBlockList list = (TL_iv.pageBlockList) block;
             for (int i = 0; i < list.items.size(); ++i) {
                 if (i > 0) out.append("\n");
-                final TL_iv.PageListItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    out.append(RichTextStyle.toSpannable(((TL_iv.TL_pageListItemText) item).text, null));
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListItemBlocks) item).blocks;
+                final TLGen_PageListItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    out.append(RichTextStyle.toSpannable(((TLGen_PageListItem_pageListItemText) item).text, null));
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListItem_pageListItemBlocks) item).blocks;
                     for (int j = 0; j < blocks.size(); ++j) {
                         if (j > 0) out.append("\n");
                         formatStyled(blocks.get(j), out);
@@ -925,11 +926,11 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             final TL_iv.pageBlockOrderedList list = (TL_iv.pageBlockOrderedList) block;
             for (int i = 0; i < list.items.size(); ++i) {
                 if (i > 0) out.append("\n");
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    out.append(RichTextStyle.toSpannable(((TL_iv.TL_pageListOrderedItemText) item).text));
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListOrderedItemBlocks) item).blocks;
+                final TLGen_PageListOrderedItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    out.append(RichTextStyle.toSpannable(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text));
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks;
                     for (int j = 0; j < blocks.size(); ++j) {
                         if (j > 0) out.append("\n");
                         formatStyled(blocks.get(j), out);
@@ -939,8 +940,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
     }
 
-    private static TL_iv.TL_inputRichMessage toInput(TL_iv.RichMessage rich) {
-        final TL_iv.TL_inputRichMessage in = new TL_iv.TL_inputRichMessage();
+    private static TLGen_InputRichMessage_inputRichMessage toInput(TLGen_RichMessage rich) {
+        final TLGen_InputRichMessage_inputRichMessage in = new TLGen_InputRichMessage_inputRichMessage();
         if (rich == null) return in;
         in.rtl = rich.rtl;
         in.blocks = new ArrayList<>(rich.blocks.size());
@@ -950,7 +951,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         if (rich.photos != null && !rich.photos.isEmpty()) {
             in.flags |= TLObject.FLAG_2;
             for (TLRPC.Photo p : rich.photos) {
-                final TLRPC.TL_inputPhoto ip = new TLRPC.TL_inputPhoto();
+                final TLGen_InputPhoto_inputPhoto ip = new TLGen_InputPhoto_inputPhoto();
                 ip.id = p.id;
                 ip.access_hash = p.access_hash;
                 ip.file_reference = p.file_reference != null ? p.file_reference : new byte[0];
@@ -960,7 +961,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         if (rich.documents != null && !rich.documents.isEmpty()) {
             in.flags |= TLObject.FLAG_3;
             for (TLRPC.Document d : rich.documents) {
-                final TLRPC.TL_inputDocument id = new TLRPC.TL_inputDocument();
+                final TLGen_InputDocument_inputDocument id = new TLGen_InputDocument_inputDocument();
                 id.id = d.id;
                 id.access_hash = d.access_hash;
                 id.file_reference = d.file_reference != null ? d.file_reference : new byte[0];
@@ -970,7 +971,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         return in;
     }
 
-    private UItem previewItem(int id, TL_iv.RichMessage rich, boolean loading) {
+    private UItem previewItem(int id, TLGen_RichMessage rich, boolean loading) {
         final UItem item = RichMessageLayout.PreviewView.Factory.of(rich != null ? rich : textRich);
         item.id = id;
         item.checked = loading;
@@ -998,7 +999,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         this.onUseListener = onUse;
         return this;
     }
-    public AIEditorAlert setOnUseRich(Utilities.Callback<TL_iv.RichMessage> onUseRich) {
+    public AIEditorAlert setOnUseRich(Utilities.Callback<TLGen_RichMessage> onUseRich) {
         this.onUseRichListener = onUseRich;
         return this;
     }
@@ -1013,7 +1014,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         ensureAlwaysCell(); // [AI-ALWAYS]
         return this;
     }
-    public AIEditorAlert setOnSendRich(long dialogId, Utilities.Callback4<TL_iv.RichMessage, Integer, Integer, Boolean> onSend) {
+    public AIEditorAlert setOnSendRich(long dialogId, Utilities.Callback4<TLGen_RichMessage, Integer, Integer, Boolean> onSend) {
         this.dialogId = dialogId;
         this.onSendRichListener = onSend;
         return this;
@@ -1027,7 +1028,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
     private void runSend(int scheduleDate, int scheduleRepeatPeriod, boolean notify) {
         if (onSendRichListener != null) {
-            final TL_iv.RichMessage rich = getResultRich();
+            final TLGen_RichMessage rich = getResultRich();
             if (rich != null) {
                 onSendRichListener.run(rich, scheduleDate, scheduleRepeatPeriod, notify);
             }
@@ -1073,7 +1074,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
     private CharSequence getResultText() {
         if (isRich()) {
-            final TL_iv.RichMessage rich = getResultRich();
+            final TLGen_RichMessage rich = getResultRich();
             return rich == null ? null : formatStyled(rich);
         }
         if (loading) return null;
@@ -1092,7 +1093,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
     }
 
-    private TL_iv.RichMessage getResultRich() {
+    private TLGen_RichMessage getResultRich() {
         if (loading) return null;
         final int tab = tabs.getSelectedTab();
         if (tab == TAB_TRANSLATE) {
@@ -1241,9 +1242,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private AiAlways.Setting currentAlways() {
         if (tabs == null) return null;
         final int tab = tabs.getSelectedTab();
-        final TLRPC.TL_messages_composeMessageWithAI req = buildRequest(tab);
+        final TLMethod_messages_composeMessageWithAI req = buildRequest(tab);
         if (!req.proofread && req.translate_to_lang == null && req.tone == null) return null;
-        if (req.tone instanceof TL_aicompose.inputAiComposeToneSingleUse) return null; // a one-off prompt can't be kept for the chat
+        if (req.tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse) return null; // a one-off prompt can't be kept for the chat
         final AiAlways.Setting s = new AiAlways.Setting();
         s.tab = tab;
         s.proofread = req.proofread;
@@ -1254,7 +1255,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             final String lng = capitalFirst(TranslateAlert2.languageName(to_lang));
             s.label = translateToneTitle != null ? translateToneTitle + " " + lng : lng;
         } else if (tab == TAB_STYLE) {
-            final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
+            final TLGen_AiComposeTone tone = styleTabs.getSelectedTone();
             s.label = tone instanceof PromptTone ? getString(R.string.AIEditorTabStyle) : tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : getString(R.string.AIEditorTabStyle);
         } else {
             s.label = getString(R.string.AIEditorTabFix);
@@ -1409,7 +1410,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
 
     /** On open: a chat that already rewrites shows its stored mode / language. */
-    private TL_aicompose.AiComposeTone findTone(TL_aicompose.InputAiComposeTone in) {
+    private TLGen_AiComposeTone findTone(TLGen_InputAiComposeTone in) {
         return AiAlways.findTone(currentAccount, in);
     }
 
@@ -1420,7 +1421,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         if (stored == null) return;
         if (stored.tab == TAB_STYLE) {
             // the chat's style (server, possibly set on another device): its chip, if that tone is loaded
-            final TL_aicompose.AiComposeTone tone = findTone(stored.tone);
+            final TLGen_AiComposeTone tone = findTone(stored.tone);
             if (tone != null && styleTabs != null) {
                 emojify = stored.emojify;
                 tabs.selectTab(TAB_STYLE, false);
@@ -1535,7 +1536,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             toneTabs.selectTab(0);
             setTranslateTone(null);
         });
-        for (TL_aicompose.AiComposeTone tone : tonesController.tones) {
+        for (TLGen_AiComposeTone tone : tonesController.tones) {
             toneTabs.addTab(tone, picked -> {
                 if (translateToneObj == picked) return;
                 toneTabs.selectTone(picked);
@@ -1645,7 +1646,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
 
     /** [AI-ALWAYS] translate + style: the header reads "Russian (Viking)", Always follows ("→ Viking Russian"). */
-    private void setTranslateTone(TL_aicompose.AiComposeTone tone) {
+    private void setTranslateTone(TLGen_AiComposeTone tone) {
         translateToneObj = tone;
         translateToneTitle = tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : null;
         cancelRequest();
@@ -1696,26 +1697,26 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     }
 
     /** [AI-ALWAYS] The compose request for a tab (everything but the text) — shared by the sheet and "Always use". */
-    private TLRPC.TL_messages_composeMessageWithAI buildRequest(int tab) {
-        final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
+    private TLMethod_messages_composeMessageWithAI buildRequest(int tab) {
+        final TLMethod_messages_composeMessageWithAI req = new TLMethod_messages_composeMessageWithAI();
         if (tab == TAB_TRANSLATE) {
             req.translate_to_lang = normalizeLanguage(to_lang);
-            req.tone = translateToneObj != null ? TL_aicompose.InputAiComposeTone.from(translateToneObj) : TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
+            req.tone = translateToneObj != null ? TLInputAiComposeToneHelper.of(translateToneObj) : TLInputAiComposeToneHelper.ofDefault(translateTone);
             req.emojify = emojify;
         } else if (tab == TAB_STYLE) {
-            final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
+            final TLGen_AiComposeTone tone = styleTabs.getSelectedTone();
             if (tone instanceof PromptTone) {
-                final TL_aicompose.inputAiComposeToneSingleUse input = new TL_aicompose.inputAiComposeToneSingleUse();
+                final TLGen_InputAiComposeTone_inputAiComposeToneSingleUse input = new TLGen_InputAiComposeTone_inputAiComposeToneSingleUse();
                 input.custom_prompt = TextUtils.isEmpty(promptText) ? "" : promptText;
                 req.tone = input;
-            } else if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-                final TL_aicompose.inputAiComposeToneID input = new TL_aicompose.inputAiComposeToneID();
-                input.id = ((TL_aicompose.TL_aiComposeTone) tone).id;
-                input.access_hash = ((TL_aicompose.TL_aiComposeTone) tone).access_hash;
+            } else if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                final TLGen_InputAiComposeTone_inputAiComposeToneID input = new TLGen_InputAiComposeTone_inputAiComposeToneID();
+                input.id = ((TLGen_AiComposeTone_aiComposeTone) tone).id;
+                input.access_hash = ((TLGen_AiComposeTone_aiComposeTone) tone).access_hash;
                 req.tone = input;
-            } else if (tone instanceof TL_aicompose.TL_aiComposeToneDefault) {
-                final TL_aicompose.inputAiComposeToneDefault input = new TL_aicompose.inputAiComposeToneDefault();
-                input.tone = ((TL_aicompose.TL_aiComposeToneDefault) tone).tone;
+            } else if (tone instanceof TLGen_AiComposeTone_aiComposeToneDefault) {
+                final TLGen_InputAiComposeTone_inputAiComposeToneDefault input = new TLGen_InputAiComposeTone_inputAiComposeToneDefault();
+                input.tone = ((TLGen_AiComposeTone_aiComposeToneDefault) tone).tone;
                 req.tone = input;
             }
             req.emojify = emojify;
@@ -1728,8 +1729,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private int requestId = -1;
 
     private boolean loading;
-    private TLRPC.TL_messages_composeMessageWithAI[] lastRequest = new TLRPC.TL_messages_composeMessageWithAI[3];
-    private TLRPC.TL_messages_composeRichMessageWithAI[] lastRequestRich = new TLRPC.TL_messages_composeRichMessageWithAI[3];
+    private TLMethod_messages_composeMessageWithAI[] lastRequest = new TLMethod_messages_composeMessageWithAI[3];
+    private TLMethod_messages_composeRichMessageWithAI[] lastRequestRich = new TLMethod_messages_composeRichMessageWithAI[3];
     private void request() {
         updateAlways(); // [AI-ALWAYS] the subtitle follows the current mode / style / language
         if (isRich()) {
@@ -1743,14 +1744,14 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
         final int tab = tabs.getSelectedTab();
 
-        final TLRPC.TL_messages_composeMessageWithAI req = buildRequest(tab);
+        final TLMethod_messages_composeMessageWithAI req = buildRequest(tab);
         req.text = fromText;
 
-        final TLRPC.TL_messages_composeMessageWithAI lastRequest = this.lastRequest[tab];
+        final TLMethod_messages_composeMessageWithAI lastRequest = this.lastRequest[tab];
         if (lastRequest != null && (
             lastRequest.proofread == req.proofread &&
             lastRequest.emojify == req.emojify &&
-            TL_aicompose.InputAiComposeTone.equals(lastRequest.tone, req.tone) &&
+            TLInputAiComposeToneHelper.equals(lastRequest.tone, req.tone) &&
             TextUtils.equals(lastRequest.translate_to_lang, req.translate_to_lang)
         )) {
             return;
@@ -1844,27 +1845,26 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     private void requestRich() {
         final int tab = tabs.getSelectedTab();
 
-        final TLRPC.TL_messages_composeRichMessageWithAI req = new TLRPC.TL_messages_composeRichMessageWithAI();
-        req.flags |= TLObject.FLAG_4;
+        final TLMethod_messages_composeRichMessageWithAI req = new TLMethod_messages_composeRichMessageWithAI();
         req.text = toInput(textRich);
         if (tab == TAB_TRANSLATE) {
             req.translate_to_lang = normalizeLanguage(to_lang);
-            req.tone = translateToneObj != null ? TL_aicompose.InputAiComposeTone.from(translateToneObj) : TL_aicompose.InputAiComposeTone.fromDefault(translateTone);
+            req.tone = translateToneObj != null ? TLInputAiComposeToneHelper.of(translateToneObj) : TLInputAiComposeToneHelper.ofDefault(translateTone);
             req.emojify = emojify;
         } else if (tab == TAB_STYLE) {
-            final TL_aicompose.AiComposeTone tone = styleTabs.getSelectedTone();
+            final TLGen_AiComposeTone tone = styleTabs.getSelectedTone();
             if (tone instanceof PromptTone) {
-                final TL_aicompose.inputAiComposeToneSingleUse input = new TL_aicompose.inputAiComposeToneSingleUse();
+                final TLGen_InputAiComposeTone_inputAiComposeToneSingleUse input = new TLGen_InputAiComposeTone_inputAiComposeToneSingleUse();
                 input.custom_prompt = TextUtils.isEmpty(promptText) ? "" : promptText;
                 req.tone = input;
-            } else if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-                final TL_aicompose.inputAiComposeToneID input = new TL_aicompose.inputAiComposeToneID();
-                input.id = ((TL_aicompose.TL_aiComposeTone) tone).id;
-                input.access_hash = ((TL_aicompose.TL_aiComposeTone) tone).access_hash;
+            } else if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                final TLGen_InputAiComposeTone_inputAiComposeToneID input = new TLGen_InputAiComposeTone_inputAiComposeToneID();
+                input.id = ((TLGen_AiComposeTone_aiComposeTone) tone).id;
+                input.access_hash = ((TLGen_AiComposeTone_aiComposeTone) tone).access_hash;
                 req.tone = input;
-            } else if (tone instanceof TL_aicompose.TL_aiComposeToneDefault) {
-                final TL_aicompose.inputAiComposeToneDefault input = new TL_aicompose.inputAiComposeToneDefault();
-                input.tone = ((TL_aicompose.TL_aiComposeToneDefault) tone).tone;
+            } else if (tone instanceof TLGen_AiComposeTone_aiComposeToneDefault) {
+                final TLGen_InputAiComposeTone_inputAiComposeToneDefault input = new TLGen_InputAiComposeTone_inputAiComposeToneDefault();
+                input.tone = ((TLGen_AiComposeTone_aiComposeToneDefault) tone).tone;
                 req.tone = input;
             }
             req.emojify = emojify;
@@ -1872,11 +1872,11 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             req.proofread = true;
         }
 
-        final TLRPC.TL_messages_composeRichMessageWithAI lastRequest = this.lastRequestRich[tab];
+        final TLMethod_messages_composeRichMessageWithAI lastRequest = this.lastRequestRich[tab];
         if (lastRequest != null && (
             lastRequest.proofread == req.proofread &&
             lastRequest.emojify == req.emojify &&
-            TL_aicompose.InputAiComposeTone.equals(lastRequest.tone, req.tone) &&
+            TLInputAiComposeToneHelper.equals(lastRequest.tone, req.tone) &&
             TextUtils.equals(lastRequest.translate_to_lang, req.translate_to_lang)
         )) {
             return;
@@ -2140,7 +2140,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             return tab;
         }
 
-        public Tab addTab(TL_aicompose.AiComposeTone tone, Utilities.Callback<TL_aicompose.AiComposeTone> onClick) {
+        public Tab addTab(TLGen_AiComposeTone tone, Utilities.Callback<TLGen_AiComposeTone> onClick) {
             final Tab tab = new Tab(getContext(), currentAccount, resourcesProvider);
             tab.tone = tone;
             tab.setRoundRadius(roundRadiusDp);
@@ -2174,17 +2174,17 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             return selectedTab;
         }
 
-        public TL_aicompose.AiComposeTone getSelectedTone() {
+        public TLGen_AiComposeTone getSelectedTone() {
             if (selectedTab < 0 || selectedTab >= layout.getChildCount()) return null;
             final View child = layout.getChildAt(selectedTab);
             if (!(child instanceof Tab)) return null;
             return ((Tab) child).tone;
         }
 
-        public void selectTone(TL_aicompose.AiComposeTone tone) {
+        public void selectTone(TLGen_AiComposeTone tone) {
             selectTone(tone, true);
         }
-        public void selectTone(TL_aicompose.AiComposeTone tone, boolean animated) {
+        public void selectTone(TLGen_AiComposeTone tone, boolean animated) {
             for (int i = 0; i < layout.getChildCount(); ++i) {
                 final View child = layout.getChildAt(i);
                 if (child instanceof Tab) {
@@ -2255,7 +2255,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             private int roundRadiusDp;
 
             public boolean accent = true;
-            public TL_aicompose.AiComposeTone tone;
+            public TLGen_AiComposeTone tone;
             private boolean isEmoji;
             private final BackupImageView imageView;
             private final TextView textView;
@@ -2318,7 +2318,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                     final AnimatedEmojiDrawable icon = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_EMOJI_STATUS, currentAccount, documentId);
                     imageView.setAnimatedEmojiDrawable(icon);
                 } else if (!TextUtils.isEmpty(emoji)) {
-                    final TLRPC.TL_inputStickerSetShortName inputStickerSetShortName = new TLRPC.TL_inputStickerSetShortName();
+                    final TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName = new TLGen_InputStickerSet_inputStickerSetShortName();
                     inputStickerSetShortName.short_name = "RestrictedEmoji";
                     MediaDataController.getInstance(accountForEmoji).getStickerSet(inputStickerSetShortName, null, false, set -> {
                         if (set == null || set.set == null) return;
@@ -2536,8 +2536,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                             final Browser.Progress progress = di.makeButtonLoading(BUTTON_POSITIVE);
 
                             progress.init();
-                            final TL_aicompose.deleteTone req = new TL_aicompose.deleteTone();
-                            req.tone = TL_aicompose.InputAiComposeTone.from(editing);
+                            final TLMethod_aicompose_deleteTone req = new TLMethod_aicompose_deleteTone();
+                            req.tone = TLInputAiComposeToneHelper.of(editing);
                             ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (bool, err) -> {
                                 progress.end();
                                 di.dismiss();
@@ -2601,10 +2601,10 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
                 button.setLoading(true);
                 if (editing != null) {
-                    final TL_aicompose.updateTone req = new TL_aicompose.updateTone();
+                    final TLMethod_aicompose_updateTone req = new TLMethod_aicompose_updateTone();
                     req.flags |= TLObject.FLAG_0;
                     req.display_author = checkbox.isChecked();
-                    req.tone = TL_aicompose.InputAiComposeTone.from(editing);
+                    req.tone = TLInputAiComposeToneHelper.of(editing);
                     req.flags |= TLObject.FLAG_1;
                     req.emoji_id = emoji_id;
                     req.flags |= TLObject.FLAG_2;
@@ -2625,7 +2625,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                     });
 
                 } else {
-                    final TL_aicompose.createTone req = new TL_aicompose.createTone();
+                    final TLMethod_aicompose_createTone req = new TLMethod_aicompose_createTone();
                     req.display_author = checkbox.isChecked();
                     req.emoji_id = emoji_id;
                     req.title = titleCell.getText().toString();
@@ -2663,7 +2663,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 @Override
                 protected boolean willApplyEmoji(View view, Long documentId, TLRPC.Document document, TL_stars.TL_starGiftUnique gift, Integer until) {
                     if (gift != null) {
-                        final TL_stars.SavedStarGift savedStarGift = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
+                        final TLGen_SavedStarGift savedStarGift = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
                         return savedStarGift == null || MessagesController.getGlobalMainSettings().getInt("statusgiftpage", 0) >= 2;
                     }
                     return true;
@@ -2699,8 +2699,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             buttonContainer.setTranslationY(ty);
         }
 
-        private TL_aicompose.TL_aiComposeTone editing;
-        public CreateAiStyleAlert setEditing(TL_aicompose.TL_aiComposeTone tone) {
+        private TLGen_AiComposeTone_aiComposeTone editing;
+        public CreateAiStyleAlert setEditing(TLGen_AiComposeTone_aiComposeTone tone) {
             editing = tone;
 
             emoji_id = editing.emoji_id;
@@ -2718,14 +2718,14 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             return this;
         }
 
-        private Utilities.Callback<TL_aicompose.AiComposeTone> onToneCreated;
-        public CreateAiStyleAlert setOnToneCreated(Utilities.Callback<TL_aicompose.AiComposeTone> listener) {
+        private Utilities.Callback<TLGen_AiComposeTone> onToneCreated;
+        public CreateAiStyleAlert setOnToneCreated(Utilities.Callback<TLGen_AiComposeTone> listener) {
             this.onToneCreated = listener;
             return this;
         }
 
-        private Utilities.Callback<TL_aicompose.AiComposeTone> onToneEdited;
-        public CreateAiStyleAlert setOnToneEdited(Utilities.Callback<TL_aicompose.AiComposeTone> listener) {
+        private Utilities.Callback<TLGen_AiComposeTone> onToneEdited;
+        public CreateAiStyleAlert setOnToneEdited(Utilities.Callback<TLGen_AiComposeTone> listener) {
             this.onToneEdited = listener;
             return this;
         }
@@ -2815,7 +2815,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
     public static class AiStyleAlert extends BottomSheetWithRecyclerListView implements NotificationCenter.NotificationCenterDelegate {
 
-        public final TL_aicompose.AiComposeTone tone;
+        public final TLGen_AiComposeTone tone;
         private final AiTonesController tonesController;
 
         private final ImageView closeView;
@@ -2831,16 +2831,16 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         private final FrameLayout bulletinContainer;
         private final ButtonWithCounterView button;
 
-        public AiStyleAlert(Context context, TL_aicompose.AiComposeTone tone, Theme.ResourcesProvider resourcesProvider) {
+        public AiStyleAlert(Context context, TLGen_AiComposeTone tone, Theme.ResourcesProvider resourcesProvider) {
             super(context, null, false, false, false, false, ActionBarType.SLIDING, resourcesProvider);
 
             tonesController = MessagesController.getInstance(currentAccount).getTonesController();
             tonesController.load();
 
             this.tone = tone;
-            examples = new TL_aicompose.aiComposeToneExample[MessagesController.getInstance(currentAccount).config.aicomposeToneExamplesNum.get()];
-            if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-                examples[0] = ((TL_aicompose.TL_aiComposeTone) tone).example_english;
+            examples = new TLGen_AiComposeToneExample[MessagesController.getInstance(currentAccount).config.aicomposeToneExamplesNum.get()];
+            if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                examples[0] = ((TLGen_AiComposeTone_aiComposeTone) tone).example_english;
             }
 
             closeView = new ImageView(context);
@@ -2933,8 +2933,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 }
 
                 button.setLoading(true);
-                final TL_aicompose.saveTone req = new TL_aicompose.saveTone();
-                req.tone = TL_aicompose.InputAiComposeTone.from(tone);
+                final TLMethod_aicompose_saveTone req = new TLMethod_aicompose_saveTone();
+                req.tone = TLInputAiComposeToneHelper.of(tone);
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (bool, err) -> {
                     button.setLoading(false);
 
@@ -2968,13 +2968,13 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
 
         private boolean isAlreadyAdded() {
-            final TL_aicompose.TL_aiComposeTone t;
-            if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-                t = (TL_aicompose.TL_aiComposeTone) tone;
+            final TLGen_AiComposeTone_aiComposeTone t;
+            if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                t = (TLGen_AiComposeTone_aiComposeTone) tone;
             } else return false;
             for (int i = 0; i < tonesController.tones.size(); ++i) {
-                final TL_aicompose.AiComposeTone tone = tonesController.tones.get(i);
-                if (tone instanceof TL_aicompose.TL_aiComposeTone && ((TL_aicompose.TL_aiComposeTone) tone).id == t.id) {
+                final TLGen_AiComposeTone tone = tonesController.tones.get(i);
+                if (tone instanceof TLGen_AiComposeTone_aiComposeTone && ((TLGen_AiComposeTone_aiComposeTone) tone).id == t.id) {
                     return true;
                 }
             }
@@ -3033,10 +3033,10 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
         }
 
         private int exampleIndex = 0;
-        private TL_aicompose.aiComposeToneExample[] examples;
+        private TLGen_AiComposeToneExample[] examples;
 
         private void onAnotherExample(View button) {
-            if (!(tone instanceof TL_aicompose.TL_aiComposeTone)) return;
+            if (!(tone instanceof TLGen_AiComposeTone_aiComposeTone)) return;
 
             exampleIndex++;
             if (exampleIndex >= examples.length) {
@@ -3045,8 +3045,8 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
             if (examples[exampleIndex] == null) {
                 final int index = exampleIndex;
-                final TL_aicompose.getToneExample req = new TL_aicompose.getToneExample();
-                req.tone = TL_aicompose.InputAiComposeTone.from(tone);
+                final TLMethod_aicompose_getToneExample req = new TLMethod_aicompose_getToneExample();
+                req.tone = TLInputAiComposeToneHelper.of(tone);
                 req.num = index;
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (example, err) -> {
                     if (example != null) {
@@ -3068,9 +3068,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             items.add(UItem.asSpace(dp(1)));
             items.add(UItem.asCustomShadow(subtitle));
             items.add(UItem.asSpace(dp(24)));
-            if (tone instanceof TL_aicompose.TL_aiComposeTone) {
-                final TL_aicompose.TL_aiComposeTone t = (TL_aicompose.TL_aiComposeTone) tone;
-                final TL_aicompose.aiComposeToneExample example = examples[exampleIndex];
+            if (tone instanceof TLGen_AiComposeTone_aiComposeTone) {
+                final TLGen_AiComposeTone_aiComposeTone t = (TLGen_AiComposeTone_aiComposeTone) tone;
+                final TLGen_AiComposeToneExample example = examples[exampleIndex];
 
                 adapter.whiteSectionStart();
                 items.add(TranslateAlert3.Header.Factory.of(3, getString(R.string.AIEditorBefore), null, null, null, false, null, this::onAnotherExample));
@@ -3081,7 +3081,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
                 adapter.whiteSectionEnd();
 
-                final TLRPC.User creator = t.author_id != 0 ? MessagesController.getInstance(currentAccount).getUser(t.author_id) : null;
+                final TLGen_User creator = t.author_id != 0 ? MessagesController.getInstance(currentAccount).getUser(t.author_id) : null;
                 String username = UserObject.getPublicUsername(creator);
                 if (creator == null) {
                     if (t.installs_count > 0) {

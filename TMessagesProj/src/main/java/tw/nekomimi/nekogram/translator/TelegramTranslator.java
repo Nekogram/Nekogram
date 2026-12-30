@@ -5,6 +5,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLMethod_messages_translateText;
 import org.telegram.ui.Components.TranslateAlert2;
 
 import java.io.IOException;
@@ -26,17 +27,17 @@ public class TelegramTranslator implements Translator.ITranslator {
     @Override
     public Translator.TranslationResult translate(TLRPC.TL_textWithEntities query, String fl, String tl) throws Exception {
         SettableFuture<TLRPC.TL_textWithEntities> future = SettableFuture.create();
-        var req = new TLRPC.TL_messages_translateText();
+        var req = new TLMethod_messages_translateText();
         req.flags |= 2;
         req.to_lang = tl;
         req.text.add(query);
-        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (res, error) -> {
+        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequestTyped(req, null, (res, error) -> {
             if (error != null) {
                 future.setException(new IOException(error.text));
                 return;
             }
-            if (res instanceof TLRPC.TL_messages_translateResult tr && !tr.result.isEmpty()) {
-                var text = TranslateAlert2.preprocess(query, tr.result.get(0));
+            if (!res.result.isEmpty()) {
+                var text = TranslateAlert2.preprocess(query, res.result.get(0));
                 future.set(text);
             } else {
                 future.setException(new IOException("not translated"));

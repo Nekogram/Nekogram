@@ -39,7 +39,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -183,7 +183,7 @@ public class SelectorSearchCell extends ScrollView implements Theme.Colorable {
         bottomGradientPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
     }
 
-    public void updateSpans(boolean animated, HashSet<Long> selectedIds, Runnable afterDelete, List<TLRPC.TL_help_country> countries) {
+    public void updateSpans(boolean animated, HashSet<Long> selectedIds, Runnable afterDelete, List<TLGen_help_Country> countries) {
         final MessagesController messagesController = MessagesController.getInstance(UserConfig.selectedAccount);
         final ArrayList<GroupCreateSpan> toDelete = new ArrayList<>();
         final ArrayList<GroupCreateSpan> toAdd = new ArrayList<>();
@@ -213,7 +213,7 @@ public class SelectorSearchCell extends ScrollView implements Theme.Colorable {
                     obj = messagesController.getChat(-id);
                 }
                 if (countries != null) {
-                    for (TLRPC.TL_help_country country : countries) {
+                    for (TLGen_help_Country country : countries) {
                         long countryHash = country.default_name.hashCode();
                         if (countryHash == id) {
                             obj = country;

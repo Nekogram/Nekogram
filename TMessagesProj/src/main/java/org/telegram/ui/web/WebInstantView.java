@@ -44,8 +44,10 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -64,10 +66,10 @@ public class WebInstantView {
 
     public String url;
     public MHTML mhtml;
-    public TLRPC.WebPage webpage;
+    public TLGen_WebPage webpage;
 
     public final HashMap<String, Bitmap> loadedPhotos = new HashMap<>();
-    public static final HashMap<TLRPC.WebPage, WebInstantView> instants = new HashMap<>();
+    public static final HashMap<TLGen_WebPage, WebInstantView> instants = new HashMap<>();
 
     public static Runnable generate(WebView webView, boolean unsafe, Utilities.Callback<WebInstantView> whenDone) {
         if (whenDone == null) return null;
@@ -265,7 +267,7 @@ public class WebInstantView {
         }
     }
 
-    public static void recycle(TLRPC.WebPage webPage) {
+    public static void recycle(TLGen_WebPage webPage) {
         WebInstantView webInstantView = instants.remove(webPage);
         if (webInstantView != null) {
             webInstantView.recycle();
@@ -448,7 +450,7 @@ public class WebInstantView {
 
                     JSONObject rez = null;
                     try {
-                        rez = new JSONObject(json);
+                        rez = SafeJson.parseObject(json);
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
@@ -459,8 +461,8 @@ public class WebInstantView {
         webView.loadUrl(url);
     }
 
-    public TLRPC.TL_webPage parseJSON(String url, JSONObject root) throws JSONException {
-        TLRPC.TL_webPage webpage = new TLRPC.TL_webPage();
+    public TLGen_WebPage_webPage parseJSON(String url, JSONObject root) throws JSONException {
+        TLGen_WebPage_webPage webpage = new TLGen_WebPage_webPage();
 
         webpage.id = 0L;
         webpage.url = url;
@@ -499,7 +501,7 @@ public class WebInstantView {
         return webpage;
     }
 
-    public TL_iv.TL_page parsePage(String url, JSONObject parsed) throws JSONException {
+    public TLGen_Page parsePage(String url, JSONObject parsed) throws JSONException {
         String title = parsed.optString("title");
         if ("null".equals(title)) title = null;
 //        String byline = parsed.optString("byline");
@@ -509,7 +511,7 @@ public class WebInstantView {
 
         final JSONArray content = parsed.optJSONArray("content");
 
-        final TL_iv.TL_page page = new TL_iv.TL_page();
+        final TLGen_Page page = new TLGen_Page_page();
         page.web = true;
         page.url = url;
         page.blocks.addAll(parsePageBlocks(url, content, page));
@@ -521,7 +523,7 @@ public class WebInstantView {
         return page;
     }
 
-    public ArrayList<TL_iv.PageBlock> parsePageBlocks(String url, JSONArray json, TL_iv.TL_page page) throws JSONException {
+    public ArrayList<TL_iv.PageBlock> parsePageBlocks(String url, JSONArray json, TLGen_Page page) throws JSONException {
         final ArrayList<TL_iv.PageBlock> blocks = new ArrayList<>();
         for (int i = 0; i < json.length(); ++i) {
             Object obj = json.get(i);
@@ -655,7 +657,7 @@ public class WebInstantView {
     }
 
     @Nullable
-    public TL_iv.pageBlockPhoto parseFigure(JSONObject figure, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.pageBlockPhoto parseFigure(JSONObject figure, TLGen_Page page) throws JSONException {
         final JSONArray content = figure.optJSONArray("content");
         TL_iv.pageBlockPhoto block = null;
         TL_iv.RichText caption = null;
@@ -690,7 +692,7 @@ public class WebInstantView {
         }
         if (block == null) return null;
         if (caption != null) {
-            block.caption = new TL_iv.PageCaption();
+            block.caption = new TLGen_PageCaption();
             block.caption.text = caption;
             block.caption.credit = new TL_iv.textEmpty();
         }
@@ -707,9 +709,9 @@ public class WebInstantView {
         return block;
     }
 
-    public TL_iv.pageBlockPhoto parseImage(JSONObject img, TL_iv.TL_page page) {
+    public TL_iv.pageBlockPhoto parseImage(JSONObject img, TLGen_Page page) {
         TL_iv.pageBlockPhoto block = new TL_iv.pageBlockPhoto();
-        block.caption = new TL_iv.PageCaption();
+        block.caption = new TLGen_PageCaption();
         final String alt = img.optString("alt");
         if (alt != null) {
             block.caption.text = trim(parseRichText(alt));
@@ -738,7 +740,7 @@ public class WebInstantView {
         return block;
     }
 
-    public TL_iv.textImage parseInlineImage(JSONObject o, TL_iv.TL_page page) {
+    public TL_iv.textImage parseInlineImage(JSONObject o, TLGen_Page page) {
         TL_iv.textImage img = new TL_iv.textImage();
         final String src = o.optString("src");
         if (src == null) {
@@ -772,7 +774,7 @@ public class WebInstantView {
         return img;
     }
 
-    public TL_iv.pageBlockDetails parseDetails(String url, JSONObject details, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.pageBlockDetails parseDetails(String url, JSONObject details, TLGen_Page page) throws JSONException {
         final TL_iv.pageBlockDetails block = new TL_iv.pageBlockDetails();
         final JSONArray content = details.optJSONArray("content");
         if (content == null) return null;
@@ -793,7 +795,7 @@ public class WebInstantView {
         return block;
     }
 
-    public TL_iv.RichText parseRichText(JSONObject tag, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.RichText parseRichText(JSONObject tag, TLGen_Page page) throws JSONException {
         TL_iv.RichText text = applyAnchor(parseRichText(tag.getJSONArray("content"), page), tag);
         if (tag.has("bold")) {
             TL_iv.textBold bold = new TL_iv.textBold();
@@ -808,7 +810,7 @@ public class WebInstantView {
         return text;
     }
 
-    public TL_iv.RichText parseRichText(JSONArray json, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.RichText parseRichText(JSONArray json, TLGen_Page page) throws JSONException {
         ArrayList<TL_iv.RichText> texts = new ArrayList<>();
         for (int i = 0; i < json.length(); ++i) {
             Object obj = json.get(i);
@@ -987,7 +989,7 @@ public class WebInstantView {
         return richText;
     }
 
-    public TL_iv.pageBlockTable parseTable(String url, JSONObject json, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.pageBlockTable parseTable(String url, JSONObject json, TLGen_Page page) throws JSONException {
         TL_iv.pageBlockTable table = new TL_iv.pageBlockTable();
         table.bordered = true;
         table.striped = true;
@@ -1002,8 +1004,8 @@ public class WebInstantView {
         return table;
     }
 
-    public ArrayList<TL_iv.pageTableRow> parseTableRows(String url, JSONArray table_content, TL_iv.TL_page page) throws JSONException {
-        final ArrayList<TL_iv.pageTableRow> rows = new ArrayList<>();
+    public ArrayList<TLGen_PageTableRow> parseTableRows(String url, JSONArray table_content, TLGen_Page page) throws JSONException {
+        final ArrayList<TLGen_PageTableRow> rows = new ArrayList<>();
         ArrayList<Integer> rowuntil = new ArrayList<>();
         for (int y = 0; y < table_content.length(); ++y) {
             Object o = table_content.get(y);
@@ -1012,7 +1014,7 @@ public class WebInstantView {
             JSONObject tr_json = (JSONObject) o;
             String tr_tag = tr_json.optString("tag");
             if ("tr".equals(tr_tag)) {
-                final TL_iv.pageTableRow row = parseTableRow(url, tr_json, page);
+                final TLGen_PageTableRow row = parseTableRow(url, tr_json, page);
                 rows.add(row);
             } else {
                 JSONArray content = tr_json.optJSONArray("content");
@@ -1024,8 +1026,8 @@ public class WebInstantView {
         return rows;
     }
 
-    public TL_iv.pageTableRow parseTableRow(String url, JSONObject tr_json, TL_iv.TL_page page) throws JSONException {
-        TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+    public TLGen_PageTableRow parseTableRow(String url, JSONObject tr_json, TLGen_Page page) throws JSONException {
+        TLGen_PageTableRow row = new TLGen_PageTableRow();
 
         JSONArray tr_content = tr_json.getJSONArray("content");
         for (int x = 0; x < tr_content.length(); ++x) {
@@ -1036,7 +1038,7 @@ public class WebInstantView {
             String td_tag = td_json.optString("tag");
             if (td_tag == null || !("td".equals(td_tag) || "th".equals(td_tag))) continue;
 
-            TL_iv.pageTableCell cell = new TL_iv.pageTableCell();
+            TLGen_PageTableCell cell = new TLGen_PageTableCell();
             cell.header = "th".equals(td_tag);
             try {
                 cell.colspan = Integer.parseInt(td_json.optString("colspan"));
@@ -1087,7 +1089,7 @@ public class WebInstantView {
         return true;
     }
 
-    public TL_iv.PageBlock parseList(String url, JSONObject json, TL_iv.TL_page page) throws JSONException {
+    public TL_iv.PageBlock parseList(String url, JSONObject json, TLGen_Page page) throws JSONException {
         final String tag = json.optString("tag");
         if ("ol".equals(tag)) {
             TL_iv.pageBlockOrderedList list = new TL_iv.pageBlockOrderedList();
@@ -1102,11 +1104,11 @@ public class WebInstantView {
                 final boolean isInline = isInline(li_content);
 
                 if (isInline) {
-                    final TL_iv.TL_pageListOrderedItemText item = new TL_iv.TL_pageListOrderedItemText();
+                    final TLGen_PageListOrderedItem_pageListOrderedItemText item = new TLGen_PageListOrderedItem_pageListOrderedItemText();
                     item.text = parseRichText(li_content, page);
                     list.items.add(item);
                 } else {
-                    final TL_iv.TL_pageListOrderedItemBlocks item = new TL_iv.TL_pageListOrderedItemBlocks();
+                    final TLGen_PageListOrderedItem_pageListOrderedItemBlocks item = new TLGen_PageListOrderedItem_pageListOrderedItemBlocks();
                     item.blocks.addAll(parsePageBlocks(url, li_content, page));
                     list.items.add(item);
                 }
@@ -1125,11 +1127,11 @@ public class WebInstantView {
                 final boolean isInline = isInline(li_content);
 
                 if (isInline) {
-                    final TL_iv.TL_pageListItemText item = new TL_iv.TL_pageListItemText();
+                    final TLGen_PageListItem_pageListItemText item = new TLGen_PageListItem_pageListItemText();
                     item.text = parseRichText(li_content, page);
                     list.items.add(item);
                 } else {
-                    final TL_iv.TL_pageListItemBlocks item = new TL_iv.TL_pageListItemBlocks();
+                    final TLGen_PageListItem_pageListItemBlocks item = new TLGen_PageListItem_pageListItemBlocks();
                     item.blocks.addAll(parsePageBlocks(url, li_content, page));
                     list.items.add(item);
                 }
@@ -1150,9 +1152,9 @@ public class WebInstantView {
         public boolean currentIsLoaded;
 
         private boolean gotRemote;
-        private TLRPC.WebPage remotePage;
+        private TLGen_WebPage remotePage;
         private boolean gotLocal;
-        private TLRPC.WebPage localPage;
+        private TLGen_WebPage localPage;
 
         private int reqId;
         private Runnable cancelLocal;
@@ -1203,18 +1205,18 @@ public class WebInstantView {
                 notifyUpdate();
             });
 
-            TLRPC.TL_messages_getWebPage req = new TLRPC.TL_messages_getWebPage();
+            TLMethod_messages_getWebPage req = new TLMethod_messages_getWebPage();
             req.url = currentUrl;
             req.hash = 0;
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                 gotRemote = true;
-                if (response instanceof TLRPC.TL_messages_webPage) {
-                    TLRPC.TL_messages_webPage res = (TLRPC.TL_messages_webPage) response;
+                if (response instanceof TLGen_messages_WebPage) {
+                    TLGen_messages_WebPage res = (TLGen_messages_WebPage) response;
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                     remotePage = res.webpage;
-                } else if (response instanceof TLRPC.TL_webPage && ((TLRPC.TL_webPage) response).cached_page instanceof TL_iv.TL_page) {
-                    remotePage = (TLRPC.TL_webPage) response;
+                } else if (response instanceof TLGen_WebPage_webPage && ((TLGen_WebPage_webPage) response).cached_page instanceof TLGen_Page_page) {
+                    remotePage = (TLGen_WebPage_webPage) response;
                 } else {
                     remotePage = null;
                 }
@@ -1232,7 +1234,7 @@ public class WebInstantView {
             return gotRemote && gotLocal || remotePage != null || localPage != null || cancelled;
         }
 
-        public TLRPC.WebPage getWebPage() {
+        public TLGen_WebPage getWebPage() {
             if (!SharedConfig.onlyLocalInstantView && remotePage != null) return remotePage;
             if (localPage != null) return localPage;
             return null;

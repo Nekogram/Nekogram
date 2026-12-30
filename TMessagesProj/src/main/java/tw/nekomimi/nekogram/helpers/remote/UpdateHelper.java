@@ -12,7 +12,8 @@ import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_BotInlineResult;
+import org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -94,7 +95,7 @@ public class UpdateHelper extends BaseRemoteHelper {
     }
 
     @Override
-    protected void onLoadSuccess(ArrayList<TLRPC.BotInlineResult> results, Delegate delegate) {
+    protected void onLoadSuccess(ArrayList<TLGen_BotInlineResult> results, Delegate delegate) {
         var map = results.stream()
                 .collect(Collectors.toMap(result -> result.id, result -> result));
         var update_info = map.get("update_info");
@@ -102,7 +103,7 @@ public class UpdateHelper extends BaseRemoteHelper {
             delegate.onTLResponse(null, null);
             return;
         }
-        var update = new TLRPC.TL_help_appUpdate();
+        var update = new TLGen_help_AppUpdate_appUpdate();
         var json = GSON.fromJson(getTextFromInlineResult(update_info), Update.class);
         if (json == null || json.versionCode <= BuildConfig.VERSION_CODE) {
             delegate.onTLResponse(null, null);

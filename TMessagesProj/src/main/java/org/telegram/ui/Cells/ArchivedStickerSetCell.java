@@ -36,6 +36,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BackupImageView;
@@ -59,7 +60,7 @@ public class ArchivedStickerSetCell extends FrameLayout implements Checkable {
     private boolean needDivider;
     private Button currentButton;
     private AnimatorSet animatorSet;
-    private TLRPC.StickerSetCovered stickersSet;
+    private TLGen_StickerSetCovered stickersSet;
     private OnCheckedChangeListener onCheckedChangeListener;
     private boolean checked;
 
@@ -152,7 +153,7 @@ public class ArchivedStickerSetCell extends FrameLayout implements Checkable {
         }
     }
 
-    public void setStickersSet(TLRPC.StickerSetCovered set, boolean divider) {
+    public void setStickersSet(TLGen_StickerSetCovered set, boolean divider) {
         needDivider = divider;
         stickersSet = set;
         setWillNotDraw(!needDivider);
@@ -165,8 +166,8 @@ public class ArchivedStickerSetCell extends FrameLayout implements Checkable {
         }
 
         TLRPC.Document sticker = null;
-        if (set instanceof TLRPC.TL_stickerSetFullCovered) {
-            ArrayList<TLRPC.Document> documents = ((TLRPC.TL_stickerSetFullCovered) set).documents;
+        if (set instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+            ArrayList<TLRPC.Document> documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents;
             if (documents == null) {
                 return;
             }
@@ -218,7 +219,7 @@ public class ArchivedStickerSetCell extends FrameLayout implements Checkable {
         }
     }
 
-    public TLRPC.StickerSetCovered getStickersSet() {
+    public TLGen_StickerSetCovered getStickersSet() {
         return stickersSet;
     }
 

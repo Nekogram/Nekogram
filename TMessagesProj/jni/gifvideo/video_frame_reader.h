@@ -2,6 +2,8 @@
 
 #include <functional>
 
+#include "trace.h"
+
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -52,6 +54,7 @@ public:
     // On Status::Ok, the frame is valid via frame() until the next call.
     // Idempotent after Eof.
     Status getNextFrame() {
+        ScopedTrace trace("gifvideo decode");
         if (m_pkt == nullptr || m_frame == nullptr) {
             return Status::Error;
         }
@@ -117,7 +120,12 @@ private:
     // end-of-input, sends a NULL flush packet and enters draining mode.
     bool feedNextPacket() {
         for (;;) {
-            int ret = av_read_frame(m_fmt, m_pkt);
+            int ret;
+            {
+                // Separate from decoding: for streamed files this waits for the network.
+                ScopedTrace trace("gifvideo read packet");
+                ret = av_read_frame(m_fmt, m_pkt);
+            }
             if (ret < 0) {
                 avcodec_send_packet(m_dec, nullptr);   // flush
                 m_draining = true;

@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.UserCell;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -30,7 +30,7 @@ import org.telegram.ui.Components.Premium.boosts.BoostRepository;
 @SuppressLint("ViewConstructor")
 public class GiveawayCell extends UserCell {
     private CounterDrawable counterDrawable;
-    private TL_stories.PrepaidGiveaway prepaidGiveaway;
+    private TLGen_PrepaidGiveaway prepaidGiveaway;
 
     public GiveawayCell(Context context, int padding, int checkbox, boolean admin) {
         super(context, padding, checkbox, admin);
@@ -63,20 +63,20 @@ public class GiveawayCell extends UserCell {
         counterDrawable = new CounterDrawable(context);
     }
 
-    public TL_stories.PrepaidGiveaway getPrepaidGiveaway() {
+    public TLGen_PrepaidGiveaway getPrepaidGiveaway() {
         return prepaidGiveaway;
     }
 
-    public void setImage(TL_stories.PrepaidGiveaway prepaidGiveaway) {
+    public void setImage(TLGen_PrepaidGiveaway prepaidGiveaway) {
         this.prepaidGiveaway = prepaidGiveaway;
-        if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
+        if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_STARS);
-            TL_stories.TL_prepaidStarsGiveaway prepaid = (TL_stories.TL_prepaidStarsGiveaway) prepaidGiveaway;
+            TLGen_PrepaidGiveaway_prepaidStarsGiveaway prepaid = (TLGen_PrepaidGiveaway_prepaidStarsGiveaway) prepaidGiveaway;
             String counterStr = String.valueOf(prepaid.stars / 500L);
             counterDrawable.setText(counterStr);
-        } else if (prepaidGiveaway instanceof TL_stories.TL_prepaidGiveaway) {
+        } else if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidGiveaway) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_GIFT);
-            TL_stories.TL_prepaidGiveaway prepaid = (TL_stories.TL_prepaidGiveaway) prepaidGiveaway;
+            TLGen_PrepaidGiveaway_prepaidGiveaway prepaid = (TLGen_PrepaidGiveaway_prepaidGiveaway) prepaidGiveaway;
             if (prepaid.months == 12) {
                 avatarDrawable.setColor(0xFFff8560, 0xFFd55246);
             } else if (prepaid.months == 6) {

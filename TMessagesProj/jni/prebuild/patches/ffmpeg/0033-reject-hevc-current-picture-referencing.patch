@@ -1,0 +1,23 @@
+Subject: Reject HEVC current picture referencing in the software decoder
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 21 Nov 2026 07:10:52 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/16d32b4996fa4b504e6ee0525df2a341c998d5e3
+Backport to release/8.1, which does not have it as of ffe6cbcbb3; the
+change is the same, on the older decode_slice_data(). A PPS of any profile
+could enable current picture referencing, which put the frame being
+decoded into its own reference list and hung the frame threads.
+
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index ce76546..168cd5f 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -3214,7 +3214,7 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
+     if (ff_decode_skip_all_pixels(s->avctx))
+         return 0;
+ 
+-    if (s->avctx->profile == AV_PROFILE_HEVC_SCC) {
++    if (s->avctx->profile == AV_PROFILE_HEVC_SCC || pps->pps_curr_pic_ref_enabled_flag) {
+         av_log(s->avctx, AV_LOG_ERROR,
+                "SCC profile is not yet implemented in hevc native decoder.\n");
+         return AVERROR_PATCHWELCOME;

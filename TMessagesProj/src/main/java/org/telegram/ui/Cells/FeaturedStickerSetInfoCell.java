@@ -31,7 +31,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -51,7 +51,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
     private TextView infoTextView;
     private ProgressButton addButton;
     private TextView delButton;
-    private TLRPC.StickerSetCovered set;
+    private TLGen_StickerSetCovered set;
 
     private AnimatorSet animatorSet;
 
@@ -165,19 +165,19 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
         }
     }
 
-    public void setStickerSet(TLRPC.StickerSetCovered stickerSet, boolean unread) {
+    public void setStickerSet(TLGen_StickerSetCovered stickerSet, boolean unread) {
         setStickerSet(stickerSet, unread, false, 0, 0, false);
     }
 
-    public void setStickerSet(TLRPC.StickerSetCovered stickerSet, boolean unread, boolean animated) {
+    public void setStickerSet(TLGen_StickerSetCovered stickerSet, boolean unread, boolean animated) {
         setStickerSet(stickerSet, unread, animated, 0, 0, false);
     }
 
-    public void setStickerSet(TLRPC.StickerSetCovered stickerSet, boolean unread, boolean animated, int index, int searchLength) {
+    public void setStickerSet(TLGen_StickerSetCovered stickerSet, boolean unread, boolean animated, int index, int searchLength) {
         setStickerSet(stickerSet, unread, animated, index, searchLength, false);
     }
 
-    public void setStickerSet(TLRPC.StickerSetCovered stickerSet, boolean unread, boolean animated, int index, int searchLength, boolean forceInstalled) {
+    public void setStickerSet(TLGen_StickerSetCovered stickerSet, boolean unread, boolean animated, int index, int searchLength, boolean forceInstalled) {
         if (animatorSet != null) {
             animatorSet.cancel();
             animatorSet = null;
@@ -292,7 +292,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
         return isInstalled;
     }
 
-    public TLRPC.StickerSetCovered getStickerSet() {
+    public TLGen_StickerSetCovered getStickerSet() {
         return set;
     }
 

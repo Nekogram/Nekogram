@@ -1,10 +1,9 @@
 package org.telegram.messenger;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.utils.server.config.AbsentPolicy;
 import org.telegram.utils.server.config.ConfigBoolean;
 import org.telegram.utils.server.config.ConfigDouble;
@@ -89,6 +88,8 @@ public class AppGlobalConfig {
         final String value = key.get();
         return RESALE_FILTER_VISIBLE.equals(value) || RESALE_FILTER_HIDDEN.equals(value) ? value : RESALE_FILTER_DEFAULT;
     }
+    /** Whether the Gift Market is in the settings menu; tg://gifts links open it either way. Hidden while the key is absent. */
+    public final ConfigBoolean stargiftsMergedResaleEnabled = ConfigBoolean.builder().name("stargifts_merged_resale_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     /** How many collections the market searches at once (payments.getResaleStarGiftsMerged). */
     public final ConfigInt stargiftsMergedResaleCollectionsLimit = ConfigInt.builder().name("stargifts_merged_resale_collections_limit").defaultValue(5).range(1, Integer.MAX_VALUE).build(registry);
     /**
@@ -98,15 +99,16 @@ public class AppGlobalConfig {
     public final ConfigBoolean starsResaleTonTopupEnabled = ConfigBoolean.builder().name("stars_resale_ton_topup_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     public final ConfigBoolean stargiftsCraftMintedFirstSource = ConfigBoolean.builder().name("stargifts_craft_minted_first_source").build(registry);
 
-    /**
-     * The account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h). tgnet reads it when the account's
-     * network starts ({@link #mtprotoEngineAtStart}), so a change takes effect after a restart. While the key is absent:
-     * on in the beta builds (public and private), off in the others.
-     */
-    public final ConfigBoolean androidMtprotoEngine = ConfigBoolean.builder().name("android_mtproto_engine").defaultValue(BuildConfig.DEBUG_VERSION || BuildConfig.DEBUG_PRIVATE_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
     /** account.reportSimBindDiagnostics accepts events from this account (scope, official API ID, cohort). Off while the key is absent. */
     public final ConfigBoolean simBindDiagnostics = ConfigBoolean.builder().name("sim_bind_diagnostics").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    /** SIM binding UI and on-device checks of this account; enforcement follows the server state, never this flag. */
+    public final ConfigBoolean simBindEnabled = ConfigBoolean.builder().name("sim_bind_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    /** Flow C (native proof) is available. */
+    public final ConfigBoolean simBindNative = ConfigBoolean.builder().name("sim_bind_native").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    /** Dialing prefixes without "+" whose auth.sendCode needs a SIM snapshot; comes before the login too. */
+    public final ConfigStringSet simBindPhonePrefixes = ConfigStringSet.builder().name("sim_bind_phone_prefixes").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    /** Seconds between repeated explanatory prompts; an explicit Verify is never limited by it. */
+    public final ConfigInt simBindPromptInterval = ConfigInt.builder().name("sim_bind_prompt_interval").defaultValue(86400).range(0, Integer.MAX_VALUE).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt stargiftsCollectionsLimit = ConfigInt.builder().name("stargifts_collections_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt stargiftsCollectionGiftsLimit = ConfigInt.builder().name("stargifts_collection_gifts_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
@@ -184,6 +186,10 @@ public class AppGlobalConfig {
 
     /** The News main tab (in place of Contacts, and of the optional Calls tab): "premium" | "enabled" | "disabled". */
     public final ConfigString newsFeed = ConfigString.builder().name("news_feed").defaultValue("premium").build(registry);
+    /** Without Premium: For you's posts may be translated automatically. */
+    public final ConfigBoolean feedTranslationsModeNoPremium = ConfigBoolean.builder().name("feed_translations_mode_nopremium").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    /** Without Premium: a channel opened from a translated News post goes on translated, the post and those around it. */
+    public final ConfigBoolean feedTranslationsNeighborsNoPremium = ConfigBoolean.builder().name("feed_translations_neighbors_nopremium").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt communityPeersLimit = ConfigInt.builder().name("community_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt communityBotPeersLimit = ConfigInt.builder().name("community_bot_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
@@ -193,8 +199,6 @@ public class AppGlobalConfig {
 
     public final ConfigInt quickReplyMessagesLimit = ConfigInt.builder().name("quick_reply_messages_limit").defaultValue(20).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt ephemeralWelcomeMessagesMax = ConfigInt.builder().name("ephemeral_welcome_messages_max").defaultValue(5).range(1, Integer.MAX_VALUE).build(registry);
-
-    public final ConfigBoolean audioRecorderV2Disabled = ConfigBoolean.builder().name("android_audio_recorder_v2_disabled").build(registry);
 
     public final ConfigBoolean starsSpendTopUpInvoiceDisabled = ConfigBoolean.builder().name("stars_spend_topup_invoice_disabled").build(registry);
 
@@ -225,6 +229,11 @@ public class AppGlobalConfig {
     // Kill switch for .pkpass previews in chat (PkPassLoader): true and the client neither parses nor draws passes,
     // they are shown as plain documents. Kept across restarts; turned back on only by an explicit false.
     public final ConfigBoolean pkpassPreviewDisabled = ConfigBoolean.builder().name("pkpass_preview_disabled").build(registry);
+
+    // The new round video options (shapes, two cameras). While it is off or the key is absent, rounds are recorded as
+    // in secret chats, a circle from one camera, and sent without display_metadata. Received rounds are played with
+    // theirs either way.
+    public final ConfigBoolean roundVideoEffectsEnabled = ConfigBoolean.builder().name("round_video_effects_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     /* Moved from MessagesController.applyAppConfig, saved under the same preference names. Keys reset by its
      * resetAppConfig are RESET_TO_DEFAULT here. */
@@ -417,7 +426,7 @@ public class AppGlobalConfig {
 
     /* * */
 
-    public boolean apply(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object) {
+    public boolean apply(SharedPreferences.Editor editor, TLGen_JSONValue_jsonObject object) {
         return registry.apply(editor, object);
     }
 
@@ -435,6 +444,7 @@ public class AppGlobalConfig {
         "stories_stealth_past_period",
         "stories_stealth_cooldown_period",
         "authorization_autoconfirm_period",
+        "android_mtproto_engine",
     };
 
     public void load(SharedPreferences preferences) {
@@ -451,16 +461,6 @@ public class AppGlobalConfig {
             editor.apply();
         }
         registry.load(preferences);
-    }
-
-    /**
-     * {@link #androidMtprotoEngine} as saved for the account, read without MessagesController: the account's network
-     * starts before it exists.
-     */
-    public static boolean mtprotoEngineAtStart(int account) {
-        AppGlobalConfig config = new AppGlobalConfig(account);
-        config.registry.load(ApplicationLoader.applicationContext.getSharedPreferences(account == 0 ? "mainconfig" : "mainconfig" + account, Context.MODE_PRIVATE));
-        return config.androidMtprotoEngine.get();
     }
 
     public static AppGlobalConfig getInstance(int num) {

@@ -1,0 +1,25 @@
+Subject: Stop MOV parsing after a known atom only at the root
+From: Romain Beauxis <romain.beauxis@gmail.com>
+Date: Tue, 15 Dec 2026 15:37:48 -0600
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/4dc3ec69d1a154da25df031ed631ad7a967879db
+Backport to release/8.1, which does not have it as of 989534991c; the
+mov.c change only, without the test references. The check also ran for
+the boxes of a HEIF item property, parsed from memory, and set
+next_root_atom to an offset inside the property, so reading packets
+parsed the same meta box again without end.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 2b7e729..5746bd6 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -10540,7 +10540,8 @@ static int mov_read_default(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+                 c->atom_depth --;
+                 return err;
+             }
+-            if (c->found_moov && c->found_mdat && a.size <= INT64_MAX - start_pos &&
++            if (atom.type == MKTAG('r','o','o','t') &&
++                c->found_moov && c->found_mdat && a.size <= INT64_MAX - start_pos &&
+                 ((!(pb->seekable & AVIO_SEEKABLE_NORMAL) || c->fc->flags & AVFMT_FLAG_IGNIDX || c->frag_index.complete) ||
+                  start_pos + a.size == avio_size(pb))) {
+                 if (!(pb->seekable & AVIO_SEEKABLE_NORMAL) || c->fc->flags & AVFMT_FLAG_IGNIDX || c->frag_index.complete)

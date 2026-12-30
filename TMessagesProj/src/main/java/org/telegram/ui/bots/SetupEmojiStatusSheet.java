@@ -37,8 +37,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -54,7 +53,7 @@ import org.telegram.ui.PremiumPreviewFragment;
 
 public class SetupEmojiStatusSheet {
 
-    public static void show(int currentAccount, TLRPC.User bot, long document_id, int duration, Utilities.Callback2<String, TLRPC.Document> whenDone) {
+    public static void show(int currentAccount, TLGen_User bot, long document_id, int duration, Utilities.Callback2<String, TLRPC.Document> whenDone) {
         if (whenDone == null) return;
 
         final TLRPC.Document emoji_document = AnimatedEmojiDrawable.findDocument(currentAccount, document_id);
@@ -70,7 +69,7 @@ public class SetupEmojiStatusSheet {
         });
     }
 
-    public static void show(int currentAccount, TLRPC.User bot, TLRPC.Document document, int duration, Utilities.Callback<String> whenDone) {
+    public static void show(int currentAccount, TLGen_User bot, TLRPC.Document document, int duration, Utilities.Callback<String> whenDone) {
         if (whenDone == null) return;
         if (document == null || document instanceof TLRPC.TL_documentEmpty) {
             whenDone.run("SUGGESTED_EMOJI_INVALID");
@@ -81,7 +80,7 @@ public class SetupEmojiStatusSheet {
         if (context == null) context = ApplicationLoader.applicationContext;
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        final TLRPC.User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
+        final TLGen_User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
 
         final boolean[] sentDone = new boolean[1];
         final boolean[] setting = new boolean[1];
@@ -138,7 +137,7 @@ public class SetupEmojiStatusSheet {
                 }
                 setting[0] = true;
 
-                TL_account.updateEmojiStatus req = new TL_account.updateEmojiStatus();
+                TLMethod_account_updateEmojiStatus req = new TLMethod_account_updateEmojiStatus();
                 TLRPC.TL_emojiStatus status = new TLRPC.TL_emojiStatus();
                 status.document_id = document.id;
                 if (duration > 0) {
@@ -147,13 +146,13 @@ public class SetupEmojiStatusSheet {
                 }
                 req.emoji_status = status;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (!(res instanceof TLRPC.TL_boolTrue)) {
+                    if (!TLGen_Bool.boolTrue.is(res)) {
                         if (!sentDone[0]) {
                             sentDone[0] = true;
                             whenDone.run("SERVER_ERROR");
                         }
                     } else {
-                        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+                        TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                         if (user != null) {
                             user.emoji_status = req.emoji_status;
                             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.userEmojiStatusUpdated, user);
@@ -178,8 +177,8 @@ public class SetupEmojiStatusSheet {
     }
 
     public static void askPermission(int currentAccount, long botId, Utilities.Callback2<Boolean, String> whenDone) {
-        final TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(botId);
-        final TLRPC.UserFull botFull = MessagesController.getInstance(currentAccount).getUserFull(botId);
+        final TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(botId);
+        final TLGen_UserFull botFull = MessagesController.getInstance(currentAccount).getUserFull(botId);
         if (botFull == null) {
             MessagesController.getInstance(currentAccount).loadFullUser(bot, 0, true, (userFull2) -> {
                 AndroidUtilities.runOnUIThread(() -> {
@@ -195,7 +194,7 @@ public class SetupEmojiStatusSheet {
         }
     }
 
-    public static void askPermission(int currentAccount, TLRPC.User bot, TLRPC.UserFull botFull, Utilities.Callback2<Boolean, String> whenDone) {
+    public static void askPermission(int currentAccount, TLGen_User bot, TLGen_UserFull botFull, Utilities.Callback2<Boolean, String> whenDone) {
         if (whenDone == null) return;
 
         if (botFull.bot_can_manage_emoji_status) {
@@ -207,7 +206,7 @@ public class SetupEmojiStatusSheet {
         if (context == null) context = ApplicationLoader.applicationContext;
         final Context finalContext = context;
 
-        final TLRPC.User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
+        final TLGen_User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
 
         boolean[] sentDone = new boolean[1];
         boolean[] setting = new boolean[1];
@@ -241,11 +240,11 @@ public class SetupEmojiStatusSheet {
                 setting[0] = true;
                 saveAccessRequested(finalContext, currentAccount, bot.id);
 
-                TL_bots.toggleUserEmojiStatusPermission req = new TL_bots.toggleUserEmojiStatusPermission();
+                TLMethod_bots_toggleUserEmojiStatusPermission req = new TLMethod_bots_toggleUserEmojiStatusPermission();
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot);
                 req.enabled = true;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (!(res instanceof TLRPC.TL_boolTrue)) {
+                    if (!TLGen_Bool.boolTrue.is(res)) {
                         if (!sentDone[0]) {
                             sentDone[0] = true;
                             whenDone.run(true, "cancelled");
@@ -284,7 +283,7 @@ public class SetupEmojiStatusSheet {
         private final boolean highlight;
         private final AnimatedFloat animatedSwap = new AnimatedFloat(this::invalidateSelf, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
 
-        public UserEmojiStatusDrawable(TLRPC.User user) {
+        public UserEmojiStatusDrawable(TLGen_User user) {
             this.highlight = false;
 
             backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -320,7 +319,7 @@ public class SetupEmojiStatusSheet {
 
         private boolean waitingForStatuses;
         public void setRandomStatus() {
-            final TLRPC.TL_messages_stickerSet defaultSet = MediaDataController.getInstance(UserConfig.selectedAccount).getStickerSet(new TLRPC.TL_inputStickerSetEmojiDefaultStatuses(), false);
+            final TLRPC.TL_messages_stickerSet defaultSet = MediaDataController.getInstance(UserConfig.selectedAccount).getStickerSet(new TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses(), false);
             if (defaultSet == null || defaultSet.documents.isEmpty()) {
                 waitingForStatuses = true;
                 return;
@@ -344,7 +343,7 @@ public class SetupEmojiStatusSheet {
             }, 2500);
         }
 
-        public UserEmojiStatusDrawable(TLRPC.User user, TLRPC.Document emojiStatus) {
+        public UserEmojiStatusDrawable(TLGen_User user, TLRPC.Document emojiStatus) {
             this.highlight = true;
 
             backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));

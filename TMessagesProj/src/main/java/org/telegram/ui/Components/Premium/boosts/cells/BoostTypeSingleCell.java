@@ -9,7 +9,7 @@ import android.view.Gravity;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -23,17 +23,17 @@ public class BoostTypeSingleCell extends BoostTypeCell {
         super(context, resourcesProvider);
     }
 
-    public void setGiveaway(TL_stories.PrepaidGiveaway prepaidGiveaway) {
+    public void setGiveaway(TLGen_PrepaidGiveaway prepaidGiveaway) {
         ThemeBind.textColor(subtitleTextView, Theme.key_dialogTextGray3, resourcesProvider);
-        if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
-            TL_stories.TL_prepaidStarsGiveaway prepaid = (TL_stories.TL_prepaidStarsGiveaway) prepaidGiveaway;
+        if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
+            TLGen_PrepaidGiveaway_prepaidStarsGiveaway prepaid = (TLGen_PrepaidGiveaway_prepaidStarsGiveaway) prepaidGiveaway;
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_STARS);
             titleTextView.setText(LocaleController.formatPluralStringComma("BoostingStarsPreparedGiveawaySubscriptionsPlural", (int) prepaid.stars));
             setSubtitle(LocaleController.formatPluralString("AmongWinners", prepaid.quantity));
-        } else if (prepaidGiveaway instanceof TL_stories.TL_prepaidGiveaway) {
+        } else if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidGiveaway) {
             titleTextView.setText(LocaleController.getString(R.string.BoostingPreparedGiveawayOne));
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_GIFT);
-            TL_stories.TL_prepaidGiveaway prepaid = (TL_stories.TL_prepaidGiveaway) prepaidGiveaway;
+            TLGen_PrepaidGiveaway_prepaidGiveaway prepaid = (TLGen_PrepaidGiveaway_prepaidGiveaway) prepaidGiveaway;
             if (prepaid.months == 12) {
                 avatarDrawable.setColor(0xFFff8560, 0xFFd55246);
             } else if (prepaid.months == 6) {

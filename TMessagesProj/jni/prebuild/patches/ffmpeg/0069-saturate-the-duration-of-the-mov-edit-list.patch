@@ -1,0 +1,23 @@
+Subject: Saturate the duration of the MOV edit list
+From: Kacper Michajłow <kasper93@gmail.com>
+Date: Sat, 5 Dec 2026 01:24:48 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/9911777cc6d8d7d189a29cb362ca82edcc4c1107
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. The end of the last edit minus the first decoding
+time overflowed for sample times at both ends of the range.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index e8c0e58..f8998b6 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -4865,7 +4865,8 @@ truncated:
+     st->start_time = empty_edits_sum_duration;
+ 
+     // Update av stream length, if it ends up shorter than the track's media duration
+-    st->duration = FFMIN(st->duration, edit_list_dts_entry_end - start_dts);
++    int64_t edits_duration = av_sat_sub64(edit_list_dts_entry_end, start_dts);
++    st->duration = FFMIN(st->duration, edits_duration);
+     st->codecpar->initial_padding = sti->skip_samples;
+ 
+     // Free the old index and the old CTTS structures

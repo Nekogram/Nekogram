@@ -13,6 +13,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
+import org.telegram.tlgen.*;
 import org.telegram.utils.twidget.WidgetAttackRunner;
 import org.telegram.utils.twidget.WidgetConformanceRunner;
 import org.telegram.utils.twidget.WidgetStressRunner;
@@ -83,7 +84,7 @@ public final class WidgetConformanceActivity extends Activity {
         if (bot == 0 && username != null) {
             // A bot the account knows already (its chat is in the list): by its username.
             TLObject known = org.telegram.messenger.MessagesController.getInstance(UserConfig.selectedAccount).getUserOrChat(username);
-            if (known instanceof org.telegram.tgnet.TLRPC.User) bot = ((org.telegram.tgnet.TLRPC.User) known).id;
+            if (known instanceof TLGen_User) bot = ((TLGen_User) known).id;
         }
         if (!org.telegram.utils.twidget.WidgetProfileDebug.set(this, file, bot)) return true;
         final long botId = bot;

@@ -61,8 +61,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_chatlists;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -208,14 +208,14 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                     String text;
                     if (did >= 0) {
                         array.add(getMessagesController().getUser(did));
-                        TLRPC.User user = getMessagesController().getUser(did);
+                        TLGen_User user = getMessagesController().getUser(did);
                         if (user != null && user.bot) {
                             text = LocaleController.getString(R.string.FilterInviteBotToast);
                         } else {
                             text = LocaleController.getString(R.string.FilterInviteUserToast);
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-did);
+                        TLGen_Chat chat = getMessagesController().getChat(-did);
                         if (ChatObject.isChannelAndNotMegaGroup(chat)) {
                             if (ChatObject.isPublic(chat)) {
                                 text = LocaleController.getString(R.string.FilterInviteChannelToast);
@@ -249,7 +249,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
         peers.clear();
         if (invite != null) {
             for (int i = 0; i < invite.peers.size(); ++i) {
-                TLRPC.Peer peer = invite.peers.get(i);
+                TLGen_Peer peer = invite.peers.get(i);
                 long did = DialogObject.getPeerDialogId(peer);
                 peers.add(did);
                 selectedPeers.add(did);
@@ -257,11 +257,11 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             }
         }
         for (int i = 0; i < filter.dialogs.size(); ++i) {
-            TLRPC.Dialog dialog = filter.dialogs.get(i);
+            TLGen_Dialog dialog = filter.dialogs.get(i);
             if (dialog != null && !DialogObject.isEncryptedDialog(dialog.id) && !peers.contains(dialog.id)) {
                 boolean canInvite = dialog.id < 0;
                 if (dialog.id < 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
+                    TLGen_Chat chat = getMessagesController().getChat(-dialog.id);
                     canInvite = FilterCreateActivity.canAddToFolder(chat);
                 }
                 if (canInvite) {
@@ -271,7 +271,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             }
         }
         for (int i = 0; i < filter.dialogs.size(); ++i) {
-            TLRPC.Dialog dialog = filter.dialogs.get(i);
+            TLGen_Dialog dialog = filter.dialogs.get(i);
             if (dialog != null && !DialogObject.isEncryptedDialog(dialog.id) && !peers.contains(dialog.id) && !allowedPeers.contains(dialog.id)) {
                 peers.add(dialog.id);
             }
@@ -287,7 +287,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             boolean changed = selectedPeers.size() != invite.peers.size();
             if (!changed) {
                 for (int i = 0; i < invite.peers.size(); ++i) {
-                    TLRPC.Peer peer = invite.peers.get(i);
+                    TLGen_Peer peer = invite.peers.get(i);
                     if (!selectedPeers.contains(DialogObject.getPeerDialogId(peer))) {
                         changed = true;
                         break;
@@ -325,8 +325,8 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             invite.peers.add(getMessagesController().getPeer(selectedPeers.get(i)));
         }
 
-        TL_chatlists.TL_chatlists_editExportedInvite req = new TL_chatlists.TL_chatlists_editExportedInvite();
-        req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+        TLMethod_chatlists_editExportedInvite req = new TLMethod_chatlists_editExportedInvite();
+        req.chatlist = new TLGen_InputChatlist();
         req.chatlist.filter_id = filter.id;
         req.slug = getSlug();
         req.revoked = invite.revoked;
@@ -359,12 +359,11 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             getConnectionsManager().cancelRequest(savingTitleReqId, true);
             savingTitleReqId = 0;
         }
-        TL_chatlists.TL_chatlists_editExportedInvite req = new TL_chatlists.TL_chatlists_editExportedInvite();
-        req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+        TLMethod_chatlists_editExportedInvite req = new TLMethod_chatlists_editExportedInvite();
+        req.chatlist = new TLGen_InputChatlist();
         req.chatlist.filter_id = filter.id;
         req.slug = getSlug();
         req.revoked = invite.revoked;
-        req.flags |= 2;
         req.title = invite.title;
         savingTitleReqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             savingTitleReqId = 0;
@@ -495,8 +494,8 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                             return;
                         }
 
-                        TL_chatlists.TL_chatlists_editExportedInvite req = new TL_chatlists.TL_chatlists_editExportedInvite();
-                        req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+                        TLMethod_chatlists_editExportedInvite req = new TLMethod_chatlists_editExportedInvite();
+                        req.chatlist = new TLGen_InputChatlist();
                         req.chatlist.filter_id = filter.id;
                         req.revoked = revoke;
                         req.slug = getSlug();
@@ -513,8 +512,8 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
 
                     @Override
                     protected void deleteLink() {
-                        TL_chatlists.TL_chatlists_deleteExportedInvite req = new TL_chatlists.TL_chatlists_deleteExportedInvite();
-                        req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+                        TLMethod_chatlists_deleteExportedInvite req = new TLMethod_chatlists_deleteExportedInvite();
+                        req.chatlist = new TLGen_InputChatlist();
                         req.chatlist.filter_id = filter.id;
                         req.slug = getSlug();
                         final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
@@ -664,13 +663,13 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                 TLObject object;
                 CharSequence name = null, status = null;
                 if (did >= 0) {
-                    TLRPC.User user = getMessagesController().getUser(did);
+                    TLGen_User user = getMessagesController().getUser(did);
                     if (user != null) {
                         name = UserObject.getUserName(user);
                     }
                     object = user;
                 } else {
-                    TLRPC.Chat chat = getMessagesController().getChat(-did);
+                    TLGen_Chat chat = getMessagesController().getChat(-did);
                     if (chat != null) {
                         name = chat.title;
                         if (chat.participants_count != 0) {
@@ -695,14 +694,14 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                 } else {
                     userCell.setForbiddenCheck(true);
                     userCell.setChecked(false, false);
-                    if (object instanceof TLRPC.User) {
-                        if (((TLRPC.User) object).bot) {
+                    if (object instanceof TLGen_User) {
+                        if (((TLGen_User) object).bot) {
                             status = LocaleController.getString(R.string.FilterInviteBot);
                         } else {
                             status = LocaleController.getString(R.string.FilterInviteUser);
                         }
-                    } else if (object instanceof TLRPC.Chat) {
-                        if (ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) object)) {
+                    } else if (object instanceof TLGen_Chat) {
+                        if (ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) object)) {
                             status = LocaleController.getString(R.string.FilterInviteChannel);
                         } else {
                             status = LocaleController.getString(R.string.FilterInviteGroup);

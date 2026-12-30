@@ -56,7 +56,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -108,9 +108,9 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
     private boolean hasGuardBotToSet;
 
     private long chatId;
-    private TLRPC.User currentUser;
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull chatInfo;
+    private TLGen_User currentUser;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull chatInfo;
     private int currentType;
     private boolean isChannel;
     private boolean isCommunity;
@@ -206,7 +206,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
     public interface ChatRightsEditActivityDelegate {
         void didSetRights(int rights, TLRPC.TL_chatAdminRights rightsAdmin, TLRPC.TL_chatBannedRights rightsBanned, String rank);
 
-        void didChangeOwner(TLRPC.User user);
+        void didChangeOwner(TLGen_User user);
     }
 
     private final static int done_button = 1;
@@ -238,7 +238,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
         }
         if (type == TYPE_ADMIN || type == TYPE_ADD_BOT) {
             if (type == TYPE_ADD_BOT) {
-                TLRPC.UserFull userFull = getMessagesController().getUserFull(userId);
+                TLGen_UserFull userFull = getMessagesController().getUserFull(userId);
                 if (userFull != null) {
                     TLRPC.TL_chatAdminRights botDefaultRights = isChannel ? userFull.bot_broadcast_admin_rights : userFull.bot_group_admin_rights;
                     if (botDefaultRights != null) {
@@ -996,7 +996,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
 
                     AlertsCreator.showSimpleConfirmAlert(this, title, message, button, false, () -> {
                         final long currentGuardBotId = chatInfo != null ? chatInfo.guard_bot_id : 0;
-                        final TLRPC.User currentGuardBot = currentGuardBotId != 0 ? getMessagesController().getUser(currentGuardBotId) : null;
+                        final TLGen_User currentGuardBot = currentGuardBotId != 0 ? getMessagesController().getUser(currentGuardBotId) : null;
                         if (currentGuardBot != null && newGuardBotId != 0 && currentGuardBot.id != newGuardBotId) {
                             GuardBotReplaceSheet.show(getContext(), resourceProvider, currentAccount, currentGuardBot, currentUser, () -> {
                                 guardBotIdToSet = newGuardBotId;
@@ -1116,7 +1116,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
         }
     }
 
-    private void initTransfer(TLRPC.InputCheckPasswordSRP srp, TwoStepVerificationActivity passwordFragment) {
+    private void initTransfer(TLGen_InputCheckPasswordSRP srp, TwoStepVerificationActivity passwordFragment) {
         if (getParentActivity() == null) {
             return;
         }
@@ -1130,15 +1130,15 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
             });
             return;
         }
-        TLRPC.TL_channels_editCreator req = new TLRPC.TL_channels_editCreator();
+        TLMethod_channels_editCreator_layer222 req = new TLMethod_channels_editCreator_layer222();
         if (ChatObject.isChannel(currentChat)) {
-            req.channel = new TLRPC.TL_inputChannel();
+            req.channel = new TLGen_InputChannel_inputChannel();
             req.channel.channel_id = currentChat.id;
             req.channel.access_hash = currentChat.access_hash;
         } else {
-            req.channel = new TLRPC.TL_inputChannelEmpty();
+            req.channel = new TLGen_InputChannel_inputChannelEmpty();
         }
-        req.password = srp != null ? srp : new TLRPC.TL_inputCheckPasswordEmpty();
+        req.password = srp != null ? srp : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
         req.user_id = getMessagesController().getInputUser(currentUser);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error != null) {
@@ -1244,10 +1244,10 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
                     }
                     showDialog(builder.create());
                 } else if ("SRP_ID_INVALID".equals(error.text)) {
-                    TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                    TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                     ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error2 == null) {
-                            TL_account.Password currentPassword = (TL_account.Password) response2;
+                            TLGen_account_Password currentPassword = (TLGen_account_Password) response2;
                             passwordFragment.setCurrentPasswordInfo(null, currentPassword);
                             TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                             initTransfer(passwordFragment.getNewSrpPassword(), passwordFragment);
@@ -1305,7 +1305,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (currentChat != null && chatFull.id == currentChat.id) {
                 chatInfo = chatFull;
                 checkGuardBotRow();
@@ -1605,7 +1605,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
                 if (err != null && "USER_PRIVACY_RESTRICTED".equals(err.text)) {
                     if (!ChatObject.isChannel(currentChat)) {
                         LimitReachedBottomSheet restrictedUsersBottomSheet = new LimitReachedBottomSheet(ChatRightsEditActivity.this, getParentActivity(), LimitReachedBottomSheet.TYPE_ADD_MEMBERS_RESTRICTED, currentAccount, getResourceProvider());
-                        ArrayList<TLRPC.User> arrayList = new ArrayList<>();
+                        ArrayList<TLGen_User> arrayList = new ArrayList<>();
                         arrayList.add(currentUser);
                         restrictedUsersBottomSheet.setRestrictedUsers(currentChat, arrayList, null, null, null);
                         restrictedUsersBottomSheet.show();
@@ -1616,7 +1616,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
             });
         } else if (currentType == TYPE_BANNED) {
             if (rankRow >= 0) {
-                final TLRPC.TL_messages_editChatParticipantRank req = new TLRPC.TL_messages_editChatParticipantRank();
+                final TLMethod_messages_editChatParticipantRank req = new TLMethod_messages_editChatParticipantRank();
                 req.peer = MessagesController.getInputPeer(currentChat);
                 req.participant = MessagesController.getInputPeer(currentUser);
                 req.rank = currentRank == null ? "" : currentRank;
@@ -1722,7 +1722,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
             if (invoked) {
                 final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setTitle(LocaleController.getString(R.string.UserRestrictionsApplyChanges));
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
                 builder.setMessage(AndroidUtilities.replaceTags(formatString("UserRestrictionsApplyChangesText", R.string.UserRestrictionsApplyChangesText, chat.title)));
                 builder.setPositiveButton(LocaleController.getString(R.string.ApplyTheme), (dialogInterface, i) -> onDonePressed());
                 builder.setNegativeButton(LocaleController.getString(R.string.PassportDiscard), (dialog, which) -> finishFragment());

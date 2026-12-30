@@ -1,8 +1,7 @@
 package org.telegram.messenger;
 
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Stories.StoriesStorage;
 
@@ -69,7 +68,7 @@ public class ChatMessagesMetadataController {
             return;
         }
         for (int i = 0; i < visibleObjects.size(); i++) {
-            TL_stories.TL_stories_getStoriesByID req = new TL_stories.TL_stories_getStoriesByID();
+            TLMethod_stories_getStoriesByID req = new TLMethod_stories_getStoriesByID();
             MessageObject messageObject = visibleObjects.get(i);
             TL_stories.StoryItem storyItem = new TL_stories.TL_storyItem();
             if (messageObject.type == MessageObject.TYPE_STORY || messageObject.type == MessageObject.TYPE_STORY_MENTION) {
@@ -88,7 +87,7 @@ public class ChatMessagesMetadataController {
             int reqId = chatActivity.getConnectionsManager().sendRequest(req, (response, error) -> {
                 TL_stories.StoryItem newStoryItem = null;
                 if (response != null) {
-                    TL_stories.TL_stories_stories stories = (TL_stories.TL_stories_stories) response;
+                    TLGen_stories_Stories stories = (TLGen_stories_Stories) response;
                     if (stories.stories.size() > 0) {
                         newStoryItem = stories.stories.get(0);
                     }
@@ -126,7 +125,7 @@ public class ChatMessagesMetadataController {
         if (visibleObjects.isEmpty()) {
             return;
         }
-        TLRPC.TL_messages_getMessagesReactions req = new TLRPC.TL_messages_getMessagesReactions();
+        TLMethod_messages_getMessagesReactions req = new TLMethod_messages_getMessagesReactions();
         req.peer = chatActivity.getMessagesController().getInputPeer(dialogId);
         for (int i = 0; i < visibleObjects.size(); i++) {
             MessageObject messageObject = visibleObjects.get(i);
@@ -134,10 +133,10 @@ public class ChatMessagesMetadataController {
         }
         int reqId = chatActivity.getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
-                TLRPC.Updates updates = (TLRPC.Updates) response;
+                TLGen_Updates updates = (TLGen_Updates) response;
                 for (int i = 0; i < updates.updates.size(); i++) {
-                    if (updates.updates.get(i) instanceof TL_update.TL_updateMessageReactions) {
-                        ((TL_update.TL_updateMessageReactions) updates.updates.get(i)).updateUnreadState = false;
+                    if (updates.updates.get(i) instanceof TLGen_Update_updateMessageReactions) {
+                        ((TLGen_Update_updateMessageReactions) updates.updates.get(i)).updateUnreadState = false;
                     }
                 }
                 chatActivity.getMessagesController().processUpdates(updates, false);
@@ -153,7 +152,7 @@ public class ChatMessagesMetadataController {
         if (visibleObjects.isEmpty()) {
             return;
         }
-        TLRPC.TL_messages_getExtendedMedia req = new TLRPC.TL_messages_getExtendedMedia();
+        TLMethod_messages_getExtendedMedia req = new TLMethod_messages_getExtendedMedia();
         req.peer = chatActivity.getMessagesController().getInputPeer(dialogId);
         for (int i = 0; i < visibleObjects.size(); i++) {
             MessageObject messageObject = visibleObjects.get(i);
@@ -161,7 +160,7 @@ public class ChatMessagesMetadataController {
         }
         int reqId = chatActivity.getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
-                chatActivity.getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                chatActivity.getMessagesController().processUpdates((TLGen_Updates) response, false);
             }
         });
         extendedMediaRequests.add(reqId);

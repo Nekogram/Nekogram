@@ -37,8 +37,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.XiaomiUtilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.VoIPFragment;
@@ -52,17 +51,17 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
 
         private final int currentAccount;
         private final long userId;
-        private final TL_phone.PhoneCall call;
+        private final TLGen_PhoneCall call;
         private boolean destroyed;
 
-        public State(int currentAccount, long userId, TL_phone.PhoneCall phoneCall) {
+        public State(int currentAccount, long userId, TLGen_PhoneCall phoneCall) {
             this.currentAccount = currentAccount;
             this.userId = userId;
             this.call = phoneCall;
         }
 
         @Override
-        public TLRPC.User getUser() {
+        public TLGen_User getUser() {
             return MessagesController.getInstance(currentAccount).getUser(userId);
         }
 
@@ -77,7 +76,7 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
         }
 
         @Override
-        public TL_phone.PhoneCall getPrivateCall() {
+        public TLGen_PhoneCall getPrivateCall() {
             return call;
         }
 
@@ -118,12 +117,12 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
         }
 
         @Override
-        public TLRPC.GroupCall getGroupCall() {
+        public TLGen_GroupCall getGroupCall() {
             return null;
         }
 
         @Override
-        public ArrayList<TLRPC.GroupCallParticipant> getGroupParticipants() {
+        public ArrayList<TLGen_GroupCallParticipant> getGroupParticipants() {
             return null;
         }
     }
@@ -137,7 +136,7 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
     private static Notification makeNotification(Context context, int account, long user_id, long call_id, boolean video) {
         if (Build.VERSION.SDK_INT < 33) return null;
 
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(user_id);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(user_id);
 
         final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
@@ -387,12 +386,12 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
 //        }
 //    }
 
-    public static TL_phone.PhoneCall pendingCall;
+    public static TLGen_PhoneCall pendingCall;
     public static Intent pendingVoIP;
     public static State currentState;
 //    public static Intent pendingNotificationService;
 
-    public static void show(Context context, Intent intent, TL_phone.PhoneCall call) {
+    public static void show(Context context, Intent intent, TLGen_PhoneCall call) {
         FileLog.d("VoIPPreNotification.show()");
 
         if (call == null || intent == null) {
@@ -426,8 +425,8 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
         });
     }
 
-    private static void acknowledge(Context context, int currentAccount, TL_phone.PhoneCall call, Runnable whenAcknowledged) {
-        if (call instanceof TL_phone.TL_phoneCallDiscarded) {
+    private static void acknowledge(Context context, int currentAccount, TLGen_PhoneCall call, Runnable whenAcknowledged) {
+        if (call instanceof TLGen_PhoneCall_phoneCallDiscarded) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.w("Call " + call.id + " was discarded before the voip pre notification started, stopping");
             }
@@ -451,8 +450,8 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
                 return;
             }
         }
-        final TL_phone.receivedCall req = new TL_phone.receivedCall();
-        req.peer = new TLRPC.TL_inputPhoneCall();
+        final TLMethod_phone_receivedCall req = new TLMethod_phone_receivedCall();
+        req.peer = new TLGen_InputPhoneCall();
         req.peer.id = call.id;
         req.peer.access_hash = call.access_hash;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -539,25 +538,25 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
             return;
         }
         final int account = pendingVoIP.getIntExtra("account", UserConfig.selectedAccount);
-        final TL_phone.discardCall req = new TL_phone.discardCall();
-        req.peer = new TLRPC.TL_inputPhoneCall();
+        final TLMethod_phone_discardCall req = new TLMethod_phone_discardCall();
+        req.peer = new TLGen_InputPhoneCall();
         req.peer.access_hash = pendingCall.access_hash;
         req.peer.id = pendingCall.id;
         req.duration = 0;
         req.connection_id = 0;
         switch (reason) {
             case VoIPService.DISCARD_REASON_DISCONNECT:
-                req.reason = new TLRPC.TL_phoneCallDiscardReasonDisconnect();
+                req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonDisconnect();
                 break;
             case VoIPService.DISCARD_REASON_MISSED:
-                req.reason = new TLRPC.TL_phoneCallDiscardReasonMissed();
+                req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed();
                 break;
             case VoIPService.DISCARD_REASON_LINE_BUSY:
-                req.reason = new TLRPC.TL_phoneCallDiscardReasonBusy();
+                req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy();
                 break;
             case VoIPService.DISCARD_REASON_HANGUP:
             default:
-                req.reason = new TLRPC.TL_phoneCallDiscardReasonHangup();
+                req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonHangup();
                 break;
         }
         FileLog.e("discardCall " + req.reason);
@@ -567,8 +566,8 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
                     FileLog.e("(VoIPPreNotification) error on phone.discardCall: " + error);
                 }
             } else {
-                if (response instanceof TLRPC.TL_updates) {
-                    TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+                if (response instanceof TLGen_Updates_updates) {
+                    TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
                     MessagesController.getInstance(account).processUpdates(updates, false);
                 }
                 if (BuildVars.LOGS_ENABLED) {

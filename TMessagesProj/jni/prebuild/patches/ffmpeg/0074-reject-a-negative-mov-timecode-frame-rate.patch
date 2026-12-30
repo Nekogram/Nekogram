@@ -1,0 +1,23 @@
+Subject: Reject a negative MOV timecode frame rate
+
+Not upstream as of master efe92f0475. The timescale and the duration of a
+timecode track are read as 32-bit values and kept in an int, so a file can
+make them negative. mov_read_timecode_track() refused only zero values and
+then divides one by the other: with a timescale of INT_MIN and a frame
+duration of -1 the quotient does not fit an int, which stops the process
+with SIGFPE on x86. A rate that is not positive is refused now, as a zero
+one was.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index c99a1e6..465dbb7 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -10929,7 +10929,7 @@ static int mov_read_timecode_track(AVFormatContext *s, AVStream *st)
+     if (!sti->nb_index_entries)
+         return -1;
+ 
+-    if (!tc_rate.num || !tc_rate.den || !tmcd_nb_frames)
++    if (tc_rate.num <= 0 || tc_rate.den <= 0 || !tmcd_nb_frames)
+         return -1;
+ 
+     avio_seek(sc->pb, sti->index_entries->pos, SEEK_SET);

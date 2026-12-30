@@ -23,6 +23,7 @@ import androidx.collection.LongSparseArray;
 
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.EditWidgetActivity;
@@ -45,7 +46,7 @@ class ContactsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactor
     private AccountInstance accountInstance;
     private Paint roundPaint;
     private RectF bitmapRect;
-    private LongSparseArray<TLRPC.Dialog> dialogs = new LongSparseArray<>();
+    private LongSparseArray<TLGen_Dialog> dialogs = new LongSparseArray<>();
     private boolean deleted;
 
     public ContactsRemoteViewsFactory(Context context, Intent intent) {
@@ -105,8 +106,8 @@ class ContactsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactor
                 String name;
 
                 TLRPC.FileLocation photoPath = null;
-                TLRPC.User user = null;
-                TLRPC.Chat chat = null;
+                TLGen_User user = null;
+                TLGen_Chat chat = null;
                 if (DialogObject.isUserDialog(id)) {
                     user = accountInstance.getMessagesController().getUser(id);
                     if (UserObject.isUserSelf(user)) {
@@ -180,7 +181,7 @@ class ContactsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactor
                     FileLog.e(e);
                 }
 
-                TLRPC.Dialog dialog = dialogs.get(id);
+                TLGen_Dialog dialog = dialogs.get(id);
 
                 if (dialog != null && dialog.unread_count > 0) {
                     String count;
@@ -233,8 +234,8 @@ class ContactsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactor
         if (accountInstance == null || !accountInstance.getUserConfig().isClientActivated()) {
             return;
         }
-        ArrayList<TLRPC.User> users = new ArrayList<>();
-        ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        ArrayList<TLGen_User> users = new ArrayList<>();
+        ArrayList<TLGen_Chat> chats = new ArrayList<>();
         LongSparseArray<TLRPC.Message> messages = new LongSparseArray<>();
         accountInstance.getMessagesStorage().getWidgetDialogs(appWidgetId, 1, dids, dialogs, messages, users, chats);
         accountInstance.getMessagesController().putUsers(users, true);

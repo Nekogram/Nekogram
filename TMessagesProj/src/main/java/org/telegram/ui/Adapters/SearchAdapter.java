@@ -33,7 +33,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.GraySectionCell;
@@ -54,11 +54,11 @@ import java.util.TimerTask;
 public class SearchAdapter extends RecyclerListView.SelectionAdapter {
 
     private Context mContext;
-    private LongSparseArray<TLRPC.User> ignoreUsers;
+    private LongSparseArray<TLGen_User> ignoreUsers;
     private ArrayList<Object> searchResult = new ArrayList<>();
     private ArrayList<CharSequence> searchResultNames = new ArrayList<>();
     private SearchAdapterHelper searchAdapterHelper;
-    private LongSparseArray<TLRPC.User> selectedUsers;
+    private LongSparseArray<TLGen_User> selectedUsers;
     private Timer searchTimer;
     private boolean allowUsernameSearch;
     private boolean useUserCell;
@@ -77,7 +77,7 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
     public boolean includeSearch;
     public boolean includeLoading;
 
-    public SearchAdapter(RecyclerListView listView, Context context, LongSparseArray<TLRPC.User> arg1, LongSparseArray<TLRPC.User> selected, boolean usernameSearch, boolean mutual, boolean chats, boolean bots, boolean self, boolean phones, int searchChannelId, Theme.ResourcesProvider resourcesProvider) {
+    public SearchAdapter(RecyclerListView listView, Context context, LongSparseArray<TLGen_User> arg1, LongSparseArray<TLGen_User> selected, boolean usernameSearch, boolean mutual, boolean chats, boolean bots, boolean self, boolean phones, int searchChannelId, Theme.ResourcesProvider resourcesProvider) {
         mContext = context;
         ignoreUsers = arg1;
         selectedUsers = selected;
@@ -99,7 +99,7 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
             }
 
             @Override
-            public LongSparseArray<TLRPC.User> getExcludeUsers() {
+            public LongSparseArray<TLGen_User> getExcludeUsers() {
                 return ignoreUsers;
             }
         });
@@ -148,7 +148,7 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
                 searchAdapterHelper.queryServerSearch(query, true, allowChats, allowBots, allowSelf, false, channelId, allowPhoneNumbers, -1, 1);
             }
             final int currentAccount = UserConfig.selectedAccount;
-            final ArrayList<TLRPC.TL_contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
+            final ArrayList<TLGen_Contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
             searchInProgress = true;
             searchReqId = searchPointer++;
             int searchReqIdFinal = searchReqId;
@@ -174,8 +174,8 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
                 ArrayList<ContactsController.Contact> unregistredContacts = new ArrayList<>();
 
                 for (int a = 0; a < contactsCopy.size(); a++) {
-                    TLRPC.TL_contact contact = contactsCopy.get(a);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
+                    TLGen_Contact contact = contactsCopy.get(a);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
                     if (!allowSelf && user.self || onlyMutual && !user.mutual_contact || ignoreUsers != null && ignoreUsers.indexOfKey(contact.user_id) >= 0) {
                         continue;
                     }
@@ -405,24 +405,24 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
                     long id = 0;
                     String un = null;
                     boolean self = false;
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
-                        un = UserObject.getPublicUsername((TLRPC.User) object);
+                    if (object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) object;
+                        un = UserObject.getPublicUsername((TLGen_User) object);
                         if (un != null && lastQuery != null && !un.toLowerCase().contains(lastQuery.toLowerCase())) {
                             if (user.usernames != null) {
                                 for (int i = 0; i < user.usernames.size(); ++i) {
-                                    TLRPC.TL_username u = user.usernames.get(i);
+                                    TLGen_Username u = user.usernames.get(i);
                                     if (u != null && u.active && u.username.toLowerCase().contains(lastQuery.toLowerCase())) {
                                         un = u.username;
                                     }
                                 }
                             }
                         }
-                        id = ((TLRPC.User) object).id;
-                        self = ((TLRPC.User) object).self;
-                    } else if (object instanceof TLRPC.Chat) {
-                        un = ChatObject.getPublicUsername((TLRPC.Chat) object);
-                        id = ((TLRPC.Chat) object).id;
+                        id = ((TLGen_User) object).id;
+                        self = ((TLGen_User) object).self;
+                    } else if (object instanceof TLGen_Chat) {
+                        un = ChatObject.getPublicUsername((TLGen_Chat) object);
+                        id = ((TLGen_Chat) object).id;
                     }
 
                     CharSequence username = null;

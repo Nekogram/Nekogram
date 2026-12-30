@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.util.Log;
 import android.view.View;
@@ -91,6 +92,15 @@ public class ButtonBounce {
             }
             animator.start();
         }
+    }
+
+    /** The press ends with another motion taking over (a long press): back in step with it, without the spring. */
+    public void release(long duration, TimeInterpolator interpolator) {
+        if (!isPressed) return;
+        setPressed(false);
+        animator.setStartDelay(0);
+        animator.setDuration(duration);
+        animator.setInterpolator(interpolator);
     }
 
     public void bounce() {

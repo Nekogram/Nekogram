@@ -11,7 +11,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_stats;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -45,7 +45,7 @@ public class PollStatisticsBottomSheet extends BottomSheetWithRecyclerListView {
         }
     }
 
-    public PollStatisticsBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, TL_stats.TL_statsPollStats stats) {
+    public PollStatisticsBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, TLGen_stats_PollStats stats) {
         super(context, null, true, false, false, false, ActionBarType.SLIDING, resourcesProvider);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
         occupyNavigationBar = true;
@@ -66,8 +66,8 @@ public class PollStatisticsBottomSheet extends BottomSheetWithRecyclerListView {
         adapter.update(false);
     }
 
-    public static int loadStatistics(int currentAccount, long dialogId, int messageId, Utilities.Callback<TL_stats.TL_statsPollStats> onResult) {
-        final TL_stats.TL_statsGetPollStats req = new TL_stats.TL_statsGetPollStats();
+    public static int loadStatistics(int currentAccount, long dialogId, int messageId, Utilities.Callback<TLGen_stats_PollStats> onResult) {
+        final TLMethod_stats_getPollStats req = new TLMethod_stats_getPollStats();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.msg_id = messageId;
         return ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
