@@ -65,6 +65,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.GlassCaptureSignature;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -201,8 +202,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     public static class LiveLocation {
         public int id;
         public TLRPC.Message object;
-        public TLRPC.User user;
-        public TLRPC.Chat chat;
+        public TLGen_User user;
+        public TLGen_Chat chat;
         public IMapsProvider.IMarker marker;
     }
 
@@ -546,7 +547,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             } else if (position == 1) {
                 if (delegate != null && userLocation != null) {
                     TLRPC.TL_messageMediaGeo location = new TLRPC.TL_messageMediaGeo();
-                    location.geo = new TLRPC.TL_geoPoint();
+                    location.geo = new TLGen_GeoPoint_geoPoint();
                     location.geo.lat = AndroidUtilities.fixLocationCoord(userLocation.getLatitude());
                     location.geo._long = AndroidUtilities.fixLocationCoord(userLocation.getLongitude());
                     AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
@@ -1130,14 +1131,14 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (delegate == null || getParentActivity() == null || myLocation == null) {
             return;
         }
-        TLRPC.User user = null;
+        TLGen_User user = null;
         if (DialogObject.isUserDialog(dialogId)) {
             user = parentAlert.baseFragment.getMessagesController().getUser(dialogId);
         }
         AlertsCreator.createLocationUpdateDialog(getParentActivity(), false, user, param -> {
             AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
                 final TLRPC.TL_messageMediaGeoLive location = new TLRPC.TL_messageMediaGeoLive();
-                location.geo = new TLRPC.TL_geoPoint();
+                location.geo = new TLGen_GeoPoint_geoPoint();
                 location.geo.lat = AndroidUtilities.fixLocationCoord(myLocation.getLatitude());
                 location.geo._long = AndroidUtilities.fixLocationCoord(myLocation.getLongitude());
                 location.period = param;

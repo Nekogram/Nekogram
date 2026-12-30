@@ -21,7 +21,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 public class SenderSelectView extends View implements Theme.Colorable {
@@ -134,12 +134,12 @@ public class SenderSelectView extends View implements Theme.Colorable {
      */
     public void setAvatar(TLObject obj) {
         String objName = "";
-        if (obj instanceof TLRPC.User) {
-            objName = UserObject.getFirstName((TLRPC.User) obj);
-        } else if (obj instanceof TLRPC.Chat) {
-            objName = ((TLRPC.Chat) obj).title;
-        } else if (obj instanceof TLRPC.ChatInvite) {
-            objName = ((TLRPC.ChatInvite) obj).title;
+        if (obj instanceof TLGen_User) {
+            objName = UserObject.getFirstName((TLGen_User) obj);
+        } else if (obj instanceof TLGen_Chat) {
+            objName = ((TLGen_Chat) obj).title;
+        } else if (obj instanceof TLGen_ChatInvite) {
+            objName = ((TLGen_ChatInvite) obj).title;
         }
         setContentDescription(LocaleController.formatString("AccDescrSendAsPeer", R.string.AccDescrSendAsPeer, objName));
         avatarDrawable.setInfo(obj);

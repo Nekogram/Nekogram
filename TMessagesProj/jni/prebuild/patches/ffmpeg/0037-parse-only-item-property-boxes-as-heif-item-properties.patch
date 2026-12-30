@@ -1,0 +1,68 @@
+Subject: Parse only item property boxes as HEIF item properties
+
+Not upstream as of master f2cd33c924. mov_read_iprp() runs the parser of
+any known box found among the item properties, again for every item the
+property is associated with. A container was walked through for each
+association, an iprp box ran its own associations inside, and boxes of a
+track, like pssh, alac, trex, tfhd or sidx, grew the state of a stream
+or of the fragment index every time, so a small file took gigabytes or
+minutes. Only the boxes that describe an item are parsed now, and lhvC,
+which appends to the extradata, is applied once. The item id 0xFFFFFFFF
+reads as -1, the value that means no item is being read, so its
+associations are skipped.
+Adapted to release/9.1: auxC, which marks the alpha and gain map items
+there, is an item property too.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 5746bd6..b81921d 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -9191,6 +9191,9 @@ static int mov_read_lhvc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+     if (!st->codecpar->extradata_size)
+         // TODO: handle lhvC when present before hvcC
+         return 0;
++    // appended once, an item property is parsed for every association
++    if (c->cur_item_id != -1 && (st->disposition & AV_DISPOSITION_MULTILAYER))
++        return 0;
+ 
+     if (atom.size < 6 || st->codecpar->extradata_size < 23 ||
+         atom.size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) {
+@@ -10168,7 +10171,8 @@ static int mov_read_ipma(MOVContext *c, AVIOContext *pb, MOVAtom atom,
+                 index <<= 8;
+                 index |= avio_r8(pb);
+             }
+-            if (!index)
++            // -1 means that no item is being read
++            if (!index || item_id == -1)
+                 continue;
+             if (index > nb_atoms) {
+                 return AVERROR_INVALIDDATA;
+@@ -10447,6 +10451,17 @@ static const MOVParseTableEntry mov_default_parse_table[] = {
+ { 0, NULL }
+ };
+ 
++static int mov_is_item_property(int (*parse)(MOVContext*, AVIOContext*, MOVAtom))
++{
++    return parse == mov_read_glbl || parse == mov_read_lhvc ||
++           parse == mov_read_colr || parse == mov_read_pasp ||
++           parse == mov_read_clap || parse == mov_read_ispe ||
++           parse == mov_read_irot || parse == mov_read_imir ||
++           parse == mov_read_mdcv || parse == mov_read_clli ||
++           parse == mov_read_amve || parse == mov_read_dvcc_dvvc ||
++           parse == mov_read_auxc;
++}
++
+ static int mov_read_default(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+ {
+     int64_t total_size = 0;
+@@ -10530,6 +10545,10 @@ static int mov_read_default(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+             parse = mov_read_keys;
+         }
+ 
++        // any other box changes a track, once for every association
++        if (c->cur_item_id != -1 && !mov_is_item_property(parse))
++            parse = NULL;
++
+         if (!parse) { /* skip leaf atoms data */
+             avio_skip(pb, a.size);
+         } else {

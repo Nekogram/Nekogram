@@ -12,7 +12,6 @@ import com.appmattus.kotlinfixture.decorator.recursion.RecursionStrategy
 import com.appmattus.kotlinfixture.decorator.recursion.recursionStrategy
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
-import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.InputSerializedData
 import org.telegram.tgnet.NativeByteBuffer
 import org.telegram.tgnet.TLObject
@@ -74,34 +73,6 @@ open class BaseSchemeTest {
                     assertEquals(expectedPosition, buffer2.position())
                     assertBuffersEquals(buffer, buffer2)
                 }
-            } catch (t: Throwable) {
-                println(generated.toString())
-                throw t
-            }
-        }
-    }
-
-    protected fun test_TLdeserializeNative(
-        clazz: KClass<out TlGen_Object>,
-        test: ConnectionsManager.INativeTlTest,
-        builder: ((ConfigurationBuilder) -> Unit)
-    ) {
-        createConfigs(clazz, builder).forEachIndexed { index, config ->
-            @Suppress("DEPRECATION_ERROR")
-            val generated = fixture.create(clazz, config) as TlGen_Object
-
-            try {
-                buffer.reuse()
-                buffer = NativeByteBuffer(1024 * 1024)
-
-                generated.serializeToStream(buffer)
-                buffer.rewind()
-                val success = ConnectionsManager.testNativeTlScheme(buffer, test)
-                if (!success) {
-                    println(generated)
-                }
-
-                assert(success)
             } catch (t: Throwable) {
                 println(generated.toString())
                 throw t

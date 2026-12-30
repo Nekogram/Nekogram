@@ -2,6 +2,7 @@ package org.telegram.messenger.voip;
 
 import org.telegram.messenger.MediaDataController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 
 import java.util.ArrayList;
@@ -38,7 +39,7 @@ public class GroupCallMessage {
         if (emojiId != 0) {
             visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromCustomEmoji(emojiId);
         } else if (message.entities == null || message.entities.isEmpty()) {
-            TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(message.text);
+            TLGen_AvailableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(message.text);
             if (reaction != null) {
                 visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction);
             }

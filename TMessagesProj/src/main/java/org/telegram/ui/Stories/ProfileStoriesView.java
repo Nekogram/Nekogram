@@ -44,6 +44,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -190,8 +191,8 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         return who == titleDrawable || super.verifyDrawable(who);
     }
 
-    private TL_stories.PeerStories peerStories;
-    public void setStories(TL_stories.PeerStories peerStories) {
+    private TLGen_PeerStories peerStories;
+    public void setStories(TLGen_PeerStories peerStories) {
         this.peerStories = peerStories;
         updateStories(true, false);
     }
@@ -206,9 +207,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         }
         final boolean me = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        TL_stories.PeerStories userFullStories = MessagesController.getInstance(currentAccount).getStoriesController().getStoriesFromFullPeer(dialogId);
-        TL_stories.PeerStories stateStories = MessagesController.getInstance(currentAccount).getStoriesController().getStories(dialogId);
-        final TL_stories.PeerStories userStories;
+        TLGen_PeerStories userFullStories = MessagesController.getInstance(currentAccount).getStoriesController().getStoriesFromFullPeer(dialogId);
+        TLGen_PeerStories stateStories = MessagesController.getInstance(currentAccount).getStoriesController().getStories(dialogId);
+        final TLGen_PeerStories userStories;
         if (dialogId == 0) {
             userStories = null;
         } else {
@@ -397,14 +398,14 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         titleDrawable.setText(this.count > 0 ? LocaleController.formatPluralString("Stories", this.count) : "", animated && !LocaleController.isRTL);
 
         if (dialogId >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
                 gradientTools.setColor(MessagesController.PeerColor.fromCollectible(user.emoji_status), animated);
             } else {
                 gradientTools.setUser(user, animated);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (chat != null && chat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
                 gradientTools.setColor(MessagesController.PeerColor.fromCollectible(chat.emoji_status), animated);
             } else {

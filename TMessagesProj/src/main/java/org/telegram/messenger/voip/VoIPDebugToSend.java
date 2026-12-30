@@ -10,8 +10,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.voip.VoIPHelper;
 
 import java.io.File;
@@ -53,17 +52,17 @@ public class VoIPDebugToSend {
         final Data data = pending.remove(callId);
         if (data == null || !need_debug) return;
 
-        TL_phone.saveCallDebug req = new TL_phone.saveCallDebug();
-        req.debug = new TLRPC.TL_dataJSON();
+        TLMethod_phone_saveCallDebug req = new TLMethod_phone_saveCallDebug();
+        req.debug = new TLGen_DataJSON();
         req.debug.data = data.state.debugLog;
-        req.peer = new TLRPC.TL_inputPhoneCall();
+        req.peer = new TLGen_InputPhoneCall();
         req.peer.access_hash = data.access_hash;
         req.peer.id = data.callId;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("Sent debug logs, response = " + response);
             }
-            if (response instanceof TLRPC.TL_boolFalse && !TextUtils.isEmpty(data.logPath)) {
+            if (TLGen_Bool.boolFalse.is(response) && !TextUtils.isEmpty(data.logPath)) {
                 final File gzippedLog = new File(data.logPath + ".gzip");
                 Utilities.searchQueue.postRunnable(() -> {
                     if (!AndroidUtilities.gzip(new File(data.logPath), gzippedLog))
@@ -72,7 +71,7 @@ public class VoIPDebugToSend {
                         FileLoader.getInstance(currentAccount).uploadFile(gzippedLog.getAbsolutePath(), file -> {
                             if (file == null) return;
 
-                            final TL_phone.saveCallLog req2 = new TL_phone.saveCallLog();
+                            final TLMethod_phone_saveCallLog req2 = new TLMethod_phone_saveCallLog();
                             req2.peer = req.peer;
                             req2.file = file;
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, null);

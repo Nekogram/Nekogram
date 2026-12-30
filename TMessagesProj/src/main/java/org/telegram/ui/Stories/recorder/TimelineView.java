@@ -48,6 +48,9 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.Scroller;
 import org.telegram.ui.Components.Text;
+import org.telegram.ui.Components.TimelineDetailFrames;
+import org.telegram.ui.Components.TimelinePrecisionZoom;
+import org.telegram.ui.Components.TimelineTimeHint;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -720,13 +723,17 @@ public class TimelineView extends View {
     private static final int HANDLE_COLLAGE_SCROLL = 16;
 
     private int detectHandle(MotionEvent event) {
+        return detectHandle(event, false);
+    }
+
+    private int detectHandle(MotionEvent event, boolean skipProgress) {
         float x = event.getX();
         float y = event.getY();
 
         final long scrollWidth = Math.min(getBaseDuration(), getMaxScrollDuration());
         final float progressT = (Utilities.clamp(progress, getBaseDuration(), 0) + (collageMain != null ? collageMain.offset + collageMain.left * collageMain.duration : (videoTrack == null ? audioOffset : 0)) - scroll) / (float) scrollWidth;
         final float progressX = px + ph + sw * progressT;
-        if (!isCover && x >= progressX - dp(12) && x <= progressX + dp(12)) {
+        if (!skipProgress && !isCover && x >= progressX - dp(12) && x <= progressX + dp(12)) {
             return HANDLE_PROGRESS;
         }
 
@@ -853,7 +860,7 @@ public class TimelineView extends View {
         }
 
         final long scrollWidth = Math.min(getBaseDuration(), getMaxScrollDuration());
-        final float t = (x - px - ph) / sw;
+        final float t = precisionZoom.fromScreen((x - px - ph) / sw);
         long offset = 0;
         if (collageMain != null) {
             offset = (long) (collageMain.offset + collageMain.left * collageMain.duration);
@@ -924,6 +931,8 @@ public class TimelineView extends View {
     private long pressTime;
     private float lastX;
     private int pressHandle = -1;
+    /** The playhead has no precision mode: a long press on it takes this trim handle it covers, if any. */
+    private int trimHandleUnderProgress = -1, trimHandleCollageIndex = -1;
     private int pressHandleCollageIndex = -1;
     private int pressType = -1;
     private int pressCollageIndex = -1;
@@ -934,6 +943,171 @@ public class TimelineView extends View {
     private boolean scrollingVideo = true;
     private int scrollingCollage = -1;
     private boolean scrolling = false;
+
+    private float downX;
+    private final TimelinePrecisionZoom precisionZoom = new TimelinePrecisionZoom(this, this::onPrecisionPan);
+    private final Runnable precisionLongPress = this::startPrecisionMode;
+
+    private final TimelineTimeHint timeHint = new TimelineTimeHint(this);
+
+    private void onPrecisionPan(float dx) {
+        applyDrag(lastX, dx / precisionZoom.getScale(), true);
+        keepHeldHandleVisible();
+        updateHeldHaptics(true);
+        updateTimeHint();
+    }
+
+    private void updateHeldHaptics(boolean pushed) {
+        if (precisionZoom.isActive() && resolveHeldHandle(pressHandle)) {
+            precisionZoom.onHeldTime(heldMediaTime, pushed);
+        }
+    }
+
+    /** Length of the selection the handle trims, in ms. */
+    private long selectionFor(int handle) {
+        switch (handle) {
+            case HANDLE_VIDEO_LEFT:
+            case HANDLE_VIDEO_RIGHT:
+                return videoTrack != null ? (long) ((videoTrack.right - videoTrack.left) * videoTrack.duration) : -1;
+            case HANDLE_AUDIO_LEFT:
+            case HANDLE_AUDIO_RIGHT:
+                return (long) ((audioRight - audioLeft) * audioDuration);
+            case HANDLE_ROUND_LEFT:
+            case HANDLE_ROUND_RIGHT:
+                return (long) ((roundRight - roundLeft) * roundDuration);
+            case HANDLE_COLLAGE_LEFT:
+            case HANDLE_COLLAGE_RIGHT:
+                if (pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size()) {
+                    final Track track = collageTracks.get(pressHandleCollageIndex);
+                    return (long) ((track.right - track.left) * track.duration);
+                }
+        }
+        return -1;
+    }
+
+    private void keepHeldHandleVisible() {
+        if (precisionZoom.isActive() && resolveHeldHandle(draggingProgress ? HANDLE_PROGRESS : pressHandle)) {
+            final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+            precisionZoom.keepVisible((heldStripTime - scroll) / scrollDuration);
+        }
+    }
+
+    private boolean isPrecisionHandle(int handle) {
+        if (isCover || !open) {
+            return false;
+        }
+        switch (handle) {
+            case HANDLE_VIDEO_LEFT:
+            case HANDLE_VIDEO_RIGHT:
+            case HANDLE_AUDIO_LEFT:
+            case HANDLE_AUDIO_RIGHT:
+            case HANDLE_ROUND_LEFT:
+            case HANDLE_ROUND_RIGHT:
+            case HANDLE_COLLAGE_LEFT:
+            case HANDLE_COLLAGE_RIGHT:
+                return true;
+        }
+        return false;
+    }
+
+    private float heldStripTime;
+    private long heldMediaTime;
+
+    /** Fills {@link #heldStripTime} (on the strip) and {@link #heldMediaTime} (in its own media) for a time handle. */
+    private boolean resolveHeldHandle(int handle) {
+        if (handle == HANDLE_PROGRESS ? isCover || !open : !isPrecisionHandle(handle)) {
+            return false;
+        }
+        final Track collageTrack = pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size() ? collageTracks.get(pressHandleCollageIndex) : null;
+        switch (handle) {
+            case HANDLE_PROGRESS:
+                heldMediaTime = Utilities.clamp(progress, getBaseDuration(), 0);
+                heldStripTime = heldMediaTime + (collageMain != null ? collageMain.offset + collageMain.left * collageMain.duration : (videoTrack == null ? audioOffset : 0));
+                return true;
+            case HANDLE_VIDEO_LEFT:
+            case HANDLE_VIDEO_RIGHT:
+                if (videoTrack == null) return false;
+                heldStripTime = (handle == HANDLE_VIDEO_LEFT ? videoTrack.left : videoTrack.right) * videoTrack.duration;
+                heldMediaTime = (long) heldStripTime;
+                return true;
+            case HANDLE_AUDIO_LEFT:
+            case HANDLE_AUDIO_RIGHT:
+                heldMediaTime = (long) ((handle == HANDLE_AUDIO_LEFT ? audioLeft : audioRight) * audioDuration);
+                heldStripTime = audioOffset + heldMediaTime;
+                return true;
+            case HANDLE_ROUND_LEFT:
+            case HANDLE_ROUND_RIGHT:
+                heldMediaTime = (long) ((handle == HANDLE_ROUND_LEFT ? roundLeft : roundRight) * roundDuration);
+                heldStripTime = roundOffset + heldMediaTime;
+                return true;
+            case HANDLE_COLLAGE_LEFT:
+            case HANDLE_COLLAGE_RIGHT:
+                if (collageTrack == null) return false;
+                heldMediaTime = (long) ((handle == HANDLE_COLLAGE_LEFT ? collageTrack.left : collageTrack.right) * collageTrack.duration);
+                heldStripTime = collageTrack.offset + heldMediaTime;
+                return true;
+        }
+        return false;
+    }
+
+    private void startPrecisionMode() {
+        if (pressHandle == HANDLE_PROGRESS) {
+            if (!isPrecisionHandle(trimHandleUnderProgress)) {
+                return;
+            }
+            pressHandle = trimHandleUnderProgress;
+            pressHandleCollageIndex = trimHandleCollageIndex;
+            draggingProgress = false;
+        }
+        if (!isPrecisionHandle(pressHandle) || !resolveHeldHandle(pressHandle)) {
+            return;
+        }
+        final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+        timeHint.hideTip();
+        precisionZoom.start((heldStripTime - scroll) / scrollDuration, TimelinePrecisionZoom.factorFor(scrollDuration));
+        precisionZoom.setFinger(lastX, px + ph, sw);
+        precisionZoom.onHeldTime(heldMediaTime, false);
+        updateTimeHint();
+    }
+
+    /** The container that shows the time over a dragged handle. */
+    public void setTimeHintContainer(ViewGroup container) {
+        timeHint.setHost(container);
+    }
+
+    private void updateTimeHint() {
+        final int handle = draggingProgress ? HANDLE_PROGRESS : pressHandle;
+        if (!(precisionZoom.isActive() || dragged) || !resolveHeldHandle(handle)) {
+            timeHint.hide();
+            return;
+        }
+        timeHint.show(heldHandleX(handle), timeHintY(), heldMediaTime, precisionZoom.isActive() ? selectionFor(handle) : -1);
+    }
+
+    private float timeHintY() {
+        return h - getContentHeight() + py - dpf2(4);
+    }
+
+    /** Where the hint points for a handle that {@link #resolveHeldHandle} has just resolved. */
+    private float heldHandleX(int handle) {
+        final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+        float x = px + ph + sw * precisionZoom.toScreen((heldStripTime - scroll) / scrollDuration);
+        switch (handle) {
+            case HANDLE_VIDEO_LEFT:
+            case HANDLE_AUDIO_LEFT:
+            case HANDLE_ROUND_LEFT:
+            case HANDLE_COLLAGE_LEFT:
+                x -= dpf2(5);
+                break;
+            case HANDLE_VIDEO_RIGHT:
+            case HANDLE_AUDIO_RIGHT:
+            case HANDLE_ROUND_RIGHT:
+            case HANDLE_COLLAGE_RIGHT:
+                x += dpf2(5);
+                break;
+        }
+        return x;
+    }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -953,6 +1127,7 @@ public class TimelineView extends View {
                 askExactSeek = null;
             }
             scroller.abortAnimation();
+            precisionZoom.reset();
             pressHandleCollageIndex = -1;
             pressHandle = detectHandle(event);
             pressType = -1;
@@ -1003,349 +1178,37 @@ public class TimelineView extends View {
             }
             dragSpeed = 1.0f;
             dragged = false;
-            lastX = event.getX();
-            if (!isCover) {
-                AndroidUtilities.cancelRunOnUIThread(this.onLongPress);
+            downX = lastX = event.getX();
+            AndroidUtilities.cancelRunOnUIThread(this.onLongPress);
+            AndroidUtilities.cancelRunOnUIThread(precisionLongPress);
+            timeHint.hideTip();
+            trimHandleUnderProgress = -1;
+            if (pressHandle == HANDLE_PROGRESS) {
+                final int collageIndex = pressHandleCollageIndex;
+                trimHandleUnderProgress = detectHandle(event, true);
+                trimHandleCollageIndex = pressHandleCollageIndex;
+                pressHandleCollageIndex = collageIndex;
+            }
+            if (isPrecisionHandle(pressHandle) || isPrecisionHandle(trimHandleUnderProgress)) {
+                AndroidUtilities.runOnUIThread(precisionLongPress, ViewConfiguration.getLongPressTimeout());
+            } else if (!isCover) {
                 AndroidUtilities.runOnUIThread(this.onLongPress, ViewConfiguration.getLongPressTimeout());
             }
         } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-            final float Δx = event.getX() - lastX;
-            final boolean allowDrag = open && (dragged || Math.abs(Δx) > AndroidUtilities.touchSlop);
+            final float rawΔx = event.getX() - lastX;
+            if (!precisionZoom.isActive() && Math.abs(event.getX() - downX) > AndroidUtilities.touchSlop) {
+                AndroidUtilities.cancelRunOnUIThread(precisionLongPress);
+            }
+            final boolean allowDrag = open && (dragged || precisionZoom.isActive() || Math.abs(rawΔx) > AndroidUtilities.touchSlop);
             if (allowDrag) {
-                final long videoScrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
-                if (videoTrack != null && pressHandle == HANDLE_VIDEO_SCROLL) {
-                    scroll = (long) Utilities.clamp(scroll - Δx / sw * videoScrollDuration, videoTrack.duration - videoScrollDuration, 0);
-                    invalidate();
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (videoTrack != null && (pressHandle == HANDLE_VIDEO_LEFT || pressHandle == HANDLE_VIDEO_RIGHT || pressHandle == HANDLE_VIDEO_REGION)) {
-                    float d = Δx / sw * (videoScrollDuration / (float) videoTrack.duration);
-                    if (pressHandle == HANDLE_VIDEO_LEFT) {
-                        videoTrack.left = Utilities.clamp(videoTrack.left + d, videoTrack.right - MIN_SELECT_DURATION / (float) videoTrack.duration, 0);
-                        if (delegate != null) {
-                            delegate.onVideoLeftChange(false, videoTrack.left);
-                        }
-                        if (videoTrack.right - videoTrack.left > maxSelectDuration() / (float) videoTrack.duration) {
-                            videoTrack.right = Math.min(1, videoTrack.left + maxSelectDuration() / (float) videoTrack.duration);
-                            if (delegate != null) {
-                                delegate.onVideoRightChange(false, videoTrack.right);
-                            }
-                        }
-                    } else if (pressHandle == HANDLE_VIDEO_RIGHT) {
-                        videoTrack.right = Utilities.clamp(videoTrack.right + d, 1, videoTrack.left + MIN_SELECT_DURATION / (float) videoTrack.duration);
-                        if (delegate != null) {
-                            delegate.onVideoRightChange(false, videoTrack.right);
-                        }
-                        if (videoTrack.right - videoTrack.left > maxSelectDuration() / (float) videoTrack.duration) {
-                            videoTrack.left = Math.max(0, videoTrack.right - maxSelectDuration() / (float) videoTrack.duration);
-                            if (delegate != null) {
-                                delegate.onVideoLeftChange(false, videoTrack.left);
-                            }
-                        }
-                    } else if (pressHandle == HANDLE_VIDEO_REGION) {
-                        if (d > 0) {
-                            d = Math.min(1 - videoTrack.right, d);
-                        } else {
-                            d = Math.max(-videoTrack.left, d);
-                        }
-                        videoTrack.left += d;
-                        videoTrack.right += d;
-                        if (delegate != null) {
-                            delegate.onVideoLeftChange(false, videoTrack.left);
-                            delegate.onVideoRightChange(false, videoTrack.right);
-                        }
-                    }
-                    if (progress / (float) videoTrack.duration < videoTrack.left || progress / (float) videoTrack.duration > videoTrack.right) {
-                        progress = (long) (videoTrack.left * videoTrack.duration);
-                        if (delegate != null) {
-                            delegate.onProgressChange(progress, false);
-                        }
-                    }
-                    invalidate();
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (pressHandle == HANDLE_AUDIO_LEFT || pressHandle == HANDLE_AUDIO_RIGHT || pressHandle == HANDLE_AUDIO_REGION) {
-                    float d = Δx / sw * (videoScrollDuration / (float) audioDuration);
-                    if (pressHandle == HANDLE_AUDIO_LEFT) {
-                        float maxValue = audioRight - minAudioSelect() / (float) audioDuration;
-                        float minValue = Math.max(0, scroll - audioOffset) / (float) audioDuration;
-                        if (videoTrack != null) {
-                            minValue = Math.max(minValue, (videoTrack.left * videoTrack.duration + scroll - audioOffset) / (float) audioDuration);
-                        } else if (collageMain != null) {
-                            minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
-                        } else if (hasRound) {
-                            minValue = Math.max(minValue, (roundLeft * roundDuration + scroll - audioOffset) / (float) audioDuration);
-                        } else {
-                            minValue = Math.max(minValue, audioRight - maxSelectDuration() / (float) audioDuration);
-                            if (!hadDragChange && d < 0 && audioLeft <= (audioRight - maxSelectDuration() / (float) audioDuration)) {
-                                pressHandle = HANDLE_AUDIO_REGION;
-                            }
-                        }
-                        float wasAudioLeft = audioLeft;
-                        audioLeft = Utilities.clamp(audioLeft + d, maxValue, minValue);
-                        if (Math.abs(wasAudioLeft - audioLeft) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onAudioOffsetChange(audioOffset + (long) (audioLeft * audioDuration));
-                        }
-                        if (delegate != null) {
-                            delegate.onAudioLeftChange(audioLeft);
-                        }
-                    } else if (pressHandle == HANDLE_AUDIO_RIGHT) {
-                        float maxValue = Math.min(1, Math.max(0, scroll - audioOffset + videoScrollDuration) / (float) audioDuration);
-                        float minValue = audioLeft + minAudioSelect() / (float) audioDuration;
-                        if (videoTrack != null) {
-                            maxValue = Math.min(maxValue, (videoTrack.right * videoTrack.duration + scroll - audioOffset) / (float) audioDuration);
-                        } else if (collageMain != null) {
-                            maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
-                        } else if (hasRound) {
-                            maxValue = Math.min(maxValue, (roundRight * roundDuration + scroll - audioOffset) / (float) audioDuration);
-                        } else {
-                            maxValue = Math.min(maxValue, audioLeft + maxSelectDuration() / (float) audioDuration);
-                            if (!hadDragChange && d > 0 && audioRight >= (audioLeft + maxSelectDuration() / (float) audioDuration)) {
-                                pressHandle = HANDLE_AUDIO_REGION;
-                            }
-                        }
-                        float wasAudioRight = audioRight;
-                        audioRight = Utilities.clamp(audioRight + d, maxValue, minValue);
-                        if (Math.abs(wasAudioRight - audioRight) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onAudioRightChange(audioRight);
-                        }
-                    }
-                    if (pressHandle == HANDLE_AUDIO_REGION) {
-                        float minLeft = Math.max(0, scroll - audioOffset) / (float) audioDuration;
-                        float maxRight = Math.min(1, Math.max(0, scroll - audioOffset + videoScrollDuration) / (float) audioDuration);
-//                        if (collageMain != null) {
-//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
-//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
-//                        }
-                        if (d > 0) {
-                            d = Math.min(Math.max(0, maxRight - audioRight), d);
-                        } else {
-                            d = Math.max(Math.min(0, minLeft - audioLeft), d);
-                        }
-                        audioLeft += d;
-                        audioRight += d;
-
-                        if (delegate != null) {
-                            delegate.onAudioLeftChange(audioLeft);
-                            delegate.onAudioOffsetChange(audioOffset + (long) (audioLeft * audioDuration));
-                            delegate.onAudioRightChange(audioRight);
-                        }
-                        if (delegate != null) {
-                            delegate.onProgressDragChange(true);
-                        }
-                    }
-                    if (videoTrack == null && !hasRound) {
-                        progress = (long) (audioLeft * audioDuration);
-                        if (delegate != null) {
-                            delegate.onProgressDragChange(true);
-                            delegate.onProgressChange(progress, false);
-                        }
-                    }
-                    invalidate();
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (pressHandle == HANDLE_ROUND_LEFT || pressHandle == HANDLE_ROUND_RIGHT || pressHandle == HANDLE_ROUND_REGION) {
-                    float d = Δx / sw * (videoScrollDuration / (float) roundDuration);
-                    if (pressHandle == HANDLE_ROUND_LEFT) {
-                        float maxValue = roundRight - minAudioSelect() / (float) roundDuration;
-                        float minValue = Math.max(0, scroll - roundOffset) / (float) roundDuration;
-                        if (videoTrack != null) {
-                            minValue = Math.max(minValue, (videoTrack.left * videoTrack.duration + scroll - roundOffset) / (float) roundDuration);
-                        } else if (collageMain != null) {
-                            minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
-                        } else {
-                            minValue = Math.max(minValue, roundRight - maxSelectDuration() / (float) roundDuration);
-                            if (!hadDragChange && d < 0 && roundLeft <= (roundRight - maxSelectDuration() / (float) roundDuration)) {
-                                pressHandle = HANDLE_AUDIO_REGION;
-                            }
-                        }
-                        float wasAudioLeft = roundLeft;
-                        roundLeft = Utilities.clamp(roundLeft + d, maxValue, minValue);
-                        if (Math.abs(wasAudioLeft - roundLeft) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onRoundOffsetChange(roundOffset + (long) (roundLeft * roundDuration));
-                        }
-                        if (delegate != null) {
-                            delegate.onRoundLeftChange(roundLeft);
-                        }
-                    } else if (pressHandle == HANDLE_ROUND_RIGHT) {
-                        float maxValue = Math.min(1, Math.max(0, scroll - roundOffset + videoScrollDuration) / (float) roundDuration);
-                        float minValue = roundLeft + minAudioSelect() / (float) roundDuration;
-                        if (videoTrack != null) {
-                            maxValue = Math.min(maxValue, (videoTrack.right * videoTrack.duration + scroll - roundOffset) / (float) roundDuration);
-                        } if (collageMain != null) {
-                            maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
-                        } else {
-                            maxValue = Math.min(maxValue, roundLeft + maxSelectDuration() / (float) roundDuration);
-                            if (!hadDragChange && d > 0 && roundRight >= (roundLeft + maxSelectDuration() / (float) roundDuration)) {
-                                pressHandle = HANDLE_AUDIO_REGION;
-                            }
-                        }
-                        float wasAudioRight = roundRight;
-                        roundRight = Utilities.clamp(roundRight + d, maxValue, minValue);
-                        if (Math.abs(wasAudioRight - roundRight) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onRoundRightChange(roundRight);
-                        }
-                    }
-                    if (pressHandle == HANDLE_ROUND_REGION) {
-                        float minLeft = Math.max(0, scroll - roundOffset) / (float) roundDuration;
-                        float maxRight = Math.min(1, Math.max(0, scroll - roundOffset + videoScrollDuration) / (float) roundDuration);
-//                        if (collageMain != null) {
-//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
-//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
-//                        }
-                        if (d > 0) {
-                            d = Math.min(maxRight - roundRight, d);
-                        } else {
-                            d = Math.max(minLeft - roundLeft, d);
-                        }
-                        roundLeft += d;
-                        roundRight += d;
-
-                        if (delegate != null) {
-                            delegate.onRoundLeftChange(roundLeft);
-                            delegate.onRoundOffsetChange(roundOffset + (long) (roundLeft * roundDuration));
-                            delegate.onRoundRightChange(roundRight);
-                        }
-                        if (delegate != null) {
-                            delegate.onProgressDragChange(true);
-                        }
-                    }
-                    if (videoTrack == null) {
-                        progress = (long) (roundLeft * roundDuration);
-                        if (delegate != null) {
-                            delegate.onProgressDragChange(true);
-                            delegate.onProgressChange(progress, false);
-                        }
-                    }
-                    invalidate();
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if ((pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size()) && (pressHandle == HANDLE_COLLAGE_LEFT || pressHandle == HANDLE_COLLAGE_RIGHT || pressHandle == HANDLE_COLLAGE_REGION)) {
-                    final Track track = collageTracks.get(pressHandleCollageIndex);
-                    float d = Δx / sw * (videoScrollDuration / (float) track.duration);
-                    if (pressHandle == HANDLE_COLLAGE_LEFT) {
-                        float maxValue = track.right - minAudioSelect() / (float) track.duration;
-                        float minValue = Math.max(0, scroll - track.offset) / (float) track.duration;
-                        if (track == collageMain) {
-                            minValue = Math.max(minValue, track.right - maxSelectDuration() / (float) track.duration);
-                            if (!hadDragChange && d < 0 && track.left <= (track.right - maxSelectDuration() / (float) track.duration)) {
-                                pressHandle = HANDLE_COLLAGE_REGION;
-                            }
-                        }
-//                        else if (collageMain != null) {
-//                            minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - track.offset) / (float) track.duration);
-//                        }
-                        float wasTrackLeft = track.left;
-                        track.left = Utilities.clamp(track.left + d, maxValue, minValue);
-                        if (Math.abs(wasTrackLeft - track.left) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onVideoOffsetChange(track.index, track.offset);
-                        }
-                        if (delegate != null) {
-                            delegate.onVideoLeftChange(track.index, track.left);
-                        }
-                    } else if (pressHandle == HANDLE_COLLAGE_RIGHT) {
-                        float maxValue = Math.min(1, Math.max(0, scroll - track.offset + videoScrollDuration) / (float) track.duration);
-                        float minValue = track.left + minAudioSelect() / (float) track.duration;
-                        if (track == collageMain) {
-                            maxValue = Math.min(maxValue, track.left + maxSelectDuration() / (float) track.duration);
-                            if (!hadDragChange && d > 0 && track.right >= (track.left + maxSelectDuration() / (float) track.duration)) {
-                                pressHandle = HANDLE_COLLAGE_REGION;
-                            }
-                        }
-//                        else if (collageMain != null) {
-//                            maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - track.offset) / (float) track.duration);
-//                        }
-                        float wasTrackRight = track.right;
-                        track.right = Utilities.clamp(track.right + d, maxValue, minValue);
-                        if (Math.abs(wasTrackRight - track.right) > 0.01f) {
-                            hadDragChange = true;
-                        }
-                        if (delegate != null) {
-                            delegate.onVideoRightChange(track.index, track.right);
-                        }
-                    }
-                    if (pressHandle == HANDLE_COLLAGE_REGION) {
-                        float minLeft = Math.max(0, scroll - track.offset) / (float) track.duration;
-                        float maxRight = Math.min(1, Math.max(0, scroll - track.offset + videoScrollDuration) / (float) track.duration);
-//                        if (track != collageMain) {
-//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - track.offset) / (float) track.duration);
-//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - track.offset) / (float) track.duration);
-//                        }
-                        if (d > 0) {
-                            d = Math.min(maxRight - track.right, d);
-                        } else {
-                            d = Math.max(minLeft - track.left, d);
-                        }
-                        track.left += d;
-                        track.right += d;
-
-                        if (delegate != null) {
-                            delegate.onVideoLeftChange(track.index, track.left);
-                            delegate.onVideoOffsetChange(track.index, track.offset);
-                            delegate.onVideoRightChange(track.index, track.right);
-                        }
-                        if (delegate != null) {
-                            delegate.onProgressDragChange(true);
-                        }
-                    }
-//                    if (collageMain == track) {
-//                        progress = (long) (track.left * track.duration);
-//                        if (delegate != null) {
-//                            delegate.onProgressDragChange(true);
-//                            delegate.onProgressChange(progress, false);
-//                        }
-//                    }
-                    invalidate();
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (pressHandle == HANDLE_AUDIO_SCROLL) {
-                    float d = Δx / sw * videoScrollDuration;
-                    moveAudioOffset(d);
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (pressHandle == HANDLE_ROUND_SCROLL) {
-                    float d = Δx / sw * videoScrollDuration;
-                    moveRoundOffset(d);
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if ((pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size()) && pressHandle == HANDLE_COLLAGE_SCROLL) {
-                    final Track track = collageTracks.get(pressHandleCollageIndex);
-                    float d = Δx / sw * videoScrollDuration;
-                    moveCollageOffset(track, d);
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                    draggingProgress = false;
-                } else if (draggingProgress) {
-                    setProgressAt(event.getX(), now - lastTime < 350);
-                    if (!dragged && delegate != null) {
-                        delegate.onProgressDragChange(true);
-                    }
-                    if (!dragged) dragSpeed = 1.0f;
-                    dragged = true;
-                }
+                applyDrag(event.getX(), rawΔx / precisionZoom.getScale(), now - lastTime < 350);
                 lastX = event.getX();
+                keepHeldHandleVisible();
+                updateHeldHaptics(rawΔx != 0);
+                updateTimeHint();
+            }
+            if (precisionZoom.isActive()) {
+                precisionZoom.setFinger(event.getX(), px + ph, sw);
             }
             if (dragged) {
                 AndroidUtilities.cancelRunOnUIThread(this.onLongPress);
@@ -1355,6 +1218,13 @@ public class TimelineView extends View {
             }
         } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
             AndroidUtilities.cancelRunOnUIThread(this.onLongPress);
+            AndroidUtilities.cancelRunOnUIThread(precisionLongPress);
+            if (event.getAction() == MotionEvent.ACTION_UP && !precisionZoom.isActive() && dragged && isPrecisionHandle(pressHandle) && TimelinePrecisionZoom.shouldShowTip() && resolveHeldHandle(pressHandle)) {
+                TimelinePrecisionZoom.markTipShown();
+                timeHint.showTip(heldHandleX(pressHandle), timeHintY(), LocaleController.getString(R.string.TimelinePrecisionTip));
+            }
+            precisionZoom.stop();
+            timeHint.hide();
             scroller.abortAnimation();
             boolean scrollStopped = true;
             if (event.getAction() == MotionEvent.ACTION_UP) {
@@ -1508,6 +1378,342 @@ public class TimelineView extends View {
         }
         lastTime = System.currentTimeMillis();
         return true;
+    }
+
+    private void applyDrag(float x, float Δx, boolean fast) {
+        final long videoScrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+        if (videoTrack != null && pressHandle == HANDLE_VIDEO_SCROLL) {
+            scroll = (long) Utilities.clamp(scroll - Δx / sw * videoScrollDuration, videoTrack.duration - videoScrollDuration, 0);
+            invalidate();
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (videoTrack != null && (pressHandle == HANDLE_VIDEO_LEFT || pressHandle == HANDLE_VIDEO_RIGHT || pressHandle == HANDLE_VIDEO_REGION)) {
+            float d = Δx / sw * (videoScrollDuration / (float) videoTrack.duration);
+            if (pressHandle == HANDLE_VIDEO_LEFT) {
+                videoTrack.left = Utilities.clamp(videoTrack.left + d, videoTrack.right - MIN_SELECT_DURATION / (float) videoTrack.duration, 0);
+                if (delegate != null) {
+                    delegate.onVideoLeftChange(false, videoTrack.left);
+                }
+                if (videoTrack.right - videoTrack.left > maxSelectDuration() / (float) videoTrack.duration) {
+                    videoTrack.right = Math.min(1, videoTrack.left + maxSelectDuration() / (float) videoTrack.duration);
+                    if (delegate != null) {
+                        delegate.onVideoRightChange(false, videoTrack.right);
+                    }
+                }
+            } else if (pressHandle == HANDLE_VIDEO_RIGHT) {
+                videoTrack.right = Utilities.clamp(videoTrack.right + d, 1, videoTrack.left + MIN_SELECT_DURATION / (float) videoTrack.duration);
+                if (delegate != null) {
+                    delegate.onVideoRightChange(false, videoTrack.right);
+                }
+                if (videoTrack.right - videoTrack.left > maxSelectDuration() / (float) videoTrack.duration) {
+                    videoTrack.left = Math.max(0, videoTrack.right - maxSelectDuration() / (float) videoTrack.duration);
+                    if (delegate != null) {
+                        delegate.onVideoLeftChange(false, videoTrack.left);
+                    }
+                }
+            } else if (pressHandle == HANDLE_VIDEO_REGION) {
+                if (d > 0) {
+                    d = Math.min(1 - videoTrack.right, d);
+                } else {
+                    d = Math.max(-videoTrack.left, d);
+                }
+                videoTrack.left += d;
+                videoTrack.right += d;
+                if (delegate != null) {
+                    delegate.onVideoLeftChange(false, videoTrack.left);
+                    delegate.onVideoRightChange(false, videoTrack.right);
+                }
+            }
+            if (progress / (float) videoTrack.duration < videoTrack.left || progress / (float) videoTrack.duration > videoTrack.right) {
+                progress = (long) (videoTrack.left * videoTrack.duration);
+                if (delegate != null) {
+                    delegate.onProgressChange(progress, false);
+                }
+            }
+            invalidate();
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (pressHandle == HANDLE_AUDIO_LEFT || pressHandle == HANDLE_AUDIO_RIGHT || pressHandle == HANDLE_AUDIO_REGION) {
+            float d = Δx / sw * (videoScrollDuration / (float) audioDuration);
+            if (pressHandle == HANDLE_AUDIO_LEFT) {
+                float maxValue = audioRight - minAudioSelect() / (float) audioDuration;
+                float minValue = Math.max(0, scroll - audioOffset) / (float) audioDuration;
+                if (videoTrack != null) {
+                    minValue = Math.max(minValue, (videoTrack.left * videoTrack.duration + scroll - audioOffset) / (float) audioDuration);
+                } else if (collageMain != null) {
+                    minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
+                } else if (hasRound) {
+                    minValue = Math.max(minValue, (roundLeft * roundDuration + scroll - audioOffset) / (float) audioDuration);
+                } else {
+                    minValue = Math.max(minValue, audioRight - maxSelectDuration() / (float) audioDuration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d < 0 && audioLeft <= (audioRight - maxSelectDuration() / (float) audioDuration)) {
+                        pressHandle = HANDLE_AUDIO_REGION;
+                    }
+                }
+                float wasAudioLeft = audioLeft;
+                audioLeft = Utilities.clamp(audioLeft + d, maxValue, minValue);
+                if (Math.abs(wasAudioLeft - audioLeft) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onAudioOffsetChange(audioOffset + (long) (audioLeft * audioDuration));
+                }
+                if (delegate != null) {
+                    delegate.onAudioLeftChange(audioLeft);
+                }
+            } else if (pressHandle == HANDLE_AUDIO_RIGHT) {
+                float maxValue = Math.min(1, Math.max(0, scroll - audioOffset + videoScrollDuration) / (float) audioDuration);
+                float minValue = audioLeft + minAudioSelect() / (float) audioDuration;
+                if (videoTrack != null) {
+                    maxValue = Math.min(maxValue, (videoTrack.right * videoTrack.duration + scroll - audioOffset) / (float) audioDuration);
+                } else if (collageMain != null) {
+                    maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
+                } else if (hasRound) {
+                    maxValue = Math.min(maxValue, (roundRight * roundDuration + scroll - audioOffset) / (float) audioDuration);
+                } else {
+                    maxValue = Math.min(maxValue, audioLeft + maxSelectDuration() / (float) audioDuration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d > 0 && audioRight >= (audioLeft + maxSelectDuration() / (float) audioDuration)) {
+                        pressHandle = HANDLE_AUDIO_REGION;
+                    }
+                }
+                float wasAudioRight = audioRight;
+                audioRight = Utilities.clamp(audioRight + d, maxValue, minValue);
+                if (Math.abs(wasAudioRight - audioRight) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onAudioRightChange(audioRight);
+                }
+            }
+            if (pressHandle == HANDLE_AUDIO_REGION) {
+                float minLeft = Math.max(0, scroll - audioOffset) / (float) audioDuration;
+                float maxRight = Math.min(1, Math.max(0, scroll - audioOffset + videoScrollDuration) / (float) audioDuration);
+//                        if (collageMain != null) {
+//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
+//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - audioOffset) / (float) audioDuration);
+//                        }
+                if (d > 0) {
+                    d = Math.min(Math.max(0, maxRight - audioRight), d);
+                } else {
+                    d = Math.max(Math.min(0, minLeft - audioLeft), d);
+                }
+                audioLeft += d;
+                audioRight += d;
+
+                if (delegate != null) {
+                    delegate.onAudioLeftChange(audioLeft);
+                    delegate.onAudioOffsetChange(audioOffset + (long) (audioLeft * audioDuration));
+                    delegate.onAudioRightChange(audioRight);
+                }
+                if (delegate != null) {
+                    delegate.onProgressDragChange(true);
+                }
+            }
+            if (videoTrack == null && !hasRound) {
+                progress = (long) (audioLeft * audioDuration);
+                if (delegate != null) {
+                    delegate.onProgressDragChange(true);
+                    delegate.onProgressChange(progress, false);
+                }
+            }
+            invalidate();
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (pressHandle == HANDLE_ROUND_LEFT || pressHandle == HANDLE_ROUND_RIGHT || pressHandle == HANDLE_ROUND_REGION) {
+            float d = Δx / sw * (videoScrollDuration / (float) roundDuration);
+            if (pressHandle == HANDLE_ROUND_LEFT) {
+                float maxValue = roundRight - minAudioSelect() / (float) roundDuration;
+                float minValue = Math.max(0, scroll - roundOffset) / (float) roundDuration;
+                if (videoTrack != null) {
+                    minValue = Math.max(minValue, (videoTrack.left * videoTrack.duration + scroll - roundOffset) / (float) roundDuration);
+                } else if (collageMain != null) {
+                    minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
+                } else {
+                    minValue = Math.max(minValue, roundRight - maxSelectDuration() / (float) roundDuration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d < 0 && roundLeft <= (roundRight - maxSelectDuration() / (float) roundDuration)) {
+                        pressHandle = HANDLE_AUDIO_REGION;
+                    }
+                }
+                float wasAudioLeft = roundLeft;
+                roundLeft = Utilities.clamp(roundLeft + d, maxValue, minValue);
+                if (Math.abs(wasAudioLeft - roundLeft) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onRoundOffsetChange(roundOffset + (long) (roundLeft * roundDuration));
+                }
+                if (delegate != null) {
+                    delegate.onRoundLeftChange(roundLeft);
+                }
+            } else if (pressHandle == HANDLE_ROUND_RIGHT) {
+                float maxValue = Math.min(1, Math.max(0, scroll - roundOffset + videoScrollDuration) / (float) roundDuration);
+                float minValue = roundLeft + minAudioSelect() / (float) roundDuration;
+                if (videoTrack != null) {
+                    maxValue = Math.min(maxValue, (videoTrack.right * videoTrack.duration + scroll - roundOffset) / (float) roundDuration);
+                } if (collageMain != null) {
+                    maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
+                } else {
+                    maxValue = Math.min(maxValue, roundLeft + maxSelectDuration() / (float) roundDuration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d > 0 && roundRight >= (roundLeft + maxSelectDuration() / (float) roundDuration)) {
+                        pressHandle = HANDLE_AUDIO_REGION;
+                    }
+                }
+                float wasAudioRight = roundRight;
+                roundRight = Utilities.clamp(roundRight + d, maxValue, minValue);
+                if (Math.abs(wasAudioRight - roundRight) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onRoundRightChange(roundRight);
+                }
+            }
+            if (pressHandle == HANDLE_ROUND_REGION) {
+                float minLeft = Math.max(0, scroll - roundOffset) / (float) roundDuration;
+                float maxRight = Math.min(1, Math.max(0, scroll - roundOffset + videoScrollDuration) / (float) roundDuration);
+//                        if (collageMain != null) {
+//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
+//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - roundOffset) / (float) roundDuration);
+//                        }
+                if (d > 0) {
+                    d = Math.min(maxRight - roundRight, d);
+                } else {
+                    d = Math.max(minLeft - roundLeft, d);
+                }
+                roundLeft += d;
+                roundRight += d;
+
+                if (delegate != null) {
+                    delegate.onRoundLeftChange(roundLeft);
+                    delegate.onRoundOffsetChange(roundOffset + (long) (roundLeft * roundDuration));
+                    delegate.onRoundRightChange(roundRight);
+                }
+                if (delegate != null) {
+                    delegate.onProgressDragChange(true);
+                }
+            }
+            if (videoTrack == null) {
+                progress = (long) (roundLeft * roundDuration);
+                if (delegate != null) {
+                    delegate.onProgressDragChange(true);
+                    delegate.onProgressChange(progress, false);
+                }
+            }
+            invalidate();
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if ((pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size()) && (pressHandle == HANDLE_COLLAGE_LEFT || pressHandle == HANDLE_COLLAGE_RIGHT || pressHandle == HANDLE_COLLAGE_REGION)) {
+            final Track track = collageTracks.get(pressHandleCollageIndex);
+            float d = Δx / sw * (videoScrollDuration / (float) track.duration);
+            if (pressHandle == HANDLE_COLLAGE_LEFT) {
+                float maxValue = track.right - minAudioSelect() / (float) track.duration;
+                float minValue = Math.max(0, scroll - track.offset) / (float) track.duration;
+                if (track == collageMain) {
+                    minValue = Math.max(minValue, track.right - maxSelectDuration() / (float) track.duration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d < 0 && track.left <= (track.right - maxSelectDuration() / (float) track.duration)) {
+                        pressHandle = HANDLE_COLLAGE_REGION;
+                    }
+                }
+//                        else if (collageMain != null) {
+//                            minValue = Math.max(minValue, (collageMain.left * collageMain.duration + scroll - track.offset) / (float) track.duration);
+//                        }
+                float wasTrackLeft = track.left;
+                track.left = Utilities.clamp(track.left + d, maxValue, minValue);
+                if (Math.abs(wasTrackLeft - track.left) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onVideoOffsetChange(track.index, track.offset);
+                }
+                if (delegate != null) {
+                    delegate.onVideoLeftChange(track.index, track.left);
+                }
+            } else if (pressHandle == HANDLE_COLLAGE_RIGHT) {
+                float maxValue = Math.min(1, Math.max(0, scroll - track.offset + videoScrollDuration) / (float) track.duration);
+                float minValue = track.left + minAudioSelect() / (float) track.duration;
+                if (track == collageMain) {
+                    maxValue = Math.min(maxValue, track.left + maxSelectDuration() / (float) track.duration);
+                    if (!hadDragChange && !precisionZoom.isActive() && d > 0 && track.right >= (track.left + maxSelectDuration() / (float) track.duration)) {
+                        pressHandle = HANDLE_COLLAGE_REGION;
+                    }
+                }
+//                        else if (collageMain != null) {
+//                            maxValue = Math.min(maxValue, (collageMain.right * collageMain.duration + scroll - track.offset) / (float) track.duration);
+//                        }
+                float wasTrackRight = track.right;
+                track.right = Utilities.clamp(track.right + d, maxValue, minValue);
+                if (Math.abs(wasTrackRight - track.right) > 0.01f) {
+                    hadDragChange = true;
+                }
+                if (delegate != null) {
+                    delegate.onVideoRightChange(track.index, track.right);
+                }
+            }
+            if (pressHandle == HANDLE_COLLAGE_REGION) {
+                float minLeft = Math.max(0, scroll - track.offset) / (float) track.duration;
+                float maxRight = Math.min(1, Math.max(0, scroll - track.offset + videoScrollDuration) / (float) track.duration);
+//                        if (track != collageMain) {
+//                            minLeft = Math.max(minLeft, (collageMain.left * collageMain.duration + scroll - track.offset) / (float) track.duration);
+//                            maxRight = Math.min(maxRight, (collageMain.right * collageMain.duration + scroll - track.offset) / (float) track.duration);
+//                        }
+                if (d > 0) {
+                    d = Math.min(maxRight - track.right, d);
+                } else {
+                    d = Math.max(minLeft - track.left, d);
+                }
+                track.left += d;
+                track.right += d;
+
+                if (delegate != null) {
+                    delegate.onVideoLeftChange(track.index, track.left);
+                    delegate.onVideoOffsetChange(track.index, track.offset);
+                    delegate.onVideoRightChange(track.index, track.right);
+                }
+                if (delegate != null) {
+                    delegate.onProgressDragChange(true);
+                }
+            }
+//                    if (collageMain == track) {
+//                        progress = (long) (track.left * track.duration);
+//                        if (delegate != null) {
+//                            delegate.onProgressDragChange(true);
+//                            delegate.onProgressChange(progress, false);
+//                        }
+//                    }
+            invalidate();
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (pressHandle == HANDLE_AUDIO_SCROLL) {
+            float d = Δx / sw * videoScrollDuration;
+            moveAudioOffset(d);
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (pressHandle == HANDLE_ROUND_SCROLL) {
+            float d = Δx / sw * videoScrollDuration;
+            moveRoundOffset(d);
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if ((pressHandleCollageIndex >= 0 && pressHandleCollageIndex < collageTracks.size()) && pressHandle == HANDLE_COLLAGE_SCROLL) {
+            final Track track = collageTracks.get(pressHandleCollageIndex);
+            float d = Δx / sw * videoScrollDuration;
+            moveCollageOffset(track, d);
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+            draggingProgress = false;
+        } else if (draggingProgress) {
+            setProgressAt(x, fast);
+            if (!dragged && delegate != null) {
+                delegate.onProgressDragChange(true);
+            }
+            if (!dragged) dragSpeed = 1.0f;
+            dragged = true;
+        }
     }
 
     private long minAudioSelect() {
@@ -1798,7 +2004,7 @@ public class TimelineView extends View {
         private ArrayList<AudioWaveformLoader> lastWaveforms;
         private ArrayList<Integer> lastWaveformCounts;
         private ArrayList<Float> lastWaveformLoaded;
-        private long lastScrollDuration;
+        private float lastBarScale = 1f;
         private float lastAudioHeight;
         private float lastMaxBar;
         private float lastAudioSelected;
@@ -1857,7 +2063,7 @@ public class TimelineView extends View {
         public void check(
             float start, float left, float right,
             float audioSelected,
-            long scrollDuration,
+            float barScale,
             float audioHeight,
             float maxBar,
             float bottom,
@@ -1869,7 +2075,7 @@ public class TimelineView extends View {
             }
             final float animatedLoaded = waveform == null ? 0 : waveform.animatedLoaded.set(waveform.getLoadedCount());
             if (
-                lastScrollDuration != scrollDuration ||
+                lastBarScale != barScale ||
                 Math.abs(lastAudioHeight - audioHeight) > 1f ||
                 Math.abs(lastMaxBar - maxBar) > 0.01f ||
                 Math.abs(lastAudioSelected - audioSelected) > 0.1f ||
@@ -1895,6 +2101,7 @@ public class TimelineView extends View {
                     lastAudioHeight = audioHeight,
                     lastBottom = bottom,
                     waveform == null ? 0 : waveform.animatedLoaded.set(waveform.getLoadedCount()),
+                    lastBarScale = barScale,
                     waveform
                 );
             }
@@ -2002,15 +2209,17 @@ public class TimelineView extends View {
             float audioHeight,
             float bottom,
             float animatedLoaded,
+            float barScale,
             AudioWaveformLoader waveform
         ) {
             rewind();
             final float barWidth = Math.round(dpf2(3.3333f));
+            final float barStep = barWidth * barScale;
             int maxCount = waveform.getCount();
-            int from = Math.max(0, (int) ((left - ph - start) / barWidth));
-            int to = Math.min(maxCount - 1, (int) Math.ceil((right + ph - start) / barWidth));
+            int from = Math.max(0, (int) ((left - ph - start) / barStep));
+            int to = Math.min(maxCount - 1, (int) Math.ceil((right + ph - start) / barStep));
             for (int i = from; i <= to; ++i) {
-                float x = start + i * barWidth + dp(2);
+                float x = start + i * barStep + dp(2);
                 int sum = waveform.getBar(i);
                 float h = maxBar <= 0 ? 0 : sum / (float) maxBar * audioHeight * .6f;
                 if (i < animatedLoaded && i + 1 > animatedLoaded) {
@@ -2042,7 +2251,11 @@ public class TimelineView extends View {
     protected void dispatchDraw(Canvas canvas) {
         final Paint blurPaint = backgroundBlur.getPaint(1f);
         final float open = this.openT.set(this.open);
-        final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+        precisionZoom.update();
+        final long baseScrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
+        final float zoomScale = precisionZoom.getScale();
+        final float drawDuration = baseScrollDuration / zoomScale;
+        final float drawScroll = scroll - precisionZoom.getOffset() * drawDuration;
 
         if (open < 1) {
             timelineBounds.set(px, h - py - dp(28), w - px, h - py);
@@ -2061,7 +2274,7 @@ public class TimelineView extends View {
             }
             if (!collageWaveforms.isEmpty() && blurManager != null && blurManager.hasRenderNode()) {
                 final float maxBar = timelineWaveformMax.set(WaveformPath.getMaxBar(collageWaveforms));
-                final float start = px + ph + (audioOffset - scroll) / (float) scrollDuration * sw;
+                final float start = px + ph + (audioOffset - drawScroll) / drawDuration * sw;
                 timelineWaveformPath.check(start, timelineBounds.left, timelineBounds.right, 0.0f, dp(28), maxBar, timelineBounds.bottom, collageWaveforms);
                 canvas.saveLayerAlpha(timelineBounds, (int) (0xFF * 0.4f), Canvas.ALL_SAVE_FLAG);
                 canvas.clipPath(timelineWaveformPath);
@@ -2075,7 +2288,7 @@ public class TimelineView extends View {
                 }
                 final float maxBar = timelineWaveformMax.set(WaveformPath.getMaxBar(collageWaveforms));
 //                final float animatedLoaded = timelineWaveformLoaded.set(WaveformPath.getMaxLoadedCount(collageWaveforms));
-                final float start = px + ph + (audioOffset - scroll) / (float) scrollDuration * sw;
+                final float start = px + ph + (audioOffset - drawScroll) / drawDuration * sw;
                 timelineWaveformPath.check(start, timelineBounds.left, timelineBounds.right, 0.0f, dp(28), maxBar, timelineBounds.bottom, collageWaveforms);
                 canvas.drawPath(timelineWaveformPath, paint);
             }
@@ -2111,8 +2324,8 @@ public class TimelineView extends View {
                 videoHeight = getVideoHeight();
                 left += (videoTrack.left * videoTrack.duration) * video;
                 right += (videoTrack.right * videoTrack.duration) * video;
-                final float videoStartX = (videoTrack.duration <= 0 ? 0 : px + ph - scroll / (float) scrollDuration * sw) - ph;
-                final float videoEndX = (videoTrack.duration <= 0 ? 0 : px + ph + (videoTrack.duration - scroll) / (float) scrollDuration * sw) + ph;
+                final float videoStartX = (videoTrack.duration <= 0 ? 0 : px + ph - drawScroll / drawDuration * sw) - ph;
+                final float videoEndX = (videoTrack.duration <= 0 ? 0 : px + ph + (videoTrack.duration - drawScroll) / drawDuration * sw) + ph;
                 videoBounds.set(videoStartX, bottom - videoHeight, videoEndX, bottom);
                 bottom -= videoHeight + p * videoT;
                 regionTop += videoBounds.top * video;
@@ -2121,7 +2334,7 @@ public class TimelineView extends View {
                 videoClipPath.addRoundRect(videoBounds, dp(8), dp(8), Path.Direction.CW);
                 canvas.clipPath(videoClipPath);
                 if (videoTrack.thumbs != null) {
-                    float x = videoStartX;
+                    final float x = videoStartX;
                     final int frameWidth = videoTrack.thumbs.getFrameWidth();
                     final int fromFrame = (int) Math.max(0, Math.floor((videoStartX - px) / frameWidth));
                     final int toFrame = (int) Math.min(videoTrack.thumbs.count, Math.ceil(((videoEndX - videoStartX) - px) / frameWidth) + 1);
@@ -2152,16 +2365,7 @@ public class TimelineView extends View {
                         }
                     }
 
-                    if (frameWidth != 0) {
-                        for (int i = fromFrame; i < Math.min(videoTrack.thumbs.frames.size(), toFrame); ++i) {
-                            VideoThumbsLoader.BitmapFrame frame = videoTrack.thumbs.frames.get(i);
-                            if (frame.bitmap != null) {
-                                videoFramePaint.setAlpha((int) (0xFF * frame.getAlpha()));
-                                canvas.drawBitmap(frame.bitmap, x, y - (int) ((frame.bitmap.getHeight() - videoHeight) / 2f), videoFramePaint);
-                            }
-                            x += frameWidth;
-                        }
-                    }
+                    drawThumbs(canvas, videoTrack.thumbs, fromFrame, toFrame, x + ph * (1f - zoomScale), y, videoHeight, videoFramePaint);
 
                     if (!allLoaded) {
                         videoTrack.thumbs.load();
@@ -2171,9 +2375,9 @@ public class TimelineView extends View {
 
                 if (!isCover) {
                     AndroidUtilities.rectTmp.set(
-                            px + ph + (videoTrack.left * videoTrack.duration - scroll) / (float) scrollDuration * sw - (videoTrack.left <= 0 ? ph : 0),
+                            px + ph + (videoTrack.left * videoTrack.duration - drawScroll) / drawDuration * sw - (videoTrack.left <= 0 ? ph : 0),
                             h - py - videoHeight,
-                            px + ph + (videoTrack.right * videoTrack.duration - scroll) / (float) scrollDuration * sw + (videoTrack.right >= 1 ? ph : 0),
+                            px + ph + (videoTrack.right * videoTrack.duration - drawScroll) / drawDuration * sw + (videoTrack.right >= 1 ? ph : 0),
                             h - py
                     );
                     selectedVideoClipPath.addRoundRect(
@@ -2199,11 +2403,11 @@ public class TimelineView extends View {
                     final float selected = track.selectedT.set(!this.audioSelected && !this.roundSelected && collageSelected == i);
                     float _left, _right;
                     if (track != collageMain) {
-                        _left = px + ph + (track.offset - scroll + lerp(track.left, 0, selected) * track.duration) / (float) scrollDuration * sw;
-                        _right = px + ph + (track.offset - scroll + lerp(track.right, 1, selected) * track.duration) / (float) scrollDuration * sw;
+                        _left = px + ph + (track.offset - drawScroll + lerp(track.left, 0, selected) * track.duration) / drawDuration * sw;
+                        _right = px + ph + (track.offset - drawScroll + lerp(track.right, 1, selected) * track.duration) / drawDuration * sw;
                     } else {
-                        _left = px + ph + (track.offset - scroll) / (float) scrollDuration * sw;
-                        _right = px + ph + (track.offset - scroll + track.duration) / (float) scrollDuration * sw;
+                        _left = px + ph + (track.offset - drawScroll) / drawDuration * sw;
+                        _right = px + ph + (track.offset - drawScroll + track.duration) / drawDuration * sw;
                     }
 
                     canvas.save();
@@ -2218,14 +2422,14 @@ public class TimelineView extends View {
                     collageClipPath.addRoundRect(track.bounds, dp(8), dp(8), Path.Direction.CW);
                     canvas.clipPath(collageClipPath);
                     if (track.thumbs != null) {
-                        final float trackStartX = (track.duration <= 0 ? 0 : px + ph + (track.offset - scroll) / (float) scrollDuration * sw) - ph;
-                        final float trackEndX = (track.duration <= 0 ? 0 : px + ph + (track.offset + track.duration - scroll) / (float) scrollDuration * sw) + ph;
+                        final float trackStartX = (track.duration <= 0 ? 0 : px + ph + (track.offset - drawScroll) / drawDuration * sw) - ph;
+                        final float trackEndX = (track.duration <= 0 ? 0 : px + ph + (track.offset + track.duration - drawScroll) / drawDuration * sw) + ph;
 
-                        float x = trackStartX;
+                        final float x = trackStartX;
                         final int frameWidth = track.thumbs.getFrameWidth();
                         final float L;
 //                        if (videoTrack != null) {
-                            L = px + ph + (track.offset - scroll) / (float) scrollDuration * sw;
+                            L = px + ph + (track.offset - drawScroll) / drawDuration * sw;
 //                        } else {
 //                            L = px;
 //                        }
@@ -2258,16 +2462,7 @@ public class TimelineView extends View {
                             }
                         }
 
-                        if (frameWidth != 0) {
-                            for (int j = fromFrame; j < Math.min(track.thumbs.frames.size(), toFrame); ++j) {
-                                VideoThumbsLoader.BitmapFrame frame = track.thumbs.frames.get(j);
-                                if (frame.bitmap != null) {
-                                    collageFramePaint.setAlpha((int) (0xFF * frame.getAlpha()));
-                                    canvas.drawBitmap(frame.bitmap, x, y - (int) ((frame.bitmap.getHeight() - height) / 2f), collageFramePaint);
-                                }
-                                x += frameWidth;
-                            }
-                        }
+                        drawThumbs(canvas, track.thumbs, fromFrame, toFrame, x + ph * (1f - zoomScale), y, height, collageFramePaint);
 
                         if (!allLoaded) {
                             track.thumbs.load();
@@ -2277,9 +2472,9 @@ public class TimelineView extends View {
 
                     if (!isCover) {
                         AndroidUtilities.rectTmp.set(
-                            px + ph + (track.left * track.duration - scroll + track.offset) / (float) scrollDuration * sw - (track.left <= 0 ? ph : 0),
+                            px + ph + (track.left * track.duration - drawScroll + track.offset) / drawDuration * sw - (track.left <= 0 ? ph : 0),
                             track.bounds.top,
-                            px + ph + (track.right * track.duration - scroll + track.offset) / (float) scrollDuration * sw + (track.right >= 1 ? ph : 0),
+                            px + ph + (track.right * track.duration - drawScroll + track.offset) / drawDuration * sw + (track.right >= 1 ? ph : 0),
                             track.bounds.bottom
                         );
                         selectedCollageClipPath.addRoundRect(AndroidUtilities.rectTmp, selectedVideoRadii, Path.Direction.CW);
@@ -2302,11 +2497,11 @@ public class TimelineView extends View {
 
                 float _left, _right;
                 if (videoTrack != null) {
-                    _left = px + ph + (roundOffset - scroll + lerp(roundLeft, 0, roundSelected) * roundDuration) / (float) scrollDuration * sw;
-                    _right = px + ph + (roundOffset - scroll + lerp(roundRight, 1, roundSelected) * roundDuration) / (float) scrollDuration * sw;
+                    _left = px + ph + (roundOffset - drawScroll + lerp(roundLeft, 0, roundSelected) * roundDuration) / drawDuration * sw;
+                    _right = px + ph + (roundOffset - drawScroll + lerp(roundRight, 1, roundSelected) * roundDuration) / drawDuration * sw;
                 } else {
-                    _left = px + ph + (roundOffset - scroll) / (float) scrollDuration * sw;
-                    _right = px + ph + (roundOffset - scroll + roundDuration) / (float) scrollDuration * sw;
+                    _left = px + ph + (roundOffset - drawScroll) / drawDuration * sw;
+                    _right = px + ph + (roundOffset - drawScroll + roundDuration) / drawDuration * sw;
                 }
 
                 roundBounds.set(_left - ph, bottom - roundHeight, _right + ph, bottom);
@@ -2319,14 +2514,14 @@ public class TimelineView extends View {
                 canvas.save();
                 canvas.clipPath(roundClipPath);
                 if (roundThumbs != null) {
-                    final float roundStartX = (roundDuration <= 0 ? 0 : px + ph + (roundOffset - scroll) / (float) scrollDuration * sw) - ph;
-                    final float roundEndX = (roundDuration <= 0 ? 0 : px + ph + (roundOffset + roundDuration - scroll) / (float) scrollDuration * sw) + ph;
+                    final float roundStartX = (roundDuration <= 0 ? 0 : px + ph + (roundOffset - drawScroll) / drawDuration * sw) - ph;
+                    final float roundEndX = (roundDuration <= 0 ? 0 : px + ph + (roundOffset + roundDuration - drawScroll) / drawDuration * sw) + ph;
 
-                    float x = roundStartX;
+                    final float x = roundStartX;
                     final int frameWidth = roundThumbs.getFrameWidth();
                     final float L;
                     if (videoTrack != null) {
-                        L = px + ph + (roundOffset - scroll) / (float) scrollDuration * sw;
+                        L = px + ph + (roundOffset - drawScroll) / drawDuration * sw;
                     } else {
                         L = px;
                     }
@@ -2359,16 +2554,7 @@ public class TimelineView extends View {
                         }
                     }
 
-                    if (frameWidth != 0) {
-                        for (int i = fromFrame; i < Math.min(roundThumbs.frames.size(), toFrame); ++i) {
-                            VideoThumbsLoader.BitmapFrame frame = roundThumbs.frames.get(i);
-                            if (frame.bitmap != null) {
-                                videoFramePaint.setAlpha((int) (0xFF * frame.getAlpha()));
-                                canvas.drawBitmap(frame.bitmap, x, y - (int) ((frame.bitmap.getHeight() - roundHeight) / 2f), videoFramePaint);
-                            }
-                            x += frameWidth;
-                        }
-                    }
+                    drawThumbs(canvas, roundThumbs, fromFrame, toFrame, x + ph * (1f - zoomScale), y, roundHeight, videoFramePaint);
 
                     if (!allLoaded) {
                         roundThumbs.load();
@@ -2376,9 +2562,9 @@ public class TimelineView extends View {
                 }
                 selectedVideoClipPath.rewind();
                 AndroidUtilities.rectTmp.set(
-                        px + ph + (roundLeft * roundDuration - scroll + roundOffset) / (float) scrollDuration * sw - (roundLeft <= 0 ? ph : 0) - ph * (1f - roundSelected),
+                        px + ph + (roundLeft * roundDuration - drawScroll + roundOffset) / drawDuration * sw - (roundLeft <= 0 ? ph : 0) - ph * (1f - roundSelected),
                         roundBounds.top,
-                        px + ph + (roundRight * roundDuration - scroll + roundOffset) / (float) scrollDuration * sw + (roundRight >= 1 ? ph : 0) + ph * (1f - roundSelected),
+                        px + ph + (roundRight * roundDuration - drawScroll + roundOffset) / drawDuration * sw + (roundRight >= 1 ? ph : 0) + ph * (1f - roundSelected),
                         roundBounds.bottom
                 );
                 selectedVideoClipPath.addRoundRect(
@@ -2404,11 +2590,11 @@ public class TimelineView extends View {
                 canvas.save();
                 float _left, _right;
                 if (videoTrack != null || hasRound || !collageTracks.isEmpty()) {
-                    _left = px + ph + (audioOffset - scroll + lerp(audioLeft, 0, audioSelected) * audioDuration) / (float) scrollDuration * sw;
-                    _right = px + ph + (audioOffset - scroll + lerp(audioRight, 1, audioSelected) * audioDuration) / (float) scrollDuration * sw;
+                    _left = px + ph + (audioOffset - drawScroll + lerp(audioLeft, 0, audioSelected) * audioDuration) / drawDuration * sw;
+                    _right = px + ph + (audioOffset - drawScroll + lerp(audioRight, 1, audioSelected) * audioDuration) / drawDuration * sw;
                 } else {
-                    _left = px + ph + (audioOffset - scroll) / (float) scrollDuration * sw;
-                    _right = px + ph + (audioOffset - scroll + audioDuration) / (float) scrollDuration * sw;
+                    _left = px + ph + (audioOffset - drawScroll) / drawDuration * sw;
+                    _right = px + ph + (audioOffset - drawScroll + audioDuration) / drawDuration * sw;
                 }
 
                 audioBounds.set(_left - ph, bottom - audioHeight, _right + ph, bottom);
@@ -2432,8 +2618,8 @@ public class TimelineView extends View {
                 if (waveform != null && blurManager != null && blurManager.hasRenderNode()) {
                     final float maxBar = waveformMax.set(waveform.getMaxBar(), !waveformIsLoaded);
                     waveformIsLoaded = waveform.getLoadedCount() > 0;
-                    final float start = px + ph + (audioOffset - scroll) / (float) scrollDuration * sw;
-                    waveformPath.check(start, _left, _right, audioSelected, scrollDuration, audioHeight, maxBar, audioBounds.bottom, waveform);
+                    final float start = px + ph + (audioOffset - drawScroll) / drawDuration * sw;
+                    waveformPath.check(start, _left, _right, audioSelected, zoomScale, audioHeight, maxBar, audioBounds.bottom, waveform);
                     canvas.saveLayerAlpha(audioBounds, (int) (0xFF * 0.4f), Canvas.ALL_SAVE_FLAG);
                     canvas.clipPath(waveformPath);
                     audioWaveformBlur.drawRect(canvas);
@@ -2446,14 +2632,14 @@ public class TimelineView extends View {
                     }
                     final float maxBar = waveformMax.set(waveform.getMaxBar(), !waveformIsLoaded);
                     waveformIsLoaded = waveform.getLoadedCount() > 0;
-                    final float start = px + ph + (audioOffset - scroll) / (float) scrollDuration * sw;
-                    waveformPath.check(start, _left, _right, audioSelected, scrollDuration, audioHeight, maxBar, audioBounds.bottom, waveform);
+                    final float start = px + ph + (audioOffset - drawScroll) / drawDuration * sw;
+                    waveformPath.check(start, _left, _right, audioSelected, zoomScale, audioHeight, maxBar, audioBounds.bottom, waveform);
                     canvas.drawPath(waveformPath, paint);
                 }
 
                 if (audioSelected < 1) {
-                    final float tleft = px + ph + (audioOffset - scroll + audioLeft * audioDuration) / (float) scrollDuration * sw;
-                    final float tright = px + ph + (audioOffset - scroll + audioRight * audioDuration) / (float) scrollDuration * sw;
+                    final float tleft = px + ph + (audioOffset - drawScroll + audioLeft * audioDuration) / drawDuration * sw;
+                    final float tright = px + ph + (audioOffset - drawScroll + audioRight * audioDuration) / drawDuration * sw;
 
                     final float textCx = (Math.max(px, tleft) + Math.min(w - px, tright)) / 2f;
                     final float textCy = audioBounds.centerY();
@@ -2506,8 +2692,8 @@ public class TimelineView extends View {
             }
 
             // draw region
-            float leftX = px + ph + (left - scroll) / (float) scrollDuration * sw;
-            float rightX = px + ph + (right - scroll) / (float) scrollDuration * sw;
+            float leftX = px + ph + (left - drawScroll) / drawDuration * sw;
+            float rightX = px + ph + (right - drawScroll) / drawDuration * sw;
             float progressAlpha = !collageTracks.isEmpty() ? collageT : (hasAudio && videoTrack == null ? audioT : Math.max(videoT, roundT));
             if (audioT > 0. || roundT > 0. || videoT > 0. || collageT > 0.) {
                 drawRegion(canvas, blurPaint, regionTop, regionBottom, leftX, rightX, (videoTrack != null || hasRound || !collageTracks.isEmpty() ? 1 : lerp(.6f, 1f, audioSelected) * audioT) * progressAlpha);
@@ -2517,8 +2703,8 @@ public class TimelineView extends View {
                         blurPaint,
                         h - py - videoHeight,
                         h - py,
-                        ph + px + (videoTrack.left * videoTrack.duration - scroll) / (float) scrollDuration * sw,
-                        ph + px + (videoTrack.right * videoTrack.duration - scroll) / (float) scrollDuration * sw,
+                        ph + px + (videoTrack.left * videoTrack.duration - drawScroll) / drawDuration * sw,
+                        ph + px + (videoTrack.right * videoTrack.duration - drawScroll) / drawDuration * sw,
                         .8f
                     );
                 } else if (collageMain != null && collageTracks.size() > 1) {
@@ -2527,16 +2713,16 @@ public class TimelineView extends View {
                         blurPaint,
                         collageMain.bounds.top,
                         collageMain.bounds.bottom,
-                        ph + px + (collageMain.offset + collageMain.left * collageMain.duration - scroll) / (float) scrollDuration * sw,
-                        ph + px + (collageMain.offset + collageMain.right * collageMain.duration - scroll) / (float) scrollDuration * sw,
+                        ph + px + (collageMain.offset + collageMain.left * collageMain.duration - drawScroll) / drawDuration * sw,
+                        ph + px + (collageMain.offset + collageMain.right * collageMain.duration - drawScroll) / drawDuration * sw,
                         .8f
                     );
                 }
                 if (maxCount > 1 && videoTrack != null) {
                     final long duration = (long) (videoTrack.duration * (videoTrack.right - videoTrack.left));
                     if (duration > MAX_SELECT_DURATION + 9_999L) {
-                        final float videoLeft = px + ph + (videoTrack.left * videoTrack.duration - scroll) / (float) scrollDuration * sw;
-                        final float videoRight = px + ph + (videoTrack.right * videoTrack.duration - scroll) / (float) scrollDuration * sw;
+                        final float videoLeft = px + ph + (videoTrack.left * videoTrack.duration - drawScroll) / drawDuration * sw;
+                        final float videoRight = px + ph + (videoTrack.right * videoTrack.duration - drawScroll) / drawDuration * sw;
                         canvas.save();
                         canvas.clipRect(videoLeft, h - py - videoHeight, videoRight, h - py);
                         regionPaint.setAlpha((int) (0xFF * lerp(.8f, 1.f, video)));
@@ -2546,7 +2732,7 @@ public class TimelineView extends View {
                             if (thisDuration < MIN_SELECT_DURATION) {
                                 break;
                             }
-                            float x = px + ph + ((long) (videoTrack.duration * videoTrack.left) + i * MAX_SELECT_DURATION - scroll) / (float) scrollDuration * sw;
+                            float x = px + ph + ((long) (videoTrack.duration * videoTrack.left) + i * MAX_SELECT_DURATION - drawScroll) / drawDuration * sw;
                             canvas.drawRect(x, h - py - videoHeight, x + dp(1), h - py, regionPaint);
                             canvas.drawText("#" + (1 + i), x + dp(2), h - py - videoHeight + dp(14), countTextPaint);
                         }
@@ -2581,6 +2767,88 @@ public class TimelineView extends View {
             }
         }
 
+        applyDragAutoScroll();
+
+        final int height = getContentHeight();
+        if (lastHeight != height) {
+            lastHeight = height;
+            if (onHeightChange != null) {
+                onHeightChange.run();
+            }
+        }
+    }
+
+    /** Draws thumbnails from {@code startX}; zoomed, each frame splits into exact frames, loaded nearest to the finger first. */
+    private void drawThumbs(Canvas canvas, VideoThumbsLoader thumbs, int fromFrame, int toFrame, float startX, int top, float height, Paint paint) {
+        final int frameWidth = thumbs.getFrameWidth();
+        if (frameWidth == 0) {
+            return;
+        }
+        final float scale = precisionZoom.getScale();
+        final float span = frameWidth * scale;
+        final int count = Math.min(thumbs.frames.size(), toFrame);
+        final TimelineDetailFrames detail = scale > 1f ? thumbs.getDetailFrames() : null;
+        final int factor = precisionZoom.getFactor();
+        if (detail != null) {
+            detail.setGrid(thumbs.getFirstFrameTime(), thumbs.frameIterator / (float) factor);
+        } else if (scale <= 1f) {
+            thumbs.releaseDetailFrames();
+        }
+        int wantedDetail = -1;
+        int detailTiles = 0;
+        float wantedDistance = Float.MAX_VALUE;
+        float x = startX;
+        for (int i = fromFrame; i < count; ++i, x += span) {
+            final VideoThumbsLoader.BitmapFrame frame = thumbs.frames.get(i);
+            if (frame.bitmap == null || x >= w || x + span <= 0) {
+                continue;
+            }
+            paint.setAlpha((int) (0xFF * frame.getAlpha()));
+            final float y = top - (int) ((frame.bitmap.getHeight() - height) / 2f);
+            if (scale <= 1f) {
+                canvas.drawBitmap(frame.bitmap, x, y, paint);
+                continue;
+            }
+            final int wasAlpha = paint.getAlpha();
+            final float end = Math.min(x + span, w);
+            for (float tx = Math.max(x, x + (float) Math.floor(-x / frameWidth) * frameWidth); tx < end; tx += frameWidth) {
+                final boolean clip = tx + frameWidth > x + span;
+                if (clip) {
+                    canvas.save();
+                    canvas.clipRect(tx, 0, x + span, h);
+                }
+                final int index = i * factor + Math.min(factor - 1, (int) (Math.round((tx - x) / frameWidth) * factor / scale));
+                detailTiles++;
+                final float detailAlpha = detail == null ? 0 : detail.getAlpha(index);
+                if (detailAlpha < 1f) {
+                    paint.setAlpha(wasAlpha);
+                    canvas.drawBitmap(frame.bitmap, tx, y, paint);
+                }
+                if (detailAlpha > 0f) {
+                    paint.setAlpha((int) (wasAlpha * detailAlpha));
+                    canvas.drawBitmap(detail.get(index), tx, y, paint);
+                } else if (detail != null && precisionZoom.isActive() && detail.wants(index)) {
+                    final float distance = Math.abs(tx + frameWidth / 2f - lastX);
+                    if (distance < wantedDistance) {
+                        wantedDistance = distance;
+                        wantedDetail = index;
+                    }
+                }
+                if (clip) {
+                    canvas.restore();
+                }
+            }
+        }
+        if (detail != null) {
+            detail.ensureCapacity(detailTiles);
+        }
+        if (detail != null && wantedDetail >= 0) {
+            detail.load(wantedDetail);
+        }
+    }
+
+    private void applyDragAutoScroll() {
+        final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
         if (dragged) {
             final float timeDelta = 1f / (1000f / AndroidUtilities.screenRefreshRate);
             long Δd = (long) (dp(32) / (float) sw * scrollDuration * timeDelta * dragSpeed);
@@ -2656,14 +2924,6 @@ public class TimelineView extends View {
         } else {
             dragSpeed = 1.0f;
         }
-
-        final int height = getContentHeight();
-        if (lastHeight != height) {
-            lastHeight = height;
-            if (onHeightChange != null) {
-                onHeightChange.run();
-            }
-        }
     }
 
     private void drawRegion(Canvas canvas, Paint blurPaint, float top, float bottom, float left, float right, float alpha) {
@@ -2722,7 +2982,7 @@ public class TimelineView extends View {
         final long scrollDuration = Math.min(getBaseDuration(), getMaxScrollDuration());
 
         final float progressT = (Utilities.clamp(progress, getBaseDuration(), 0) + (collageMain != null ? collageMain.offset + collageMain.left * collageMain.duration : (videoTrack == null ? audioOffset : 0)) - scroll) / (float) scrollDuration;
-        final float progressX = px + ph + sw * progressT;
+        final float progressX = px + ph + sw * precisionZoom.toScreen(progressT);
 
         final float yd = (y2 - y1) / 2;
         y1 += yd / 2f * (1f - scale);
@@ -2781,6 +3041,9 @@ public class TimelineView extends View {
         private volatile int frameWidth;
         private volatile int frameHeight;
         private final boolean isRound;
+        private final String path;
+        private final long startFrom;
+        private TimelineDetailFrames detailFrames;
 
         private boolean destroyed;
 
@@ -2794,6 +3057,8 @@ public class TimelineView extends View {
 
         public VideoThumbsLoader(boolean isRound, String path, int uiWidth, int uiHeight, Long overrideDuration, long maxDuration, long startFrom, long endTo, Runnable inited) {
             this.isRound = isRound;
+            this.path = path;
+            this.startFrom = startFrom;
             metadataRetriever = new MediaMetadataRetriever();
             Utilities.themeQueue.postRunnable(() -> {
                 long duration = getMaxScrollDuration();
@@ -2856,6 +3121,24 @@ public class TimelineView extends View {
 
         public int getFrameWidth() {
             return frameWidth;
+        }
+
+        public long getFirstFrameTime() {
+            return startFrom != -1 ? startFrom : 0;
+        }
+
+        public TimelineDetailFrames getDetailFrames() {
+            if (detailFrames == null && !destroyed && path != null && frameWidth > 0 && frameIterator > 0) {
+                detailFrames = new TimelineDetailFrames(TimelineView.this, path, 0, frameWidth, frameHeight, isRound);
+            }
+            return detailFrames;
+        }
+
+        public void releaseDetailFrames() {
+            if (detailFrames != null) {
+                detailFrames.release();
+                detailFrames = null;
+            }
         }
 
         public long getDuration() {
@@ -2944,6 +3227,7 @@ public class TimelineView extends View {
 
         public void destroy() {
             destroyed = true;
+            releaseDetailFrames();
             Utilities.themeQueue.cancelRunnable(this::retrieveFrame);
             for (BitmapFrame frame : frames) {
                 if (frame.bitmap != null) {

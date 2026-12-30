@@ -37,7 +37,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -133,15 +133,15 @@ public class AvatarDrawable extends Drawable {
         namePaint.setTextSize(dp(18));
     }
 
-    public AvatarDrawable(TLRPC.User user) {
+    public AvatarDrawable(TLGen_User user) {
         this(user, false);
     }
 
-    public AvatarDrawable(TLRPC.Chat chat) {
+    public AvatarDrawable(TLGen_Chat chat) {
         this(chat, false);
     }
 
-    public AvatarDrawable(TLRPC.User user, boolean profile) {
+    public AvatarDrawable(TLGen_User user, boolean profile) {
         this();
         isProfile = profile;
         if (user != null) {
@@ -150,7 +150,7 @@ public class AvatarDrawable extends Drawable {
         }
     }
 
-    public AvatarDrawable(TLRPC.Chat chat, boolean profile) {
+    public AvatarDrawable(TLGen_Chat chat, boolean profile) {
         this();
         isProfile = profile;
         setInfo(chat);
@@ -214,11 +214,11 @@ public class AvatarDrawable extends Drawable {
         return Theme.keys_avatar_nameInMessage[getColorIndex(id)];
     }
 
-    public void setInfo(TLRPC.User user) {
+    public void setInfo(TLGen_User user) {
         setInfo(UserConfig.selectedAccount, user);
     }
 
-    public void setInfo(int currentAccount, TLRPC.User user) {
+    public void setInfo(int currentAccount, TLGen_User user) {
         if (user != null) {
             setInfo(user.id, user.first_name, user.last_name, null, user != null && user.color != null ? UserObject.getColorId(user) : null, UserObject.getPeerColorForAvatar(currentAccount, user));
             drawDeleted = UserObject.isDeleted(user);
@@ -226,22 +226,22 @@ public class AvatarDrawable extends Drawable {
     }
 
     public void setInfo(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            setInfo((TLRPC.User) object);
-        } else if (object instanceof TLRPC.Chat) {
-            setInfo((TLRPC.Chat) object);
-        } else if (object instanceof TLRPC.ChatInvite) {
-            setInfo((TLRPC.ChatInvite) object);
+        if (object instanceof TLGen_User) {
+            setInfo((TLGen_User) object);
+        } else if (object instanceof TLGen_Chat) {
+            setInfo((TLGen_Chat) object);
+        } else if (object instanceof TLGen_ChatInvite) {
+            setInfo((TLGen_ChatInvite) object);
         }
     }
 
     public void setInfo(int currentAccount, TLObject object) {
-        if (object instanceof TLRPC.User) {
-            setInfo(currentAccount, (TLRPC.User) object);
-        } else if (object instanceof TLRPC.Chat) {
-            setInfo(currentAccount, (TLRPC.Chat) object);
-        } else if (object instanceof TLRPC.ChatInvite) {
-            setInfo(currentAccount, (TLRPC.ChatInvite) object);
+        if (object instanceof TLGen_User) {
+            setInfo(currentAccount, (TLGen_User) object);
+        } else if (object instanceof TLGen_Chat) {
+            setInfo(currentAccount, (TLGen_Chat) object);
+        } else if (object instanceof TLGen_ChatInvite) {
+            setInfo(currentAccount, (TLGen_ChatInvite) object);
         }
     }
 
@@ -379,19 +379,19 @@ public class AvatarDrawable extends Drawable {
         return avatarType;
     }
 
-    public void setInfo(TLRPC.Chat chat) {
+    public void setInfo(TLGen_Chat chat) {
         setInfo(UserConfig.selectedAccount, chat);
     }
-    public void setInfo(int currentAccount, TLRPC.Chat chat) {
+    public void setInfo(int currentAccount, TLGen_Chat chat) {
         if (chat != null) {
             setInfo(chat.id, chat.title, null, null, chat != null && chat.color != null ? ChatObject.getColorId(chat) : null, ChatObject.getPeerColorForAvatar(currentAccount, chat));
         }
     }
 
-    public void setInfo(TLRPC.ChatInvite chat) {
+    public void setInfo(TLGen_ChatInvite chat) {
         setInfo(UserConfig.selectedAccount, chat);
     }
-    public void setInfo(int currentAccount, TLRPC.ChatInvite chat) {
+    public void setInfo(int currentAccount, TLGen_ChatInvite chat) {
         if (chat != null) {
             setInfo(0, chat.title, null, null, chat.chat != null && chat.chat.color != null ? ChatObject.getColorId(chat.chat) : null, ChatObject.getPeerColorForAvatar(currentAccount, chat.chat));
         }

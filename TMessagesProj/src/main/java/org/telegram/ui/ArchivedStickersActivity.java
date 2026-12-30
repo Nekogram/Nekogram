@@ -23,7 +23,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -44,7 +44,7 @@ import java.util.List;
 
 public class ArchivedStickersActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
-    private final LongSparseArray<TLRPC.StickerSetCovered> installingStickerSets = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_StickerSetCovered> installingStickerSets = new LongSparseArray<>();
 
     private ListAdapter listAdapter;
     private EmptyTextProgressView emptyView;
@@ -52,7 +52,7 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
     private RecyclerListView listView;
 
     private HashSet<Long> loadedSets = new HashSet<>();
-    private ArrayList<TLRPC.StickerSetCovered> sets = new ArrayList<>();
+    private ArrayList<TLGen_StickerSetCovered> sets = new ArrayList<>();
     private boolean firstLoaded;
     private boolean endReached;
 
@@ -147,13 +147,13 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
         listView.setAdapter(listAdapter);
         listView.setOnItemClickListener((view, position) -> {
             if (position >= stickersStartRow && position < stickersEndRow && getParentActivity() != null) {
-                final TLRPC.StickerSetCovered stickerSet = sets.get(position - stickersStartRow);
-                TLRPC.InputStickerSet inputStickerSet;
+                final TLGen_StickerSetCovered stickerSet = sets.get(position - stickersStartRow);
+                TLGen_InputStickerSet inputStickerSet;
                 if (stickerSet.set.id != 0) {
-                    inputStickerSet = new TLRPC.TL_inputStickerSetID();
+                    inputStickerSet = new TLGen_InputStickerSet_inputStickerSetID();
                     inputStickerSet.id = stickerSet.set.id;
                 } else {
-                    inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+                    inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
                     inputStickerSet.short_name = stickerSet.set.short_name;
                 }
                 inputStickerSet.access_hash = stickerSet.set.access_hash;
@@ -222,23 +222,23 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
         }
-        TLRPC.TL_messages_getArchivedStickers req = new TLRPC.TL_messages_getArchivedStickers();
+        TLMethod_messages_getArchivedStickers req = new TLMethod_messages_getArchivedStickers();
         req.offset_id = sets.isEmpty() ? 0 : sets.get(sets.size() - 1).set.id;
         req.limit = 15;
         req.masks = currentType == MediaDataController.TYPE_MASK;
         req.emojis = currentType == MediaDataController.TYPE_EMOJIPACKS;
         int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                processResponse((TLRPC.TL_messages_archivedStickers) response);
+                processResponse((TLGen_messages_ArchivedStickers) response);
             }
         }));
         getConnectionsManager().bindRequestToGuid(reqId, classGuid);
     }
 
-    private void processResponse(TLRPC.TL_messages_archivedStickers res) {
+    private void processResponse(TLGen_messages_ArchivedStickers res) {
         if (!isInTransition) {
             int added = 0;
-            for (TLRPC.StickerSetCovered s : res.sets) {
+            for (TLGen_StickerSetCovered s : res.sets) {
                 if (loadedSets.contains(s.set.id)) continue;
                 loadedSets.add(s.set.id);
                 sets.add(s);
@@ -285,7 +285,7 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.needAddArchivedStickers) {
-            final List<TLRPC.StickerSetCovered> newSets = new ArrayList<>((List<TLRPC.StickerSetCovered>) args[0]);
+            final List<TLGen_StickerSetCovered> newSets = new ArrayList<>((List<TLGen_StickerSetCovered>) args[0]);
             for (int i = newSets.size() - 1; i >= 0; i--) {
                 for (int j = 0, size2 = sets.size(); j < size2; j++) {
                     if (sets.get(j).set.id == newSets.get(i).set.id) {
@@ -307,7 +307,7 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
                     final View view = listView.getChildAt(i);
                     if (view instanceof ArchivedStickerSetCell) {
                         final ArchivedStickerSetCell cell = (ArchivedStickerSetCell) view;
-                        final TLRPC.StickerSetCovered stickersSet = cell.getStickersSet();
+                        final TLGen_StickerSetCovered stickersSet = cell.getStickersSet();
                         if (stickersSet != null) {
                             final boolean isInstalled = MediaDataController.getInstance(currentAccount).isStickerPackInstalled(stickersSet.set.id);
                             if (isInstalled) {
@@ -340,7 +340,7 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
             if (getItemViewType(position) == 0) {
                 final int stickerSetPosition = position - stickersStartRow;
                 ArchivedStickerSetCell cell = (ArchivedStickerSetCell) holder.itemView;
-                TLRPC.StickerSetCovered stickerSet = sets.get(stickerSetPosition);
+                TLGen_StickerSetCovered stickerSet = sets.get(stickerSetPosition);
                 cell.setStickersSet(stickerSet, stickerSetPosition != sets.size() - 1);
                 final boolean isInstalled = MediaDataController.getInstance(currentAccount).isStickerPackInstalled(stickerSet.set.id);
                 cell.setChecked(isInstalled, false, false);

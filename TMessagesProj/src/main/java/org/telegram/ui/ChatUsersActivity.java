@@ -54,8 +54,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_communities;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
@@ -116,8 +115,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
     private SimpleActionBarDoneButton doneItem;
     private UndoView undoView;
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
     private boolean isChannel, isCommunity, isForum;
 
     private String initialBannedRights;
@@ -136,7 +135,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
     private boolean loadingUsers;
     private boolean firstLoaded;
 
-    private LongSparseArray<TLRPC.GroupCallParticipant> ignoredUsers;
+    private LongSparseArray<TLGen_GroupCallParticipant> ignoredUsers;
 
     private int permissionsSectionRow;
     private int sendMessagesRow;
@@ -264,7 +263,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
         }
 
-        default void didChangeOwner(TLRPC.User user) {
+        default void didChangeOwner(TLGen_User user) {
 
         }
 
@@ -938,10 +937,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                     DiffCallback diffCallback = saveState();
                                     TLRPC.TL_channelParticipantBanned chatParticipant = new TLRPC.TL_channelParticipantBanned();
                                     if (uid > 0) {
-                                        chatParticipant.peer = new TLRPC.TL_peerUser();
+                                        chatParticipant.peer = new TLGen_Peer_peerUser();
                                         chatParticipant.peer.user_id = uid;
                                     } else {
-                                        chatParticipant.peer = new TLRPC.TL_peerChannel();
+                                        chatParticipant.peer = new TLGen_Peer_peerChannel();
                                         chatParticipant.peer.channel_id = -uid;
                                     }
                                     chatParticipant.date = getConnectionsManager().getCurrentTime();
@@ -974,13 +973,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             }
 
                             @Override
-                            public void didChangeOwner(TLRPC.User user) {
+                            public void didChangeOwner(TLGen_User user) {
                                 onOwnerChaged(user);
                             }
 
                             @Override
                             public void didSelectUser(long uid) {
-                                final TLRPC.User user = getMessagesController().getUser(uid);
+                                final TLGen_User user = getMessagesController().getUser(uid);
                                 if (user != null) {
                                     AndroidUtilities.runOnUIThread(() -> {
                                         if (BulletinFactory.canShowBulletin(ChatUsersActivity.this)) {
@@ -993,7 +992,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                 if (participantsMap.get(uid) == null) {
                                     DiffCallback diffCallback = saveState();
                                     TLRPC.TL_channelParticipantAdmin chatParticipant = new TLRPC.TL_channelParticipantAdmin();
-                                    chatParticipant.peer = new TLRPC.TL_peerUser();
+                                    chatParticipant.peer = new TLGen_Peer_peerUser();
                                     chatParticipant.peer.user_id = user.id;
                                     chatParticipant.date = getConnectionsManager().getCurrentTime();
                                     chatParticipant.promoted_by = getAccountInstance().getUserConfig().clientUserId;
@@ -1016,7 +1015,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         fragment.setIgnoreUsers(contactsMap != null && contactsMap.size() != 0 ? contactsMap : participantsMap);
                         fragment.setDelegate2(new GroupCreateActivity.ContactsAddActivityDelegate() {
                             @Override
-                            public void didSelectUsers(ArrayList<TLRPC.User> users, int fwdCount) {
+                            public void didSelectUsers(ArrayList<TLGen_User> users, int fwdCount) {
                                 if (fragment.getParentActivity() == null) {
                                     return;
                                 }
@@ -1028,7 +1027,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                         if (ChatObject.isChannel(currentChat)) {
                                             TLRPC.TL_channelParticipant channelParticipant1 = new TLRPC.TL_channelParticipant();
                                             channelParticipant1.inviter_id = getUserConfig().getClientUserId();
-                                            channelParticipant1.peer = new TLRPC.TL_peerUser();
+                                            channelParticipant1.peer = new TLGen_Peer_peerUser();
                                             channelParticipant1.peer.user_id = user.id;
                                             channelParticipant1.date = getConnectionsManager().getCurrentTime();
                                             array.add(0, channelParticipant1);
@@ -1051,7 +1050,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             }
 
                             @Override
-                            public void needAddBot(TLRPC.User user) {
+                            public void needAddBot(TLGen_User user) {
                                 openRightsEdit(user.id, null, null, null, "", true, ChatRightsEditActivity.TYPE_ADMIN, false);
                             }
                         });
@@ -1068,13 +1067,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     } else if (info != null && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && !antiSpamToggleLoading) {
                         antiSpamToggleLoading = true;
                         boolean wasAntispam = info.antispam;
-                        TLRPC.TL_channels_toggleAntiSpam req = new TLRPC.TL_channels_toggleAntiSpam();
+                        TLMethod_channels_toggleAntiSpam req = new TLMethod_channels_toggleAntiSpam();
                         req.channel = getMessagesController().getInputChannel(chatId);
                         textCell.setChecked(req.enabled = (info.antispam = !info.antispam));
                         textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || info.antispam || getParticipantsCount() >= getMessagesController().config.telegramAntispamGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             if (res != null) {
-                                getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                                getMessagesController().processUpdates((TLGen_Updates) res, false);
                                 getMessagesController().putChatFull(info);
                             }
                             if (err != null && !"CHAT_NOT_MODIFIED".equals(err.text)) {
@@ -1098,13 +1097,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     } else if (info != null && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && !hideMembersToggleLoading) {
                         hideMembersToggleLoading = true;
                         final boolean wasParticipantsHidden = info.participants_hidden;
-                        final TLRPC.TL_channels_toggleParticipantsHidden req = new TLRPC.TL_channels_toggleParticipantsHidden();
+                        final TLMethod_channels_toggleParticipantsHidden req = new TLMethod_channels_toggleParticipantsHidden();
                         req.channel = getMessagesController().getInputChannel(chatId);
                         textCell.setChecked(req.enabled = (info.participants_hidden = !info.participants_hidden));
                         textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || info.participants_hidden || getParticipantsCount() >= getMessagesController().config.hiddenMembersGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             if (res != null) {
-                                getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                                getMessagesController().processUpdates((TLGen_Updates) res, false);
                                 getMessagesController().putChatFull(info);
                             }
                             if (err != null && !"CHAT_NOT_MODIFIED".equals(err.text)) {
@@ -1128,7 +1127,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     final boolean wasChecked = textCell.isChecked();
                     textCell.setChecked(!textCell.isChecked());
 
-                    final TLRPC.TL_messages_editChatDefaultBannedRights req = new TLRPC.TL_messages_editChatDefaultBannedRights();
+                    final TLMethod_messages_editChatDefaultBannedRights req = new TLMethod_messages_editChatDefaultBannedRights();
                     req.peer = MessagesController.getInputPeer(currentChat);
                     if (currentChat.default_banned_rights == null) {
                         currentChat.default_banned_rights = new TLRPC.TL_chatBannedRights();
@@ -1261,8 +1260,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             boolean canEditAdmin = false;
             if (listAdapter) {
                 participant = listViewAdapter.getItem(position);
-                if (participant instanceof TLRPC.User) {
-                    peerId = ((TLRPC.User) participant).id;
+                if (participant instanceof TLGen_User) {
+                    peerId = ((TLGen_User) participant).id;
                     canEditAdmin = true;
                 } else if (participant instanceof TLRPC.ChannelParticipant) {
                     TLRPC.ChannelParticipant channelParticipant = (TLRPC.ChannelParticipant) participant;
@@ -1299,8 +1298,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 }
             } else {
                 TLObject object = searchListViewAdapter.getItem(position);
-                if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     getMessagesController().putUser(user, false);
                     participant = getAnyParticipant(peerId = user.id);
                 } else if (object instanceof TLRPC.ChannelParticipant || object instanceof TLRPC.ChatParticipant) {
@@ -1329,7 +1328,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 if (selectType != SELECT_TYPE_MEMBERS) {
                     if (selectType == SELECT_TYPE_EXCEPTION || selectType == SELECT_TYPE_ADMIN) {
                         if (selectType != SELECT_TYPE_ADMIN && canEditAdmin && (participant instanceof TLRPC.TL_channelParticipantAdmin || participant instanceof TLRPC.TL_chatParticipantAdmin)) {
-                            final TLRPC.User user = getMessagesController().getUser(peerId);
+                            final TLGen_User user = getMessagesController().getUser(peerId);
                             final TLRPC.TL_chatBannedRights br = bannedRights;
                             final TLRPC.TL_chatAdminRights ar = adminRights;
                             final boolean canEdit = canEditAdmin;
@@ -1404,7 +1403,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             }
 
                             @Override
-                            public void didChangeOwner(TLRPC.User user) {
+                            public void didChangeOwner(TLGen_User user) {
                                 onOwnerChaged(user);
                             }
                         });
@@ -1546,11 +1545,11 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         });
     }
 
-    public void setIgnoresUsers(LongSparseArray<TLRPC.GroupCallParticipant> participants) {
+    public void setIgnoresUsers(LongSparseArray<TLGen_GroupCallParticipant> participants) {
         ignoredUsers = participants;
     }
 
-    private void onOwnerChaged(TLRPC.User user) {
+    private void onOwnerChaged(TLGen_User user) {
         undoView.showWithAction(-chatId, isChannel ? UndoView.ACTION_OWNER_TRANSFERED_CHANNEL : UndoView.ACTION_OWNER_TRANSFERED_GROUP, user);
         boolean foundAny = false;
         currentChat.creator = false;
@@ -1571,7 +1570,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             TLObject object = map.get(user.id);
             if (object instanceof TLRPC.ChannelParticipant) {
                 TLRPC.TL_channelParticipantCreator creator = new TLRPC.TL_channelParticipantCreator();
-                creator.peer = new TLRPC.TL_peerUser();
+                creator.peer = new TLGen_Peer_peerUser();
                 creator.peer.user_id = user.id;
                 map.put(user.id, creator);
                 int index = arrayList.indexOf(object);
@@ -1585,7 +1584,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             object = map.get(selfUserId);
             if (object instanceof TLRPC.ChannelParticipant) {
                 TLRPC.TL_channelParticipantAdmin admin = new TLRPC.TL_channelParticipantAdmin();
-                admin.peer = new TLRPC.TL_peerUser();
+                admin.peer = new TLGen_Peer_peerUser();
                 admin.peer.user_id = selfUserId;
                 admin.self = true;
                 admin.inviter_id = selfUserId;
@@ -1621,7 +1620,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
         if (!foundAny) {
             TLRPC.TL_channelParticipantCreator creator = new TLRPC.TL_channelParticipantCreator();
-            creator.peer = new TLRPC.TL_peerUser();
+            creator.peer = new TLGen_Peer_peerUser();
             creator.peer.user_id = user.id;
             participantsMap.put(user.id, creator);
             participants.add(creator);
@@ -1642,12 +1641,12 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
                 if (!isOpen && backward && needShowBulletin[0] && BulletinFactory.canShowBulletin(ChatUsersActivity.this)) {
                     if (peerId > 0) {
-                        TLRPC.User user = getMessagesController().getUser(peerId);
+                        TLGen_User user = getMessagesController().getUser(peerId);
                         if (user != null) {
                             BulletinFactory.createPromoteToAdminBulletin(ChatUsersActivity.this, user.first_name).show();
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-peerId);
+                        TLGen_Chat chat = getMessagesController().getChat(-peerId);
                         if (chat != null) {
                             BulletinFactory.createPromoteToAdminBulletin(ChatUsersActivity.this, chat.title).show();
                         }
@@ -1674,10 +1673,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                 newPart.banned_rights = rightsBanned;
                                 newPart.inviter_id = getUserConfig().getClientUserId();
                                 if (peerId > 0) {
-                                    newPart.peer = new TLRPC.TL_peerUser();
+                                    newPart.peer = new TLGen_Peer_peerUser();
                                     newPart.peer.user_id = peerId;
                                 } else {
-                                    newPart.peer = new TLRPC.TL_peerChannel();
+                                    newPart.peer = new TLGen_Peer_peerChannel();
                                     newPart.peer.channel_id = -peerId;
                                 }
                                 newPart.date = date;
@@ -1715,7 +1714,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             }
 
             @Override
-            public void didChangeOwner(TLRPC.User user) {
+            public void didChangeOwner(TLGen_User user) {
                 onOwnerChaged(user);
             }
         });
@@ -1749,7 +1748,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             }
 
             @Override
-            public void didChangeOwner(TLRPC.User user) {
+            public void didChangeOwner(TLGen_User user) {
                 onOwnerChaged(user);
             }
         });
@@ -1760,7 +1759,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         if (!ChatObject.isChannel(currentChat)) {
             return;
         }
-        TLRPC.User user = getMessagesController().getUser(userId);
+        TLGen_User user = getMessagesController().getUser(userId);
         getMessagesController().deleteParticipantFromChat(chatId, user);
         if (delegate != null) {
             delegate.didKickParticipant(userId);
@@ -1895,7 +1894,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             return false;
         }
         if (type == TYPE_USERS) {
-            final TLRPC.User user = getMessagesController().getUser(peerId);
+            final TLGen_User user = getMessagesController().getUser(peerId);
             boolean allowSetAdmin = ChatObject.canAddAdmins(currentChat) && (participant instanceof TLRPC.TL_channelParticipant || participant instanceof TLRPC.TL_channelParticipantBanned || participant instanceof TLRPC.TL_chatParticipant || canEdit);
             boolean canEditAdmin = !(participant instanceof TLRPC.TL_channelParticipantAdmin || participant instanceof TLRPC.TL_channelParticipantCreator || participant instanceof TLRPC.TL_chatParticipantCreator || participant instanceof TLRPC.TL_chatParticipantAdmin) || canEdit;
             boolean editingAdmin = participant instanceof TLRPC.TL_channelParticipantAdmin || participant instanceof TLRPC.TL_chatParticipantAdmin;
@@ -1959,7 +1958,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         }
 
                         @Override
-                        public void didChangeOwner(TLRPC.User user) {
+                        public void didChangeOwner(TLGen_User user) {
                             onOwnerChaged(user);
                         }
                     });
@@ -1970,7 +1969,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 if (ChatObject.canAddUsers(currentChat) && peerId > 0 && !ChatObject.isCommunity(currentChat)) {
                     options.add(R.drawable.msg_contact_add, isChannel ? getString(R.string.ChannelAddToChannel) : getString(R.string.ChannelAddToGroup), () -> {
                         deletePeer(peerId);
-                        TLRPC.User user = getMessagesController().getUser(peerId);
+                        TLGen_User user = getMessagesController().getUser(peerId);
                         getMessagesController().addUserToChat(chatId, user, 0, null, ChatUsersActivity.this, null);
                     });
                 }
@@ -1992,7 +1991,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             }
 
                             @Override
-                            public void didChangeOwner(TLRPC.User user) {
+                            public void didChangeOwner(TLGen_User user) {
                                 onOwnerChaged(user);
                             }
                         });
@@ -2020,8 +2019,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
     private void deletePeer(long peerId) {
         if (isCommunity) {
-            TL_communities.TL_communities_toggleParticipantBanned req =
-                new TL_communities.TL_communities_toggleParticipantBanned();
+            TLMethod_communities_toggleParticipantBanned req =
+                new TLMethod_communities_toggleParticipantBanned();
             req.participant = getMessagesController().getInputPeer(peerId);
             req.community = getMessagesController().getInputChannel(chatId);
             req.unban = true;
@@ -2031,17 +2030,17 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 }, 1000);
             });
         } else {
-            TLRPC.TL_channels_editBanned req = new TLRPC.TL_channels_editBanned();
+            TLMethod_channels_editBanned req = new TLMethod_channels_editBanned();
             req.participant = getMessagesController().getInputPeer(peerId);
             req.channel = getMessagesController().getInputChannel(chatId);
             req.banned_rights = new TLRPC.TL_chatBannedRights();
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (response != null) {
-                    final TLRPC.Updates updates = (TLRPC.Updates) response;
+                    final TLGen_Updates updates = (TLGen_Updates) response;
                     getMessagesController().processUpdates(updates, false);
                     if (!updates.chats.isEmpty()) {
                         AndroidUtilities.runOnUIThread(() -> {
-                            TLRPC.Chat chat = updates.chats.get(0);
+                            TLGen_Chat chat = updates.chats.get(0);
                             getMessagesController().loadFullChat(chat.id, 0, true);
                         }, 1000);
                     }
@@ -2053,7 +2052,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             boolean byChannelUsers = (Boolean) args[2];
             if (chatFull.id == chatId && (!byChannelUsers || !ChatObject.isChannel(currentChat))) {
                 boolean hadInfo = info != null;
@@ -2063,7 +2062,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     isEnabledNotRestrictBoosters = info.boosts_unrestrict > 0;
                     notRestrictBoosters = info.boosts_unrestrict;
 
-                    final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                    final TLGen_Chat chat = getMessagesController().getChat(chatId);
                     final long stars = chat == null ? 0 : chat.send_paid_messages_stars;
                     initialEnablePrice = enablePrice = stars > 0;
                     initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().config.starsPaidMessageAmountMax.get(), 1);
@@ -2293,7 +2292,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             String newBannedRights = ChatObject.getBannedRightsString(defaultBannedRights);
             if (!newBannedRights.equals(initialBannedRights)) {
                 getMessagesController().setDefaultBannedRole(chatId, defaultBannedRights, ChatObject.isChannel(currentChat), this);
-                TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                TLGen_Chat chat = getMessagesController().getChat(chatId);
                 if (chat != null) {
                     chat.default_banned_rights = defaultBannedRights;
                 }
@@ -2305,14 +2304,14 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             }
 
             if (enablePrice != initialEnablePrice || enablePrice && initialStarsPrice != starsPrice) {
-                final TL_stars.updatePaidMessagesPrice req = new TL_stars.updatePaidMessagesPrice();
+                final TLMethod_channels_updatePaidMessagesPrice req = new TLMethod_channels_updatePaidMessagesPrice();
                 req.channel = getMessagesController().getInputChannel(chatId);
                 req.send_paid_messages_stars = enablePrice ? starsPrice : 0;
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
 
                 }));
 
-                final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                final TLGen_Chat chat = getMessagesController().getChat(chatId);
                 if (chat != null) {
                     if (enablePrice) {
                         chat.flags2 |= 16384;
@@ -2358,14 +2357,14 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         || defaultBannedRights.send_voices || defaultBannedRights.send_roundvideos || defaultBannedRights.embed_links || defaultBannedRights.send_polls || defaultBannedRights.send_reactions);
     }
 
-    public void setInfo(TLRPC.ChatFull chatFull) {
+    public void setInfo(TLGen_ChatFull chatFull) {
         info = chatFull;
         if (info != null) {
             selectedSlowmode = initialSlowmode = getCurrentSlowmode();
             isEnabledNotRestrictBoosters = info.boosts_unrestrict > 0;
             notRestrictBoosters = info.boosts_unrestrict;
 
-            final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            final TLGen_Chat chat = getMessagesController().getChat(chatId);
             final long stars = chat == null ? 0 : chat.send_paid_messages_stars;
             initialEnablePrice = enablePrice = stars > 0;
             initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().config.starsPaidMessageAmountMax.get(), 1);
@@ -2396,45 +2395,45 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         loadChatParticipants(offset, count, true);
     }
 
-    private ArrayList<TLRPC.TL_channels_getParticipants> loadChatParticipantsRequests(int offset, int count, boolean reset) {
-        TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
-        ArrayList<TLRPC.TL_channels_getParticipants> requests = new ArrayList<>();
+    private ArrayList<TLMethod_channels_getParticipants> loadChatParticipantsRequests(int offset, int count, boolean reset) {
+        TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
+        ArrayList<TLMethod_channels_getParticipants> requests = new ArrayList<>();
         requests.add(req);
         req.channel = getMessagesController().getInputChannel(chatId);
         if (type == TYPE_BANNED) {
-            req.filter = new TLRPC.TL_channelParticipantsKicked();
+            req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsKicked();
         } else if (type == TYPE_ADMIN) {
-            req.filter = new TLRPC.TL_channelParticipantsAdmins();
+            req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsAdmins();
         } else if (type == TYPE_USERS) {
             if (info != null && info.participants_count <= 200 && currentChat != null && currentChat.megagroup) {
-                req.filter = new TLRPC.TL_channelParticipantsRecent();
+                req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
             } else {
                 if (selectType == SELECT_TYPE_ADMIN) {
                     if (!contactsEndReached) {
                         delayResults = 2;
-                        req.filter = new TLRPC.TL_channelParticipantsContacts();
+                        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsContacts();
                         contactsEndReached = true;
                         requests.addAll(loadChatParticipantsRequests(0, 200, false));
                     } else {
-                        req.filter = new TLRPC.TL_channelParticipantsRecent();
+                        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
                     }
                 } else {
                     if (!contactsEndReached) {
                         delayResults = 3;
-                        req.filter = new TLRPC.TL_channelParticipantsContacts();
+                        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsContacts();
                         contactsEndReached = true;
                         requests.addAll(loadChatParticipantsRequests(0, 200, false));
                     } else if (!botsEndReached) {
-                        req.filter = new TLRPC.TL_channelParticipantsBots();
+                        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsBots();
                         botsEndReached = true;
                         requests.addAll(loadChatParticipantsRequests(0, 200, false));
                     } else {
-                        req.filter = new TLRPC.TL_channelParticipantsRecent();
+                        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
                     }
                 }
             }
         } else if (type == TYPE_KICKED) {
-            req.filter = new TLRPC.TL_channelParticipantsBanned();
+            req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsBanned();
         }
         req.filter.q = "";
         req.offset = offset;
@@ -2452,13 +2451,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             contactsMap.clear();
             botsMap.clear();
 
-            final HashMap<String, ArrayList<TLRPC.TL_contact>> usersSectionsDict = ContactsController.getInstance(currentAccount).usersSectionsDict;
+            final HashMap<String, ArrayList<TLGen_Contact>> usersSectionsDict = ContactsController.getInstance(currentAccount).usersSectionsDict;
             final ArrayList<String> sortedUsersSectionsArray = ContactsController.getInstance(currentAccount).sortedUsersSectionsArray;
 
             for (String section : sortedUsersSectionsArray) {
-                final ArrayList<TLRPC.TL_contact> contactsArr = usersSectionsDict.get(section);
-                for (TLRPC.TL_contact contact : contactsArr) {
-                    TLRPC.User user = getMessagesController().getUser(contact.user_id);
+                final ArrayList<TLGen_Contact> contactsArr = usersSectionsDict.get(section);
+                for (TLGen_Contact contact : contactsArr) {
+                    TLGen_User user = getMessagesController().getUser(contact.user_id);
                     participants.add(user);
                 }
             }
@@ -2509,7 +2508,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                 contacts.add(participant);
                                 contactsMap.put(participant.user_id, participant);
                             } else {
-                                TLRPC.User user = getMessagesController().getUser(participant.user_id);
+                                TLGen_User user = getMessagesController().getUser(participant.user_id);
                                 if (user != null && user.bot) {
                                     bots.add(participant);
                                     botsMap.put(participant.user_id, participant);
@@ -2537,13 +2536,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             if (listViewAdapter != null) {
                 listViewAdapter.notifyDataSetChanged();
             }
-            final ArrayList<TLRPC.TL_channels_getParticipants> requests = loadChatParticipantsRequests(offset, count, reset);
-            final ArrayList<TLRPC.TL_channels_channelParticipants> responses = new ArrayList<>();
+            final ArrayList<TLMethod_channels_getParticipants> requests = loadChatParticipantsRequests(offset, count, reset);
+            final ArrayList<TLGen_channels_ChannelParticipants_channelParticipants> responses = new ArrayList<>();
             final Runnable onRequestsEnd = () -> {
                 int objectsCount = 0;
                 for (int i = 0; i < requests.size(); ++i) {
-                    TLRPC.TL_channels_getParticipants req = requests.get(i);
-                    TLRPC.TL_channels_channelParticipants res = responses.get(i);
+                    TLMethod_channels_getParticipants req = requests.get(i);
+                    TLGen_channels_ChannelParticipants_channelParticipants res = responses.get(i);
                     if (req == null || res == null)
                         continue;
                     if (type == TYPE_ADMIN) {
@@ -2564,10 +2563,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     LongSparseArray<TLObject> map;
                     if (type == TYPE_USERS) {
                         delayResults--;
-                        if (req.filter instanceof TLRPC.TL_channelParticipantsContacts) {
+                        if (req.filter instanceof TLGen_ChannelParticipantsFilter_channelParticipantsContacts) {
                             objects = contacts;
                             map = contactsMap;
-                        } else if (req.filter instanceof TLRPC.TL_channelParticipantsBots) {
+                        } else if (req.filter instanceof TLGen_ChannelParticipantsFilter_channelParticipantsBots) {
                             objects = bots;
                             map = botsMap;
                         } else {
@@ -2618,7 +2617,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         }
                     }
                     try {
-                        if ((type == TYPE_BANNED || type == TYPE_KICKED || type == TYPE_USERS) && currentChat != null && currentChat.megagroup && info instanceof TLRPC.TL_channelFull && info.participants_count <= 200) {
+                        if ((type == TYPE_BANNED || type == TYPE_KICKED || type == TYPE_USERS) && currentChat != null && currentChat.megagroup && info instanceof TLGen_ChatFull_channelFull && info.participants_count <= 200) {
                             sortUsers(objects);
                         } else if (type == TYPE_ADMIN) {
                             sortAdmins(participants);
@@ -2651,8 +2650,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 responses.add(null);
                 final int index = i;
                 int reqId = getConnectionsManager().sendRequest(requests.get(index), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (error == null && response instanceof TLRPC.TL_channels_channelParticipants)
-                        responses.set(index, (TLRPC.TL_channels_channelParticipants) response);
+                    if (error == null && response instanceof TLGen_channels_ChannelParticipants_channelParticipants)
+                        responses.set(index, (TLGen_channels_ChannelParticipants_channelParticipants) response);
                     responsesReceived.getAndIncrement();
                     if (responsesReceived.get() == requests.size()) {
                         onRequestsEnd.run();
@@ -2672,7 +2671,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             long peer2 = MessageObject.getPeerId(p2.peer);
             int status1 = 0;
             if (peer1 > 0) {
-                TLRPC.User user1 = getMessagesController().getUser(MessageObject.getPeerId(p1.peer));
+                TLGen_User user1 = getMessagesController().getUser(MessageObject.getPeerId(p1.peer));
                 if (user1 != null && user1.status != null) {
                     if (user1.self) {
                         status1 = currentTime + 50000;
@@ -2685,7 +2684,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             }
             int status2 = 0;
             if (peer2 > 0) {
-                TLRPC.User user2 = getMessagesController().getUser(MessageObject.getPeerId(p2.peer));
+                TLGen_User user2 = getMessagesController().getUser(MessageObject.getPeerId(p2.peer));
                 if (user2 != null && user2.status != null) {
                     if (user2.self) {
                         status2 = currentTime + 50000;
@@ -2828,7 +2827,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 searchRunnable = null;
 
                 final ArrayList<TLObject> participantsCopy = !ChatObject.isChannel(currentChat) && info != null ? new ArrayList<>(info.participants.participants) : null;
-                final ArrayList<TLRPC.TL_contact> contactsCopy = selectType == SELECT_TYPE_ADMIN ? new ArrayList<>(getContactsController().contacts) : null;
+                final ArrayList<TLGen_Contact> contactsCopy = selectType == SELECT_TYPE_ADMIN ? new ArrayList<>(getContactsController().contacts) : null;
 
                 Runnable addContacts = null;
                 if (participantsCopy != null || contactsCopy != null) {
@@ -2868,7 +2867,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                 String firstName;
                                 String lastName;
                                 if (peerId > 0) {
-                                    TLRPC.User user = getMessagesController().getUser(peerId);
+                                    TLGen_User user = getMessagesController().getUser(peerId);
                                     if (user.id == getUserConfig().getClientUserId()) {
                                         continue;
                                     }
@@ -2877,7 +2876,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                     firstName = user.first_name;
                                     lastName = user.last_name;
                                 } else {
-                                    TLRPC.Chat chat = getMessagesController().getChat(-peerId);
+                                    TLGen_Chat chat = getMessagesController().getChat(-peerId);
                                     name = chat.title.toLowerCase();
                                     username = ChatObject.getPublicUsername(chat);
                                     firstName = chat.title;
@@ -2912,8 +2911,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
                         if (contactsCopy != null) {
                             for (int a = 0; a < contactsCopy.size(); a++) {
-                                TLRPC.TL_contact contact = contactsCopy.get(a);
-                                TLRPC.User user = getMessagesController().getUser(contact.user_id);
+                                TLGen_Contact contact = contactsCopy.get(a);
+                                TLGen_User user = getMessagesController().getUser(contact.user_id);
                                 if (user.id == getUserConfig().getClientUserId()) {
                                     continue;
                                 }
@@ -3107,18 +3106,18 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     TLObject object = getItem(position);
                     TLObject peerObject;
                     String un = null;
-                    if (object instanceof TLRPC.User) {
+                    if (object instanceof TLGen_User) {
                         peerObject = object;
                     } else if (object instanceof TLRPC.ChannelParticipant) {
                         long peerId = MessageObject.getPeerId(((TLRPC.ChannelParticipant) object).peer);
                         if (peerId >= 0) {
-                            TLRPC.User user = getMessagesController().getUser(peerId);
+                            TLGen_User user = getMessagesController().getUser(peerId);
                             if (user != null) {
                                 un = UserObject.getPublicUsername(user);
                             }
                             peerObject = user;
                         } else {
-                            TLRPC.Chat chat = getMessagesController().getChat(-peerId);
+                            TLGen_Chat chat = getMessagesController().getChat(-peerId);
                             if (chat != null) {
                                 un = ChatObject.getPublicUsername(chat);
                             }
@@ -3265,8 +3264,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             } else if (viewType == 0) {
                 ManageChatUserCell cell = (ManageChatUserCell) holder.itemView;
                 Object object = cell.getCurrentObject();
-                if (type != TYPE_ADMIN && object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (type != TYPE_ADMIN && object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     if (user.self) {
                         return false;
                     }
@@ -3459,8 +3458,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     boolean creator;
                     boolean admin;
                     int joined;
-                    if (item instanceof TLRPC.User) {
-                        peerId = ((TLRPC.User) item).id;
+                    if (item instanceof TLGen_User) {
+                        peerId = ((TLGen_User) item).id;
                         kickedBy = 0;
                         promotedBy = 0;
                         bannedRights = null;
@@ -3503,7 +3502,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         } else if (type == TYPE_BANNED) {
                             String role = null;
                             if (banned) {
-                                TLRPC.User user1 = getMessagesController().getUser(kickedBy);
+                                TLGen_User user1 = getMessagesController().getUser(kickedBy);
                                 if (user1 != null) {
                                     role = LocaleController.formatString(R.string.UserRemovedBy, UserObject.getUserName(user1));
                                 }
@@ -3514,7 +3513,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             if (creator) {
                                 role = getString(R.string.ChannelCreator);
                             } else if (admin) {
-                                TLRPC.User user1 = getMessagesController().getUser(promotedBy);
+                                TLGen_User user1 = getMessagesController().getUser(promotedBy);
                                 if (user1 != null) {
                                     if (user1.id == peerId) {
                                         role = getString(R.string.ChannelAdministrator);

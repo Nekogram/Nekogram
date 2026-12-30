@@ -17,6 +17,9 @@ repositories {
     google()
 }
 
+// TL scheme code generation: ./gradlew tlgenAnalyze classifies the hand-written classes (see TMessagesProj/src/main/tlgen/README.md)
+apply plugin: 'org.telegram.tlgen'
+
 // Strip JLatexMath fonts we don't ship (transitive AAR assets from
 // io.noties.markwon:ext-latex -> ru.noties:jlatexmath-android, ~764 KB total under
 // assets/org/scilab/forge/jlatexmath/fonts/). Has to live in the APK modules — a

@@ -20,7 +20,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
 import org.telegram.ui.Cells.ChatActionCell;
@@ -86,7 +86,7 @@ public class StarReactionsOverlay extends View {
             } catch (Exception ignored) {}
             onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0));
 
-            ArrayList<TLRPC.MessageReactor> reactors = null;
+            ArrayList<TLGen_MessageReactor> reactors = null;
             final MessageObject msg;
             if (cell instanceof ChatMessageCell) {
                 final ChatMessageCell messageCell = (ChatMessageCell) cell;
@@ -108,7 +108,7 @@ public class StarReactionsOverlay extends View {
 
             StarsController.getInstance(msg.currentAccount).commitPaidReaction();
 
-            final TLRPC.ChatFull chatFull = chatActivity.getCurrentChatInfo();
+            final TLGen_ChatFull chatFull = chatActivity.getCurrentChatInfo();
             final StarsReactionsSheet sheet = new StarsReactionsSheet(getContext(), chatActivity.getCurrentAccount(), chatActivity.getDialogId(), chatActivity, msg, reactors, chatFull == null || chatFull.paid_reactions_available, false, 0, chatActivity.getResourceProvider());
             sheet.setMessageCell(chatActivity, msg.getId(), cell);
             sheet.show();
@@ -135,10 +135,10 @@ public class StarReactionsOverlay extends View {
                 final long dialogId = chatActivity.getDialogId();
                 String name;
                 if (dialogId >= 0) {
-                    TLRPC.User user = chatActivity.getMessagesController().getUser(dialogId);
+                    TLGen_User user = chatActivity.getMessagesController().getUser(dialogId);
                     name = UserObject.getForcedFirstName(user);
                 } else {
-                    TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-dialogId);
+                    TLGen_Chat chat = chatActivity.getMessagesController().getChat(-dialogId);
                     name = chat == null ? "" : chat.title;
                 }
                 new StarsIntroActivity.StarsNeededSheet(chatActivity.getContext(), chatActivity.getResourceProvider(), totalStars, StarsIntroActivity.StarsNeededSheet.TYPE_REACTIONS, name, () -> {

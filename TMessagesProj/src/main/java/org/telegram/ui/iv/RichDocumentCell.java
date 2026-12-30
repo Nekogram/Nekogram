@@ -28,6 +28,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextSelectionHelper;
@@ -144,8 +145,8 @@ public class RichDocumentCell extends RichBlockCell implements Theme.Colorable,
         final TLRPC.TL_message message = new TLRPC.TL_message();
         message.out = true;
         message.id = -((Long) document.id).hashCode();
-        message.peer_id = new TLRPC.TL_peerUser();
-        message.from_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
         message.date = (int) (System.currentTimeMillis() / 1000);
         message.message = "";

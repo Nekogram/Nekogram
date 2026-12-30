@@ -23,6 +23,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.LocationCell;
@@ -57,7 +58,7 @@ public class LocationActivityAdapter extends BaseLocationAdapter implements Loca
     private long dialogId;
     private int shareLiveLocationPotistion = -1;
     private MessageObject currentMessageObject;
-    private TLRPC.TL_channelLocation chatLocation;
+    private TLGen_ChannelLocation_channelLocation chatLocation;
     private ArrayList<LocationActivity.LiveLocation> currentLiveLocations = new ArrayList<>();
     private boolean fetchingLocation;
     private boolean needEmptyView;
@@ -187,7 +188,7 @@ public class LocationActivityAdapter extends BaseLocationAdapter implements Loca
         notifyDataSetChanged();
     }
 
-    public void setChatLocation(TLRPC.TL_channelLocation location) {
+    public void setChatLocation(TLGen_ChannelLocation_channelLocation location) {
         chatLocation = location;
     }
 
@@ -527,7 +528,7 @@ public class LocationActivityAdapter extends BaseLocationAdapter implements Loca
             } else {
                 TLRPC.TL_messageMediaVenue venue = new TLRPC.TL_messageMediaVenue();
                 venue.address = addressName;
-                venue.geo = new TLRPC.TL_geoPoint();
+                venue.geo = new TLGen_GeoPoint_geoPoint();
                 if (customLocation != null) {
                     venue.geo.lat = customLocation.getLatitude();
                     venue.geo._long = customLocation.getLongitude();

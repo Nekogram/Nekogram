@@ -32,7 +32,3 @@ uint32_t TLObject::getObjectSize() {
     serializeToStream(sizeCalculatorBuffer);
     return sizeCalculatorBuffer->capacity();
 }
-
-bool TLObject::isNeedLayer() {
-    return false;
-}

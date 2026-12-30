@@ -19,10 +19,9 @@
 
 class Config;
 
-// The Rust MTProto engine (jni/mtproto-engine) as tgnet's second backend. ConnectionsManager keeps its own request
-// queue, datacenter table, keys and error policy; in engine mode every session (one per datacenter and connection
-// type, as tgnet's Connection objects) runs inside the engine instead, and tgnet's own sockets, handshakes and
-// containers are never created. See ConnectionsManagerEngine.cpp.
+// The Rust MTProto engine (jni/mtproto-engine) carries tgnet's sessions. ConnectionsManager keeps the request queue, the
+// datacenter table, the permanent keys and the error policy; every session (one per datacenter and connection type)
+// runs inside the engine. See ConnectionsManagerEngine.cpp.
 
 // One engine event, copied on the engine's reactor thread and handled on the owning account's network thread.
 struct EngineEvent {
@@ -119,7 +118,7 @@ struct EngineState {
     uint64_t lastInvokeAfterRequest = 0;
     uint64_t lastInvokeAfterSession = 0;
     // (datacenter id << 1 | media) -> the address ("host:port") a session of the class last connected to; new sessions
-    // try it first (tgnet's Connection likewise keeps to the protocol that worked)
+    // try it first
     std::map<uint64_t, std::string> workingAddresses;
     // (datacenter id << 1 | media) -> the shared temporary key of that address class
     std::map<uint64_t, EngineTemporaryKey> temporaryKeys;

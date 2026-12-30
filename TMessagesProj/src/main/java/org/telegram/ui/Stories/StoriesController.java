@@ -43,16 +43,17 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.support.LongSparseIntArray;
+import org.telegram.messenger.utils.tlutils.TLMessageMediaHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.SerializedData;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_stories;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -103,11 +104,11 @@ public class StoriesController {
     private final LongSparseArray<HashMap<Integer, UploadingStory>> editingStories = new LongSparseArray<>();
     public LongSparseIntArray dialogIdToMaxReadId = new LongSparseIntArray();
 
-    TL_stories.PeerStories currentUserStories;
+    TLGen_PeerStories currentUserStories;
 
-    private ArrayList<TL_stories.PeerStories> dialogListStories = new ArrayList<>();
-    private ArrayList<TL_stories.PeerStories> hiddenListStories = new ArrayList<>();
-    private LongSparseArray<TL_stories.PeerStories> allStoriesMap = new LongSparseArray();
+    private ArrayList<TLGen_PeerStories> dialogListStories = new ArrayList<>();
+    private ArrayList<TLGen_PeerStories> hiddenListStories = new ArrayList<>();
+    private LongSparseArray<TLGen_PeerStories> allStoriesMap = new LongSparseArray();
     private LongSparseIntArray loadingDialogsStories = new LongSparseIntArray();
     StoriesStorage storiesStorage;
     SharedPreferences mainSettings;
@@ -136,7 +137,7 @@ public class StoriesController {
     private String stateHidden;
     private boolean hasMoreHidden = true;
     private boolean firstLoad = true;
-    private TL_stories.TL_storiesStealthMode stealthMode;
+    private TLGen_StoriesStealthMode stealthMode;
 
     public StoriesController(int currentAccount) {
         this.currentAccount = currentAccount;
@@ -160,13 +161,13 @@ public class StoriesController {
         draftsController = new DraftsController(currentAccount);
     }
 
-    private TL_stories.TL_storiesStealthMode readStealthMode(String string) {
+    private TLGen_StoriesStealthMode readStealthMode(String string) {
         if (string == null) {
             return null;
         }
         SerializedData serializedData = new SerializedData(Utilities.hexToBytes(string));
         try {
-            TL_stories.TL_storiesStealthMode storiesStealthMode = TL_stories.TL_storiesStealthMode.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+            TLGen_StoriesStealthMode storiesStealthMode = TLGen_StoriesStealthMode.TLdeserialize(serializedData, serializedData.readInt32(true), true);
 
             return storiesStealthMode;
         } catch (Throwable e) {
@@ -175,7 +176,7 @@ public class StoriesController {
         return null;
     }
 
-    private void writeStealthMode(TL_stories.TL_storiesStealthMode mode) {
+    private void writeStealthMode(TLGen_StoriesStealthMode mode) {
         SharedPreferences.Editor editor = MessagesController.getInstance(currentAccount).getMainSettings().edit();
         if (mode == null) {
             editor.remove("stories_stealth_mode").apply();
@@ -197,9 +198,9 @@ public class StoriesController {
         if (storiesReadLoaded) {
             return;
         }
-        TL_stories.TL_stories_getAllReadPeerStories allReadUserStories = new TL_stories.TL_stories_getAllReadPeerStories();
+        TLMethod_stories_getAllReadPeerStories allReadUserStories = new TLMethod_stories_getAllReadPeerStories();
         ConnectionsManager.getInstance(currentAccount).sendRequest(allReadUserStories, (response, error) -> {
-            TLRPC.Updates updates = (TLRPC.Updates) response;
+            TLGen_Updates updates = (TLGen_Updates) response;
             if (updates == null) {
                 return;
             }
@@ -211,18 +212,18 @@ public class StoriesController {
         });
     }
 
-    private void sortDialogStories(ArrayList<TL_stories.PeerStories> list) {
+    private void sortDialogStories(ArrayList<TLGen_PeerStories> list) {
         fixDeletedAndNonContactsStories(list);
         Collections.sort(list, peerStoriesComparator);
     }
 
-    private void fixDeletedAndNonContactsStories(ArrayList<TL_stories.PeerStories> list) {
+    private void fixDeletedAndNonContactsStories(ArrayList<TLGen_PeerStories> list) {
         for (int k = 0; k < list.size(); k++) {
-            TL_stories.PeerStories userStories = list.get(k);
+            TLGen_PeerStories userStories = list.get(k);
             long dialogId = DialogObject.getPeerDialogId(userStories.peer);
             boolean removed = false;
             if (dialogId > 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user != null && !isContactOrService(user)) {
                     list.remove(k);
                     k--;
@@ -257,22 +258,22 @@ public class StoriesController {
         if (isLastUploadingFailed(dialogId)) {
             return true;
         }
-        TL_stories.PeerStories stories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories stories = allStoriesMap.get(dialogId);
         if (stories == null) {
             stories = getStoriesFromFullPeer(dialogId);
         }
         return stories != null && !stories.stories.isEmpty();
     }
 
-    public TL_stories.PeerStories getStoriesFromFullPeer(long dialogId) {
+    public TLGen_PeerStories getStoriesFromFullPeer(long dialogId) {
         if (dialogId > 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null && userFull.stories != null && !userFull.stories.checkedExpired) {
                 checkExpireStories(userFull.stories);
             }
             return userFull == null ? null : userFull.stories;
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null && chatFull.stories != null && !chatFull.stories.checkedExpired) {
                 checkExpireStories(chatFull.stories);
             }
@@ -312,8 +313,8 @@ public class StoriesController {
     }
 
     public void toggleHidden(long dialogId, boolean hide, boolean request, boolean notify) {
-        ArrayList<TL_stories.PeerStories> removeFrom;
-        ArrayList<TL_stories.PeerStories> insertTo;
+        ArrayList<TLGen_PeerStories> removeFrom;
+        ArrayList<TLGen_PeerStories> insertTo;
         boolean remove = true;
         if (hide) {
           //  remove = true;
@@ -324,7 +325,7 @@ public class StoriesController {
             insertTo = dialogListStories;
         }
 
-        TL_stories.PeerStories removed = null;
+        TLGen_PeerStories removed = null;
         for (int i = 0; i < removeFrom.size(); i++) {
             if (DialogObject.getPeerDialogId(removeFrom.get(i).peer) == dialogId) {
                 if (remove) {
@@ -355,17 +356,17 @@ public class StoriesController {
         MessagesController.getInstance(currentAccount).checkArchiveFolder();
         if (request) {
             if (dialogId >= 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 user.stories_hidden = hide;
                 MessagesStorage.getInstance(currentAccount).putUsersAndChats(Collections.singletonList(user), null, false, true);
                 MessagesController.getInstance(currentAccount).putUser(user, false);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 chat.stories_hidden = hide;
                 MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, Collections.singletonList(chat), false, true);
                 MessagesController.getInstance(currentAccount).putChat(chat, false);
             }
-            TL_stories.TL_stories_togglePeerStoriesHidden req = new TL_stories.TL_stories_togglePeerStoriesHidden();
+            TLMethod_stories_togglePeerStoriesHidden req = new TLMethod_stories_togglePeerStoriesHidden();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.hidden = hide;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
@@ -382,18 +383,17 @@ public class StoriesController {
         } else {
             loadingFromServer = true;
         }
-        TL_stories.TL_stories_getAllStories req = new TL_stories.TL_stories_getAllStories();
+        TLMethod_stories_getAllStories req = new TLMethod_stories_getAllStories();
         String state = hidden ? stateHidden : this.state;
         boolean hasMore = hidden ? hasMoreHidden : this.hasMore;
         if (!TextUtils.isEmpty(state)) {
             req.state = state;
-            req.flags |= 1;
         }
         boolean isNext = false;
         if (hasMore && !TextUtils.isEmpty(state)) {
             isNext = req.next = true;
         }
-        req.include_hidden = hidden;
+        req.hidden = hidden;
         boolean finalIsNext = isNext;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (hidden) {
@@ -402,20 +402,20 @@ public class StoriesController {
                 loadingFromServer = false;
             }
             FileLog.d("StoriesController loaded stories from server state=" + req.state + " more=" + req.next + "  " + response);
-            if (response instanceof TL_stories.TL_stories_allStories) {
-                TL_stories.TL_stories_allStories storiesResponse = (TL_stories.TL_stories_allStories) response;
+            if (response instanceof TLGen_stories_AllStories_allStories) {
+                TLGen_stories_AllStories_allStories storiesResponse = (TLGen_stories_AllStories_allStories) response;
                 MessagesStorage.getInstance(currentAccount).putUsersAndChats(storiesResponse.users, null, true, true);
                 if (!hidden) {
-                    this.totalStoriesCount = ((TL_stories.TL_stories_allStories) response).count;
-                    this.hasMore = ((TL_stories.TL_stories_allStories) response).has_more;
+                    this.totalStoriesCount = ((TLGen_stories_AllStories_allStories) response).count;
+                    this.hasMore = ((TLGen_stories_AllStories_allStories) response).has_more;
                     this.state = storiesResponse.state;
                     mainSettings.edit().putString("last_stories_state", this.state)
                             .putBoolean("last_stories_has_more", this.hasMore)
                             .putInt("total_stores", this.totalStoriesCount)
                             .apply();
                 } else {
-                    this.totalStoriesCountHidden = ((TL_stories.TL_stories_allStories) response).count;
-                    this.hasMoreHidden = ((TL_stories.TL_stories_allStories) response).has_more;
+                    this.totalStoriesCountHidden = ((TLGen_stories_AllStories_allStories) response).count;
+                    this.hasMoreHidden = ((TLGen_stories_AllStories_allStories) response).has_more;
                     this.stateHidden = storiesResponse.state;
                     mainSettings.edit().putString("last_stories_state_hidden", this.stateHidden)
                             .putBoolean("last_stories_has_more_hidden", this.hasMoreHidden)
@@ -423,14 +423,14 @@ public class StoriesController {
                             .apply();
                 }
                 processAllStoriesResponse(storiesResponse, hidden, false, finalIsNext);
-            } else if (response instanceof TL_stories.TL_stories_allStoriesNotModified) {
+            } else if (response instanceof TLGen_stories_AllStories_allStoriesNotModified) {
                 if (!hidden) {
                     this.hasMore = mainSettings.getBoolean("last_stories_has_more", false);
-                    this.state = ((TL_stories.TL_stories_allStoriesNotModified) response).state;
+                    this.state = ((TLGen_stories_AllStories_allStoriesNotModified) response).state;
                     mainSettings.edit().putString("last_stories_state", this.state).apply();
                 } else {
                     this.hasMoreHidden = mainSettings.getBoolean("last_stories_has_more_hidden", false);
-                    this.stateHidden = ((TL_stories.TL_stories_allStoriesNotModified) response).state;
+                    this.stateHidden = ((TLGen_stories_AllStories_allStoriesNotModified) response).state;
                     mainSettings.edit().putString("last_stories_state_hidden", this.stateHidden).apply();
                 }
                 boolean hasMoreLocal = hidden ? hasMoreHidden : this.hasMore;
@@ -441,7 +441,7 @@ public class StoriesController {
         }));
     }
 
-    private void processAllStoriesResponse(TL_stories.TL_stories_allStories storiesResponse, boolean hidden, boolean fromCache, boolean isNext) {
+    private void processAllStoriesResponse(TLGen_stories_AllStories_allStories storiesResponse, boolean hidden, boolean fromCache, boolean isNext) {
         if (!isNext) {
             if (!hidden) {
                 //allStoriesMap.clear();
@@ -466,7 +466,7 @@ public class StoriesController {
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
-            TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
+            TLGen_PeerStories userStories = storiesResponse.peer_stories.get(i);
             final long dialogId = DialogObject.getPeerDialogId(userStories.peer);
             for (int j = 0; j < userStories.stories.size(); j++) {
                 TL_stories.StoryItem story = userStories.stories.get(j);
@@ -480,7 +480,7 @@ public class StoriesController {
             if (!userStories.stories.isEmpty()) {
                 putToAllStories(dialogId, userStories);
                 for (int k = 0; k < 2; k++) {
-                    ArrayList<TL_stories.PeerStories> storiesList = k == 0 ? hiddenListStories : dialogListStories;
+                    ArrayList<TLGen_PeerStories> storiesList = k == 0 ? hiddenListStories : dialogListStories;
                     for (int j = 0; j < storiesList.size(); j++) {
                         if (DialogObject.getPeerDialogId(storiesList.get(j).peer) == dialogId) {
                             storiesList.remove(j);
@@ -489,7 +489,7 @@ public class StoriesController {
                     }
                 }
                 if (dialogId > 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     if (user == null) {
                         continue;
                     }
@@ -500,7 +500,7 @@ public class StoriesController {
                         preloadUserStories(userStories);
                     }
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     if (chat == null) {
                         continue;
                     }
@@ -531,7 +531,7 @@ public class StoriesController {
         sortUserStories();
     }
 
-    private void addUserToHiddenList(TL_stories.PeerStories userStories) {
+    private void addUserToHiddenList(TLGen_PeerStories userStories) {
         boolean found = false;
         long dialogId = DialogObject.getPeerDialogId(userStories.peer);
         if (dialogId == UserConfig.getInstance(currentAccount).getClientUserId()) {
@@ -556,7 +556,7 @@ public class StoriesController {
     // Which version of a story video to load: the original, or its smallest alternative when the
     // connection can't carry the original. A version that already has data is kept, so preloads aren't wasted.
     public static TLRPC.Document getStoryVideoDocument(int currentAccount, TL_stories.StoryItem storyItem) {
-        TLRPC.Document main = storyItem.media.getDocument();
+        TLRPC.Document main = TLMessageMediaHelper.getDocument(storyItem.media);
         if (main == null || storyItem.media.alt_documents == null) {
             return main;
         }
@@ -599,7 +599,7 @@ public class StoriesController {
         return new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_STORIES), name).exists() || FileLoader.getInstance(currentAccount).getPathToAttach(document, true).exists();
     }
 
-    public void preloadUserStories(TL_stories.PeerStories userStories) {
+    public void preloadUserStories(TLGen_PeerStories userStories) {
         int preloadPosition = 0;
         for (int i = 0; i < userStories.stories.size(); i++) {
             if (userStories.stories.get(i).id > userStories.max_read_id) {
@@ -628,12 +628,12 @@ public class StoriesController {
         if (!canPreloadStories) {
             return;
         }
-        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(TLMessageMediaHelper.getDocument(storyItem.media));
         storyItem.dialogId = dialogId;
         if (isVideo) {
-            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(TLMessageMediaHelper.getDocument(storyItem.media).thumbs, 1000);
             FileLoader.getInstance(currentAccount).loadFile(getStoryVideoDocument(currentAccount, storyItem), storyItem, FileLoader.PRIORITY_LOW, 1);
-            FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, storyItem.media.getDocument()), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
+            FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, TLMessageMediaHelper.getDocument(storyItem.media)), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
         } else {
             TLRPC.Photo photo = storyItem.media == null ? null : storyItem.media.photo;
             if (photo != null && photo.sizes != null) {
@@ -643,8 +643,8 @@ public class StoriesController {
         }
         if (storyItem.media_areas != null) {
             for (int i = 0; i < Math.min(2, storyItem.media_areas.size()); ++i) {
-                if (storyItem.media_areas.get(i) instanceof TL_stories.TL_mediaAreaSuggestedReaction) {
-                    TL_stories.TL_mediaAreaSuggestedReaction r = (TL_stories.TL_mediaAreaSuggestedReaction) storyItem.media_areas.get(i);
+                if (storyItem.media_areas.get(i) instanceof TLGen_MediaArea_mediaAreaSuggestedReaction) {
+                    TLGen_MediaArea_mediaAreaSuggestedReaction r = (TLGen_MediaArea_mediaAreaSuggestedReaction) storyItem.media_areas.get(i);
                     ReactionImageHolder.preload(currentAccount, ReactionsLayoutInBubble.VisibleReaction.fromTL(r.reaction));
                 }
             }
@@ -671,7 +671,7 @@ public class StoriesController {
                 for (int i = 0; i < dialogListStories.size(); i++) {
                     if (DialogObject.getPeerDialogId(dialogListStories.get(i).peer) == dialogId) {
                         found = true;
-                        TL_stories.PeerStories peerStories = dialogListStories.remove(i);
+                        TLGen_PeerStories peerStories = dialogListStories.remove(i);
                         dialogListStories.add(0, peerStories);
                         break;
                     }
@@ -680,14 +680,14 @@ public class StoriesController {
                     for (int i = 0; i < hiddenListStories.size(); i++) {
                         if (DialogObject.getPeerDialogId(hiddenListStories.get(i).peer) == dialogId) {
                             found = true;
-                            TL_stories.PeerStories peerStories = hiddenListStories.remove(i);
+                            TLGen_PeerStories peerStories = hiddenListStories.remove(i);
                             hiddenListStories.add(0, peerStories);
                             break;
                         }
                     }
                 }
                 if (!found) {
-                    TL_stories.PeerStories peerStories = new TL_stories.TL_peerStories();
+                    TLGen_PeerStories peerStories = new TLGen_PeerStories_peerStories();
                     peerStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                     putToAllStories(dialogId, peerStories);
                     dialogListStories.add(0, peerStories);
@@ -720,11 +720,11 @@ public class StoriesController {
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
     }
 
-    public ArrayList<TL_stories.PeerStories> getDialogListStories() {
+    public ArrayList<TLGen_PeerStories> getDialogListStories() {
         return dialogListStories;
     }
 
-    public TL_stories.PeerStories getStories(long peerId) {
+    public TLGen_PeerStories getStories(long peerId) {
         return allStoriesMap.get(peerId);
     }
 
@@ -747,7 +747,7 @@ public class StoriesController {
     public int getMyStoriesCount() {
         ArrayList<UploadingStory> myUploadingStories = uploadingAndEditingStories.get(getSelfUserId());
         int count = myUploadingStories == null ? 0 : myUploadingStories.size();
-        TL_stories.PeerStories userStories = getStories(getSelfUserId());
+        TLGen_PeerStories userStories = getStories(getSelfUserId());
         if (userStories != null && userStories.stories != null) {
             count += userStories.stories.size();
         }
@@ -777,11 +777,11 @@ public class StoriesController {
         return values.iterator().next();
     }
 
-    private void applyNewStories(TL_stories.PeerStories stories) {
+    private void applyNewStories(TLGen_PeerStories stories) {
         long dialogId = DialogObject.getPeerDialogId(stories.peer);
         putToAllStories(dialogId, stories);
         if (dialogId != UserConfig.getInstance(UserConfig.selectedAccount).clientUserId) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             applyToList(stories);
             if (user != null && !user.stories_hidden) {
                 preloadUserStories(stories);
@@ -791,8 +791,8 @@ public class StoriesController {
         updateStoriesInLists(dialogId, stories.stories);
     }
 
-    private void putToAllStories(long dialogId, TL_stories.PeerStories stories) {
-        TL_stories.PeerStories old = allStoriesMap.get(dialogId);
+    private void putToAllStories(long dialogId, TLGen_PeerStories stories) {
+        TLGen_PeerStories old = allStoriesMap.get(dialogId);
         if (
             old != null && old.stories != null && !old.stories.isEmpty() &&
             stories != null && stories.stories != null && !stories.stories.isEmpty()
@@ -841,7 +841,7 @@ public class StoriesController {
         return newStoryItem;
     }
 
-    public void processUpdate(TL_stories.TL_updateStory updateStory) {
+    public void processUpdate(TLGen_Update_updateStory updateStory) {
         //stage queue
         if (updateStory.story == null) {
             return;
@@ -851,7 +851,7 @@ public class StoriesController {
             FileLog.d("StoriesController can't update story dialogId == 0");
             return;
         }
-        TLRPC.User user = null;
+        TLGen_User user = null;
         if (dialogId > 0) {
             user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user != null && (isContactOrService(user) || user.self)) {
@@ -860,12 +860,12 @@ public class StoriesController {
         } else {
             storiesStorage.processUpdate(updateStory);
         }
-        TLRPC.User finalUser = user;
+        TLGen_User finalUser = user;
         AndroidUtilities.runOnUIThread(() -> {
             FileLog.d("StoriesController update stories for dialog " + dialogId);
             updateStoriesInLists(dialogId, Collections.singletonList(updateStory.story));
             updateStoriesForFullPeer(dialogId, Collections.singletonList(updateStory.story), true);
-            TL_stories.PeerStories currentUserStory = allStoriesMap.get(dialogId);
+            TLGen_PeerStories currentUserStory = allStoriesMap.get(dialogId);
             ArrayList<TL_stories.StoryItem> newStoryItems = new ArrayList<>();
             int oldStoriesCount = totalStoriesCount;
             boolean notify = false;
@@ -945,7 +945,7 @@ public class StoriesController {
                     FileLog.d("StoriesController can't add user cause is not contact");
                     return;
                 }
-                currentUserStory = new TL_stories.TL_peerStories();
+                currentUserStory = new TLGen_PeerStories_peerStories();
                 currentUserStory.peer = updateStory.peer;
                 currentUserStory.stories.add(updateStory.story);
                 FileLog.d("StoriesController add new user with story id=" + updateStory.story.id);
@@ -970,27 +970,27 @@ public class StoriesController {
     }
 
     private void updateStoriesForFullPeer(long dialogId, List<TL_stories.StoryItem> newStories, boolean addIfNotFound) {
-        TL_stories.PeerStories peerStories;
+        TLGen_PeerStories peerStories;
         if (dialogId > 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull == null) {
                 return;
             }
             if (userFull.stories == null) {
                 if (!addIfNotFound) return;
-                userFull.stories = new TL_stories.TL_peerStories();
+                userFull.stories = new TLGen_PeerStories_peerStories();
                 userFull.stories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                 userFull.stories.max_read_id = getMaxStoriesReadId(dialogId);
             }
             peerStories = userFull.stories;
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull == null) {
                 return;
             }
             if (chatFull.stories == null) {
                 if (!addIfNotFound) return;
-                chatFull.stories = new TL_stories.TL_peerStories();
+                chatFull.stories = new TLGen_PeerStories_peerStories();
                 chatFull.stories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                 chatFull.stories.max_read_id = getMaxStoriesReadId(dialogId);
             }
@@ -1032,14 +1032,14 @@ public class StoriesController {
         }
     }
 
-    private boolean isContactOrService(TLRPC.User user) {
+    private boolean isContactOrService(TLGen_User user) {
         return user != null && (user.contact || user.id == MessagesController.getInstance(currentAccount).config.storiesChangelogUserId.get());
     }
 
-    private void applyToList(TL_stories.PeerStories currentUserStory) {
+    private void applyToList(TLGen_PeerStories currentUserStory) {
         long dialogId = DialogObject.getPeerDialogId(currentUserStory.peer);
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         if (dialogId > 0) {
             user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user == null) {
@@ -1092,17 +1092,17 @@ public class StoriesController {
         }
         allStoriesLoading.add(user_id);
         FileLog.d("StoriesController loadAllStoriesForDialog " + user_id);
-        TL_stories.TL_stories_getPeerStories userStories = new TL_stories.TL_stories_getPeerStories();
+        TLMethod_stories_getPeerStories userStories = new TLMethod_stories_getPeerStories();
         userStories.peer = MessagesController.getInstance(currentAccount).getInputPeer(user_id);
         ConnectionsManager.getInstance(currentAccount).sendRequest(userStories, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             allStoriesLoading.remove(user_id);
             if (response == null) {
                 return;
             }
-            TL_stories.TL_stories_peerStories stories_userStories = (TL_stories.TL_stories_peerStories) response;
+            TLGen_stories_PeerStories stories_userStories = (TLGen_stories_PeerStories) response;
             MessagesController.getInstance(currentAccount).putUsers(stories_userStories.users, false);
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(user_id);
-            TL_stories.PeerStories stories = stories_userStories.stories;
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(user_id);
+            TLGen_PeerStories stories = stories_userStories.stories;
             long dialogId = DialogObject.getPeerDialogId(stories.peer);
             allStoriesMap.put(dialogId, stories);
             if (user != null && (isContactOrService(user) || user.self)) {
@@ -1117,7 +1117,7 @@ public class StoriesController {
 
     public boolean hasSelfStories() {
         long clientUserId = UserConfig.getInstance(currentAccount).clientUserId;
-        TL_stories.PeerStories storyItem = allStoriesMap.get(clientUserId);
+        TLGen_PeerStories storyItem = allStoriesMap.get(clientUserId);
         if (storyItem != null && !storyItem.stories.isEmpty()) {
             return true;
         }
@@ -1129,7 +1129,7 @@ public class StoriesController {
 
     public int getSelfStoriesCount() {
         int count = 0;
-        TL_stories.PeerStories storyItem = allStoriesMap.get(UserConfig.getInstance(currentAccount).clientUserId);
+        TLGen_PeerStories storyItem = allStoriesMap.get(UserConfig.getInstance(currentAccount).clientUserId);
         if (storyItem != null) {
             count += storyItem.stories.size();
         }
@@ -1142,9 +1142,9 @@ public class StoriesController {
             return;
         }
         for (int k = 0; k < 2; k++) {
-            TL_stories.PeerStories stories = null;
-            TLRPC.UserFull userFull = null;
-            TLRPC.ChatFull chatFull = null;
+            TLGen_PeerStories stories = null;
+            TLGen_UserFull userFull = null;
+            TLGen_ChatFull chatFull = null;
             if (k == 0) {
                 stories = allStoriesMap.get(dialogId);
             } else {
@@ -1172,12 +1172,12 @@ public class StoriesController {
                                 hiddenListStories.remove(stories);
                             }
                             if (dialogId > 0) {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                                 if (user != null) {
                                     user.stories_unavailable = true;
                                 }
                             } else {
-                                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                                 if (chat != null) {
                                     chat.stories_unavailable = true;
                                 }
@@ -1195,7 +1195,7 @@ public class StoriesController {
                 MessagesStorage.getInstance(currentAccount).updateUserInfo(userFull, false);
             }
         }
-        TL_stories.TL_stories_deleteStories req = new TL_stories.TL_stories_deleteStories();
+        TLMethod_stories_deleteStories req = new TLMethod_stories_deleteStories();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.id.add(storyItem.id);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
@@ -1213,12 +1213,12 @@ public class StoriesController {
         if (storyItems == null) {
             return;
         }
-        TL_stories.TL_stories_deleteStories req = new TL_stories.TL_stories_deleteStories();
+        TLMethod_stories_deleteStories req = new TLMethod_stories_deleteStories();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         if (req.peer == null) {
             return;
         }
-        TL_stories.PeerStories stories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories stories = allStoriesMap.get(dialogId);
         for (int i = 0; i < storyItems.size(); ++i) {
             TL_stories.StoryItem storyItem = storyItems.get(i);
             if (storyItem instanceof TL_stories.TL_storyItemDeleted) {
@@ -1238,12 +1238,12 @@ public class StoriesController {
             req.id.add(storyItem.id);
         }
         if (dialogId >= 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null && userFull.stories != null) {
                 stories = userFull.stories;
             }
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null && chatFull.stories != null) {
                 stories = chatFull.stories;
             }
@@ -1271,8 +1271,8 @@ public class StoriesController {
     }
 
     public void updateStoriesPinned(long dialogId, ArrayList<TL_stories.StoryItem> storyItems, boolean pinned, Utilities.Callback<Boolean> whenDone) {
-        TL_stories.togglePinned req = new TL_stories.togglePinned();
-        TL_stories.PeerStories peerStories = getStories(dialogId);
+        TLMethod_stories_togglePinned req = new TLMethod_stories_togglePinned();
+        TLGen_PeerStories peerStories = getStories(dialogId);
         for (int i = 0; i < storyItems.size(); ++i) {
             TL_stories.StoryItem storyItem = storyItems.get(i);
             if (storyItem instanceof TL_stories.TL_storyItemDeleted) {
@@ -1318,14 +1318,14 @@ public class StoriesController {
     }
 
     public boolean markStoryAsRead(long dialogId, TL_stories.StoryItem storyItem) {
-        TL_stories.PeerStories userStories = getStories(dialogId);
+        TLGen_PeerStories userStories = getStories(dialogId);
         if (userStories == null) {
             userStories = getStoriesFromFullPeer(dialogId);
         }
         return markStoryAsRead(userStories, storyItem, false);
     }
 
-    public boolean markStoryAsRead(TL_stories.PeerStories userStories, TL_stories.StoryItem storyItem, boolean profile) {
+    public boolean markStoryAsRead(TLGen_PeerStories userStories, TL_stories.StoryItem storyItem, boolean profile) {
         if (storyItem == null || userStories == null) {
             return false;
         }
@@ -1342,7 +1342,7 @@ public class StoriesController {
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
             }
-            TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
+            TLMethod_stories_readStories req = new TLMethod_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.max_id = storyItem.id;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
@@ -1353,7 +1353,7 @@ public class StoriesController {
     }
 
     public int getMaxStoriesReadId(long dialogId) {
-        TL_stories.PeerStories peerStories = getStories(dialogId);
+        TLGen_PeerStories peerStories = getStories(dialogId);
         if (peerStories == null) {
             peerStories = getStoriesFromFullPeer(dialogId);
         }
@@ -1369,7 +1369,7 @@ public class StoriesController {
             int maxStoryReadId = Math.max(dialogIdToMaxReadId.get(dialogId, 0), maxStoryId);
             dialogIdToMaxReadId.put(dialogId, maxStoryReadId);
             storiesStorage.updateMaxReadId(dialogId, maxStoryReadId);
-            TL_stories.PeerStories userStories = getStories(dialogId);
+            TLGen_PeerStories userStories = getStories(dialogId);
             if (userStories == null) {
                 return;
             }
@@ -1382,7 +1382,7 @@ public class StoriesController {
     }
 
     public boolean hasUnreadStories(long dialogId) {
-        TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories userStories = allStoriesMap.get(dialogId);
         if (userStories == null) {
             userStories = getStoriesFromFullPeer(dialogId);
         }
@@ -1408,7 +1408,7 @@ public class StoriesController {
     }
 
     public int hasUnreadStoriesLive(long dialogId) {
-        TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories userStories = allStoriesMap.get(dialogId);
         if (userStories == null) {
             userStories = getStoriesFromFullPeer(dialogId);
         }
@@ -1434,7 +1434,7 @@ public class StoriesController {
     }
 
     public boolean hasLiveStory(long dialogId) {
-        TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories userStories = allStoriesMap.get(dialogId);
         if (userStories == null) {
             userStories = getStoriesFromFullPeer(dialogId);
         }
@@ -1458,7 +1458,7 @@ public class StoriesController {
         if (dialogId == 0) {
             return STATE_READ;
         }
-        TL_stories.PeerStories peerStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories peerStories = allStoriesMap.get(dialogId);
         if (peerStories == null) {
             peerStories = getStoriesFromFullPeer(dialogId);
         }
@@ -1537,7 +1537,7 @@ public class StoriesController {
 
     void loadSkippedStories(long dialogId) {
         boolean profile = false;
-        TL_stories.PeerStories peerStories = getStories(dialogId);
+        TLGen_PeerStories peerStories = getStories(dialogId);
         if (peerStories == null) {
             profile = true;
             peerStories = getStoriesFromFullPeer(dialogId);
@@ -1545,7 +1545,7 @@ public class StoriesController {
         loadSkippedStories(peerStories, profile);
     }
 
-    void loadSkippedStories(TL_stories.PeerStories userStories, boolean profile) {
+    void loadSkippedStories(TLGen_PeerStories userStories, boolean profile) {
         if (userStories == null) {
             return;
         }
@@ -1569,17 +1569,17 @@ public class StoriesController {
             }
             if (storyIdsToLoad != null) {
                 loadingAllStories.add(key);
-                TL_stories.TL_stories_getStoriesByID stories = new TL_stories.TL_stories_getStoriesByID();
+                TLMethod_stories_getStoriesByID stories = new TLMethod_stories_getStoriesByID();
                 stories.id = storyIdsToLoad;
                 stories.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(stories, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     loadingAllStories.remove(key);
-                    TL_stories.PeerStories userStories2 = profile ? userStories : getStories(dialogId);
+                    TLGen_PeerStories userStories2 = profile ? userStories : getStories(dialogId);
                     if (userStories2 == null) {
                         return;
                     }
-                    if (response instanceof TL_stories.TL_stories_stories) {
-                        TL_stories.TL_stories_stories res = (TL_stories.TL_stories_stories) response;
+                    if (response instanceof TLGen_stories_Stories) {
+                        TLGen_stories_Stories res = (TLGen_stories_Stories) response;
                         for (int i = 0; i < res.stories.size(); i++) {
                             for (int j = 0; j < userStories2.stories.size(); j++) {
                                 if (userStories2.stories.get(j).id == res.stories.get(i).id) {
@@ -1610,7 +1610,7 @@ public class StoriesController {
 
     LongSparseArray<TL_stories.StoryItem> resolvedStories = new LongSparseArray<>();
 
-    public void resolveStoryAlbumLink(long peerId, int storyAlbumId, Utilities.Callback<TL_stories.TL_storyAlbum> consumer) {
+    public void resolveStoryAlbumLink(long peerId, int storyAlbumId, Utilities.Callback<TLGen_StoryAlbum> consumer) {
         StoriesCollections collections = getStoryAlbumsList(peerId, false);
         if (collections != null) {
             StoryAlbum album = collections.findById(storyAlbumId);
@@ -1624,12 +1624,12 @@ public class StoriesController {
             }
         }
 
-        TL_stories.TL_getAlbums req  = new TL_stories.TL_getAlbums();
+        TLMethod_stories_getAlbums req  = new TLMethod_stories_getAlbums();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(peerId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TL_stories.TL_albums) {
-                TL_stories.TL_albums albums = ((TL_stories.TL_albums) res);
-                for (TL_stories.TL_storyAlbum album : albums.albums) {
+            if (res instanceof TLGen_stories_Albums_albums) {
+                TLGen_stories_Albums_albums albums = ((TLGen_stories_Albums_albums) res);
+                for (TLGen_StoryAlbum album : albums.albums) {
                     if (album.album_id == storyAlbumId) {
                         consumer.run(album);
                         return;
@@ -1642,7 +1642,7 @@ public class StoriesController {
     }
 
     public void resolveLiveStoryLink(long peerId, Utilities.Callback<TL_stories.StoryItem> consumer) {
-        TL_stories.PeerStories userStoriesLocal = getStories(peerId);
+        TLGen_PeerStories userStoriesLocal = getStories(peerId);
         if (userStoriesLocal != null) {
             for (int i = 0; i < userStoriesLocal.stories.size(); i++) {
                 if (userStoriesLocal.stories.get(i).media instanceof TLRPC.TL_messageMediaVideoStream && !(userStoriesLocal.stories.get(i) instanceof TL_stories.TL_storyItemSkipped)) {
@@ -1657,7 +1657,7 @@ public class StoriesController {
             consumer.run(storyItem);
             return;
         }
-        final TL_stories.TL_stories_getPeerStories req = new TL_stories.TL_stories_getPeerStories();
+        final TLMethod_stories_getPeerStories req = new TLMethod_stories_getPeerStories();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(peerId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, new RequestDelegate() {
             @Override
@@ -1665,10 +1665,10 @@ public class StoriesController {
                 AndroidUtilities.runOnUIThread(() -> {
                     TL_stories.StoryItem storyItem = null;
                     if (res != null) {
-                        final TL_stories.TL_stories_peerStories response = (TL_stories.TL_stories_peerStories) res;
+                        final TLGen_stories_PeerStories response = (TLGen_stories_PeerStories) res;
                         MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                         MessagesController.getInstance(currentAccount).putChats(response.chats, false);
-                        final TL_stories.PeerStories peerStories = response.stories;
+                        final TLGen_PeerStories peerStories = response.stories;
                         if (peerStories != null) {
                             for (int i = 0; i < peerStories.stories.size(); i++) {
                                 if (peerStories.stories.get(i).media instanceof TLRPC.TL_messageMediaVideoStream && !(peerStories.stories.get(i) instanceof TL_stories.TL_storyItemSkipped)) {
@@ -1685,7 +1685,7 @@ public class StoriesController {
     }
 
     public void resolveStoryLink(long peerId, int storyId, Utilities.Callback<TL_stories.StoryItem> consumer) {
-        TL_stories.PeerStories userStoriesLocal = getStories(peerId);
+        TLGen_PeerStories userStoriesLocal = getStories(peerId);
         if (userStoriesLocal != null) {
             for (int i = 0; i < userStoriesLocal.stories.size(); i++) {
                 if (userStoriesLocal.stories.get(i).id == storyId && !(userStoriesLocal.stories.get(i) instanceof TL_stories.TL_storyItemSkipped)) {
@@ -1700,7 +1700,7 @@ public class StoriesController {
             consumer.run(storyItem);
             return;
         }
-        TL_stories.TL_stories_getStoriesByID stories = new TL_stories.TL_stories_getStoriesByID();
+        TLMethod_stories_getStoriesByID stories = new TLMethod_stories_getStoriesByID();
         stories.id.add(storyId);
         stories.peer = MessagesController.getInstance(currentAccount).getInputPeer(peerId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(stories, new RequestDelegate() {
@@ -1709,7 +1709,7 @@ public class StoriesController {
                 AndroidUtilities.runOnUIThread(() -> {
                     TL_stories.StoryItem storyItem = null;
                     if (res != null) {
-                        TL_stories.TL_stories_stories response = (TL_stories.TL_stories_stories) res;
+                        TLGen_stories_Stories response = (TLGen_stories_Stories) res;
                         MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                         MessagesController.getInstance(currentAccount).putChats(response.chats, false);
                         if (response.stories.size() > 0) {
@@ -1722,12 +1722,12 @@ public class StoriesController {
         });
     }
 
-    public ArrayList<TL_stories.PeerStories> getHiddenList() {
+    public ArrayList<TLGen_PeerStories> getHiddenList() {
         return hiddenListStories;
     }
 
     public int getUnreadStoriesCount(long dialogId) {
-        TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories userStories = allStoriesMap.get(dialogId);
         for (int i = 0; i < userStories.stories.size(); i++) {
             if (userStories.max_read_id < userStories.stories.get(i).id) {
                 return  userStories.stories.size() - i;
@@ -1744,15 +1744,15 @@ public class StoriesController {
         }
     }
 
-    public void putStories(long dialogId, TL_stories.PeerStories stories) {
+    public void putStories(long dialogId, TLGen_PeerStories stories) {
         putToAllStories(dialogId, stories);
         if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (isContactOrService(user) || user.self) {
                 storiesStorage.putPeerStories(stories);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (ChatObject.isInChat(chat)) {
                 storiesStorage.putPeerStories(stories);
             }
@@ -1802,10 +1802,10 @@ public class StoriesController {
         checkExpireStories(hiddenListStories);
     }
 
-    private void checkExpireStories(ArrayList<TL_stories.PeerStories> dialogListStories) {
+    private void checkExpireStories(ArrayList<TLGen_PeerStories> dialogListStories) {
         boolean notify = false;
         for (int k = 0; k < dialogListStories.size(); k++) {
-            TL_stories.PeerStories stories = dialogListStories.get(k);
+            TLGen_PeerStories stories = dialogListStories.get(k);
             long dialogId = DialogObject.getPeerDialogId(stories.peer);
             for (int i = 0; i < stories.stories.size(); i++) {
                 if (StoriesUtilities.isExpired(currentAccount, stories.stories.get(i))) {
@@ -1824,7 +1824,7 @@ public class StoriesController {
         }
     }
 
-    private void checkExpireStories(TL_stories.PeerStories stories) {
+    private void checkExpireStories(TLGen_PeerStories stories) {
         if (stories == null || stories.stories == null) {
             return;
         }
@@ -1838,7 +1838,7 @@ public class StoriesController {
     }
 
     public void checkExpiredStories(long dialogId) {
-        TL_stories.PeerStories userStories = getStories(dialogId);
+        TLGen_PeerStories userStories = getStories(dialogId);
         if (userStories == null) {
             return;
         }
@@ -1859,11 +1859,11 @@ public class StoriesController {
         return loadingDialogsStories.size() > 0;
     }
 
-    public TL_stories.TL_storiesStealthMode getStealthMode() {
+    public TLGen_StoriesStealthMode getStealthMode() {
         return stealthMode;
     }
 
-    public void setStealthMode(TL_stories.TL_storiesStealthMode stealthMode) {
+    public void setStealthMode(TLGen_StoriesStealthMode stealthMode) {
         this.stealthMode = stealthMode;
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.stealthModeChanged);
         writeStealthMode(stealthMode);
@@ -1873,7 +1873,7 @@ public class StoriesController {
         if (storyItem == null) {
             return;
         }
-        TL_stories.TL_stories_sendReaction req = new TL_stories.TL_stories_sendReaction();
+        TLMethod_stories_sendReaction req = new TLMethod_stories_sendReaction();
         req.story_id = storyItem.id;
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         if (visibleReaction == null) {
@@ -1915,7 +1915,7 @@ public class StoriesController {
     }
 
     public TL_stories.StoryItem findStory(long dialogId, int storyId) {
-        TL_stories.PeerStories stories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories stories = allStoriesMap.get(dialogId);
         if (stories != null) {
             for (int i = 0; i < stories.stories.size(); i++) {
                 if (stories.stories.get(i).id == storyId) {
@@ -1930,11 +1930,11 @@ public class StoriesController {
         selfViewsModel.clear();
     }
 
-    public void updateStoriesFromFullPeer(long dialogId, TL_stories.PeerStories stories) {
+    public void updateStoriesFromFullPeer(long dialogId, TLGen_PeerStories stories) {
         if (stories == null) {
             return;
         }
-        TL_stories.PeerStories peerStories = allStoriesMap.get(dialogId);
+        TLGen_PeerStories peerStories = allStoriesMap.get(dialogId);
         if (peerStories == null) {
             return;
         }
@@ -1998,7 +1998,7 @@ public class StoriesController {
             } else if (entry.isEdit) {
                 dialogId = entry.editStoryPeerId;
             } else {
-                if (entry.peer == null || entry.peer instanceof TLRPC.TL_inputPeerSelf) {
+                if (entry.peer == null || entry.peer instanceof TLGen_InputPeer_inputPeerSelf) {
                     dialogId = UserConfig.getInstance(currentAccount).clientUserId;
                 } else {
                     dialogId = DialogObject.getPeerDialogId(entry.peer);
@@ -2019,7 +2019,7 @@ public class StoriesController {
 
         public void start() {
             if (entry.isEditingCover) {
-                TLRPC.TL_inputFileStoryDocument inputFile = new TLRPC.TL_inputFileStoryDocument();
+                TLGen_InputFile_inputFileStoryDocument inputFile = new TLGen_InputFile_inputFileStoryDocument();
                 inputFile.doc = MessagesController.toInputDocument(entry.editingCoverDocument);
                 sendUploadedRequest(inputFile);
             } else if ((entry.isEdit || entry.isRepost && entry.repostMedia != null) && (!entry.editedMedia && entry.round == null)) {
@@ -2185,7 +2185,7 @@ public class StoriesController {
             } else if (id == NotificationCenter.fileUploaded) {
                 String location = (String) args[0];
                 if (path != null && location.equals(path)) {
-                    TLRPC.InputFile uploadedFile = (TLRPC.InputFile) args[1];
+                    TLGen_InputFile uploadedFile = (TLGen_InputFile) args[1];
                     sendUploadedRequest(uploadedFile);
                 }
             } else if (id == NotificationCenter.fileUploadFailed) {
@@ -2206,7 +2206,7 @@ public class StoriesController {
             }
         }
 
-        private void sendUploadedRequest(TLRPC.InputFile uploadedFile) {
+        private void sendUploadedRequest(TLGen_InputFile uploadedFile) {
             if (canceled) {
                 return;
             }
@@ -2219,7 +2219,7 @@ public class StoriesController {
             if (entry.isRepost && !entry.editedMedia && entry.repostMedia != null) {
                 if (entry.repostMedia instanceof TLRPC.TL_messageMediaDocument) {
                     TLRPC.TL_inputMediaDocument inputMedia = new TLRPC.TL_inputMediaDocument();
-                    TLRPC.TL_inputDocument inputDocument = new TLRPC.TL_inputDocument();
+                    TLGen_InputDocument_inputDocument inputDocument = new TLGen_InputDocument_inputDocument();
                     inputDocument.id = entry.repostMedia.document.id;
                     inputDocument.access_hash = entry.repostMedia.document.access_hash;
                     inputDocument.file_reference = entry.repostMedia.document.file_reference;
@@ -2229,7 +2229,7 @@ public class StoriesController {
                     sendingSameInput = true;
                 } else if (entry.repostMedia instanceof TLRPC.TL_messageMediaPhoto) {
                     TLRPC.TL_inputMediaPhoto inputMedia = new TLRPC.TL_inputMediaPhoto();
-                    TLRPC.TL_inputPhoto inputPhoto = new TLRPC.TL_inputPhoto();
+                    TLGen_InputPhoto_inputPhoto inputPhoto = new TLGen_InputPhoto_inputPhoto();
                     inputPhoto.id = entry.repostMedia.photo.id;
                     inputPhoto.access_hash = entry.repostMedia.photo.access_hash;
                     inputPhoto.file_reference = entry.repostMedia.photo.file_reference;
@@ -2293,12 +2293,12 @@ public class StoriesController {
                     }
                 }
             }
-            TLObject req;
+            TLMethod<?> req;
 
             final int captionLimit = UserConfig.getInstance(currentAccount).isPremium() ? MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitPremium.get() : MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitDefault.get();
             if (edit) {
                 if (entry.botId != 0) {
-                    TL_bots.editPreviewMedia editPreviewMedia = new TL_bots.editPreviewMedia();
+                    TLMethod_bots_editPreviewMedia editPreviewMedia = new TLMethod_bots_editPreviewMedia();
                     editPreviewMedia.bot = MessagesController.getInstance(currentAccount).getInputUser(entry.botId);
                     editPreviewMedia.media = entry.editingBotPreview;
                     editPreviewMedia.new_media = media;
@@ -2306,19 +2306,17 @@ public class StoriesController {
 
                     req = editPreviewMedia;
                 } else {
-                    TL_stories.TL_stories_editStory editStory = new TL_stories.TL_stories_editStory();
+                    TLMethod_stories_editStory editStory = new TLMethod_stories_editStory();
                     editStory.id = entry.editStoryId;
                     editStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
 
-                    editStory.flags |= TLObject.FLAG_4;
                     if (entry.audioDocument != null) {
                         editStory.music = entry.audioDocument;
                     } else {
-                        editStory.music = new TLRPC.TL_inputDocumentEmpty();
+                        editStory.music = new TLGen_InputDocument_inputDocumentEmpty();
                     }
 
                     if (media != null && entry.editedMedia) {
-                        editStory.flags |= 1;
                         editStory.media = media;
                     }
 
@@ -2363,14 +2361,14 @@ public class StoriesController {
                 }
             } else {
                 if (entry.botId != 0) {
-                    TL_bots.addPreviewMedia addPreviewMedia = new TL_bots.addPreviewMedia();
+                    TLMethod_bots_addPreviewMedia addPreviewMedia = new TLMethod_bots_addPreviewMedia();
                     addPreviewMedia.bot = MessagesController.getInstance(currentAccount).getInputUser(entry.botId);
                     addPreviewMedia.media = media;
                     addPreviewMedia.lang_code = entry.botLang;
 
                     req = addPreviewMedia;
                 } else {
-                    TL_stories.TL_stories_sendStory sendStory = new TL_stories.TL_stories_sendStory();
+                    TLMethod_stories_sendStory sendStory = new TLMethod_stories_sendStory();
                     sendStory.random_id = random_id;
                     sendStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                     sendStory.media = media;
@@ -2380,12 +2378,11 @@ public class StoriesController {
                     sendStory.albums = entry.albums != null ? new ArrayList<>(entry.albums) : null;
 
                     if (entry.audioDocument != null) {
-                        sendStory.flags |= TLObject.FLAG_9;
                         sendStory.music = entry.audioDocument;
                     }
 
                     if (entry.caption != null) {
-                        sendStory.flags |= 3;
+                        sendStory.flags |= 2;
                         CharSequence[] caption = new CharSequence[]{entry.caption};
                         if (caption[0].length() > captionLimit) {
                             caption[0] = caption[0].subSequence(0, captionLimit);
@@ -2432,9 +2429,9 @@ public class StoriesController {
             }
 
             final RequestDelegate requestDelegate = (response, error) -> {
-                if (response instanceof TLRPC.Updates) {
+                if (response instanceof TLGen_Updates) {
                     failed = false;
-                    TLRPC.Updates updates = (TLRPC.Updates) response;
+                    TLGen_Updates updates = (TLGen_Updates) response;
                     if (entry.isEditingCover) {
                         MessagesController.getInstance(currentAccount).processUpdates(updates, false);
                         AndroidUtilities.runOnUIThread(this::cleanup);
@@ -2443,8 +2440,8 @@ public class StoriesController {
                     int storyId = 0;
                     TL_stories.StoryItem storyItem = null;
                     for (int i = 0; i < updates.updates.size(); i++) {
-                        if (updates.updates.get(i) instanceof TL_stories.TL_updateStory) {
-                            TL_stories.TL_updateStory updateStory = (TL_stories.TL_updateStory) updates.updates.get(i);
+                        if (updates.updates.get(i) instanceof TLGen_Update_updateStory) {
+                            TLGen_Update_updateStory updateStory = (TLGen_Update_updateStory) updates.updates.get(i);
                             updateStory.story.attachPath = path;
                             updateStory.story.firstFramePath = firstFramePath;
                             updateStory.story.justUploaded = !edit;
@@ -2455,8 +2452,8 @@ public class StoriesController {
                                 storyItem.media = updateStory.story.media;
                             }
                         }
-                        if (updates.updates.get(i) instanceof TL_update.TL_updateStoryID) {
-                            TL_update.TL_updateStoryID updateStory = (TL_update.TL_updateStoryID) updates.updates.get(i);
+                        if (updates.updates.get(i) instanceof TLGen_Update_updateStoryID) {
+                            TLGen_Update_updateStoryID updateStory = (TLGen_Update_updateStoryID) updates.updates.get(i);
                             if (storyItem == null) {
                                 storyItem = new TL_stories.TL_storyItem();
                                 storyItem.date = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -2474,7 +2471,7 @@ public class StoriesController {
                     }
                     final long did = dialogId;
                     if (canceled) {
-                        TL_stories.TL_stories_deleteStories stories_deleteStory = new TL_stories.TL_stories_deleteStories();
+                        TLMethod_stories_deleteStories stories_deleteStory = new TLMethod_stories_deleteStories();
                         stories_deleteStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                         if (stories_deleteStory.peer != null) {
                             stories_deleteStory.id.add(storyId);
@@ -2484,7 +2481,7 @@ public class StoriesController {
                         }
                     } else {
                         if ((storyId == 0 || edit) && storyItem != null) {
-                            TL_stories.TL_updateStory tl_updateStory = new TL_stories.TL_updateStory();
+                            TLGen_Update_updateStory tl_updateStory = new TLGen_Update_updateStory();
                             tl_updateStory.peer = MessagesController.getInstance(currentAccount).getPeer(did);
                             tl_updateStory.story = storyItem;
                             AndroidUtilities.runOnUIThread(() -> {
@@ -2517,12 +2514,12 @@ public class StoriesController {
                         });
                         MessagesController.getInstance(currentAccount).processUpdateArray(updates.updates, updates.users, updates.chats, false, updates.date);
                     }
-                } else if (response instanceof TL_bots.botPreviewMedia) {
-                    previewMedia = (TL_bots.botPreviewMedia) response;
+                } else if (response instanceof TLGen_BotPreviewMedia) {
+                    previewMedia = (TLGen_BotPreviewMedia) response;
                 } else if (error != null && FileRefController.isFileRefError(error.text) && entry.editingCoverDocument != null && entry.updateDocumentRef != null) {
                     entry.updateDocumentRef.run(newDocument -> {
                         entry.editingCoverDocument = newDocument;
-                        TLRPC.TL_inputFileStoryDocument inputFile = new TLRPC.TL_inputFileStoryDocument();
+                        TLGen_InputFile_inputFileStoryDocument inputFile = new TLGen_InputFile_inputFileStoryDocument();
                         inputFile.doc = MessagesController.toInputDocument(entry.editingCoverDocument);
                         sendUploadedRequest(inputFile);
                     });
@@ -2555,7 +2552,7 @@ public class StoriesController {
             }
         }
 
-        private TL_bots.botPreviewMedia previewMedia;
+        private TLGen_BotPreviewMedia previewMedia;
 
         private void putMessages() {
             if (entry.shareUserIds == null || putMessages) {
@@ -2767,7 +2764,7 @@ public class StoriesController {
 
     public static class BotPreview extends TL_stories.StoryItem {
         public final BotPreviewsList list;
-        public BotPreview(BotPreviewsList parentList, long dialogId, TL_bots.botPreviewMedia media) {
+        public BotPreview(BotPreviewsList parentList, long dialogId, TLGen_BotPreviewMedia media) {
             this.list = parentList;
             this.dialogId = dialogId;
             this.media = media.media;
@@ -2818,14 +2815,14 @@ public class StoriesController {
         public boolean loadInternal(Runnable callback) {
             if (loading || loaded) return false;
 
-            TLObject reqObj;
+            TLMethod<?> reqObj;
             if (lang_code != null) {
-                TL_bots.getPreviewInfo req = new TL_bots.getPreviewInfo();
+                TLMethod_bots_getPreviewInfo req = new TLMethod_bots_getPreviewInfo();
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(dialogId);
                 req.lang_code = lang_code;
                 reqObj = req;
             } else {
-                TL_bots.getPreviewMedias req = new TL_bots.getPreviewMedias();
+                TLMethod_bots_getPreviewMedias req = new TLMethod_bots_getPreviewMedias();
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(dialogId);
                 reqObj = req;
             }
@@ -2838,15 +2835,15 @@ public class StoriesController {
                 this.loaded = true;
                 this.done = true;
 
-                final ArrayList<TL_bots.botPreviewMedia> medias = new ArrayList<>();
+                final ArrayList<TLGen_BotPreviewMedia> medias = new ArrayList<>();
                 if (res instanceof Vector) {
                     ArrayList<Object> objects = ((Vector) res).objects;
                     for (Object o : objects) {
-                        TL_bots.botPreviewMedia media = (TL_bots.botPreviewMedia) o;
+                        TLGen_BotPreviewMedia media = (TLGen_BotPreviewMedia) o;
                         medias.add(media);
                     }
-                } else if (res instanceof TL_bots.previewInfo) {
-                    TL_bots.previewInfo info = (TL_bots.previewInfo) res;
+                } else if (res instanceof TLGen_bots_PreviewInfo) {
+                    TLGen_bots_PreviewInfo info = (TLGen_bots_PreviewInfo) res;
 
                     lang_codes.clear();
                     lang_codes.addAll(info.lang_codes);
@@ -2860,7 +2857,7 @@ public class StoriesController {
                 messageObjects.clear();
                 fakeDays.clear();
 
-                for (TL_bots.botPreviewMedia media : medias) {
+                for (TLGen_BotPreviewMedia media : medias) {
                     MessageObject msg = new MessageObject(currentAccount, new BotPreview(this, dialogId, media));
 
                     MessageObject old = null;
@@ -2892,7 +2889,7 @@ public class StoriesController {
             return true;
         }
 
-        public void push(TL_bots.botPreviewMedia media) {
+        public void push(TLGen_BotPreviewMedia media) {
             MessageObject msg = new MessageObject(currentAccount, new BotPreview(this, dialogId, media));
             msg.storyItem.id = msg.messageOwner.id = lastId++;
             msg.parentStoriesList = this;
@@ -2905,7 +2902,7 @@ public class StoriesController {
             notifyUpdate();
         }
 
-        public void edit(TLRPC.InputMedia old_media, TL_bots.botPreviewMedia new_media) {
+        public void edit(TLRPC.InputMedia old_media, TLGen_BotPreviewMedia new_media) {
             int index = 0;
             MessageObject oldmsg = null;
             for (int i = 0; i < messageObjects.size(); ++i) {
@@ -3023,7 +3020,7 @@ public class StoriesController {
         public void updatePinnedOrder(ArrayList<Integer> ids, boolean apply) {
             final ArrayList<MessageObject> newOrder = new ArrayList<>();
             final ArrayList<Integer> newOrderIds = new ArrayList<>();
-            TL_bots.reorderPreviewMedias req = new TL_bots.reorderPreviewMedias();
+            TLMethod_bots_reorderPreviewMedias req = new TLMethod_bots_reorderPreviewMedias();
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(dialogId);
             req.lang_code = lang_code;
             for (int id : ids) {
@@ -3063,8 +3060,9 @@ public class StoriesController {
                     i--;
                 }
             }
-            TL_bots.deletePreviewMedia req = new TL_bots.deletePreviewMedia();
+            TLMethod_bots_deletePreviewMedia req = new TLMethod_bots_deletePreviewMedia();
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(dialogId);
+            req.lang_code = "";
             for (int i = 0; i < medias.size(); ++i) {
                 req.media.add(MessagesController.toInputMedia(medias.get(i)));
             }
@@ -3084,7 +3082,7 @@ public class StoriesController {
 
         public final String query;
         public final String username;
-        public final TL_stories.MediaArea queryArea;
+        public final TLGen_MediaArea queryArea;
 
         public SearchStoriesList(int currentAccount, String username, String query) {
             super(currentAccount, 0, TYPE_SEARCH, -1, null);
@@ -3093,7 +3091,7 @@ public class StoriesController {
             this.queryArea = null;
         }
 
-        public SearchStoriesList(int currentAccount, TL_stories.MediaArea area) {
+        public SearchStoriesList(int currentAccount, TLGen_MediaArea area) {
             super(currentAccount, 0, TYPE_SEARCH, -1, null);
             this.query = null;
             this.username = null;
@@ -3135,15 +3133,13 @@ public class StoriesController {
             if (loading) return false;
             if (last_offset == null) return false;
 
-            TL_stories.TL_stories_searchPosts req = new TL_stories.TL_stories_searchPosts();
+            TLMethod_stories_searchPosts req = new TLMethod_stories_searchPosts();
             req.offset = last_offset;
             req.limit = count;
             if (query != null) {
-                req.flags |= 1;
                 req.hashtag = query;
             }
             if (queryArea != null) {
-                req.flags |= 2;
                 req.area = queryArea;
             }
 
@@ -3169,7 +3165,6 @@ public class StoriesController {
                 }
             }
             if (chat != null) {
-                req.flags |= 4;
                 req.peer = MessagesController.getInputPeer(chat);
 //                if (req.hashtag.startsWith("#") || req.hashtag.startsWith("$"))
 //                    req.hashtag = req.hashtag.substring(1);
@@ -3177,11 +3172,11 @@ public class StoriesController {
 
             this.reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 this.reqId = 0;
-                if (res instanceof TL_stories.TL_foundStories) {
-                    TL_stories.TL_foundStories r = (TL_stories.TL_foundStories) res;
+                if (res instanceof TLGen_stories_FoundStories) {
+                    TLGen_stories_FoundStories r = (TLGen_stories_FoundStories) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
-                    for (TL_stories.TL_foundStory s : r.stories) {
+                    for (TLGen_FoundStory s : r.stories) {
                         s.storyItem.dialogId = DialogObject.getPeerDialogId(s.peer);
                         s.storyItem.messageId = messageObjects.size();
                         MessageObject msg = new MessageObject(currentAccount, s.storyItem);
@@ -3481,8 +3476,8 @@ public class StoriesController {
                 HashSet<Long> loadUserIds = new HashSet<>();
                 HashSet<Long> loadChatIds = new HashSet<>();
                 ArrayList<MessageObject> cacheResult = new ArrayList<>();
-                final ArrayList<TLRPC.User> loadedUsers = new ArrayList<>();
-                final ArrayList<TLRPC.Chat> loadedChats = new ArrayList<>();
+                final ArrayList<TLGen_User> loadedUsers = new ArrayList<>();
+                final ArrayList<TLGen_Chat> loadedChats = new ArrayList<>();
                 try {
                     SQLiteDatabase database = storage.getDatabase();
                     cursor = storage.createLoadStoriesCursor(dialogId, albumId, type);
@@ -3495,11 +3490,11 @@ public class StoriesController {
                             storyItem.dialogId = dialogId;
                             storyItem.messageId = storyItem.id;
                             MessageObject msg = new MessageObject(currentAccount, storyItem);
-                            for (TLRPC.PrivacyRule rule : storyItem.privacy) {
-                                if (rule instanceof TLRPC.TL_privacyValueDisallowUsers) {
-                                    loadUserIds.addAll(((TLRPC.TL_privacyValueDisallowUsers) rule).users);
-                                } else if (rule instanceof TLRPC.TL_privacyValueAllowUsers) {
-                                    loadUserIds.addAll(((TLRPC.TL_privacyValueAllowUsers) rule).users);
+                            for (TLGen_PrivacyRule rule : storyItem.privacy) {
+                                if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowUsers) {
+                                    loadUserIds.addAll(((TLGen_PrivacyRule_privacyValueDisallowUsers) rule).users);
+                                } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowUsers) {
+                                    loadUserIds.addAll(((TLGen_PrivacyRule_privacyValueAllowUsers) rule).users);
                                 }
                             }
                             if (storyItem.fwd_from != null && storyItem.fwd_from.from != null) {
@@ -3511,8 +3506,8 @@ public class StoriesController {
                                 }
                             }
                             for (int j = 0; j < storyItem.media_areas.size(); ++j) {
-                                if (storyItem.media_areas.get(j) instanceof TL_stories.TL_mediaAreaChannelPost) {
-                                    long channel_id = ((TL_stories.TL_mediaAreaChannelPost) storyItem.media_areas.get(j)).channel_id;
+                                if (storyItem.media_areas.get(j) instanceof TLGen_MediaArea_mediaAreaChannelPost) {
+                                    long channel_id = ((TLGen_MediaArea_mediaAreaChannelPost) storyItem.media_areas.get(j)).channel_id;
                                     loadChatIds.add(channel_id);
                                 }
                             }
@@ -3770,7 +3765,7 @@ public class StoriesController {
             if (seenStories.contains(storyId)) return false;
             seenStories.add(storyId);
             saveCache();
-            TL_stories.TL_stories_incrementStoryViews req = new TL_stories.TL_stories_incrementStoryViews();
+            TLMethod_stories_incrementStoryViews req = new TLMethod_stories_incrementStoryViews();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.id.add(storyId);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
@@ -3846,28 +3841,28 @@ public class StoriesController {
             }
 
             final int offset_id;
-            TLObject request;
+            TLMethod<?> request;
             if (type == TYPE_ALBUMS && albumId > 0) {
-                TL_stories.TL_stories_getAlbumStories req = new TL_stories.TL_stories_getAlbumStories();
+                TLMethod_stories_getAlbumStories req = new TLMethod_stories_getAlbumStories();
                 req.album_id = albumId;
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.offset = offset_id = loadedObjects.size();
                 req.limit = count;
                 request = req;
             } else if (type == TYPE_PINNED) {
-                TL_stories.TL_stories_getPinnedStories req = new TL_stories.TL_stories_getPinnedStories();
+                TLMethod_stories_getPinnedStories req = new TLMethod_stories_getPinnedStories();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.offset_id = offset_id = lastLoadedId();
                 req.limit = count;
                 request = req;
             } else if (type == TYPE_STATISTICS) {
-                TL_stories.TL_stories_getStoriesByID req = new TL_stories.TL_stories_getStoriesByID();
+                TLMethod_stories_getStoriesByID req = new TLMethod_stories_getStoriesByID();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.id.addAll(ids);
                 request = req;
                 offset_id = -1;
             } else {
-                TL_stories.TL_stories_getStoriesArchive req = new TL_stories.TL_stories_getStoriesArchive();
+                TLMethod_stories_getStoriesArchive req = new TLMethod_stories_getStoriesArchive();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.offset_id = offset_id = lastLoadedId();
                 req.limit = count;
@@ -3877,9 +3872,9 @@ public class StoriesController {
 
             loading = true;
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, err) -> {
-                if (response instanceof TL_stories.TL_stories_stories) {
+                if (response instanceof TLGen_stories_Stories) {
                     ArrayList<MessageObject> newMessageObjects = new ArrayList<>();
-                    TL_stories.TL_stories_stories stories = (TL_stories.TL_stories_stories) response;
+                    TLGen_stories_Stories stories = (TLGen_stories_Stories) response;
                     for (int i = 0; i < stories.stories.size(); ++i) {
                         TL_stories.StoryItem storyItem = stories.stories.get(i);
                         newMessageObjects.add(toMessageObject(storyItem, stories));
@@ -3993,7 +3988,7 @@ public class StoriesController {
             }
         }
 
-        public void updateStoryViews(List<Integer> ids, ArrayList<TL_stories.StoryViews> storyViews) {
+        public void updateStoryViews(List<Integer> ids, ArrayList<TLGen_StoryViews> storyViews) {
             if (ids == null || storyViews == null) {
                 return;
             }
@@ -4001,7 +3996,7 @@ public class StoriesController {
             for (int i = 0; i < ids.size(); ++i) {
                 int id = ids.get(i);
                 if (i >= storyViews.size()) break;
-                TL_stories.StoryViews storyView = storyViews.get(i);
+                TLGen_StoryViews storyView = storyViews.get(i);
 
                 MessageObject messageObject = messageObjectsMap.get(id);
                 if (messageObject != null && messageObject.storyItem != null) {
@@ -4110,7 +4105,7 @@ public class StoriesController {
             );
         }
 
-        private MessageObject toMessageObject(TL_stories.StoryItem storyItem, TL_stories.TL_stories_stories stories) {
+        private MessageObject toMessageObject(TL_stories.StoryItem storyItem, TLGen_stories_Stories stories) {
             storyItem.dialogId = dialogId;
             storyItem.messageId = storyItem.id;
             MessageObject msg = new MessageObject(currentAccount, storyItem);
@@ -4181,7 +4176,7 @@ public class StoriesController {
                 pinnedIds.clear();
                 pinnedIds.addAll(newPinnedOrder);
                 fill(true);
-                TL_stories.TL_togglePinnedToTop req = new TL_stories.TL_togglePinnedToTop();
+                TLMethod_stories_togglePinnedToTop req = new TLMethod_stories_togglePinnedToTop();
                 req.id.addAll(pinnedIds);
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -4198,7 +4193,7 @@ public class StoriesController {
             fill(false);
 
             if (apply) {
-                TL_stories.TL_updateAlbum req = new TL_stories.TL_updateAlbum();
+                TLMethod_stories_updateAlbum req = new TLMethod_stories_updateAlbum();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.album_id = albumId;
                 req.order = new ArrayList<>(ids);
@@ -4235,7 +4230,7 @@ public class StoriesController {
             fill(false);
 
             if (apply) {
-                TL_stories.TL_togglePinnedToTop req = new TL_stories.TL_togglePinnedToTop();
+                TLMethod_stories_togglePinnedToTop req = new TLMethod_stories_togglePinnedToTop();
                 req.id.addAll(pinnedIds);
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -4265,7 +4260,7 @@ public class StoriesController {
         }
     }
 
-    private final Comparator<TL_stories.PeerStories> peerStoriesComparator = (o1, o2) -> {
+    private final Comparator<TLGen_PeerStories> peerStoriesComparator = (o1, o2) -> {
         long dialogId1 = DialogObject.getPeerDialogId(o1.peer);
         long dialogId2 = DialogObject.getPeerDialogId(o2.peer);
         boolean hasUploading1 = hasUploadingStories(dialogId1);
@@ -4307,7 +4302,7 @@ public class StoriesController {
     };
 
     private boolean isPremium(long uid) {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(uid);
         if (user == null) {
             return false;
         }
@@ -4368,7 +4363,7 @@ public class StoriesController {
 
         blocklistLoading = true;
         blocklistLoadingReset = reset;
-        TLRPC.TL_contacts_getBlocked req = new TLRPC.TL_contacts_getBlocked();
+        TLMethod_contacts_getBlocked req = new TLMethod_contacts_getBlocked();
         req.my_stories_from = true;
         if (reset) {
             req.offset = 0;
@@ -4379,24 +4374,24 @@ public class StoriesController {
             req.limit = 25;
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_contacts_blocked) {
-                TLRPC.TL_contacts_blocked res = (TLRPC.TL_contacts_blocked) response;
+            if (response instanceof TLGen_contacts_Blocked_blocked) {
+                TLGen_contacts_Blocked_blocked res = (TLGen_contacts_Blocked_blocked) response;
                 MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                 MessagesController.getInstance(currentAccount).putChats(res.chats, false);
 
                 blocklist.clear();
-                for (TLRPC.TL_peerBlocked peer : res.blocked) {
+                for (TLGen_PeerBlocked peer : res.blocked) {
                     long id = DialogObject.getPeerDialogId(peer.peer_id);
                     blocklist.add(id);
                 }
                 blocklistCount = Math.max(blocklist.size(), res.count);
                 blocklistFull = true;
-            } else if (response instanceof TLRPC.TL_contacts_blockedSlice) {
-                TLRPC.TL_contacts_blockedSlice res = (TLRPC.TL_contacts_blockedSlice) response;
+            } else if (response instanceof TLGen_contacts_Blocked_blockedSlice) {
+                TLGen_contacts_Blocked_blockedSlice res = (TLGen_contacts_Blocked_blockedSlice) response;
                 MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                 MessagesController.getInstance(currentAccount).putChats(res.chats, false);
 
-                for (TLRPC.TL_peerBlocked peer : res.blocked) {
+                for (TLGen_PeerBlocked peer : res.blocked) {
                     long id = DialogObject.getPeerDialogId(peer.peer_id);
                     blocklist.add(id);
                 }
@@ -4416,7 +4411,7 @@ public class StoriesController {
     }
 
     public void updateBlockedUsers(HashSet<Long> ids, Runnable done) {
-        TLRPC.TL_contacts_setBlocked req = new TLRPC.TL_contacts_setBlocked();
+        TLMethod_contacts_setBlocked req = new TLMethod_contacts_setBlocked();
         req.my_stories_from = true;
         req.limit = blocklist.size();
         blocklistCount -= blocklist.size();
@@ -4425,8 +4420,8 @@ public class StoriesController {
         }
         blocklist.clear();
         for (long id : ids) {
-            TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(id);
-            if (inputPeer == null || inputPeer instanceof TLRPC.TL_inputPeerEmpty) {
+            TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(id);
+            if (inputPeer == null || inputPeer instanceof TLGen_InputPeer_inputPeerEmpty) {
                 continue;
             }
             blocklist.add(id);
@@ -4441,7 +4436,7 @@ public class StoriesController {
         }));
     }
 
-    public boolean isBlocked(TL_stories.StoryView storyView) {
+    public boolean isBlocked(TLGen_StoryView storyView) {
         if (storyView == null) {
             return false;
         }
@@ -4464,12 +4459,12 @@ public class StoriesController {
         return blocklist.contains(did);
     }
 
-    public void applyStoryViewsBlocked(TL_stories.StoryViewsList res) {
+    public void applyStoryViewsBlocked(TLGen_stories_StoryViewsList res) {
         if (res == null || res.views == null) {
             return;
         }
         for (int i = 0; i < res.views.size(); ++i) {
-            TL_stories.StoryView view = res.views.get(i);
+            TLGen_StoryView view = res.views.get(i);
             if (blockedOverride.containsKey(view.user_id)) {
                 blockedOverride.put(view.user_id, view.blocked_my_stories_from);
             }
@@ -4481,8 +4476,8 @@ public class StoriesController {
     }
 
     public void updateBlockUser(long did, boolean block, boolean request) {
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(did);
-        if (inputPeer == null || inputPeer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(did);
+        if (inputPeer == null || inputPeer instanceof TLGen_InputPeer_inputPeerEmpty) {
             return;
         }
 
@@ -4498,14 +4493,14 @@ public class StoriesController {
         }
 
         if (request) {
-            TLObject req;
+            TLMethod<?> req;
             if (block) {
-                TLRPC.TL_contacts_block blockReq = new TLRPC.TL_contacts_block();
+                TLMethod_contacts_block blockReq = new TLMethod_contacts_block();
                 blockReq.my_stories_from = true;
                 blockReq.id = inputPeer;
                 req = blockReq;
             } else {
-                TLRPC.TL_contacts_unblock unblockReq = new TLRPC.TL_contacts_unblock();
+                TLMethod_contacts_unblock unblockReq = new TLMethod_contacts_unblock();
                 unblockReq.my_stories_from = true;
                 unblockReq.id = inputPeer;
                 req = unblockReq;
@@ -4532,15 +4527,15 @@ public class StoriesController {
             return storyLimitCached;
         }
 
-        TL_stories.TL_stories_canSendStory tl_stories_canSendStory = new TL_stories.TL_stories_canSendStory();
+        TLMethod_stories_canSendStory tl_stories_canSendStory = new TLMethod_stories_canSendStory();
         tl_stories_canSendStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         ConnectionsManager.getInstance(currentAccount).sendRequest(tl_stories_canSendStory, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             storyLimitFetched = true;
-            if (res instanceof TLRPC.TL_boolTrue) {
+            if (TLGen_Bool.boolTrue.is(res)) {
                 storyLimitCached = null;
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesLimitUpdate);
-            } else if (res instanceof TL_stories.canSendStoryCount) {
-                final TL_stories.canSendStoryCount r = (TL_stories.canSendStoryCount) res;
+            } else if (res instanceof TLGen_stories_CanSendStoryCount) {
+                final TLGen_stories_CanSendStoryCount r = (TLGen_stories_CanSendStoryCount) res;
                 storyLimitCached = new StoryLimit(StoryLimit.LIMIT_COUNT, r.count_remains, -1);
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesLimitUpdate);
             } else {
@@ -4551,7 +4546,7 @@ public class StoriesController {
     }
 
     public void canSendStoryFor(long dialogId, Utilities.Callback<Boolean> consumer, boolean showLimitsBottomSheet, Theme.ResourcesProvider resourcesProvider) {
-        final TL_stories.TL_stories_canSendStory tl_stories_canSendStory = new TL_stories.TL_stories_canSendStory();
+        final TLMethod_stories_canSendStory tl_stories_canSendStory = new TLMethod_stories_canSendStory();
         tl_stories_canSendStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(tl_stories_canSendStory, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (err != null) {
@@ -4572,7 +4567,7 @@ public class StoriesController {
                                 Runnable runnable = null;
                                 if (canPostStories(dialogId)) {
                                     runnable = () -> {
-                                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                                         BaseFragment fragment = StatisticActivity.create(chat);
                                         BaseFragment lastFragment1 = LaunchActivity.getLastFragment();
                                         if (lastFragment1 != null) {
@@ -4718,8 +4713,8 @@ public class StoriesController {
         }
     }
 
-    public final ArrayList<TLRPC.InputPeer> sendAs = new ArrayList<>();
-    { sendAs.add(new TLRPC.TL_inputPeerSelf()); }
+    public final ArrayList<TLGen_InputPeer> sendAs = new ArrayList<>();
+    { sendAs.add(new TLGen_InputPeer_inputPeerSelf()); }
     private boolean loadingSendAs = false;
     private boolean loadedSendAs = false;
 
@@ -4728,14 +4723,14 @@ public class StoriesController {
             return;
         }
         loadingSendAs = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_stories.TL_stories_getChatsToSend(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_stories_getChatsToSend(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             sendAs.clear();
-            sendAs.add(new TLRPC.TL_inputPeerSelf());
-            if (res instanceof TLRPC.TL_messages_chats) {
-                ArrayList<TLRPC.Chat> chats = ((TLRPC.TL_messages_chats) res).chats;
+            sendAs.add(new TLGen_InputPeer_inputPeerSelf());
+            if (res instanceof TLGen_messages_Chats_chats) {
+                ArrayList<TLGen_Chat> chats = ((TLGen_messages_Chats_chats) res).chats;
                 MessagesController.getInstance(currentAccount).putChats(chats, false);
-                for (TLRPC.Chat chat : chats) {
-                    TLRPC.InputPeer peer = MessagesController.getInputPeer(chat);
+                for (TLGen_Chat chat : chats) {
+                    TLGen_InputPeer peer = MessagesController.getInputPeer(chat);
                     sendAs.add(peer);
                 }
             }
@@ -4764,7 +4759,7 @@ public class StoriesController {
 
     public boolean canEditStories(long dialogId) {
         if (dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (chat == null) {
                 return false;
             }
@@ -4777,14 +4772,14 @@ public class StoriesController {
         return UserConfig.getInstance(currentAccount).getClientUserId() == dialogId || canEditStories(dialogId);
     }
 
-    public boolean canPostStories(TLRPC.Chat chat) {
+    public boolean canPostStories(TLGen_Chat chat) {
         if (chat == null || !ChatObject.isBoostSupported(chat)) {
             return false;
         }
         return chat.creator || chat.admin_rights != null && chat.admin_rights.post_stories;
     }
 
-    public boolean canEditStories(TLRPC.Chat chat) {
+    public boolean canEditStories(TLGen_Chat chat) {
         if (chat == null || !ChatObject.isBoostSupported(chat)) {
             return false;
         }
@@ -4793,13 +4788,13 @@ public class StoriesController {
 
     public boolean canPostStories(long dialogId) {
         if (dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (chat == null || !ChatObject.isBoostSupported(chat)) {
                 return false;
             }
             return chat.creator || chat.admin_rights != null && chat.admin_rights.post_stories;
         } else if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (user != null && user.bot && user.bot_can_edit) {
                 return true;
             }
@@ -4815,13 +4810,13 @@ public class StoriesController {
             return false;
         }
         if (storyItem.dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(storyItem.dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(storyItem.dialogId);
             if (user != null && user.bot && user.bot_can_edit) {
                 return true;
             }
         }
         if (storyItem.dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-storyItem.dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-storyItem.dialogId);
             if (chat == null) {
                 return false;
             }
@@ -4846,13 +4841,13 @@ public class StoriesController {
             return false;
         }
         if (storyItem.dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(storyItem.dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(storyItem.dialogId);
             if (user != null && user.bot && user.bot_can_edit) {
                 return true;
             }
         }
         if (storyItem.dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-storyItem.dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-storyItem.dialogId);
             if (chat == null) {
                 return false;
             }
@@ -4922,8 +4917,8 @@ public class StoriesController {
 
         private StoryAlbum() {}
 
-        public TL_stories.TL_storyAlbum toTl() {
-            TL_stories.TL_storyAlbum a = new TL_stories.TL_storyAlbum();
+        public TLGen_StoryAlbum toTl() {
+            TLGen_StoryAlbum a = new TLGen_StoryAlbum();
             a.album_id = album_id;
             a.title = title;
             a.icon_photo = icon_photo;
@@ -4932,7 +4927,7 @@ public class StoriesController {
             return a;
         }
 
-        public static StoryAlbum from(TL_stories.TL_storyAlbum album) {
+        public static StoryAlbum from(TLGen_StoryAlbum album) {
             StoryAlbum a = new StoryAlbum();
             a.album_id = album.album_id;
             a.title = album.title;
@@ -4997,14 +4992,14 @@ public class StoriesController {
                 return;
             }
 
-            TL_stories.TL_getAlbums req = new TL_stories.TL_getAlbums();
+            TLMethod_stories_getAlbums req = new TLMethod_stories_getAlbums();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             // req.hash = getHash(collections.isEmpty() ? lastCollections : collections);
             currentRequestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_stories.TL_albums) {
-                    final TL_stories.TL_albums r = (TL_stories.TL_albums) res;
+                if (res instanceof TLGen_stories_Albums_albums) {
+                    final TLGen_stories_Albums_albums r = (TLGen_stories_Albums_albums) res;
                     ArrayList<StoryAlbum> albums = new ArrayList<>(r.albums.size());
-                    for (TL_stories.TL_storyAlbum album: r.albums) {
+                    for (TLGen_StoryAlbum album: r.albums) {
                         albums.add(StoryAlbum.from(album));
                     }
 
@@ -5026,7 +5021,7 @@ public class StoriesController {
                     loading = false;
 
                     updateAlbumsListCache(true);
-                } else if (res instanceof TL_stories.TL_albumsNotModified) {
+                } else if (res instanceof TLGen_stories_Albums_albumsNotModified) {
                     collections.clear();
                     collections.addAll(lastCollections);
 
@@ -5076,13 +5071,13 @@ public class StoriesController {
             list.endReached = true;
             gifts.put(-1, list);*/
 
-            final TL_stories.TL_createAlbum req = new TL_stories.TL_createAlbum();
+            final TLMethod_stories_createAlbum req = new TLMethod_stories_createAlbum();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.title = title;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 creating = false;
-                if (res instanceof TL_stories.TL_storyAlbum) {
-                    final StoryAlbum loaded = StoryAlbum.from((TL_stories.TL_storyAlbum) res);
+                if (res instanceof TLGen_StoryAlbum) {
+                    final StoryAlbum loaded = StoryAlbum.from((TLGen_StoryAlbum) res);
                     //collections.remove(tempCollection);
                     collections.add(loaded);
 
@@ -5129,7 +5124,7 @@ public class StoriesController {
             if (index == -1) return;
 
             final StoryAlbum collection = collections.remove(index);
-            final TL_stories.TL_deleteAlbum req = new TL_stories.TL_deleteAlbum();
+            final TLMethod_stories_deleteAlbum req = new TLMethod_stories_deleteAlbum();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.album_id = collection.album_id;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
@@ -5144,7 +5139,7 @@ public class StoriesController {
             final StoryAlbum collection = collections.get(index);
             collection.title = newName;
 
-            final TL_stories.TL_updateAlbum req = new TL_stories.TL_updateAlbum();
+            final TLMethod_stories_updateAlbum req = new TLMethod_stories_updateAlbum();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.album_id = id;
             req.title = newName;
@@ -5154,7 +5149,7 @@ public class StoriesController {
         }
 
         public void addStories(int album_id, ArrayList<TL_stories.StoryItem> storyItems) {
-            final TL_stories.TL_updateAlbum req = new TL_stories.TL_updateAlbum();
+            final TLMethod_stories_updateAlbum req = new TLMethod_stories_updateAlbum();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.album_id = album_id;
             req.add_stories = new ArrayList<>(storyItems.size());
@@ -5187,7 +5182,7 @@ public class StoriesController {
         }
 
         public void removeStories(int album_id, ArrayList<TL_stories.StoryItem> storyItems) {
-            final TL_stories.TL_updateAlbum req = new TL_stories.TL_updateAlbum();
+            final TLMethod_stories_updateAlbum req = new TLMethod_stories_updateAlbum();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.album_id = album_id;
             req.delete_stories = new ArrayList<>(storyItems.size());
@@ -5243,7 +5238,7 @@ public class StoriesController {
         }
 
         public void sendOrder() {
-            final TL_stories.TL_reorderAlbums req = new TL_stories.TL_reorderAlbums();
+            final TLMethod_stories_reorderAlbums req = new TLMethod_stories_reorderAlbums();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.order = new ArrayList<>();
             for (final StoryAlbum collection : collections) {
@@ -5274,13 +5269,13 @@ public class StoriesController {
         if (unsupportedStoriesChecked.contains(key)) return;
 
         requestingUnsupportedStories.add(key);
-        final TL_stories.TL_stories_getStoriesByID req = new TL_stories.TL_stories_getStoriesByID();
+        final TLMethod_stories_getStoriesByID req = new TLMethod_stories_getStoriesByID();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.id.add(storyId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             TL_stories.StoryItem storyItem = null;
             if (res != null) {
-                final TL_stories.TL_stories_stories response = (TL_stories.TL_stories_stories) res;
+                final TLGen_stories_Stories response = (TLGen_stories_Stories) res;
                 MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                 MessagesController.getInstance(currentAccount).putChats(response.chats, false);
 
@@ -5295,7 +5290,7 @@ public class StoriesController {
             if (storyItem != null) {
                 storyItem.dialogId = dialogId;
 
-                final TL_stories.TL_updateStory update = new TL_stories.TL_updateStory();
+                final TLGen_Update_updateStory update = new TLGen_Update_updateStory();
                 update.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                 update.story = storyItem;
                 processUpdate(update);

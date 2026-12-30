@@ -70,7 +70,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
@@ -488,8 +488,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }
             cacheModel.sortBySize();
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                ArrayList<TLRPC.User> users = new ArrayList<>();
-                ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
+                ArrayList<TLGen_Chat> chats = new ArrayList<>();
                 if (!unknownUsers.isEmpty()) {
                     try {
                         getMessagesStorage().getUsersInternal(unknownUsers, users);

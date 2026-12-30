@@ -63,6 +63,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -982,7 +983,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
         }
 
         // preload emojis
-        List<TLRPC.TL_availableReaction> defaultReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+        List<TLGen_AvailableReaction> defaultReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
         for (int i = 0; i < Math.min(defaultReactions.size(), 9); ++i) {
             Emoji.getEmojiDrawable(defaultReactions.get(i).reaction);
         }
@@ -1290,7 +1291,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.fileUploaded) {
             final String location = (String) args[0];
-            final TLRPC.InputFile file = (TLRPC.InputFile) args[1];
+            final TLGen_InputFile file = (TLGen_InputFile) args[1];
             if (stickerUploader != null && location.equalsIgnoreCase(stickerUploader.finalPath)) {
                 stickerUploader.file = file;
                 uploadMedia();
@@ -1341,7 +1342,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
         }
     }
 
-    public void uploadStickerFile(String path, VideoEditedInfo videoEditedInfo, String emoji, CharSequence stickerPackName, boolean addToFavorite, long dialogId, TLRPC.StickerSet stickerSet, TLRPC.Document replacedSticker, TLRPC.Document uploadedSticker, String thumbPath, Utilities.Callback<Boolean> whenDone, Utilities.Callback2<String, TLRPC.InputDocument> customStickerHandler) {
+    public void uploadStickerFile(String path, VideoEditedInfo videoEditedInfo, String emoji, CharSequence stickerPackName, boolean addToFavorite, long dialogId, TLRPC.StickerSet stickerSet, TLRPC.Document replacedSticker, TLRPC.Document uploadedSticker, String thumbPath, Utilities.Callback<Boolean> whenDone, Utilities.Callback2<String, TLGen_InputDocument> customStickerHandler) {
         AndroidUtilities.runOnUIThread(() -> {
             final boolean newStickerUploader = !(whenDone != null && stickerUploader != null && stickerUploader.uploaded);
             if (newStickerUploader) {
@@ -1423,8 +1424,8 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
         final StickerUploader stickerUploader = this.stickerUploader;
         if (stickerUploader == null)
             return;
-        TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
-        req.peer = new TLRPC.TL_inputPeerSelf();
+        TLMethod_messages_uploadMedia req = new TLMethod_messages_uploadMedia();
+        req.peer = new TLGen_InputPeer_inputPeerSelf();
         req.media = new TLRPC.TL_inputMediaUploadedDocument();
         req.media.file = stickerUploader.file;
         if (stickerUploader.videoEditedInfo != null) {
@@ -1434,7 +1435,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
         }
         TLRPC.TL_documentAttributeSticker attr = new TLRPC.TL_documentAttributeSticker();
         attr.alt = stickerUploader.emoji;
-        attr.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+        attr.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
         req.media.attributes.add(attr);
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_messageMediaDocument) {
@@ -1472,7 +1473,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
             return;
         }
         if (stickerUploader.replacedSticker != null) {
-            TLRPC.TL_stickers_replaceSticker req = new TLRPC.TL_stickers_replaceSticker();
+            TLMethod_stickers_replaceSticker req = new TLMethod_stickers_replaceSticker();
             req.sticker = MediaDataController.getInputStickerSetItem(stickerUploader.replacedSticker, stickerUploader.emoji).document;
             req.new_sticker = stickerUploader.tlInputStickerSetItem;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1501,8 +1502,8 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
                 }
             }));
         } else if (stickerUploader.stickerPackName != null) {
-            TLRPC.TL_stickers_createStickerSet req = new TLRPC.TL_stickers_createStickerSet();
-            req.user_id = new TLRPC.TL_inputUserSelf();
+            TLMethod_stickers_createStickerSet req = new TLMethod_stickers_createStickerSet();
+            req.user_id = new TLGen_InputUser_inputUserSelf();
             req.title = stickerUploader.stickerPackName.toString();
             req.short_name = "";
             req.stickers.add(stickerUploader.tlInputStickerSetItem);
@@ -1558,7 +1559,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
                 stickerUploader.whenDone = null;
             }
         } else if (stickerUploader.stickerSet != null) {
-            TLRPC.TL_stickers_addStickerToSet req = new TLRPC.TL_stickers_addStickerToSet();
+            TLMethod_stickers_addStickerToSet req = new TLMethod_stickers_addStickerToSet();
             req.stickerset = MediaDataController.getInputStickerSet(stickerUploader.stickerSet);
             req.sticker = stickerUploader.tlInputStickerSetItem;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1596,14 +1597,14 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
         public CharSequence stickerPackName;
         public TLRPC.TL_inputStickerSetItem tlInputStickerSetItem;
         public TLRPC.TL_messageMediaDocument mediaDocument;
-        public TLRPC.InputFile file;
+        public TLGen_InputFile file;
         public boolean addToFavorite;
         public long sendToDialogId;
         public TLRPC.StickerSet stickerSet;
         public TLRPC.Document replacedSticker;
         public TLRPC.Document uploadedSticker;
         public String thumbPath;
-        public Utilities.Callback2<String, TLRPC.InputDocument> customHandler;
+        public Utilities.Callback2<String, TLGen_InputDocument> customHandler;
         public Utilities.Callback<Boolean> whenDone;
         public boolean uploaded;
 

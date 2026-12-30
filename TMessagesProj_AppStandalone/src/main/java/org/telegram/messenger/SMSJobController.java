@@ -23,8 +23,7 @@ import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TL_smsjobs;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.SMSSubscribeSheet;
@@ -69,12 +68,12 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
     private int lastErrorId, seenErrorId;
     public int currentState;
 
-    public TL_smsjobs.TL_smsjobs_status currentStatus;
+    public TLGen_smsjobs_Status currentStatus;
     private boolean loadingStatus, loadedStatus;
     public boolean atStatisticsPage;
 
     private boolean loadingIsEligible, loadedIsEligible;
-    public TL_smsjobs.TL_smsjobs_eligibleToJoin isEligible;
+    public TLGen_smsjobs_EligibilityToJoin isEligible;
 
     public SIM selectedSimCard;
 
@@ -112,14 +111,14 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
         return currentState != STATE_NONE && (isEligible != null || currentStatus != null);
     }
 
-    public void checkIsEligible(boolean force, Utilities.Callback<TL_smsjobs.TL_smsjobs_eligibleToJoin> whenDone) {
+    public void checkIsEligible(boolean force, Utilities.Callback<TLGen_smsjobs_EligibilityToJoin> whenDone) {
         if (loadedIsEligible && !force || loadingIsEligible && whenDone == null) return;
         loadingIsEligible = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_isEligibleToJoin(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_isEligibleToJoin(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loadingIsEligible = false;
             loadedIsEligible = true;
-            if (res instanceof TL_smsjobs.TL_smsjobs_eligibleToJoin) {
-                isEligible = (TL_smsjobs.TL_smsjobs_eligibleToJoin) res;
+            if (res instanceof TLGen_smsjobs_EligibilityToJoin) {
+                isEligible = (TLGen_smsjobs_EligibilityToJoin) res;
             } else if (err != null && "NOT_ELIGIBLE".equals(err.text)) {
                 isEligible = null;
             } else if (err != null && "ALREADY_JOINED".equals(err.text)) {
@@ -139,15 +138,15 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
         if (loadingStatus || loadedStatus && !force)
             return;
         loadingStatus = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_getStatus(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            TL_smsjobs.TL_smsjobs_status lastStatus = currentStatus;
-            TL_smsjobs.TL_smsjobs_eligibleToJoin lastIsEligible = isEligible;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_getStatus(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            TLGen_smsjobs_Status lastStatus = currentStatus;
+            TLGen_smsjobs_EligibilityToJoin lastIsEligible = isEligible;
             int lastState = currentState, state = currentState;
             loadingStatus = false;
             loadedStatus = true;
-            if (res instanceof TL_smsjobs.TL_smsjobs_status) {
+            if (res instanceof TLGen_smsjobs_Status) {
                 state = STATE_JOINED;
-                currentStatus = (TL_smsjobs.TL_smsjobs_status) res;
+                currentStatus = (TLGen_smsjobs_Status) res;
                 saveCacheStatus();
             } else if (err != null && "NOT_JOINED".equals(err.text)) {
                 if (state == STATE_JOINED) {
@@ -212,10 +211,10 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
             MessagesController.getMainSettings(currentAccount).edit().putInt("smsjobs_sim", selectedSimCard.id).apply();
         }
         if (currentState == STATE_NO_SIM && selectedSimCard != null) {
-            ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (err != null) {
                     BulletinFactory.showError(err);
-                } else if (res instanceof TLRPC.TL_boolFalse) {
+                } else if (TLGen_Bool.boolFalse.is(res)) {
                     BulletinFactory.global().createErrorBulletin(LocaleController.getString(org.telegram.messenger.R.string.UnknownError)).show();
                 } else {
                     setState(SMSJobController.STATE_JOINED);
@@ -258,8 +257,8 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
             try {
                 SerializedData serializedData = new SerializedData(Utilities.hexToBytes(string));
                 int constructor = serializedData.readInt32(true);
-                if (constructor == TL_smsjobs.TL_smsjobs_status.constructor) {
-                    currentStatus = new TL_smsjobs.TL_smsjobs_status();
+                if (constructor == TLGen_smsjobs_Status.constructor) {
+                    currentStatus = new TLGen_smsjobs_Status();
                     currentStatus.readParams(serializedData, true);
                 }
             } catch (Exception e) {
@@ -306,11 +305,11 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
         if (completedJobs.contains(job_id) || loadingJobs.contains(job_id)) return;
         loadingJobs.add(job_id);
         FileLog.d("[smsjob] received update on sms job " + job_id + ", fetching");
-        TL_smsjobs.TL_smsjobs_getSmsJob req = new TL_smsjobs.TL_smsjobs_getSmsJob();
+        TLMethod_smsjobs_getSmsJob req = new TLMethod_smsjobs_getSmsJob();
         req.job_id = job_id;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TL_smsjobs.TL_smsJob) {
-                runJob((TL_smsjobs.TL_smsJob) res);
+            if (res instanceof TLGen_SmsJob) {
+                runJob((TLGen_SmsJob) res);
             } else {
                 FileLog.e("[smsjob] failed to fetch sms job by id " + job_id);
                 loadingJobs.remove(job_id);
@@ -318,7 +317,7 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
         }));
     }
 
-    private void runJob(TL_smsjobs.TL_smsJob job) {
+    private void runJob(TLGen_SmsJob job) {
         checkSelectedSIMCard();
         final String phone_number = !job.phone_number.startsWith("+") ? "+" + job.phone_number : job.phone_number;
         FileLog.d("[smsjob] running sms job " + job.job_id + (BuildVars.DEBUG_PRIVATE_VERSION ? ": " + job.text + " to " + phone_number : "") + ", selected sim: " + (selectedSimCard == null ? "null" : "{id=" + selectedSimCard.id + ", icc=" + selectedSimCard.iccId + ", name=" + selectedSimCard.name + ", slot=" + selectedSimCard.slot + "}"));
@@ -335,18 +334,17 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
 
     private void finishJob(String job_id, String phone_number, String error) {
         FileLog.d("[smsjob] finished sms job " + job_id + ", error=" + error);
-        TL_smsjobs.TL_smsjobs_finishJob req = new TL_smsjobs.TL_smsjobs_finishJob();
+        TLMethod_smsjobs_finishJob req = new TLMethod_smsjobs_finishJob();
         req.job_id = job_id;
         if (error != null) {
-            req.flags |= 1;
             req.error = error;
         }
         completedJobs.add(job_id);
         loadingJobs.remove(job_id);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.TL_boolTrue) {
+            if (TLGen_Bool.boolTrue.is(res)) {
                 FileLog.d("[smsjob] finished sms job " + job_id + ", received true");
-            } else if (res instanceof TLRPC.TL_boolFalse) {
+            } else if (TLGen_Bool.boolFalse.is(res)) {
                 FileLog.d("[smsjob] finished sms job " + job_id + ", received false");
             } else if (err != null) {
                 FileLog.d("[smsjob] finished sms job " + job_id + ", received error " + err.code + " " + err.text);
@@ -802,10 +800,10 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
         currentStatus = null;
         setState(STATE_NONE);
         clearJournal();
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_leave(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_leave(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (err != null) {
                 BulletinFactory.showError(err);
-            } else if (res instanceof TLRPC.TL_boolFalse) {
+            } else if (TLGen_Bool.boolFalse.is(res)) {
                 BulletinFactory.global().createErrorBulletin(LocaleController.getString(org.telegram.messenger.R.string.UnknownError)).show();
             } else {
                 SMSJobController.getInstance(currentAccount).loadStatus(true);
@@ -822,7 +820,7 @@ public class SMSJobController implements NotificationCenter.NotificationCenterDe
             ConnectionsManager.getInstance(currentAccount).cancelRequest(updateSettingsReqId, true);
         }
         if (currentStatus.allow_international == value) return;
-        TL_smsjobs.TL_smsjobs_updateSettings req = new TL_smsjobs.TL_smsjobs_updateSettings();
+        TLMethod_smsjobs_updateSettings req = new TLMethod_smsjobs_updateSettings();
         req.allow_international = value;
         final int[] reqId = new int[1];
         updateSettingsReqId = reqId[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {

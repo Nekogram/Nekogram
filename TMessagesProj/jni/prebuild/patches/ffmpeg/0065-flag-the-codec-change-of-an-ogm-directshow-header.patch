@@ -1,0 +1,21 @@
+Subject: Flag the codec change of an OGM DirectShow header
+
+Not upstream as of master b7fe65b00b. ogm_dshow_header() sets the codec
+of a stream as ogm_header() does, but did not set need_context_update,
+so the codec context kept the old codec when no packet of the stream
+followed. With the H.264 tag in such a header a file of 956 bytes failed
+the assertion in has_decode_delay_been_guessed() and aborted, also with
+the previous patch.
+
+diff --git a/libavformat/oggparseogm.c b/libavformat/oggparseogm.c
+index 1e79474..1e1ed9b 100644
+--- a/libavformat/oggparseogm.c
++++ b/libavformat/oggparseogm.c
+@@ -164,6 +164,7 @@ ogm_dshow_header(AVFormatContext *s, int idx)
+         st->codecpar->sample_rate = AV_RL32(p + 128);
+         st->codecpar->bit_rate = AV_RL32(p + 132) * 8;
+     }
++    ffstream(st)->need_context_update = 1;
+ 
+     return 1;
+ }

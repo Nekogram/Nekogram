@@ -22,7 +22,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -189,21 +190,14 @@ class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
             c.drawRoundRect(tmpRectF, r, r, blurPaint);
             blurPaint.setAlpha(cachedAlpha);
         } else {
-            cell.applyServiceShaderMatrix(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y, 0, 0);
-            final Paint bgPaint = cell.getThemedPaint(Theme.key_paint_chatActionBackground);
+            cell.setServicePosition(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y, 0, 0);
+            final Paint bgPaint = cell.getServicePaint(ServiceType.ACTION, 1f);
             cachedAlpha = bgPaint.getAlpha();
 
 
             bgPaint.setAlpha((int) ((hasGradientService ? cachedAlpha : (255 * 0.9f)) * textAlpha));
             c.drawRoundRect(tmpRectF, r, r, bgPaint);
             bgPaint.setAlpha(cachedAlpha);
-        }
-
-        if (hasGradientService || blurPaint != null) {
-            cachedAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (cachedAlpha * textAlpha));
-            c.drawRoundRect(tmpRectF, r, r, Theme.chat_actionBackgroundGradientDarkenPaint);
-            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(cachedAlpha);
         }
 
         c.save();
@@ -293,7 +287,7 @@ class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
         avatarDrawable.setScaleSize(1f);
 
         if (DialogObject.isUserDialog(uid)) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(uid);
             avatarDrawable.setInfo(currentAccount, user);
             if (UserObject.isUserSelf(user)) {
                 displayName = LocaleController.getString(R.string.SavedMessages);
@@ -310,7 +304,7 @@ class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
                 imageReceiver.setForUserOrChat(user, avatarDrawable);
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
             if (chat != null) {
                 displayName = chat.title;
             } else {

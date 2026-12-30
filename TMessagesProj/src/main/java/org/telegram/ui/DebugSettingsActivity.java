@@ -21,6 +21,8 @@ import android.widget.Toast;
 
 import androidx.collection.LongSparseArray;
 
+import org.telegram.messenger.simbinding.SimBindActivity;
+import org.telegram.messenger.simbinding.SimBindController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AuthTokensHelper;
@@ -38,6 +40,7 @@ import org.telegram.messenger.voip.CallAudioDevice;
 import org.telegram.messenger.voip.GroupCallEngine;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -100,14 +103,16 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_CLEAR_WIDGET_HEIGHTS = 43;
     private static final int ID_WIDGET_STATIC_LAYERS = 44;
     private static final int ID_FORGET_HINTS = 45;
-    private static final int ID_COMPACT_MODE = 46;
     private static final int ID_CALL_AUDIO_DEVICE = 47;
     private static final int ID_GROUP_CALL_ENGINE = 48;
     private static final int ID_SHOW_MIGRATION_HINT = 49;
-    private static final int ID_PROFILE_NEW_DESIGN = 50;
     private static final int ID_ROUND_VIDEO_SETTINGS = 51;
     private static final int ID_AUDIO_RECORDER_SETTINGS = 52;
     private static final int ID_HEADER_SETTINGS = 53;
+    private static final int ID_SIM_BIND_VERIFY = 55;
+    private static final int ID_SIM_BIND_NEGATIVE = 56;
+    private static final int ID_SIM_BIND_POSITIVE = 57;
+    private static final int ID_SIM_BIND_CHANGED = 58;
 
     @Override
     public boolean onFragmentCreate() {
@@ -208,13 +213,11 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asCheck(ID_PHOTOVIEWER_BLUR, "Blur in photoviewer").setChecked(SharedConfig.photoViewerBlur));
         }
         items.add(UItem.asCheck(ID_FORCE_FORUM_TABS, "Force Forum Tabs").setChecked(SharedConfig.forceForumTabs));
-        items.add(UItem.asCheck(ID_PROFILE_NEW_DESIGN, "New profile design").setChecked(SharedConfig.profileNewDesign));
         items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_VIEW_METRICS, "Debug view metrics").setChecked(SharedConfig.debugViewMetrics));
             items.add(UItem.asCheck(ID_WIDGET_STATIC_LAYERS, "Widget static layers").setChecked(SharedConfig.widgetStaticLayers));
         }
-        items.add(UItem.asCheck(ID_COMPACT_MODE, getString(R.string.CompactMode)).setChecked(SharedConfig.compactMode));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Camera and media"));
@@ -225,6 +228,15 @@ public class DebugSettingsActivity extends UniversalFragment {
         }
         items.add(UItem.asCheck(ID_VIDEO_QUALITIES, "Video qualities debug").setChecked(SharedConfig.debugVideoQualities));
         items.add(UItem.asShadow(null));
+
+        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asHeader("SIM binding"));
+            items.add(UItem.asButton(ID_SIM_BIND_VERIFY, "Verify SIM by SMS code"));
+            items.add(UItem.asButton(ID_SIM_BIND_POSITIVE, "Send Matched SIM report"));
+            items.add(UItem.asButton(ID_SIM_BIND_NEGATIVE, "Send SIM missing report"));
+            items.add(UItem.asButton(ID_SIM_BIND_CHANGED, "Send number mismatch report"));
+            items.add(UItem.asShadow(null));
+        }
 
         items.add(UItem.asHeader("Calls"));
         items.add(UItem.asButton(ID_CALL_SETTINGS, getString(R.string.DebugMenuCallSettings)));
@@ -284,10 +296,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_CLEAR_MEDIA_CACHE:
                 clearSentMediaCache();
-                break;
-            case ID_COMPACT_MODE:
-                SharedConfig.toggleCompactMode();
-                Theme.applyChatTheme(false, false);
                 break;
             case ID_FORGET_HINTS:
                 forgetAllHints();
@@ -384,13 +392,13 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_REMOVE_PREMIUM_SUGGESTIONS: {
                 getMessagesController().loadAppConfig();
-                TLRPC.TL_help_dismissSuggestion req = new TLRPC.TL_help_dismissSuggestion();
+                TLMethod_help_dismissSuggestion req = new TLMethod_help_dismissSuggestion();
                 req.suggestion = "VALIDATE_PHONE_NUMBER";
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
                 getConnectionsManager().sendRequest(req, (response, error) -> {
-                    TLRPC.TL_help_dismissSuggestion req2 = new TLRPC.TL_help_dismissSuggestion();
+                    TLMethod_help_dismissSuggestion req2 = new TLMethod_help_dismissSuggestion();
                     req2.suggestion = "VALIDATE_PASSWORD";
-                    req2.peer = new TLRPC.TL_inputPeerEmpty();
+                    req2.peer = new TLGen_InputPeer_inputPeerEmpty();
                     getConnectionsManager().sendRequest(req2, (res2, err2) -> {
                         getMessagesController().loadAppConfig();
                     });
@@ -456,9 +464,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_FORCE_FORUM_TABS:
                 SharedConfig.toggleForceForumTabs();
                 break;
-            case ID_PROFILE_NEW_DESIGN:
-                SharedConfig.toggleProfileNewDesign();
-                break;
             case ID_MEMORY_DUMP:
                 FileLog.getInstance().dumpMemory(true);
                 break;
@@ -493,6 +498,28 @@ public class DebugSettingsActivity extends UniversalFragment {
                 // Frames drawn from now on follow it; one already in a layer keeps it until the next frame.
                 SharedConfig.toggleWidgetStaticLayers();
                 break;
+            case ID_SIM_BIND_VERIFY:
+                SimBindActivity.startBind(this, () -> {});
+                break;
+            case ID_SIM_BIND_POSITIVE:
+            case ID_SIM_BIND_NEGATIVE:
+            case ID_SIM_BIND_CHANGED: {
+                final int kind = item.id == ID_SIM_BIND_POSITIVE ? SimBindController.DEBUG_REPORT_MATCHED : item.id == ID_SIM_BIND_CHANGED ? SimBindController.DEBUG_REPORT_MISMATCH : SimBindController.DEBUG_REPORT_MISSING;
+                final String name = kind == SimBindController.DEBUG_REPORT_MATCHED ? "Matched" : kind == SimBindController.DEBUG_REPORT_MISMATCH ? "Number mismatch" : "SIM missing";
+                final SimBindController controller = SimBindController.getInstance(currentAccount);
+                if (!controller.isPrimary()) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, "This session is not the SIM binding primary: nothing is reported").show();
+                    break;
+                }
+                controller.debugSendReport(kind, ok -> {
+                    // the report may freeze the account, which replaces the whole screen stack before the answer comes
+                    if (fragmentView == null || !fragmentView.isAttachedToWindow() || isRemovingFromStack()) {
+                        return;
+                    }
+                    BulletinFactory.of(this).createSimpleBulletin(ok ? R.raw.done : R.raw.error, name + (ok ? " SIM report sent" : " SIM report failed")).show();
+                });
+                break;
+            }
             default:
                 return;
         }
@@ -675,7 +702,7 @@ public class DebugSettingsActivity extends UniversalFragment {
 
         showDialog(new ShareAlert(getParentActivity(), null, info.toString(), false, null, false) {
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (!showToast) return;
                 AndroidUtilities.runOnUIThread(() -> {
                     BulletinFactory.createInviteSentBulletin(getParentActivity(), contentView, dids.size(), dids.size() == 1 ? dids.valueAt(0).id : 0, count, getThemedColor(Theme.key_undo_background), getThemedColor(Theme.key_undo_infoColor)).show();

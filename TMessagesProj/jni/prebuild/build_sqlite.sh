@@ -132,7 +132,7 @@ target_compile_options(sqlite PRIVATE
     -fdata-sections
     -fvisibility=hidden
     -fno-strict-aliasing
-    -Oz
+    -O2
 )
 CMAKE
 

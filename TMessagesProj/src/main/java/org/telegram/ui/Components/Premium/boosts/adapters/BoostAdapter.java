@@ -13,9 +13,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.ShadowSectionCell;
@@ -72,7 +70,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
     private ChatCell.ChatDeleteListener chatDeleteListener;
     private HeaderCell headerCell;
     private EnterPrizeCell.AfterTextChangedListener afterTextChangedListener;
-    private TLRPC.Chat currentChat;
+    private TLGen_Chat currentChat;
     private HashMap<Long, Integer> chatsParticipantsCount = new HashMap<>();
 
     public BoostAdapter(Theme.ResourcesProvider resourcesProvider) {
@@ -83,7 +81,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
         });
     }
 
-    public void setItems(TLRPC.Chat currentChat, List<Item> items, RecyclerListView recyclerListView, SlideChooseView.Callback sliderCallback, ChatCell.ChatDeleteListener chatDeleteListener, EnterPrizeCell.AfterTextChangedListener afterTextChangedListener) {
+    public void setItems(TLGen_Chat currentChat, List<Item> items, RecyclerListView recyclerListView, SlideChooseView.Callback sliderCallback, ChatCell.ChatDeleteListener chatDeleteListener, EnterPrizeCell.AfterTextChangedListener afterTextChangedListener) {
         this.items = items;
         this.currentChat = currentChat;
         this.recyclerListView = recyclerListView;
@@ -92,8 +90,8 @@ public class BoostAdapter extends AdapterWithDiffUtils {
         this.afterTextChangedListener = afterTextChangedListener;
     }
 
-    private int getParticipantsCount(TLRPC.Chat chat) {
-        TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+    private int getParticipantsCount(TLGen_Chat chat) {
+        TLGen_ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
         if (chatFull != null && chatFull.participants_count > 0) {
             return chatFull.participants_count;
         } else if (!chatsParticipantsCount.isEmpty()) {
@@ -302,12 +300,12 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             }
             case HOLDER_TYPE_BOOST_TYPE: {
                 BoostTypeCell cell = (BoostTypeCell) holder.itemView;
-                cell.setType(item.subType, item.intValue, (TLRPC.User) item.user, item.selectable);
+                cell.setType(item.subType, item.intValue, (TLGen_User) item.user, item.selectable);
                 break;
             }
             case HOLDER_TYPE_SINGLE_BOOST_TYPE: {
                 BoostTypeSingleCell cell = (BoostTypeSingleCell) holder.itemView;
-                cell.setGiveaway((TL_stories.PrepaidGiveaway) item.user);
+                cell.setGiveaway((TLGen_PrepaidGiveaway) item.user);
                 break;
             }
             case HOLDER_TYPE_SLIDER: {
@@ -336,12 +334,12 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             case HOLDER_TYPE_CHAT: {
                 ChatCell cell = (ChatCell) holder.itemView;
                 if (item.peer != null) {
-                    TLRPC.InputPeer peer = item.peer;
-                    if (peer instanceof TLRPC.TL_inputPeerChat) {
-                        TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.chat_id);
+                    TLGen_InputPeer peer = item.peer;
+                    if (peer instanceof TLGen_InputPeer_inputPeerChat) {
+                        TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.chat_id);
                         cell.setChat(chat, item.intValue, item.boolValue, getParticipantsCount(chat));
-                    } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
-                        TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.channel_id);
+                    } else if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+                        TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.channel_id);
                         cell.setChat(chat, item.intValue, item.boolValue, getParticipantsCount(chat));
                     }
                 } else {
@@ -352,7 +350,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             }
             case HOLDER_TYPE_PARTICIPANTS: {
                 ParticipantsTypeCell cell = (ParticipantsTypeCell) holder.itemView;
-                cell.setType(item.subType, item.selectable, item.boolValue, (List<TLRPC.TL_help_country>) item.user, currentChat);
+                cell.setType(item.subType, item.selectable, item.boolValue, (List<TLGen_help_Country>) item.user, currentChat);
                 break;
             }
             case HOLDER_TYPE_DATE_END: {
@@ -367,7 +365,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             }
             case HOLDER_TYPE_STAR_OPTION: {
                 StarGiveawayOptionCell cell = (StarGiveawayOptionCell) holder.itemView;
-                cell.setOption(item.object == null ? null : (TL_stars.TL_starsGiveawayOption) item.object, item.intValue, item.longValue, item.selectable, item.boolValue);
+                cell.setOption(item.object == null ? null : (TLGen_StarsGiveawayOption) item.object, item.intValue, item.longValue, item.selectable, item.boolValue);
                 break;
             }
             case HOLDER_TYPE_SIMPLE_DIVIDER: {
@@ -399,8 +397,8 @@ public class BoostAdapter extends AdapterWithDiffUtils {
 
     public static class Item extends AdapterWithDiffUtils.Item {
         public CharSequence text;
-        public TLRPC.InputPeer peer;
-        public TLRPC.Chat chat;
+        public TLGen_InputPeer peer;
+        public TLGen_Chat chat;
         public Object user;
         public boolean boolValue;
         public long longValue;
@@ -437,7 +435,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             return item;
         }
 
-        public static Item asChat(TLRPC.Chat chat, boolean removable, int count) {
+        public static Item asChat(TLGen_Chat chat, boolean removable, int count) {
             Item item = new Item(HOLDER_TYPE_CHAT, false);
             item.chat = chat;
             item.peer = null;
@@ -446,7 +444,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             return item;
         }
 
-        public static Item asPeer(TLRPC.InputPeer peer, boolean removable, int count) {
+        public static Item asPeer(TLGen_InputPeer peer, boolean removable, int count) {
             Item item = new Item(HOLDER_TYPE_CHAT, false);
             item.peer = peer;
             item.chat = null;
@@ -528,7 +526,7 @@ public class BoostAdapter extends AdapterWithDiffUtils {
             return item;
         }
 
-        public static Item asOption(TL_stars.TL_starsGiveawayOption option, int index, long starsPerUser, boolean selected, boolean needDivider) {
+        public static Item asOption(TLGen_StarsGiveawayOption option, int index, long starsPerUser, boolean selected, boolean needDivider) {
             Item item = new Item(HOLDER_TYPE_STAR_OPTION, selected);
             item.intValue = index;
             item.longValue = starsPerUser;

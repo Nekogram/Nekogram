@@ -36,8 +36,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.web.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.TL_smsjobs;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -54,7 +53,7 @@ import java.util.Locale;
 
 public class SMSSubscribeSheet {
 
-    public static BottomSheet show(Context context, TL_smsjobs.TL_smsjobs_eligibleToJoin isEligible, Runnable onHide, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet show(Context context, TLGen_smsjobs_EligibilityToJoin isEligible, Runnable onHide, Theme.ResourcesProvider resourcesProvider) {
         BottomSheet sheet = new BottomSheet(context, false, resourcesProvider);
         sheet.fixNavigationBar(Theme.getColor(Theme.key_dialogBackground, resourcesProvider));
 
@@ -100,7 +99,7 @@ public class SMSSubscribeSheet {
 
         final Runnable openTOS = () -> {
             if (isEligible == null) return;
-            Browser.openUrl(context, isEligible.terms_of_use);
+            Browser.openUrl(context, isEligible.terms_url);
         };
         FrameLayout acceptLayout = new FrameLayout(context);
         final CheckBoxSquare checkBox = new CheckBoxSquare(context, false);
@@ -152,11 +151,11 @@ public class SMSSubscribeSheet {
                     return;
                 }
                 button.setLoading(true);
-                ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (err != null) {
                         button.setLoading(false);
                         BulletinFactory.showError(err);
-                    } else if (res instanceof TLRPC.TL_boolFalse) {
+                    } else if (TLGen_Bool.boolFalse.is(res)) {
                         button.setLoading(false);
                         BulletinFactory.global().createErrorBulletin(LocaleController.getString(org.telegram.messenger.R.string.UnknownError)).show();
                     } else {
@@ -251,7 +250,7 @@ public class SMSSubscribeSheet {
         textView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         textView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
         final TextView finalTextView2 = textView;
-        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
         String countryCode = null;
         if (user != null) {
             countryCode = SMSJobController.getCountryFromPhoneNumber(context, user.phone);

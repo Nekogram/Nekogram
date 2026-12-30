@@ -1,10 +1,10 @@
 package org.telegram.ui.ActionBar.theme;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public interface ITheme {
     long getThemeId();
 
-    TLRPC.ThemeSettings getThemeSettings(int settingsIndex);
-    TLRPC.WallPaper getThemeWallPaper(int settingsIndex);
+    TLGen_ThemeSettings getThemeSettings(int settingsIndex);
+    TLGen_WallPaper getThemeWallPaper(int settingsIndex);
 }

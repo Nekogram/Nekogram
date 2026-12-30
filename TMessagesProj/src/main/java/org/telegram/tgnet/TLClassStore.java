@@ -11,6 +11,7 @@ package org.telegram.tgnet;
 import android.util.SparseArray;
 
 import org.telegram.messenger.FileLog;
+import org.telegram.tlgen.*;
 
 public class TLClassStore {
     private interface TLObjectFactory {
@@ -34,7 +35,7 @@ public class TLClassStore {
         classStore.put(TLRPC.TL_message_secret_layer72.constructor, TLRPC.TL_message_secret_layer72::new);
         classStore.put(TLRPC.TL_message_secret_old.constructor, TLRPC.TL_message_secret_old::new);
         classStore.put(TLRPC.TL_messageEncryptedAction.constructor, TLRPC.TL_messageEncryptedAction::new);
-        classStore.put(TLRPC.TL_null.constructor, TLRPC.TL_null::new);
+        classStore.put(TLGen_Null.constructor, TLGen_Null::new);
     }
 
     static TLClassStore store = null;

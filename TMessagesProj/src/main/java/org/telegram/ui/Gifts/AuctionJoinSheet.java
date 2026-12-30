@@ -46,6 +46,7 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -303,7 +304,7 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
         if (auction != null && auction.auctionStateActive != null && auction.auctionStateActive.rounds != null) {
             final int N = auction.auctionStateActive.rounds.size();
             for (int a = 0; a < N; a++) {
-                final TL_stars.StarGiftAuctionRound round = auction.auctionStateActive.rounds.get(a);
+                final TLGen_StarGiftAuctionRound round = auction.auctionStateActive.rounds.get(a);
                 final int nextRound = (a < N - 1) ?
                     (auction.auctionStateActive.rounds.get(a + 1).num - 1) :
                     (auction.auctionStateActive.total_rounds);
@@ -425,11 +426,11 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             ScaleStateListAnimator.apply(itemsVariants, 0.02f, 1.5f);
             linearLayout.addView(itemsVariants, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 14, 18));
 
-            BagRandomizer<TL_stars.starGiftAttributeModel> r = new BagRandomizer<>(TlUtils.findAllInstances(auction.previewAttributes, TL_stars.starGiftAttributeModel.class));
+            BagRandomizer<TLGen_StarGiftAttribute_starGiftAttributeModel> r = new BagRandomizer<>(TlUtils.findAllInstances(auction.previewAttributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class));
             final long variantsCount = starGift.upgrade_variants;
             SpannableStringBuilder ssb = new SpannableStringBuilder();
             for (int i = 0; i < 3; i++) {
-                TL_stars.starGiftAttributeModel m = r.next();
+                TLGen_StarGiftAttribute_starGiftAttributeModel m = r.next();
                 if (m == null) continue;
                 ssb.append('*');
                 ssb.setSpan(new AnimatedEmojiSpan(m.document, itemsVariants.getPaint().getFontMetricsInt()), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

@@ -25,6 +25,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -90,10 +91,10 @@ public class QrShareActivity extends BaseFragment {
         // the palette of the last time; a refreshed one is used from the next opening
         final QrBackdrops backdrops = QrBackdrops.get(currentAccount);
         Backdrops.apply(backdrops.getList());
-        final java.util.List<TLRPC.TL_shareThemeBackdropOption> shownPalette = backdrops.getList();
+        final java.util.List<TLGen_ShareThemeBackdropOption> shownPalette = backdrops.getList();
         // a changed palette (or the first one ever) is applied at once
         backdrops.load(() -> {
-            final java.util.List<TLRPC.TL_shareThemeBackdropOption> list = backdrops.getList();
+            final java.util.List<TLGen_ShareThemeBackdropOption> list = backdrops.getList();
             if (list == null || list == shownPalette || view == null || isFinished) return;
             view.replacePalette(list);
             if (server != null) server.onPaletteChanged();

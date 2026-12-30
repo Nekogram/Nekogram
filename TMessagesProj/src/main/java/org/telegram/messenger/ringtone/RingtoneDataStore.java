@@ -15,7 +15,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -57,15 +57,15 @@ public class RingtoneDataStore {
 
     public void loadUserRingtones(boolean force) {
         boolean needReload = force || System.currentTimeMillis() - lastReloadTimeMs > reloadTimeoutMs;
-        TL_account.getSavedRingtones req = new TL_account.getSavedRingtones();
+        TLMethod_account_getSavedRingtones req = new TLMethod_account_getSavedRingtones();
         req.hash = queryHash;
         if (needReload) {
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (response != null) {
-                    if (response instanceof TL_account.TL_savedRingtonesNotModified) {
+                    if (response instanceof TLGen_account_SavedRingtones_savedRingtonesNotModified) {
                         loadFromPrefs(true);
-                    } else if (response instanceof TL_account.TL_savedRingtones) {
-                        TL_account.TL_savedRingtones res = (TL_account.TL_savedRingtones) response;
+                    } else if (response instanceof TLGen_account_SavedRingtones_savedRingtones) {
+                        TLGen_account_SavedRingtones_savedRingtones res = (TLGen_account_SavedRingtones_savedRingtones) response;
                         saveTones(res.ringtones);
                         getSharedPreferences().edit()
                                 .putLong("hash", queryHash = res.hash)

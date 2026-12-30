@@ -46,6 +46,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -378,7 +379,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                         }
 
                         TLRPC.TL_messageMediaToDo todo = new TLRPC.TL_messageMediaToDo();
-                        todo.todo = new TLRPC.TodoList();
+                        todo.todo = new TLGen_TodoList();
                         todo.todo.others_can_append = allowAdding;
                         todo.todo.others_can_complete = allowMarking;
                         todo.todo.title = new TLRPC.TL_textWithEntities();
@@ -406,7 +407,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                                 }
                             }
 
-                            TLRPC.TodoItem task = new TLRPC.TodoItem();
+                            TLGen_TodoItem task = new TLGen_TodoItem();
                             task.title = new TLRPC.TL_textWithEntities();
                             task.title.text = answerText.toString();
                             task.title.entities = answerEntities;
@@ -455,7 +456,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                         }
 
                         TLRPC.TL_messageMediaPoll poll = new TLRPC.TL_messageMediaPoll();
-                        poll.poll = new TLRPC.TL_poll();
+                        poll.poll = new TLGen_Poll_poll();
                         poll.poll.multiple_choice = multipleChoise;
                         poll.poll.quiz = quizPoll;
                         poll.poll.public_voters = !anonymousPoll;
@@ -490,7 +491,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                             }
                             poll.poll.answers.add(answer);
                         }
-                        poll.results = new TLRPC.TL_pollResults();
+                        poll.results = new TLGen_PollResults_pollResults();
                         CharSequence solution = ChatAttachAlertPollLayout.getFixedString(solutionString);
                         if (solution != null) {
                             poll.results.solution = solution.toString();
@@ -975,7 +976,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
                 allowAddingRow = rowCount++;
             }
         } else {
-            TLRPC.Chat chat = parentFragment.getCurrentChat();
+            TLGen_Chat chat = parentFragment.getCurrentChat();
             if (!ChatObject.isChannel(chat) || chat.megagroup) {
                 anonymousRow = rowCount++;
             }
@@ -1006,7 +1007,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
         boolean allowDiscard = true;
         if (editing instanceof TLRPC.TL_messageMediaToDo) {
             final TLRPC.TL_messageMediaToDo media = (TLRPC.TL_messageMediaToDo) editing;
-            final TLRPC.TodoList todo = media.todo;
+            final TLGen_TodoList todo = media.todo;
             int actualAnswersCount = 0;
             for (int i = 0; i < Math.min(answersCount, answers.length); ++i) {
                 if (!TextUtils.isEmpty(answers[i])) {

@@ -13,6 +13,8 @@ import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 
+import androidx.annotation.NonNull;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -22,15 +24,15 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.Messages.ActionCardLayout;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.LaunchActivity;
 
-public class SuggestBirthdayActionLayout {
+public class SuggestBirthdayActionLayout implements ActionCardLayout {
 
     private final int currentAccount;
     private final View view;
@@ -39,7 +41,7 @@ public class SuggestBirthdayActionLayout {
 //    private final AnimatedEmojiDrawable sticker;
     private final RLottieDrawable sticker;
 
-    private TL_account.TL_birthday birthday;
+    private TLGen_Birthday birthday;
     private Text text;
 
     private Text[] titles;
@@ -63,13 +65,13 @@ public class SuggestBirthdayActionLayout {
     }
 
     public void set(MessageObject messageObject) {
-        final TLRPC.TL_messageActionSuggestBirthday action = (TLRPC.TL_messageActionSuggestBirthday) messageObject.messageOwner.action;
+        final TLGen_MessageAction_messageActionSuggestBirthday action = (TLGen_MessageAction_messageActionSuggestBirthday) messageObject.messageOwner.action;
 
         birthday = action.birthday;
         text = new Text(TextUtils.concat(messageObject.messageText, ":"), 13)
             .multiline(6)
             .align(Layout.Alignment.ALIGN_CENTER)
-            .setMaxWidth(width() - dp(32));
+            .setMaxWidth(getWidth() - dp(32));
 
         final int count = (action.birthday.flags & 1) != 0 ? 3 : 2;
         titles = new Text[count];
@@ -105,23 +107,25 @@ public class SuggestBirthdayActionLayout {
         return getString(months[month]);
     }
 
-    public void draw(Canvas canvas) {
+    @Override
+    public void draw(@NonNull Canvas canvas) {
         final int stickerSize = dp(66);
+        final int width = (int) getWidth();
 
-        final int ox = (view.getWidth() - stickerSize) / 2;
-        sticker.setBounds(ox, dp(4 + 9), ox + stickerSize, dp(4 + 9) + stickerSize);
+        final int ox = (width - stickerSize) / 2;
+        sticker.setBounds(ox, dp(9), ox + stickerSize, dp(9) + stickerSize);
         sticker.draw(canvas);
 
-        text.draw(canvas, (view.getWidth() - text.getWidth()) / 2, dp(4 + 15) + stickerSize, 0xFFFFFFFF, 1.0f);
+        text.draw(canvas, (width - text.getWidth()) / 2, dp(15) + stickerSize, 0xFFFFFFFF, 1.0f);
 
-        int y = (int) (dp(4 + 15) + stickerSize + text.getHeight() + dp(11 + 6));
+        int y = (int) (dp(15) + stickerSize + text.getHeight() + dp(11 + 6));
 
         int fullWidth = 0;
         for (int i = 0; i < titles.length; ++i) {
             fullWidth += dp(9) + Math.max(titles[i].getWidth(), values[i].getWidth()) + dp(9);
         }
 
-        int x = (view.getWidth() - fullWidth) / 2;
+        int x = (width - fullWidth) / 2;
         for (int i = 0; i < titles.length; ++i) {
             final float w = dp(9) + Math.max(titles[i].getWidth(), values[i].getWidth()) + dp(9);
             final float cx = x + w / 2f;
@@ -137,9 +141,9 @@ public class SuggestBirthdayActionLayout {
             final float buttonWidth = button.getWidth() + dp(13 + 13);
             final float buttonHeight = dp(30);
             buttonRect.set(
-                (view.getWidth() - buttonWidth) / 2f,
+                (width - buttonWidth) / 2f,
                 y,
-                (view.getWidth() + buttonWidth) / 2f,
+                (width + buttonWidth) / 2f,
                 y + buttonHeight
             );
             final float s = bounce.getScale(0.1f);
@@ -150,11 +154,13 @@ public class SuggestBirthdayActionLayout {
         }
     }
 
-    public int width() {
+    @Override
+    public float getWidth() {
         return dp(174);
     }
 
-    public int height() {
+    @Override
+    public float getHeight() {
         return (
             dp(4 + 9 + 66 + 6 + 11 + 6 + 38) +
             (int) text.getHeight() +
@@ -162,16 +168,29 @@ public class SuggestBirthdayActionLayout {
         );
     }
 
+    @Override
+    public float getTop(int textBottom) {
+        return dp(4);
+    }
+
+    @Override
+    public boolean replacesText() {
+        return true;
+    }
+
+    @Override
     public void attach() {
         sticker.setMasterParent(view);
     }
 
+    @Override
     public void detach() {
         sticker.setMasterParent(null);
     }
 
-    public boolean onTouchEvent(MotionEvent e) {
-        final boolean hit = buttonRect.contains(e.getX(), e.getY());
+    @Override
+    public boolean onTouchEvent(float x, float y, @NonNull MotionEvent e) {
+        final boolean hit = buttonRect.contains(e.getX() - x, e.getY() - y);
 
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             bounce.setPressed(hit);
@@ -195,11 +214,10 @@ public class SuggestBirthdayActionLayout {
             getString(R.string.DateOfBirthAddToProfile),
             birthday,
             birthday -> {
-                final TL_account.updateBirthday req = new TL_account.updateBirthday();
-                req.flags |= 1;
+                final TLMethod_account_updateBirthday req = new TLMethod_account_updateBirthday();
                 req.birthday = birthday;
-                TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
-                final TL_account.TL_birthday oldBirthday = userFull != null ? userFull.birthday : null;
+                TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
+                final TLGen_Birthday oldBirthday = userFull != null ? userFull.birthday : null;
                 if (userFull != null) {
                     userFull.flags2 |= 32;
                     userFull.birthday = birthday;
@@ -208,7 +226,7 @@ public class SuggestBirthdayActionLayout {
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
                     if (fragment == null) return;
-                    if (res instanceof TLRPC.TL_boolTrue) {
+                    if (TLGen_Bool.boolTrue.is(res)) {
                         BulletinFactory.of(fragment)
                             .createSimpleBulletin(R.raw.gift, getString(R.string.PrivacyBirthdaySetDone), getString(R.string.PrivacyBirthdaySetDoneInfo))
                             .setDuration(Bulletin.DURATION_PROLONG)

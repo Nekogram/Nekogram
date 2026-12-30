@@ -7,7 +7,6 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
@@ -31,9 +30,10 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -51,6 +51,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
 
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
     private long dialogId;
 
     private Text title;
@@ -120,6 +121,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
 
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = new ServiceFill(resourcesProvider);
 
         groupsRipple = Theme.createRadSelectorDrawable(0x30FFFFFF, 8, 8);
         groupsRipple.setCallback(this);
@@ -139,7 +141,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         return who == groupsRipple ||  super.verifyDrawable(who);
     }
 
-    public void set(long dialogId, TLRPC.PeerSettings settings) {
+    public void set(long dialogId, TLGen_PeerSettings settings) {
         this.dialogId = dialogId;
 
         width = 0;
@@ -166,8 +168,8 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
 //            addRow(LocaleController.getString(R.string.ContactInfoLocation), countryText(settings.location_country));
 //        }
 
-        final TLRPC.User user = dialogId < 0 ? null : MessagesController.getInstance(currentAccount).getUser(dialogId);
-        final TLRPC.UserFull userFull = dialogId < 0 ? null : MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+        final TLGen_User user = dialogId < 0 ? null : MessagesController.getInstance(currentAccount).getUser(dialogId);
+        final TLGen_UserFull userFull = dialogId < 0 ? null : MessagesController.getInstance(currentAccount).getUserFull(dialogId);
         if (userFull == null && dialogId > 0) {
             MessagesController.getInstance(currentAccount).loadUserInfo(MessagesController.getInstance(currentAccount).getUser(dialogId), true, 0);
         }
@@ -195,7 +197,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         if (user != null && !user.verified && !UserObject.isService(user.id)) {
             if (user.bot_verification_icon != 0) {
                 if (userFull != null && userFull.bot_verification != null) {
-                    final TL_bots.BotVerification verification = userFull.bot_verification;
+                    final TLGen_BotVerification verification = userFull.bot_verification;
                     final SpannableStringBuilder sb = new SpannableStringBuilder("i  ");
                     footer = new Text(sb, 12);
                     sb.setSpan(new AnimatedEmojiSpan(verification.icon, footer.getFontMetricsInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -276,7 +278,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         setMeasuredDimension(width, Math.max(0, (int) height + dp(16)));
     }
 
-    public static boolean isEmpty(TLRPC.PeerSettings settings) {
+    public static boolean isEmpty(TLGen_PeerSettings settings) {
         return settings == null || settings.phone_country == null && settings.registration_month == null;
     }
 
@@ -298,12 +300,8 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
 
         final float s2 = fullBounce.getScale(0.025f);
         canvas.scale(s2, s2, fullBounds.centerX(), fullBounds.centerY());
-        applyServiceShaderMatrix();
-        Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-        canvas.drawRoundRect(fullBounds, dp(16), dp(16), backgroundPaint);
-        if (hasGradientService()) {
-            canvas.drawRoundRect(fullBounds, dp(16), dp(16), Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider));
-        }
+        setServicePosition();
+        canvas.drawRoundRect(fullBounds, dp(16), dp(16), serviceFill.getPaint(ServiceType.ACTION, 1f));
 
         canvas.translate(0, (getHeight() - height) / 2.0f);
         Y += (getHeight() - height) / 2.0f;
@@ -391,16 +389,12 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         viewTop = visibleTop;
     }
 
-    public void applyServiceShaderMatrix() {
-        applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
+    public void setServicePosition() {
+        setServicePosition(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
     }
 
-    public void applyServiceShaderMatrix(int measuredWidth, int backgroundHeight, float x, float viewTop) {
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-        } else {
-            Theme.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-        }
+    public void setServicePosition(int measuredWidth, int backgroundHeight, float x, float viewTop) {
+        serviceFill.setPosition(measuredWidth, backgroundHeight, x, viewTop);
     }
 
     public boolean hasGradientService() {

@@ -22,7 +22,7 @@ import org.telegram.messenger.GiftAuctionController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -43,10 +43,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class AcquiredGiftsSheet extends BottomSheetWithRecyclerListView {
-    private final List<TL_stars.TL_StarGiftAuctionAcquiredGift> gifts;
+    private final List<TLGen_StarGiftAuctionAcquiredGift> gifts;
     private final GiftAuctionController.Auction auction;
 
-    public AcquiredGiftsSheet(Context context, Theme.ResourcesProvider resourcesProvider, GiftAuctionController.Auction auction, List<TL_stars.TL_StarGiftAuctionAcquiredGift> gifts) {
+    public AcquiredGiftsSheet(Context context, Theme.ResourcesProvider resourcesProvider, GiftAuctionController.Auction auction, List<TLGen_StarGiftAuctionAcquiredGift> gifts) {
         super(context, null, false, false, false, false, ActionBarType.SLIDING, resourcesProvider);
         this.auction = auction;
         this.gifts = gifts;
@@ -94,7 +94,7 @@ public class AcquiredGiftsSheet extends BottomSheetWithRecyclerListView {
         if (gifts == null) {
             return;
         }
-        for (TL_stars.TL_StarGiftAuctionAcquiredGift gift : gifts) {
+        for (TLGen_StarGiftAuctionAcquiredGift gift : gifts) {
             items.add(AcquiredGiftsCell.Factory.as(gift, auction, (v) -> {
                 openProfile(DialogObject.getPeerDialogId(gift.peer));
             }));
@@ -133,7 +133,7 @@ public class AcquiredGiftsSheet extends BottomSheetWithRecyclerListView {
             setPadding(dp(18), dp(9), dp(18), dp(9));
         }
 
-        private void bind(GiftAuctionController.Auction auction, TL_stars.TL_StarGiftAuctionAcquiredGift gift, View.OnClickListener listener) {
+        private void bind(GiftAuctionController.Auction auction, TLGen_StarGiftAuctionAcquiredGift gift, View.OnClickListener listener) {
             removeAllViews();
 
             SpannableStringBuilder ssb = new SpannableStringBuilder("*");
@@ -181,10 +181,10 @@ public class AcquiredGiftsSheet extends BottomSheetWithRecyclerListView {
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 ((AcquiredGiftsCell) view).bind(
                     (GiftAuctionController.Auction) item.object2,
-                    (TL_stars.TL_StarGiftAuctionAcquiredGift) item.object, item.clickCallback);
+                    (TLGen_StarGiftAuctionAcquiredGift) item.object, item.clickCallback);
             }
 
-            public static UItem as(TL_stars.TL_StarGiftAuctionAcquiredGift gift, GiftAuctionController.Auction auction, OnClickListener listener) {
+            public static UItem as(TLGen_StarGiftAuctionAcquiredGift gift, GiftAuctionController.Auction auction, OnClickListener listener) {
                 UItem item = UItem.ofFactory(Factory.class);
                 item.object = gift;
                 item.object2 = auction;

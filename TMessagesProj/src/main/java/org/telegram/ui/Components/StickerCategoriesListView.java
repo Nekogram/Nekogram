@@ -39,8 +39,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.TLMethod;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -68,7 +68,7 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
     private float shownButtonsAtStart = 6.5f;
 
     private static EmojiGroupFetcher fetcher = new EmojiGroupFetcher();
-    public static CacheFetcher<String, TLRPC.TL_emojiList> search = new EmojiSearch();
+    public static CacheFetcher<String, TLGen_EmojiList_emojiList> search = new EmojiSearch();
     private EmojiCategory[] categories = null;
 
     private Adapter adapter;
@@ -105,7 +105,7 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
             if (emojiGroups == null || emojiGroups.groups == null) {
                 return;
             }
-            for (TLRPC.EmojiGroup group : emojiGroups.groups) {
+            for (TLGen_EmojiGroup group : emojiGroups.groups) {
                 AnimatedEmojiDrawable.getDocumentFetcher(account).fetchDocument(group.icon_emoji_id, null);
             }
         });
@@ -898,46 +898,46 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
             return category;
         }
 
-        public static EmojiCategory remote(TLRPC.EmojiGroup group) {
+        public static EmojiCategory remote(TLGen_EmojiGroup group) {
             EmojiCategory category = new EmojiCategory();
             category.remote = true;
             category.documentId = group.icon_emoji_id;
-            if (group instanceof TLRPC.TL_emojiGroupPremium) {
+            if (group instanceof TLGen_EmojiGroup_emojiGroupPremium) {
                 category.emojis = "premium";
                 category.premium = true;
             } else {
                 category.emojis = TextUtils.concat(group.emoticons.toArray(new String[0])).toString();
             }
-            category.greeting = group instanceof TLRPC.TL_emojiGroupGreeting;
+            category.greeting = group instanceof TLGen_EmojiGroup_emojiGroupGreeting;
             category.title = group.title;
             return category;
         }
     }
 
-    private static class EmojiGroupFetcher extends CacheFetcher<Integer, TLRPC.TL_messages_emojiGroups> {
+    private static class EmojiGroupFetcher extends CacheFetcher<Integer, TLGen_messages_EmojiGroups_emojiGroups> {
 
         @Override
-        protected void getRemote(int currentAccount, @CategoriesType Integer type, long hash, Utilities.Callback4<Boolean, TLRPC.TL_messages_emojiGroups, Long, Boolean> onResult) {
-            TLObject req;
+        protected void getRemote(int currentAccount, @CategoriesType Integer type, long hash, Utilities.Callback4<Boolean, TLGen_messages_EmojiGroups_emojiGroups, Long, Boolean> onResult) {
+            TLMethod<?> req;
             if (type == CategoriesType.STATUS) {
-                req = new TLRPC.TL_messages_getEmojiStatusGroups();
-                ((TLRPC.TL_messages_getEmojiStatusGroups) req).hash = (int) hash;
+                req = new TLMethod_messages_getEmojiStatusGroups();
+                ((TLMethod_messages_getEmojiStatusGroups) req).hash = (int) hash;
             } else if (type == CategoriesType.PROFILE_PHOTOS) {
-                req = new TLRPC.TL_messages_getEmojiProfilePhotoGroups();
-                ((TLRPC.TL_messages_getEmojiProfilePhotoGroups) req).hash = (int) hash;
+                req = new TLMethod_messages_getEmojiProfilePhotoGroups();
+                ((TLMethod_messages_getEmojiProfilePhotoGroups) req).hash = (int) hash;
             } else if (type == CategoriesType.STICKERS) {
-                req = new TLRPC.TL_messages_getEmojiStickerGroups();
-                ((TLRPC.TL_messages_getEmojiStickerGroups) req).hash = (int) hash;
+                req = new TLMethod_messages_getEmojiStickerGroups();
+                ((TLMethod_messages_getEmojiStickerGroups) req).hash = (int) hash;
             } else {
-                req = new TLRPC.TL_messages_getEmojiGroups();
-                ((TLRPC.TL_messages_getEmojiGroups) req).hash = (int) hash;
+                req = new TLMethod_messages_getEmojiGroups();
+                ((TLMethod_messages_getEmojiGroups) req).hash = (int) hash;
             }
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_messages_emojiGroupsNotModified) {
+                if (res instanceof TLGen_messages_EmojiGroups_emojiGroupsNotModified) {
                     onResult.run(true, null, 0L, true);
-                } else if (res instanceof TLRPC.TL_messages_emojiGroups) {
-                    TLRPC.TL_messages_emojiGroups result = (TLRPC.TL_messages_emojiGroups) res;
+                } else if (res instanceof TLGen_messages_EmojiGroups_emojiGroups) {
+                    TLGen_messages_EmojiGroups_emojiGroups result = (TLGen_messages_EmojiGroups_emojiGroups) res;
                     onResult.run(false, result, (long) result.hash, true);
                 } else {
                     onResult.run(false, null, 0L, true);
@@ -946,26 +946,26 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
         }
 
         @Override
-        protected void getLocal(int currentAccount, Integer type, Utilities.Callback2<Long, TLRPC.TL_messages_emojiGroups> onResult) {
+        protected void getLocal(int currentAccount, Integer type, Utilities.Callback2<Long, TLGen_messages_EmojiGroups_emojiGroups> onResult) {
             MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
                 SQLiteCursor cursor = null;
                 try {
                     SQLiteDatabase database = MessagesStorage.getInstance(currentAccount).getDatabase();
                     if (database != null) {
-                        TLRPC.messages_EmojiGroups maybeResult = null;
+                        TLGen_messages_EmojiGroups maybeResult = null;
                         cursor = database.queryFinalized("SELECT data FROM emoji_groups WHERE type = ?", type);
                         if (cursor.next()) {
                             NativeByteBuffer data = cursor.byteBufferValue(0);
                             if (data != null) {
-                                maybeResult = TLRPC.messages_EmojiGroups.TLdeserialize(data, data.readInt32(false), true);
+                                maybeResult = TLGen_messages_EmojiGroups.TLdeserialize(data, data.readInt32(false), true);
                                 data.reuse();
                             }
                         }
 
-                        if (!(maybeResult instanceof TLRPC.TL_messages_emojiGroups)) {
+                        if (!(maybeResult instanceof TLGen_messages_EmojiGroups_emojiGroups)) {
                             onResult.run(0L, null);
                         } else {
-                            TLRPC.TL_messages_emojiGroups result = (TLRPC.TL_messages_emojiGroups) maybeResult;
+                            TLGen_messages_EmojiGroups_emojiGroups result = (TLGen_messages_EmojiGroups_emojiGroups) maybeResult;
                             onResult.run((long) result.hash, result);
                         }
                     }
@@ -981,7 +981,7 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
         }
 
         @Override
-        protected void setLocal(int currentAccount, Integer type, TLRPC.TL_messages_emojiGroups data, long hash) {
+        protected void setLocal(int currentAccount, Integer type, TLGen_messages_EmojiGroups_emojiGroups data, long hash) {
             MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
                 try {
                     SQLiteDatabase database = MessagesStorage.getInstance(currentAccount).getDatabase();
@@ -1007,17 +1007,17 @@ public class StickerCategoriesListView extends RecyclerListView implements Theme
         }
     }
 
-    private static class EmojiSearch extends CacheFetcher<String, TLRPC.TL_emojiList> {
+    private static class EmojiSearch extends CacheFetcher<String, TLGen_EmojiList_emojiList> {
         @Override
-        protected void getRemote(int currentAccount, String query, long hash, Utilities.Callback4<Boolean, TLRPC.TL_emojiList, Long, Boolean> onResult) {
-            TLRPC.TL_messages_searchCustomEmoji req = new TLRPC.TL_messages_searchCustomEmoji();
+        protected void getRemote(int currentAccount, String query, long hash, Utilities.Callback4<Boolean, TLGen_EmojiList_emojiList, Long, Boolean> onResult) {
+            TLMethod_messages_searchCustomEmoji req = new TLMethod_messages_searchCustomEmoji();
             req.emoticon = query;
             req.hash = hash;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_emojiListNotModified) {
+                if (res instanceof TLGen_EmojiList_emojiListNotModified) {
                     onResult.run(true, null, 0L, true);
-                } else if (res instanceof TLRPC.TL_emojiList) {
-                    TLRPC.TL_emojiList list = (TLRPC.TL_emojiList) res;
+                } else if (res instanceof TLGen_EmojiList_emojiList) {
+                    TLGen_EmojiList_emojiList list = (TLGen_EmojiList_emojiList) res;
                     onResult.run(false, list, list.hash, true);
                 } else {
                     onResult.run(false, null, 0L, true);

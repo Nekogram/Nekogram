@@ -1,6 +1,11 @@
 set(TGCALLS_SOURCES
+        tgcalls/tgcalls/av1/Av1EncoderFallback.cpp
+        tgcalls/tgcalls/av1/Av1Obu.cpp
+        tgcalls/tgcalls/av1/Av1SendCodec.cpp
         tgcalls/tgcalls/av1/Av1TopLayerFactory.cpp
         tgcalls/tgcalls/av1/Av1TopStreamEncoder.cpp
+        tgcalls/tgcalls/av1/Av1VideoCodecFactories.cpp
+        tgcalls/tgcalls/av1/SvtAv1Encoder.cpp
         tgcalls/tgcalls/group/GroupAv1Decision.cpp
         tgcalls/tgcalls/group/GroupReferenceFieldTrials.cpp
         tgcalls/tgcalls/group/GroupVideoPayloadTypes.cpp
@@ -797,6 +802,7 @@ set(WEBRTC_SOURCES
         voip/webrtc/modules/video_capture/video_capture_impl.cc
         voip/webrtc/modules/video_coding/chain_diff_calculator.cc
         voip/webrtc/modules/video_coding/codecs/av1/av1_svc_config.cc
+        voip/webrtc/modules/video_coding/codecs/av1/dav1d_decoder.cc
         voip/webrtc/modules/video_coding/codecs/h264/h264.cc
         voip/webrtc/modules/video_coding/codecs/h264/h264_color_space.cc
         voip/webrtc/modules/video_coding/codecs/h264/h264_decoder_impl.cc

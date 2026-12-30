@@ -1,0 +1,9 @@
+# Methods that only the standalone app uses, see "Methods and types of one app" in TMessagesProj/src/main/tlgen/README.md.
+
+method smsjobs.finishJob#4f1ebf24
+method smsjobs.getSmsJob#778d902f
+method smsjobs.getStatus#10a698e8
+method smsjobs.isEligibleToJoin#edc39d0
+method smsjobs.join#a74ece2d
+method smsjobs.leave#9898ad73
+method smsjobs.updateSettings#93fa0bf

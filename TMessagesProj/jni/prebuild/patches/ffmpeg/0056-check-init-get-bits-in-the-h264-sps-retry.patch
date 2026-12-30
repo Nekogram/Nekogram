@@ -1,0 +1,40 @@
+Subject: Check init_get_bits8() in the H.264 SPS retry
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:27:48 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/c8e73da2181acef9818459bf3f4a8afbeba8dd5d
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. The retry with the complete NAL parsed an SPS from a
+bit reader that had failed to initialize.
+
+diff --git a/libavcodec/h264_parse.c b/libavcodec/h264_parse.c
+index 80573ae..9058bef 100644
+--- a/libavcodec/h264_parse.c
++++ b/libavcodec/h264_parse.c
+@@ -387,8 +387,9 @@ static int decode_extradata_ps(const uint8_t *data, int size, H264ParamSets *ps,
+                 break;
+             av_log(logctx, AV_LOG_DEBUG,
+                    "SPS decoding failure, trying again with the complete NAL\n");
+-            init_get_bits8(&tmp_gb, nal->raw_data + 1, nal->raw_size - 1);
+-            ret = ff_h264_decode_seq_parameter_set(&tmp_gb, logctx, ps, 0);
++            ret = init_get_bits8(&tmp_gb, nal->raw_data + 1, nal->raw_size - 1);
++            if (ret >= 0)
++                ret = ff_h264_decode_seq_parameter_set(&tmp_gb, logctx, ps, 0);
+             if (ret >= 0)
+                 break;
+             ret = ff_h264_decode_seq_parameter_set(&nal->gb, logctx, ps, 1);
+diff --git a/libavcodec/h264dec.c b/libavcodec/h264dec.c
+index 9e4b122..43032ff 100644
+--- a/libavcodec/h264dec.c
++++ b/libavcodec/h264dec.c
+@@ -792,8 +792,8 @@ static int decode_nal_units(H264Context *h, AVBufferRef *buf_ref,
+                 break;
+             av_log(h->avctx, AV_LOG_DEBUG,
+                    "SPS decoding failure, trying again with the complete NAL\n");
+-            init_get_bits8(&tmp_gb, nal->raw_data + 1, nal->raw_size - 1);
+-            if (ff_h264_decode_seq_parameter_set(&tmp_gb, avctx, &h->ps, 0) >= 0)
++            if (init_get_bits8(&tmp_gb, nal->raw_data + 1, nal->raw_size - 1) >= 0 &&
++                ff_h264_decode_seq_parameter_set(&tmp_gb, avctx, &h->ps, 0) >= 0)
+                 break;
+             ff_h264_decode_seq_parameter_set(&nal->gb, avctx, &h->ps, 1);
+             break;

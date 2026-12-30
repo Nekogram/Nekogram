@@ -17,6 +17,7 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -214,31 +215,13 @@ public class PkPassParser {
 
     // region json
 
-    /** org.json is recursive: reject deep nesting before parsing instead of overflowing the stack */
     private static JSONObject parseJson(byte[] bytes) throws Exception {
         String s = new String(bytes, StandardCharsets.UTF_8);
         if (s.length() > 0 && s.charAt(0) == '\uFEFF') {
             s = s.substring(1);
         }
-        int depth = 0;
-        boolean inString = false;
-        for (int i = 0, n = s.length(); i < n; i++) {
-            char c = s.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i++;
-                } else if (c == '"') {
-                    inString = false;
-                }
-            } else if (c == '"') {
-                inString = true;
-            } else if (c == '{' || c == '[') {
-                if (++depth > MAX_JSON_DEPTH) {
-                    throw new PkPassException("json too deep");
-                }
-            } else if (c == '}' || c == ']') {
-                depth--;
-            }
+        if (SafeJson.nestsDeeper(s, MAX_JSON_DEPTH)) {
+            throw new PkPassException("json too deep");
         }
         return new JSONObject(s);
     }

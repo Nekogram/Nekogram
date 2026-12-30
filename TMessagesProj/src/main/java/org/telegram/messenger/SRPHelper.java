@@ -1,6 +1,6 @@
 package org.telegram.messenger;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.math.BigInteger;
 
@@ -23,14 +23,14 @@ public class SRPHelper {
         return bytes;
     }
 
-    public static byte[] getX(byte[] passwordBytes, TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
+    public static byte[] getX(byte[] passwordBytes, TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
         byte[] x_bytes = Utilities.computeSHA256(algo.salt1, passwordBytes, algo.salt1);
         x_bytes = Utilities.computeSHA256(algo.salt2, x_bytes, algo.salt2);
         x_bytes = Utilities.computePBKDF2(x_bytes, algo.salt1);
         return Utilities.computeSHA256(algo.salt2, x_bytes, algo.salt2);
     }
 
-    public static BigInteger getV(byte[] passwordBytes, TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
+    public static BigInteger getV(byte[] passwordBytes, TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
         BigInteger g = BigInteger.valueOf(algo.g);
         byte[] g_bytes = getBigIntegerBytes(g);
         BigInteger p = new BigInteger(1, algo.p);
@@ -40,14 +40,14 @@ public class SRPHelper {
         return g.modPow(x, p);
     }
 
-    public static byte[] getVBytes(byte[] passwordBytes, TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
+    public static byte[] getVBytes(byte[] passwordBytes, TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
         if (!Utilities.isGoodPrime(algo.p, algo.g)) {
             return null;
         }
         return getBigIntegerBytes(getV(passwordBytes, algo));
     }
 
-    public static TLRPC.TL_inputCheckPasswordSRP startCheck(byte[] x_bytes, long srp_id, byte[] srp_B, TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
+    public static TLGen_InputCheckPasswordSRP_inputCheckPasswordSRP startCheck(byte[] x_bytes, long srp_id, byte[] srp_B, TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
         if (x_bytes == null || srp_B == null || srp_B.length == 0 || !Utilities.isGoodPrime(algo.p, algo.g)) {
             return null;
         }
@@ -98,7 +98,7 @@ public class SRPHelper {
             p_hash[i] = (byte) (g_hash[i] ^ p_hash[i]);
         }
 
-        TLRPC.TL_inputCheckPasswordSRP result = new TLRPC.TL_inputCheckPasswordSRP();
+        TLGen_InputCheckPasswordSRP_inputCheckPasswordSRP result = new TLGen_InputCheckPasswordSRP_inputCheckPasswordSRP();
         result.M1 = Utilities.computeSHA256(p_hash, Utilities.computeSHA256(algo.salt1), Utilities.computeSHA256(algo.salt2), A_bytes, B_bytes, K_bytes);
         result.A = A_bytes;
         result.srp_id = srp_id;

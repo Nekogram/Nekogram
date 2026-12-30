@@ -14,7 +14,7 @@ import android.text.TextUtils;
 
 import com.google.android.search.verification.client.SearchActionVerificationClientService;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class GoogleVoiceClientService extends SearchActionVerificationClientService {
 
@@ -35,7 +35,7 @@ public class GoogleVoiceClientService extends SearchActionVerificationClientServ
                     String contactUri = intent.getStringExtra("com.google.android.voicesearch.extra.RECIPIENT_CONTACT_URI");
                     String id = intent.getStringExtra("com.google.android.voicesearch.extra.RECIPIENT_CONTACT_CHAT_ID");
                     long uid = Long.parseLong(id);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(uid);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(uid);
                     if (user == null) {
                         user = MessagesStorage.getInstance(currentAccount).getUserSync(uid);
                         if (user != null) {

@@ -46,7 +46,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -146,7 +146,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
 
     private Runnable pollRunnable = () -> {
         if (!dismissed) {
-            TLRPC.TL_messages_prolongWebView prolongWebView = new TLRPC.TL_messages_prolongWebView();
+            TLMethod_messages_prolongWebView prolongWebView = new TLMethod_messages_prolongWebView();
             prolongWebView.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
             prolongWebView.peer = MessagesController.getInstance(currentAccount).getInputPeer(botId);
             prolongWebView.query_id = queryId;
@@ -367,7 +367,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
             }
 
             @Override
-            public void onWebAppSwitchInlineQuery(TLRPC.User botUser, String query, List<String> chatTypes) {
+            public void onWebAppSwitchInlineQuery(TLGen_User botUser, String query, List<String> chatTypes) {
                 if (chatTypes.isEmpty()) {
                     parentEnterView.setFieldText("@" + UserObject.getPublicUsername(botUser) + " " + query);
                     dismiss();
@@ -406,24 +406,24 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
             }
 
             @Override
-            public void onWebAppOpenInvoice(TLRPC.InputInvoice inputInvoice, String slug, TLObject response) {
+            public void onWebAppOpenInvoice(TLGen_InputInvoice inputInvoice, String slug, TLObject response) {
                 ChatActivity parentFragment = parentEnterView.getParentFragment();
                 PaymentFormActivity paymentFormActivity = null;
-                if (response instanceof TLRPC.TL_payments_paymentFormStars) {
+                if (response instanceof TLGen_payments_PaymentForm_paymentFormStars) {
                     final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                     progressDialog.showDelayed(150);
-                    StarsController.getInstance(currentAccount).openPaymentForm(null, inputInvoice, (TLRPC.TL_payments_paymentFormStars) response, () -> {
+                    StarsController.getInstance(currentAccount).openPaymentForm(null, inputInvoice, (TLGen_payments_PaymentForm_paymentFormStars) response, () -> {
                         progressDialog.dismiss();
                     }, status -> {
                         webViewContainer.onInvoiceStatusUpdate(slug, status);
                     });
                     return;
-                } else if (response instanceof TLRPC.PaymentForm) {
-                    TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
+                } else if (response instanceof TLGen_payments_PaymentForm) {
+                    TLGen_payments_PaymentForm form = (TLGen_payments_PaymentForm) response;
                     MessagesController.getInstance(currentAccount).putUsers(form.users, false);
                     paymentFormActivity = new PaymentFormActivity(form, slug, parentFragment);
-                } else if (response instanceof TLRPC.PaymentReceipt) {
-                    paymentFormActivity = new PaymentFormActivity((TLRPC.PaymentReceipt) response);
+                } else if (response instanceof TLGen_payments_PaymentReceipt) {
+                    paymentFormActivity = new PaymentFormActivity((TLGen_payments_PaymentReceipt) response);
                 }
 
                 if (paymentFormActivity != null) {
@@ -615,7 +615,7 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
     public boolean onCheckDismissByUser() {
         if (needCloseConfirmation) {
             String botName = null;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(botId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(botId);
             if (user != null) {
                 botName = ContactsController.formatName(user.first_name, user.last_name);
             }
@@ -962,13 +962,12 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
         webViewContainer.setBotUser(MessagesController.getInstance(currentAccount).getUser(botId));
         webViewContainer.loadFlickerAndSettingsItem(currentAccount, botId, settingsItem);
 
-        TLRPC.TL_messages_requestWebView req = new TLRPC.TL_messages_requestWebView();
+        TLMethod_messages_requestWebView req = new TLMethod_messages_requestWebView();
         req.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(botId);
         req.platform = "android";
 
         req.url = botUrl;
-        req.flags |= 2;
 
         Theme.ResourcesProvider resourcesProvider = null;
         if (parentEnterView != null && parentEnterView.getParentFragment() != null) {
@@ -976,9 +975,8 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
         }
         JSONObject themeParams = BotWebViewSheet.makeThemeParams(resourcesProvider);
         if (themeParams != null) {
-            req.theme_params = new TLRPC.TL_dataJSON();
+            req.theme_params = new TLGen_DataJSON();
             req.theme_params.data = themeParams.toString();
-            req.flags |= 4;
         }
         req.from_bot_menu = true;
 
@@ -988,12 +986,12 @@ public class BotWebViewMenuContainer extends FrameLayout implements Notification
     }
 
     private void processResponse(TLObject response) {
-        if (response instanceof TLRPC.TL_webViewResultUrl) {
+        if (response instanceof TLGen_WebViewResult) {
             isLoaded = true;
             loadedResponse = response;
             loadedResponseTime = System.currentTimeMillis();
 
-            TLRPC.TL_webViewResultUrl resultUrl = (TLRPC.TL_webViewResultUrl) response;
+            TLGen_WebViewResult resultUrl = (TLGen_WebViewResult) response;
             queryId = resultUrl.query_id;
             webViewContainer.loadUrl(currentAccount, resultUrl.url, resultUrl.same_origin);
             swipeContainer.setWebView(webViewContainer.getWebView());

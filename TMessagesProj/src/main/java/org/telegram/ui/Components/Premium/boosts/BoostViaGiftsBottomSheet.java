@@ -23,9 +23,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -78,11 +76,11 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
             Arrays.asList(1, 3, 5, 7, 10, 25, 50) :
             Arrays.asList(1, 3, 5, 7, 10, 25, 50, 100);
     private final List<Integer> starsNotExtended = Arrays.asList(750, 10_000, 50_000);
-    private final TLRPC.Chat currentChat;
+    private final TLGen_Chat currentChat;
     private final List<TLObject> selectedChats = new ArrayList<>();
     private final List<TLObject> selectedUsers = new ArrayList<>();
     private final List<TLObject> selectedCountries = new ArrayList<>();
-    private final List<TLRPC.TL_premiumGiftCodeOption> giftCodeOptions = new ArrayList<>();
+    private final List<TLGen_PremiumGiftCodeOption> giftCodeOptions = new ArrayList<>();
     private BoostAdapter adapter;
     private int selectedBoostType = BoostTypeCell.TYPE_PREMIUM;
     private int selectedBoostSubType = BoostTypeCell.TYPE_GIVEAWAY;
@@ -97,13 +95,13 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
     private ActionListener actionListener;
     private int top;
     private Runnable onCloseClick;
-    private final TL_stories.PrepaidGiveaway prepaidGiveaway;
+    private final TLGen_PrepaidGiveaway prepaidGiveaway;
     private String additionalPrize = "";
     private boolean isAdditionalPrizeSelected;
     private boolean isShowWinnersSelected = true;
     private final Runnable hideKeyboardRunnable = () -> AndroidUtilities.hideKeyboard(recyclerListView);
 
-    public BoostViaGiftsBottomSheet(BaseFragment fragment, boolean needFocus, boolean hasFixedSize, long dialogId, TL_stories.PrepaidGiveaway prepaidGiveaway) {
+    public BoostViaGiftsBottomSheet(BaseFragment fragment, boolean needFocus, boolean hasFixedSize, long dialogId, TLGen_PrepaidGiveaway prepaidGiveaway) {
         super(fragment, needFocus, hasFixedSize);
         this.prepaidGiveaway = prepaidGiveaway;
         this.topPadding = 0.15f;
@@ -114,7 +112,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
         updateTitle();
         ((ViewGroup.MarginLayoutParams) actionBar.getLayoutParams()).leftMargin = 0;
         ((ViewGroup.MarginLayoutParams) actionBar.getLayoutParams()).rightMargin = 0;
-        if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
+        if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
             selectedBoostType = BoostTypeCell.TYPE_STARS;
         }
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
@@ -192,7 +190,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 selectedParticipantsType = tmpParticipantsType;
                 updateRows(false, false);
             } else if (view instanceof DurationCell) {
-                selectedMonths = ((TLRPC.TL_premiumGiftCodeOption) ((DurationCell) view).getGifCode()).months;
+                selectedMonths = ((TLGen_PremiumGiftCodeOption) ((DurationCell) view).getGifCode()).months;
                 updateRows(false, false);
                 adapter.notifyAllVisibleTextDividers();
             } else if (view instanceof DateEndCell) {
@@ -206,7 +204,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 }
             } else if (view instanceof StarGiveawayOptionCell) {
                 StarGiveawayOptionCell cell = (StarGiveawayOptionCell) view;
-                TL_stars.TL_starsGiveawayOption option = cell.getOption();
+                TLGen_StarsGiveawayOption option = cell.getOption();
                 if (option != null) {
                     selectedStars = option.stars;
                     updateRows(true, true);
@@ -248,7 +246,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 return;
             }
             if (isPreparedGiveaway()) {
-                final TL_stories.TL_prepaidStarsGiveaway starsGiveaway = prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway ? (TL_stories.TL_prepaidStarsGiveaway) prepaidGiveaway : null;
+                final TLGen_PrepaidGiveaway_prepaidStarsGiveaway starsGiveaway = prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway ? (TLGen_PrepaidGiveaway_prepaidStarsGiveaway) prepaidGiveaway : null;
                 final long stars = starsGiveaway != null ? starsGiveaway.stars : 0;
                 BoostDialogs.showStartGiveawayDialog(() -> {
                     int dateInt = BoostRepository.prepareServerDate(selectedEndDate);
@@ -282,7 +280,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 if (activity == null) activity = LaunchActivity.instance;
                 if (activity == null || activity.isFinishing()) return;
 
-                final TL_stars.TL_starsGiveawayOption option = getSelectedStarsOption();
+                final TLGen_StarsGiveawayOption option = getSelectedStarsOption();
                 final int users = getSelectedSliderValue();
                 if (option == null) return;
 
@@ -333,9 +331,9 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
             }
 
             if (selectedBoostSubType == BoostTypeCell.TYPE_SPECIFIC_USERS) {
-                List<TLRPC.TL_premiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, selectedUsers.size());
+                List<TLGen_PremiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, selectedUsers.size());
                 for (int i = 0; i < options.size(); i++) {
-                    TLRPC.TL_premiumGiftCodeOption option = options.get(i);
+                    TLGen_PremiumGiftCodeOption option = options.get(i);
                     if (option.months == selectedMonths && selectedUsers.size() > 0) {
                         if (BoostRepository.isGoogleBillingAvailable() && BoostDialogs.checkReduceUsers(getContext(), resourcesProvider, giftCodeOptions, option)) {
                             return;
@@ -352,9 +350,9 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                     }
                 }
             } else {
-                List<TLRPC.TL_premiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, getSelectedSliderValue());
+                List<TLGen_PremiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, getSelectedSliderValue());
                 for (int i = 0; i < options.size(); i++) {
-                    TLRPC.TL_premiumGiftCodeOption option = options.get(i);
+                    TLGen_PremiumGiftCodeOption option = options.get(i);
                     if (option.months == selectedMonths) {
                         if (BoostRepository.isGoogleBillingAvailable() && BoostDialogs.checkReduceQuantity(sliderValues, getContext(), resourcesProvider, giftCodeOptions, option, arg -> {
                             selectedSliderIndex = sliderValues.indexOf(arg.users);
@@ -421,7 +419,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
 
     private void updateActionButton(boolean animated) {
         if (isPreparedGiveaway()) {
-            if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
+            if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
                 actionBtn.setStartGiveAwayStyle(prepaidGiveaway.quantity, animated);
             } else {
                 actionBtn.setStartGiveAwayStyle(prepaidGiveaway.quantity * BoostRepository.giveawayBoostsPerPremium(), animated);
@@ -469,7 +467,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
         if (selectedBoostType == BoostTypeCell.TYPE_PREMIUM) {
             return sliderValues.get(selectedSliderIndex) * BoostRepository.giveawayBoostsPerPremium();
         } else {
-            TL_stars.TL_starsGiveawayOption selectedGiveawayOption = getSelectedStarsOption();
+            TLGen_StarsGiveawayOption selectedGiveawayOption = getSelectedStarsOption();
             return (selectedGiveawayOption != null ? selectedGiveawayOption.yearly_boosts : getSelectedSliderValue() * BoostRepository.giveawayBoostsPerPremium());
         }
     }
@@ -490,15 +488,15 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
         return values.get(Utilities.clamp(selectedStarsSliderIndex, values.size() - 1, 0));
     }
 
-    public TL_stars.TL_starsGiveawayOption getSelectedStarsOption() {
+    public TLGen_StarsGiveawayOption getSelectedStarsOption() {
         return getSelectedStarsOption(selectedStars);
     }
 
-    public TL_stars.TL_starsGiveawayOption getSelectedStarsOption(long stars) {
-        final ArrayList<TL_stars.TL_starsGiveawayOption> options = StarsController.getInstance(currentAccount).getGiveawayOptions();
+    public TLGen_StarsGiveawayOption getSelectedStarsOption(long stars) {
+        final ArrayList<TLGen_StarsGiveawayOption> options = StarsController.getInstance(currentAccount).getGiveawayOptions();
         if (options != null) {
             for (int i = 0; i < options.size(); ++i) {
-                final TL_stars.TL_starsGiveawayOption option = options.get(i);
+                final TLGen_StarsGiveawayOption option = options.get(i);
                 if (option != null && option.stars == stars) {
                     return option;
                 }
@@ -512,10 +510,10 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
             return sliderValues;
         }
         final ArrayList<Integer> possibleCounts = new ArrayList<>();
-        TL_stars.TL_starsGiveawayOption option = getSelectedStarsOption();
+        TLGen_StarsGiveawayOption option = getSelectedStarsOption();
         if (option != null) {
             for (int i = 0; i < option.winners.size(); ++i) {
-                final TL_stars.TL_starsGiveawayWinnersOption winnersOption = option.winners.get(i);
+                final TLGen_StarsGiveawayWinnersOption winnersOption = option.winners.get(i);
                 if (option != null && !possibleCounts.contains(winnersOption.users)) {
                     possibleCounts.add(winnersOption.users);
                 }
@@ -530,10 +528,10 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
     private List<Long> getPerUserStarsValues(long selectedStars) {
         final ArrayList<Integer> possibleCounts = new ArrayList<>();
         final ArrayList<Long> stars = new ArrayList<>();
-        TL_stars.TL_starsGiveawayOption option = getSelectedStarsOption(selectedStars);
+        TLGen_StarsGiveawayOption option = getSelectedStarsOption(selectedStars);
         if (option != null) {
             for (int i = 0; i < option.winners.size(); ++i) {
-                final TL_stars.TL_starsGiveawayWinnersOption winnersOption = option.winners.get(i);
+                final TLGen_StarsGiveawayWinnersOption winnersOption = option.winners.get(i);
                 if (option != null && !possibleCounts.contains(winnersOption.users)) {
                     possibleCounts.add(winnersOption.users);
                     stars.add(winnersOption.per_user_stars);
@@ -544,11 +542,11 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
     }
 
     private List<Long> getStarsOptions() {
-        final ArrayList<TL_stars.TL_starsGiveawayOption> options = StarsController.getInstance(currentAccount).getGiveawayOptions();
+        final ArrayList<TLGen_StarsGiveawayOption> options = StarsController.getInstance(currentAccount).getGiveawayOptions();
         final ArrayList<Long> possibleStars = new ArrayList<>();
         if (options != null) {
             for (int i = 0; i < options.size(); ++i) {
-                final TL_stars.TL_starsGiveawayOption option = options.get(i);
+                final TLGen_StarsGiveawayOption option = options.get(i);
                 if (option != null && !possibleStars.contains(option.stars)) {
                     possibleStars.add(option.stars);
                 }
@@ -582,7 +580,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 int optionsCount = 0;
                 for (int i = 0; i < starOptions.size(); ++i) {
                     final long stars = starOptions.get(i);
-                    TL_stars.TL_starsGiveawayOption option = getSelectedStarsOption(stars);
+                    TLGen_StarsGiveawayOption option = getSelectedStarsOption(stars);
                     if (option.missingStorePrice) continue;
                     if (selectedStars == 0 && option.isDefault) {
                         selectedStars = option.stars;
@@ -609,13 +607,13 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                     items.add(Item.asSlider(getSliderValues(), selectedStarsSliderIndex));
                     items.add(Item.asDivider(getString(R.string.BoostingStarsQuantityPrizesInfo), false));
                 }
-            } else if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
-                selectedStars = ((TL_stories.TL_prepaidStarsGiveaway) prepaidGiveaway).stars;
+            } else if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
+                selectedStars = ((TLGen_PrepaidGiveaway_prepaidStarsGiveaway) prepaidGiveaway).stars;
             }
 
             items.add(Item.asSubTitle(getString(R.string.BoostingChannelsGroupsIncludedGiveaway)));
             if (isPreparedGiveaway()) {
-                if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
+                if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
                     items.add(Item.asChat(currentChat, false, prepaidGiveaway.quantity));
                 } else {
                     items.add(Item.asChat(currentChat, false, prepaidGiveaway.quantity * BoostRepository.giveawayBoostsPerPremium()));
@@ -624,11 +622,11 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 items.add(Item.asChat(currentChat, false, getSelectedSliderValueWithBoosts()));
             }
             for (TLObject selectedChat : selectedChats) {
-                if (selectedChat instanceof TLRPC.Chat) {
-                    items.add(Item.asChat((TLRPC.Chat) selectedChat, true, getSelectedSliderValueWithBoosts()));
+                if (selectedChat instanceof TLGen_Chat) {
+                    items.add(Item.asChat((TLGen_Chat) selectedChat, true, getSelectedSliderValueWithBoosts()));
                 }
-                if (selectedChat instanceof TLRPC.InputPeer) {
-                    items.add(Item.asPeer((TLRPC.InputPeer) selectedChat, true, getSelectedSliderValueWithBoosts()));
+                if (selectedChat instanceof TLGen_InputPeer) {
+                    items.add(Item.asPeer((TLGen_InputPeer) selectedChat, true, getSelectedSliderValueWithBoosts()));
                 }
             }
             if (selectedChats.size() < BoostRepository.giveawayAddPeersMax()) {
@@ -648,7 +646,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 }
                 items.add(Item.asSubTitle(getString(R.string.BoostingChannelsGroupsIncludedGiveaway)));
                 if (isPreparedGiveaway()) {
-                    if (prepaidGiveaway instanceof TL_stories.TL_prepaidStarsGiveaway) {
+                    if (prepaidGiveaway instanceof TLGen_PrepaidGiveaway_prepaidStarsGiveaway) {
                         items.add(Item.asChat(currentChat, false, prepaidGiveaway.quantity));
                     } else {
                         items.add(Item.asChat(currentChat, false, prepaidGiveaway.quantity * BoostRepository.giveawayBoostsPerPremium()));
@@ -657,11 +655,11 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                     items.add(Item.asChat(currentChat, false, getSelectedSliderValueWithBoosts()));
                 }
                 for (TLObject selectedChat : selectedChats) {
-                    if (selectedChat instanceof TLRPC.Chat) {
-                        items.add(Item.asChat((TLRPC.Chat) selectedChat, true, getSelectedSliderValueWithBoosts()));
+                    if (selectedChat instanceof TLGen_Chat) {
+                        items.add(Item.asChat((TLGen_Chat) selectedChat, true, getSelectedSliderValueWithBoosts()));
                     }
-                    if (selectedChat instanceof TLRPC.InputPeer) {
-                        items.add(Item.asPeer((TLRPC.InputPeer) selectedChat, true, getSelectedSliderValueWithBoosts()));
+                    if (selectedChat instanceof TLGen_InputPeer) {
+                        items.add(Item.asPeer((TLGen_InputPeer) selectedChat, true, getSelectedSliderValueWithBoosts()));
                     }
                 }
                 if (selectedChats.size() < BoostRepository.giveawayAddPeersMax()) {
@@ -676,9 +674,9 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
 
             if (!isPreparedGiveaway()) {
                 items.add(Item.asSubTitle(getString(R.string.BoostingDurationOfPremium)));
-                List<TLRPC.TL_premiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, isGiveaway() ? getSelectedSliderValue() : selectedUsers.size());
+                List<TLGen_PremiumGiftCodeOption> options = BoostRepository.filterGiftOptions(giftCodeOptions, isGiveaway() ? getSelectedSliderValue() : selectedUsers.size());
                 for (int i = 0; i < options.size(); i++) {
-                    TLRPC.TL_premiumGiftCodeOption option = options.get(i);
+                    TLGen_PremiumGiftCodeOption option = options.get(i);
                     items.add(Item.asDuration(option, option.months, isGiveaway() ? getSelectedSliderValue() : selectedUsers.size(), option.amount, selectedMonths, option.currency, i != options.size() - 1));
                 }
             }
@@ -780,14 +778,14 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
     }
 
     @Override
-    public void onChatsSelected(List<TLRPC.Chat> chats, boolean animated) {
+    public void onChatsSelected(List<TLGen_Chat> chats, boolean animated) {
         selectedChats.clear();
         selectedChats.addAll(chats);
         updateRows(animated, true);
     }
 
     @Override
-    public void onUsersSelected(List<TLRPC.User> users) {
+    public void onUsersSelected(List<TLGen_User> users) {
         selectedUsers.clear();
         selectedUsers.addAll(users);
         if (users.isEmpty()) {
@@ -802,7 +800,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
     }
 
     @Override
-    public void onCountrySelected(List<TLRPC.TL_help_country> countries) {
+    public void onCountrySelected(List<TLGen_help_Country> countries) {
         selectedCountries.clear();
         selectedCountries.addAll(countries);
         updateRows(false, true);

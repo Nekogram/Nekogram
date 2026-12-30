@@ -1,0 +1,23 @@
+Subject: Select the MPEG-4 studio profile IDCT before the VOP header
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:02:51 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/713f2c173204f6d71bbbdf1c51751e4f71f121ed
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. It goes with the reset of bits_per_raw_sample in the
+next patch: the studio profile sets its bit depth in the VOL header,
+after the IDCT was chosen.
+
+diff --git a/libavcodec/mpeg4videodec.c b/libavcodec/mpeg4videodec.c
+index ece7f90..a2758e6 100644
+--- a/libavcodec/mpeg4videodec.c
++++ b/libavcodec/mpeg4videodec.c
+@@ -3591,6 +3591,8 @@ end:
+             av_log(s->avctx, AV_LOG_ERROR, "Missing VOL header\n");
+             return AVERROR_INVALIDDATA;
+         }
++        if (CONFIG_MPEG4_DECODER && !parse_only && s->idsp.idct)
++            ff_mpv_idct_init(s);
+         return decode_studio_vop_header(ctx, gb);
+     } else
+         return decode_vop_header(ctx, gb, parse_only);

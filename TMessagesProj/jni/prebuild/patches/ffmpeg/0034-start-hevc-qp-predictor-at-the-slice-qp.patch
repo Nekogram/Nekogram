@@ -1,0 +1,23 @@
+Subject: Start the HEVC QP predictor of an independent slice at the slice QP
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 21 Nov 2026 07:13:37 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/73970fb0c1d3bf3c029e383933ecd2c4cbd8b1fc
+Backport to release/8.1, which does not have it as of ffe6cbcbb3; adapted
+to the local context of 8.1, where qPy_pred is a direct member. The
+predictor kept the value of an earlier slice or picture, which upstream
+reproduced as an out of array read.
+
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index 168cd5f..3bc9952 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -3230,6 +3230,8 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
+     }
+ 
+     s->local_ctx[0].first_qp_group = !s->sh.dependent_slice_segment_flag;
++    if (!s->sh.dependent_slice_segment_flag)
++        s->local_ctx[0].qPy_pred = s->sh.slice_qp;
+ 
+     if (!pps->cu_qp_delta_enabled_flag)
+         s->local_ctx[0].qp_y = s->sh.slice_qp;

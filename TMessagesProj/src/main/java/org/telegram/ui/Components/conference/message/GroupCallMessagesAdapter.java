@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.voip.GroupCallMessage;
 import org.telegram.messenger.voip.GroupCallMessagesController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +83,7 @@ public class GroupCallMessagesAdapter extends RecyclerView.Adapter<GroupCallMess
     private boolean isAttachedToRecyclerView;
 
     private int currentAccount = -1;
-    private TLRPC.InputGroupCall inputGroupCall;
+    private TLGen_InputGroupCall inputGroupCall;
 
 
     @SuppressLint("NotifyDataSetChanged")
@@ -108,7 +108,7 @@ public class GroupCallMessagesAdapter extends RecyclerView.Adapter<GroupCallMess
     }
 
     @SuppressLint("NotifyDataSetChanged")
-    public void setGroupCall(int currentAccount, TLRPC.InputGroupCall call) {
+    public void setGroupCall(int currentAccount, TLGen_InputGroupCall call) {
         if (isAttachedToRecyclerView && this.currentAccount != -1 && inputGroupCall != null) {
             GroupCallMessagesController.getInstance(this.currentAccount)
                 .unsubscribeFromCallMessages(this.inputGroupCall.id, this);

@@ -30,6 +30,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -111,7 +112,7 @@ public class PublicStoriesList extends FrameLayout {
             }
 
             @Override
-            public TLRPC.Chat getCurrentChat() {
+            public TLGen_Chat getCurrentChat() {
                 return null;
             }
 

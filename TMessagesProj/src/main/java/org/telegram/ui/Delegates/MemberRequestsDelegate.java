@@ -52,7 +52,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -86,10 +86,10 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
     public final boolean isChannel;
     public boolean isNeedRestoreList;
 
-    private final List<TLRPC.TL_chatInviteImporter> currentImporters = new ArrayList<>();
-    private final LongSparseArray<TLRPC.User> users = new LongSparseArray<>();
+    private final List<TLGen_ChatInviteImporter> currentImporters = new ArrayList<>();
+    private final LongSparseArray<TLGen_User> users = new LongSparseArray<>();
 
-    private final ArrayList<TLRPC.TL_chatInviteImporter> allImporters = new ArrayList<>();
+    private final ArrayList<TLGen_ChatInviteImporter> allImporters = new ArrayList<>();
     private final Adapter adapter = new Adapter();
     private final BaseFragment fragment;
     private final FrameLayout layoutContainer;
@@ -104,7 +104,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
     private RecyclerListView recyclerView;
     private FlickerLoadingView loadingView;
 
-    private TLRPC.TL_chatInviteImporter importer;
+    private TLGen_ChatInviteImporter importer;
     private PreviewDialog previewDialog;
 
     private String query;
@@ -244,7 +244,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             MemberRequestCell cell = (MemberRequestCell) view;
             AndroidUtilities.runOnUIThread(() -> {
                 importer = cell.getImporter();
-                TLRPC.User user = users.get(importer.user_id);
+                TLGen_User user = users.get(importer.user_id);
                 if (user == null) {
                     return;
                 }
@@ -328,7 +328,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
     public void loadMembers() {
         boolean isNeedShowLoading = true;
         if (isFirstLoading) {
-            TLRPC.TL_messages_chatInviteImporters firstImporters = controller.getCachedImporters(chatId);
+            TLGen_messages_ChatInviteImporters firstImporters = controller.getCachedImporters(chatId);
             if (firstImporters != null) {
                 isNeedShowLoading = false;
                 isDataLoaded = true;
@@ -343,7 +343,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             isLoading = true;
             isFirstLoading = false;
 
-            TLRPC.TL_chatInviteImporter lastInvitedUser = isEmptyQuery && !currentImporters.isEmpty()
+            TLGen_ChatInviteImporter lastInvitedUser = isEmptyQuery && !currentImporters.isEmpty()
                     ? currentImporters.get(currentImporters.size() - 1)
                     : null;
             final boolean isEmptyOffset = lastInvitedUser == null;
@@ -364,7 +364,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
                     }
                     if (error == null) {
                         isDataLoaded = true;
-                        TLRPC.TL_messages_chatInviteImporters importers = (TLRPC.TL_messages_chatInviteImporters) response;
+                        TLGen_messages_ChatInviteImporters importers = (TLGen_messages_ChatInviteImporters) response;
                         onImportersLoaded(importers, lastQuery, isEmptyOffset, false);
                     }
                 });
@@ -372,10 +372,10 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
         });
     }
 
-    private void onImportersLoaded(TLRPC.TL_messages_chatInviteImporters importers, String lastQuery, boolean isEmptyOffset, boolean fromCache) {
+    private void onImportersLoaded(TLGen_messages_ChatInviteImporters importers, String lastQuery, boolean isEmptyOffset, boolean fromCache) {
         boolean hadMore = !currentImporters.isEmpty() && hasMore;
         for (int i = 0; i < importers.users.size(); ++i) {
-            TLRPC.User user = importers.users.get(i);
+            TLGen_User user = importers.users.get(i);
             users.put(user.id, user);
         }
         if (isEmptyOffset) {
@@ -411,12 +411,12 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
     }
 
     @Override
-    public void onAddClicked(TLRPC.TL_chatInviteImporter importer) {
+    public void onAddClicked(TLGen_ChatInviteImporter importer) {
         hideChatJoinRequest(importer, true);
     }
 
     @Override
-    public void onDismissClicked(TLRPC.TL_chatInviteImporter importer) {
+    public void onDismissClicked(TLGen_ChatInviteImporter importer) {
         hideChatJoinRequest(importer, false);
     }
 
@@ -467,18 +467,18 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
         return !allImporters.isEmpty();
     }
 
-    private void hideChatJoinRequest(TLRPC.TL_chatInviteImporter importer, boolean isApproved) {
-        TLRPC.User user = users.get(importer.user_id);
+    private void hideChatJoinRequest(TLGen_ChatInviteImporter importer, boolean isApproved) {
+        TLGen_User user = users.get(importer.user_id);
         if (user == null) {
             return;
         }
-        TLRPC.TL_messages_hideChatJoinRequest req = new TLRPC.TL_messages_hideChatJoinRequest();
+        TLMethod_messages_hideChatJoinRequest req = new TLMethod_messages_hideChatJoinRequest();
         req.approved = isApproved;
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(-chatId);
         req.user_id = MessagesController.getInstance(currentAccount).getInputUser(user);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (error == null) {
-                TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+                TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
                 MessagesController.getInstance(currentAccount).processUpdates(updates, false);
             }
             AndroidUtilities.runOnUIThread(() -> {
@@ -486,9 +486,9 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
                     return;
                 }
                 if (error == null) {
-                    TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+                    TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
                     if (!updates.chats.isEmpty()) {
-                        TLRPC.Chat chat = updates.chats.get(0);
+                        TLGen_Chat chat = updates.chats.get(0);
                         MessagesController.getInstance(currentAccount).loadFullChat(chat.id, 0, true);
                     }
                     for (int i = 0; i < allImporters.size(); ++i) {
@@ -657,7 +657,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
         }
 
         @SuppressLint("NotifyDataSetChanged")
-        public void setItems(List<TLRPC.TL_chatInviteImporter> newItems) {
+        public void setItems(List<TLGen_ChatInviteImporter> newItems) {
             boolean fromEmptyArray = currentImporters.isEmpty();
             for (int i = 0; i < newItems.size(); ++i) {
                 long id = newItems.get(i).user_id;
@@ -679,7 +679,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             }
         }
 
-        public void appendItems(List<TLRPC.TL_chatInviteImporter> newItems) {
+        public void appendItems(List<TLGen_ChatInviteImporter> newItems) {
             for (int i = 0; i < newItems.size(); ++i) {
                 long id = newItems.get(i).user_id;
                 for (int j = 0; j < currentImporters.size(); ++j) {
@@ -695,7 +695,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             notifyItemRangeInserted((isShowLastItemDivider ? 0 : 1) + currentImporters.size() - newItems.size(), newItems.size());
         }
 
-        public void removeItem(TLRPC.TL_chatInviteImporter item) {
+        public void removeItem(TLGen_ChatInviteImporter item) {
             int position = -1;
             for (int i = 0; i < currentImporters.size(); ++i) {
                 if (currentImporters.get(i).user_id == item.user_id) {
@@ -736,7 +736,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
         private final ProfileGalleryView viewPager;
         private final AvatarPreviewPagerIndicator pagerIndicator;
 
-        private TLRPC.TL_chatInviteImporter importer;
+        private TLGen_ChatInviteImporter importer;
         private ValueAnimator animator;
         private BackupImageView imageView;
         private BitmapDrawable backgroundDrawable;
@@ -850,23 +850,23 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             getWindow().setAttributes(params);
         }
 
-        public void setImporter(TLRPC.TL_chatInviteImporter importer, BackupImageView imageView) {
+        public void setImporter(TLGen_ChatInviteImporter importer, BackupImageView imageView) {
             this.importer = importer;
             this.imageView = imageView;
 
             final ImageLocation imageLocation;
             final ImageLocation thumbLocation;
-            TLRPC.User currentUser = MessagesController.getInstance(currentAccount).getUser(importer.user_id);
+            TLGen_User currentUser = MessagesController.getInstance(currentAccount).getUser(importer.user_id);
             imageLocation = ImageLocation.getForUserOrChat(currentAccount, currentUser, ImageLocation.TYPE_BIG);
             thumbLocation = ImageLocation.getForUserOrChat(currentAccount, currentUser, ImageLocation.TYPE_SMALL);
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(importer.user_id);
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(importer.user_id);
             if (userFull == null) {
                 MessagesController.getInstance(currentAccount).loadUserInfo(currentUser, false, 0);
             }
             viewPager.setParentAvatarImage(imageView);
             viewPager.setData(importer.user_id, true);
             viewPager.initIfEmpty(null, imageLocation, thumbLocation, true);
-            TLRPC.User user = users.get(importer.user_id);
+            TLGen_User user = users.get(importer.user_id);
             nameText.setText(UserObject.getUserName(user));
             bioText.setText(importer.about);
             bioText.setVisibility(TextUtils.isEmpty(importer.about) ? GONE : VISIBLE);

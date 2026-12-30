@@ -36,6 +36,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.WebFile;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AvatarsListDrawable;
@@ -194,7 +195,7 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
 
         if (media instanceof TLRPC.TL_messageMediaWebPage) {
             final TLRPC.TL_messageMediaWebPage messageMediaWebPage = (TLRPC.TL_messageMediaWebPage) media;
-            final TLRPC.WebPage webPage = messageMediaWebPage.webpage;
+            final TLGen_WebPage webPage = messageMediaWebPage.webpage;
 
             isWebPage = true;
             if (webPage.photo != null) {
@@ -273,7 +274,7 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
 
     private int recentVotersCount;
 
-    public void setRecentVoters(List<TLRPC.Peer> recentVoters, boolean animated) {
+    public void setRecentVoters(List<TLGen_Peer> recentVoters, boolean animated) {
         recentVotersCount = recentVoters != null ? recentVoters.size() : 0;
         lastVotersDrawable.set(recentVoters, animated);
     }

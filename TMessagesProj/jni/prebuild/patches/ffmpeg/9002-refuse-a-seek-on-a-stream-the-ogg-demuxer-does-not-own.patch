@@ -1,0 +1,25 @@
+Subject: Refuse a seek on a stream the Ogg demuxer does not own
+
+Not upstream and not among the Telegram Desktop patches, hence the number.
+A cover picture in the comments of an Ogg file becomes a stream of the
+format context, but it has no entry in the stream table of the demuxer.
+ogg_read_seek() asserted that the entry exists, so a seek on the cover
+aborted the process. The seek fails now. AVFMT_NOBINSEARCH keeps the
+caller from trying the binary search with the same index.
+
+diff --git a/libavformat/oggdec.c b/libavformat/oggdec.c
+index 1c3e7ee..cce85c5 100644
+--- a/libavformat/oggdec.c
++++ b/libavformat/oggdec.c
+@@ -967,7 +967,10 @@ static int ogg_read_seek(AVFormatContext *s, int stream_index,
+     struct ogg_stream *os = ogg->streams + stream_index;
+     int ret;
+ 
+-    av_assert0(stream_index < ogg->nstreams);
++    // An attached picture is a stream of the format context only.
++    if (stream_index >= ogg->nstreams)
++        return AVERROR(EINVAL);
++
+     // Ensure everything is reset even when seeking via
+     // the generated index.
+     ogg_reset(s);

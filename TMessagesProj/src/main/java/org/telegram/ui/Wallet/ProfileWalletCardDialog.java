@@ -36,8 +36,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -93,7 +93,7 @@ public class ProfileWalletCardDialog extends Dialog {
     private final int[] rootLocation = new int[2];
 
     public ProfileWalletCardDialog(BaseFragment fragment, ProfileBalanceView anchor,
-                                  TLRPC.User user, TL_wallet.card profileCard) {
+                                  TLGen_User user, TL_wallet.card profileCard) {
         super(fragment.getParentActivity(), R.style.TransparentDialog);
         this.fragment = fragment;
         this.anchor = anchor;
@@ -283,14 +283,26 @@ public class ProfileWalletCardDialog extends Dialog {
             publicNote.setText(getString(R.string.WalletPublicBalanceNote));
         } else if (user != null) {
             final String name = UserObject.getFirstName(user);
-            final boolean empty = new BigDecimal(GramWallet.formatGramsBalance(profileCard.balance, false)).signum() == 0;
-            final String text = empty ?
-                    LocaleController.formatString(R.string.WalletProfileOwnsNoGrams, name) :
-                    LocaleController.formatString(R.string.WalletProfileOwnsGrams, name,
-                            GramWallet.formatGramsWithUnit(WalletCardComponent.formatBalance(profileCard.balance).toString()).toString().replace(' ', '\u00A0'));
-            publicNote.setText(HintView2.cutInFancyHalfText(text, publicNote.getPaint()));
+            final long total = profileCard.totalBalance();
+            final boolean empty = new BigDecimal(GramWallet.formatGramsBalance(total, false)).signum() == 0;
+            final String owns = GramWallet.formatGramsWithUnit(WalletCardComponent.formatBalance(total).toString()).toString().replace(' ', '\u00A0');
+            final String text;
+            if (empty && !profileCard.hasStakedBalance()) {
+                // no free Grams and the stake isn't known: that isn't "owns none"
+                text = null;
+            } else if (empty) {
+                text = LocaleController.formatString(R.string.WalletProfileOwnsNoGrams, name);
+            } else if (profileCard.hasStakedBalance() && profileCard.staked_balance > 0) {
+                text = LocaleController.formatString(R.string.WalletProfileOwnsGramsStaked, name, owns,
+                        GramWallet.formatGramsWithUnit(WalletStakingUI.formatGrouped(profileCard.staked_balance)).toString().replace(' ', '\u00A0'));
+            } else {
+                text = LocaleController.formatString(R.string.WalletProfileOwnsGrams, name, owns);
+            }
+            if (text != null) {
+                publicNote.setText(HintView2.cutInFancyHalfText(text, publicNote.getPaint()));
+            }
         }
-        publicNote.setVisibility(user != null ? View.VISIBLE : View.GONE);
+        publicNote.setVisibility(user != null && !TextUtils.isEmpty(publicNote.getText()) ? View.VISIBLE : View.GONE);
         root.addView(publicNote, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 

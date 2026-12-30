@@ -30,6 +30,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.LayoutHelper;
@@ -214,8 +215,8 @@ public class RichAudioCell extends RichBlockCell
         final TLRPC.TL_message message = new TLRPC.TL_message();
         message.out = true;
         message.id = -((Long) document.id).hashCode();
-        message.peer_id = new TLRPC.TL_peerUser();
-        message.from_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
         message.date = (int) (System.currentTimeMillis() / 1000);
         message.message = "";

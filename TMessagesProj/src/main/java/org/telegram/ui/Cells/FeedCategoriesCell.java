@@ -25,7 +25,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.RecyclerListView;
@@ -47,7 +47,7 @@ public class FeedCategoriesCell extends FeedPromptCell {
         title.setText(getString(R.string.NewsInterests));
     }
 
-    private ArrayList<TL_feed.InterestCategory> boundCategories;
+    private ArrayList<TLGen_feed_InterestCategory> boundCategories;
 
     private void bind(Model model) {
         if (boundCategories != null && boundCategories.equals(model.categories)) {
@@ -61,7 +61,7 @@ public class FeedCategoriesCell extends FeedPromptCell {
         }
         boundCategories = new ArrayList<>(model.categories);
         clearChipsAndButtons();
-        for (TL_feed.InterestCategory category : model.categories) {
+        for (TLGen_feed_InterestCategory category : model.categories) {
             Chip chip = new Chip(getContext());
             chip.setTextSize(13);
             chip.setTypeface(AndroidUtilities.bold());
@@ -95,10 +95,10 @@ public class FeedCategoriesCell extends FeedPromptCell {
     }
 
     private static class Model {
-        final ArrayList<TL_feed.InterestCategory> categories;
+        final ArrayList<TLGen_feed_InterestCategory> categories;
         final HashSet<Integer> selected;
         final Utilities.Callback<Integer> onSelect;
-        Model(ArrayList<TL_feed.InterestCategory> categories, HashSet<Integer> selected, Utilities.Callback<Integer> onSelect) {
+        Model(ArrayList<TLGen_feed_InterestCategory> categories, HashSet<Integer> selected, Utilities.Callback<Integer> onSelect) {
             this.categories = new ArrayList<>(categories);
             this.selected = new HashSet<>(selected);
             this.onSelect = onSelect;
@@ -115,7 +115,7 @@ public class FeedCategoriesCell extends FeedPromptCell {
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             ((FeedCategoriesCell) view).bind((Model) item.object);
         }
-        public static UItem of(ArrayList<TL_feed.InterestCategory> categories, HashSet<Integer> selected, Utilities.Callback<Integer> onSelect) {
+        public static UItem of(ArrayList<TLGen_feed_InterestCategory> categories, HashSet<Integer> selected, Utilities.Callback<Integer> onSelect) {
             UItem item = UItem.ofFactory(Factory.class);
             item.object = new Model(categories, selected, onSelect);
             return item;

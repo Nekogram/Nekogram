@@ -1,0 +1,25 @@
+Subject: Check init_get_bits8() in the Ogg Theora header
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:27:48 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/63c41dc784a23a7d1dd024a09bdb0f501a668d72
+Backport to release/8.1, which does not have it as of fc652537fd; the
+same check on oggparsetheora.c, which master moved to
+ogg/demuxer/theora.c. A first header packet of 256 MB or more left the
+bit reader without a buffer.
+
+diff --git a/libavformat/oggparsetheora.c b/libavformat/oggparsetheora.c
+index e104d63..305dd34 100644
+--- a/libavformat/oggparsetheora.c
++++ b/libavformat/oggparsetheora.c
+@@ -61,7 +61,9 @@ static int theora_header(AVFormatContext *s, int idx)
+         GetBitContext gb;
+         AVRational timebase;
+ 
+-        init_get_bits(&gb, os->buf + os->pstart, os->psize * 8);
++        err = init_get_bits8(&gb, os->buf + os->pstart, os->psize);
++        if (err < 0)
++            return err;
+ 
+         /* 0x80"theora" */
+         skip_bits_long(&gb, 7 * 8);

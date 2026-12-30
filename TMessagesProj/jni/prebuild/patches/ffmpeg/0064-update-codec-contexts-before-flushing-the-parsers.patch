@@ -1,0 +1,26 @@
+Subject: Update the codec contexts before flushing the parsers
+From: Rainbaby <r@bgr.jp>
+Date: Tue, 1 Dec 2026 02:48:47 +0900
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/d3bc3a73f4982394539869a77443d602b0cdfd3a
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. A demuxer can change the codec of a stream and then
+reach the end of the input, and the flush then ran with the context of
+the old codec: an Ogg file of 702 bytes failed the assertion in
+has_decode_delay_been_guessed() and aborted.
+
+diff --git a/libavformat/demux.c b/libavformat/demux.c
+index ad539e1..05d38fa 100644
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -1425,6 +1425,10 @@ static int read_frame_internal(AVFormatContext *s, AVPacket *pkt)
+         if (ret < 0) {
+             if (ret == AVERROR(EAGAIN))
+                 return ret;
++            /* A stream may have changed without a packet following it. */
++            int err = update_stream_avctx(s);
++            if (err < 0)
++                return err;
+             /* flush the parsers */
+             for (unsigned i = 0; i < s->nb_streams; i++) {
+                 AVStream *const st  = s->streams[i];

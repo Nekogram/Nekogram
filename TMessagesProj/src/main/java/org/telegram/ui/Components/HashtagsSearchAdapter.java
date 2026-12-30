@@ -9,6 +9,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.MessagesSearchAdapter;
 import org.telegram.ui.Stories.StoriesController;
@@ -101,7 +102,7 @@ public class HashtagsSearchAdapter extends UniversalAdapter {
                 list.load(true, 4);
             }
             hasList = true;
-            final TLRPC.TL_channels_searchPosts req = new TLRPC.TL_channels_searchPosts();
+            final TLMethod_channels_searchPosts req = new TLMethod_channels_searchPosts();
             req.flags |= 1;
             req.hashtag = this.hashtagQuery = hashtag;
             req.limit = 10;
@@ -110,7 +111,7 @@ public class HashtagsSearchAdapter extends UniversalAdapter {
                 req.offset_rate = lastRate;
                 req.offset_peer = MessagesController.getInstance(currentAccount).getInputPeer(lastMessage.messageOwner.peer_id);
             } else {
-                req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             }
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (id != searchId) {
@@ -118,12 +119,12 @@ public class HashtagsSearchAdapter extends UniversalAdapter {
                 }
                 final boolean wasEmpty = messages.isEmpty();
                 loading = false;
-                if (res instanceof TLRPC.messages_Messages) {
-                    TLRPC.messages_Messages msgs = (TLRPC.messages_Messages) res;
-                    if (msgs instanceof TLRPC.TL_messages_messages) {
-                        totalCount = ((TLRPC.TL_messages_messages) msgs).messages.size();
-                    } else if (msgs instanceof TLRPC.TL_messages_messagesSlice) {
-                        totalCount = ((TLRPC.TL_messages_messagesSlice) msgs).count;
+                if (res instanceof TLGen_messages_Messages) {
+                    TLGen_messages_Messages msgs = (TLGen_messages_Messages) res;
+                    if (msgs instanceof TLGen_messages_Messages_messages) {
+                        totalCount = ((TLGen_messages_Messages_messages) msgs).messages.size();
+                    } else if (msgs instanceof TLGen_messages_Messages_messagesSlice) {
+                        totalCount = ((TLGen_messages_Messages_messagesSlice) msgs).count;
                     }
                     lastRate = msgs.next_rate;
                     MessagesController.getInstance(currentAccount).putUsers(msgs.users, false);

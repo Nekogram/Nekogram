@@ -20,7 +20,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.GraySectionCell;
@@ -175,8 +175,8 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
         return new RecyclerListView.Holder(view);
     }
 
-    public int getParticipantsCount(TLRPC.Chat chat) {
-        TLRPC.ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+    public int getParticipantsCount(TLGen_Chat chat) {
+        TLGen_ChatFull chatFull = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
         if (chatFull != null && chatFull.participants_count > 0) {
             return chatFull.participants_count;
         } else if (!chatsParticipantsCount.isEmpty()) {
@@ -208,16 +208,16 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
             } else if (item.chat != null) {
                 userCell.setChat(item.chat, getParticipantsCount(item.chat));
             } else if (item.peer != null) {
-                TLRPC.InputPeer peer = item.peer;
-                if (peer instanceof TLRPC.TL_inputPeerSelf) {
+                TLGen_InputPeer peer = item.peer;
+                if (peer instanceof TLGen_InputPeer_inputPeerSelf) {
                     userCell.setUser(UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser());
-                } else if (peer instanceof TLRPC.TL_inputPeerUser) {
+                } else if (peer instanceof TLGen_InputPeer_inputPeerUser) {
                     userCell.setUser(MessagesController.getInstance(UserConfig.selectedAccount).getUser(peer.user_id));
-                } else if (peer instanceof TLRPC.TL_inputPeerChat) {
-                    TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.chat_id);
+                } else if (peer instanceof TLGen_InputPeer_inputPeerChat) {
+                    TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.chat_id);
                     userCell.setChat(chat, getParticipantsCount(chat));
-                } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
-                    TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.channel_id);
+                } else if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+                    TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(peer.channel_id);
                     userCell.setChat(chat, getParticipantsCount(chat));
                 }
             }
@@ -351,10 +351,10 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
     }
 
     public static class Item extends AdapterWithDiffUtils.Item {
-        public TLRPC.User user;
-        public TLRPC.InputPeer peer;
-        public TLRPC.Chat chat;
-        public TLRPC.TL_help_country country;
+        public TLGen_User user;
+        public TLGen_InputPeer peer;
+        public TLGen_Chat chat;
+        public TLGen_help_Country country;
         public CharSequence text, subtext;
         public int type;
         public int id;
@@ -400,7 +400,7 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
             return item;
         }
 
-        public static Item asUser(TLRPC.User user, boolean checked) {
+        public static Item asUser(TLGen_User user, boolean checked) {
             Item item = new Item(VIEW_TYPE_USER, true);
             item.user = user;
             item.peer = null;
@@ -438,14 +438,14 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
             return this;
         }
 
-        public static Item asCountry(TLRPC.TL_help_country tlHelpCountry, boolean checked) {
+        public static Item asCountry(TLGen_help_Country tlHelpCountry, boolean checked) {
             Item item = new Item(VIEW_TYPE_COUNTRY, true);
             item.country = tlHelpCountry;
             item.checked = checked;
             return item;
         }
 
-        public static Item asPeer(TLRPC.InputPeer peer, boolean checked) {
+        public static Item asPeer(TLGen_InputPeer peer, boolean checked) {
             Item item = new Item(VIEW_TYPE_USER, true);
             item.peer = peer;
             item.user = null;
@@ -454,7 +454,7 @@ public class SelectorAdapter extends AdapterWithDiffUtils {
             return item;
         }
 
-        public static Item asChat(TLRPC.Chat chat, boolean checked) {
+        public static Item asChat(TLGen_Chat chat, boolean checked) {
             Item item = new Item(VIEW_TYPE_USER, true);
             item.chat = chat;
             item.user = null;

@@ -55,7 +55,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -126,8 +126,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
 
     private boolean ignoreScroll;
 
-    private ArrayList<TLRPC.TL_username> editableUsernames = new ArrayList<>();
-    private ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
+    private ArrayList<TLGen_Username> editableUsernames = new ArrayList<>();
+    private ArrayList<TLGen_Username> usernames = new ArrayList<>();
     private ChangeUsernameActivity.UsernameCell editableUsernameCell;
     private ArrayList<String> loadingUsernames = new ArrayList<>();
 
@@ -142,8 +142,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
     private boolean isPrivate;
 
     private boolean applyToAllInviteLinks;
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
     private long chatId;
     private boolean isChannel;
     private boolean isSaveRestricted;
@@ -159,12 +159,12 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
     private Runnable checkRunnable;
     private boolean lastNameAvailable;
     private boolean loadingInvite;
-    private TLRPC.TL_chatInviteExported invite;
+    private TLGen_ExportedChatInvite invite;
 
     private boolean ignoreTextChanges;
 
     private boolean isForcePublic;
-    HashMap<Long, TLRPC.User> usersMap = new HashMap<>();
+    HashMap<Long, TLGen_User> usersMap = new HashMap<>();
 
     private final static int done_button = 1;
     private InviteLinkBottomSheet inviteLinkBottomSheet;
@@ -172,6 +172,28 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
     public ChatEditTypeActivity(long id, boolean forcePublic) {
         chatId = id;
         isForcePublic = forcePublic;
+    }
+
+    /** Only the collectible links with their switches: any admin may show or hide them, the rest is the owner's. */
+    private boolean linksOnly;
+
+    public static ChatEditTypeActivity linksOnly(long id) {
+        final ChatEditTypeActivity fragment = new ChatEditTypeActivity(id, false);
+        fragment.linksOnly = true;
+        return fragment;
+    }
+
+    /** Whether the chat has links for {@link #linksOnly} to show. */
+    public static boolean hasCollectibleLinks(TLGen_Chat chat) {
+        if (chat == null || chat.usernames == null) {
+            return false;
+        }
+        for (TLGen_Username username : chat.usernames) {
+            if (username != null && !username.editable) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -195,9 +217,9 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         isChannel = ChatObject.isChannel(currentChat) && !currentChat.megagroup;
         isSaveRestricted = currentChat.noforwards;
         if (isForcePublic && !ChatObject.isPublic(currentChat) || isPrivate && currentChat.creator) {
-            TLRPC.TL_channels_checkUsername req = new TLRPC.TL_channels_checkUsername();
+            TLMethod_channels_checkUsername req = new TLMethod_channels_checkUsername();
             req.username = "1";
-            req.channel = new TLRPC.TL_inputChannelEmpty();
+            req.channel = new TLGen_InputChannel_inputChannelEmpty();
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 canCreatePublic = error == null || !error.text.equals("CHANNELS_ADMIN_PUBLIC_TOO_MUCH");
                 if (!canCreatePublic && getUserConfig().isPremium()) {
@@ -218,6 +240,13 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             for (int i = 0; i < currentChat.usernames.size(); ++i) {
                 if (!currentChat.usernames.get(i).active)
                     usernames.add(currentChat.usernames.get(i));
+            }
+            if (linksOnly) {
+                for (int i = usernames.size() - 1; i >= 0; --i) {
+                    if (usernames.get(i).editable) {
+                        usernames.remove(i);
+                    }
+                }
             }
 //            for (int i = 0; i < usernames.size(); ++i) {
 //                if (usernames.get(i) == null ||
@@ -302,7 +331,9 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             }
         });
 
-        doneButton = simpleActionBar.createDoneButton(done_button, LocaleController.getString(R.string.Save));
+        if (!linksOnly) {
+            doneButton = simpleActionBar.createDoneButton(done_button, LocaleController.getString(R.string.Save));
+        }
 
         linearLayout = new SectionsScrollView.SectionsLinearLayout(context);
         scrollView = new SectionsScrollView(context, linearLayout, resourceProvider, false) {
@@ -339,7 +370,9 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
 
         linearLayout.setOrientation(LinearLayout.VERTICAL);
 
-        if (isForcePublic) {
+        if (linksOnly) {
+            simpleActionBar.setTitle(LocaleController.getString(R.string.ChannelCollectibleLinks));
+        } else if (isForcePublic) {
             simpleActionBar.setTitle(LocaleController.getString(R.string.TypeLocationGroup));
         } else if (isChannel) {
             simpleActionBar.setTitle(LocaleController.getString(R.string.ChannelSettingsTitle));
@@ -711,7 +744,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == chatId) {
                 info = chatFull;
                 invite = chatFull.exported_invite;
@@ -729,7 +762,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         }
     }
 
-    public void setInfo(TLRPC.ChatFull chatFull) {
+    public void setInfo(TLGen_ChatFull chatFull) {
         info = chatFull;
         if (chatFull != null) {
             if (chatFull.exported_invite != null) {
@@ -797,7 +830,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                 @Override
                 public void onItemClick(View view, int position) {
                     if (view instanceof ChangeUsernameActivity.UsernameCell) {
-                        TLRPC.TL_username username = ((ChangeUsernameActivity.UsernameCell) view).currentUsername;
+                        TLGen_Username username = ((ChangeUsernameActivity.UsernameCell) view).currentUsername;
                         if (username == null) {
                             return;
                         }
@@ -820,8 +853,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                                     }
                                     editableUsernameUpdated = (username.active = !username.active);
                                 } else {
-                                    TLRPC.TL_channels_toggleUsername req = new TLRPC.TL_channels_toggleUsername();
-                                    TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+                                    TLMethod_channels_toggleUsername req = new TLMethod_channels_toggleUsername();
+                                    TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
                                     inputChannel.channel_id = currentChat.id;
                                     inputChannel.access_hash = currentChat.access_hash;
                                     req.channel = inputChannel;
@@ -831,7 +864,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                                     getConnectionsManager().sendRequest(req, (res, err) -> {
                                         AndroidUtilities.runOnUIThread(() -> {
                                             loadingUsernames.remove(req.username);
-                                            if (res instanceof TLRPC.TL_boolTrue) {
+                                            if (TLGen_Bool.boolTrue.is(res)) {
                                                 toggleUsername(username, !wasActive);
                                             } else if (err != null && "USERNAMES_ACTIVE_TOO_MUCH".equals(err.text)) {
                                                 AndroidUtilities.runOnUIThread(() -> {
@@ -869,11 +902,11 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             itemTouchHelper.attachToRecyclerView(this);
         }
 
-        public void toggleUsername(TLRPC.TL_username username, boolean newActive) {
+        public void toggleUsername(TLGen_Username username, boolean newActive) {
             toggleUsername(username, newActive, false);
         }
 
-        public void toggleUsername(TLRPC.TL_username username, boolean newActive, boolean shake) {
+        public void toggleUsername(TLGen_Username username, boolean newActive, boolean shake) {
             for (int i = 0; i < usernames.size(); ++i) {
                 if (usernames.get(i) == username) {
                     toggleUsername(1 + i, newActive, shake);
@@ -890,7 +923,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             if (position - 1 < 0 || position - 1 >= usernames.size()) {
                 return;
             }
-            TLRPC.TL_username username = usernames.get(position - 1);
+            TLGen_Username username = usernames.get(position - 1);
             if (username == null) {
                 return;
             }
@@ -950,7 +983,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
 
             @Override
             public boolean isLongPressDragEnabled() {
-                return true;
+                return !linksOnly;
             }
 
             @Override
@@ -1006,8 +1039,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                 return;
             }
             needReorder = false;
-            TLRPC.TL_channels_reorderUsernames req = new TLRPC.TL_channels_reorderUsernames();
-            TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+            TLMethod_channels_reorderUsernames req = new TLMethod_channels_reorderUsernames();
+            TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
             inputChannel.channel_id = currentChat.id;
             inputChannel.access_hash = currentChat.access_hash;
             req.channel = inputChannel;
@@ -1022,7 +1055,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             }
             req.order = usernames;
             getConnectionsManager().sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_boolTrue) {}
+                if (TLGen_Bool.boolTrue.is(res)) {}
             });
             updateChat();
         }
@@ -1057,8 +1090,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                 }
             }
 
-            private void swapListElements(List<TLRPC.TL_username> list, int index1, int index2) {
-                TLRPC.TL_username username1 = list.get(index1);
+            private void swapListElements(List<TLGen_Username> list, int index1, int index2) {
+                TLGen_Username username1 = list.get(index1);
                 list.set(index1, list.get(index2));
                 list.set(index2, username1);
             }
@@ -1070,7 +1103,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                     return;
                 }
 
-                TLRPC.TL_username username = usernames.remove(index1);
+                TLGen_Username username = usernames.remove(index1);
                 usernames.add(index2, username);
 
                 notifyItemMoved(fromIndex, toIndex);
@@ -1105,20 +1138,21 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                 switch (holder.getItemViewType()) {
                     case VIEW_TYPE_HEADER:
                         ThemeBind.backgroundColor((HeaderCell) holder.itemView, Theme.key_windowBackgroundWhite, resourcesProvider);
-                        ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.UsernamesChannelHeader));
+                        ((HeaderCell) holder.itemView).setText(LocaleController.getString(linksOnly ? R.string.ChannelCollectibleLinksHeader : R.string.UsernamesChannelHeader));
                         break;
                     case VIEW_TYPE_USERNAME:
-                        TLRPC.TL_username username = usernames.get(position - 1);
+                        TLGen_Username username = usernames.get(position - 1);
                         if (((ChangeUsernameActivity.UsernameCell) holder.itemView).editable) {
                             editableUsernameCell = null;
                         }
+                        ((ChangeUsernameActivity.UsernameCell) holder.itemView).reorderable = !linksOnly;
                         ((ChangeUsernameActivity.UsernameCell) holder.itemView).set(username, position < usernames.size(), false);
                         if (username != null && username.editable) {
                             editableUsernameCell = (ChangeUsernameActivity.UsernameCell) holder.itemView;
                         }
                         break;
                     case VIEW_TYPE_HELP:
-                        ((TextInfoPrivacyCell) holder.itemView).setText(LocaleController.getString(R.string.UsernamesChannelHelp));
+                        ((TextInfoPrivacyCell) holder.itemView).setText(LocaleController.getString(linksOnly ? R.string.ChannelCollectibleLinksHelp : R.string.UsernamesChannelHelp));
                         break;
                 }
             }
@@ -1251,18 +1285,18 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         deactivatingLinks = true;
         boolean hasActive = false;
         for (int i = 0; i < currentChat.usernames.size(); ++i) {
-            final TLRPC.TL_username username = currentChat.usernames.get(i);
+            final TLGen_Username username = currentChat.usernames.get(i);
             if (username != null && username.active && !username.editable) {
                 hasActive = true;
             }
         }
         if (hasActive) {
-            TLRPC.TL_channels_deactivateAllUsernames req = new TLRPC.TL_channels_deactivateAllUsernames();
+            TLMethod_channels_deactivateAllUsernames req = new TLMethod_channels_deactivateAllUsernames();
             req.channel = MessagesController.getInputChannel(currentChat);
             getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(res)) {
                     for (int i = 0; i < currentChat.usernames.size(); ++i) {
-                        final TLRPC.TL_username username = currentChat.usernames.get(i);
+                        final TLGen_Username username = currentChat.usernames.get(i);
                         if (username != null && username.active && !username.editable) {
                             username.active = false;
                         }
@@ -1296,7 +1330,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             activatingEditableLink = false;
             return true;
         }
-        TLRPC.TL_channels_toggleUsername req = new TLRPC.TL_channels_toggleUsername();
+        TLMethod_channels_toggleUsername req = new TLMethod_channels_toggleUsername();
         req.channel = MessagesController.getInputChannel(currentChat);
         req.active = editableUsernameUpdated;
         req.username = username;
@@ -1317,7 +1351,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         }
         loadingAdminedChannels = true;
         updatePrivatePublic();
-        TLRPC.TL_channels_getAdminedPublicChannels req = new TLRPC.TL_channels_getAdminedPublicChannels();
+        TLMethod_channels_getAdminedPublicChannels req = new TLMethod_channels_getAdminedPublicChannels();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             loadingAdminedChannels = false;
             if (response != null) {
@@ -1328,12 +1362,12 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                     linearLayout.removeView(adminedChannelCells.get(a));
                 }
                 adminedChannelCells.clear();
-                TLRPC.TL_messages_chats res = (TLRPC.TL_messages_chats) response;
+                TLGen_messages_Chats_chats res = (TLGen_messages_Chats_chats) response;
 
                 for (int a = 0; a < res.chats.size(); a++) {
                     AdminedChannelCell adminedChannelCell = new AdminedChannelCell(getParentActivity(), view -> {
                         AdminedChannelCell cell = (AdminedChannelCell) view.getParent();
-                        final TLRPC.Chat channel = cell.getCurrentChannel();
+                        final TLGen_Chat channel = cell.getCurrentChannel();
                         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                         builder.setTitle(LocaleController.getString(R.string.AppName));
                         if (isChannel) {
@@ -1343,11 +1377,11 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
                         }
                         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                         builder.setPositiveButton(LocaleController.getString(R.string.RevokeButton), (dialogInterface, i) -> {
-                            TLRPC.TL_channels_updateUsername req1 = new TLRPC.TL_channels_updateUsername();
+                            TLMethod_channels_updateUsername req1 = new TLMethod_channels_updateUsername();
                             req1.channel = MessagesController.getInputChannel(channel);
                             req1.username = "";
                             getConnectionsManager().sendRequest(req1, (response1, error1) -> {
-                                if (response1 instanceof TLRPC.TL_boolTrue) {
+                                if (TLGen_Bool.boolTrue.is(response1)) {
                                     AndroidUtilities.runOnUIThread(() -> {
                                         canCreatePublic = true;
                                         if (usernameTextView.length() > 0) {
@@ -1416,8 +1450,8 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             permanentLinkView.setLink(invite != null ? invite.link : null);
             permanentLinkView.loadUsers(invite, chatId);
             checkTextView.setVisibility(!isPrivate && checkTextView.length() != 0 ? View.VISIBLE : View.GONE);
-            final TLRPC.ChatFull chatFull = getMessagesController().getChatFull(chatId);
-            final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            final TLGen_ChatFull chatFull = getMessagesController().getChatFull(chatId);
+            final TLGen_Chat chat = getMessagesController().getChat(chatId);
             manageLinksInfoCell.setText(LocaleController.getString(chatFull != null && chatFull.paid_media_allowed && ChatObject.isChannelAndNotMegaGroup(chat) ? R.string.ManageLinksInfoHelpPaid : R.string.ManageLinksInfoHelp));
         }
         radioButtonCell1.setChecked(!isPrivate, true);
@@ -1430,10 +1464,19 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         if (usernamesListView != null) {
             usernamesListView.setVisibility(isPrivate || usernames.isEmpty() ? View.GONE : View.VISIBLE);
         }
+        if (linksOnly) {
+            for (int i = 0; i < linearLayout.getChildCount(); ++i) {
+                final View child = linearLayout.getChildAt(i);
+                child.setVisibility(child == usernamesListView ? View.VISIBLE : View.GONE);
+            }
+        }
         checkDoneButton();
     }
 
     private void checkDoneButton() {
+        if (doneButton == null) {
+            return;
+        }
         doneButton.setActive(isPrivate || usernameTextView.length() > 0 || hasActiveLink(), true);
     }
 
@@ -1442,7 +1485,7 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
             return false;
         }
         for (int i = 0; i < usernames.size(); ++i) {
-            TLRPC.TL_username u = usernames.get(i);
+            TLGen_Username u = usernames.get(i);
             if (u != null && u.active && !TextUtils.isEmpty(u.username)) {
                 return true;
             }
@@ -1508,13 +1551,13 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
         checkTextView.setTextColorByKey(Theme.key_windowBackgroundWhiteGrayText8);
         lastCheckName = name;
         checkRunnable = () -> {
-            TLRPC.TL_channels_checkUsername req = new TLRPC.TL_channels_checkUsername();
+            TLMethod_channels_checkUsername req = new TLMethod_channels_checkUsername();
             req.username = name;
             req.channel = getMessagesController().getInputChannel(chatId);
             checkReqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 checkReqId = 0;
                 if (lastCheckName != null && lastCheckName.equals(name)) {
-                    if (error == null && response instanceof TLRPC.TL_boolTrue) {
+                    if (error == null && TLGen_Bool.boolTrue.is(response)) {
                         checkTextView.setText(LocaleController.formatString("LinkAvailable", R.string.LinkAvailable, name));
                         checkTextView.setTextColorByKey(Theme.key_windowBackgroundWhiteGreenText);
                         lastNameAvailable = true;
@@ -1547,12 +1590,12 @@ public class ChatEditTypeActivity extends BaseFragment implements NotificationCe
 
     private void generateLink(final boolean newRequest) {
         loadingInvite = true;
-        TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+        TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
         req.legacy_revoke_permanent = true;
         req.peer = getMessagesController().getInputPeer(-chatId);
         final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                invite = (TLRPC.TL_chatInviteExported) response;
+                invite = (TLGen_ExportedChatInvite) response;
                 if (info != null) {
                     info.exported_invite = invite;
                 }

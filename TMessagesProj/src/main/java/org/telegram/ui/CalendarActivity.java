@@ -49,6 +49,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -578,19 +579,18 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
             return;
         }
         loading = true;
-        TLRPC.TL_messages_getSearchResultsCalendar req = new TLRPC.TL_messages_getSearchResultsCalendar();
+        TLMethod_messages_getSearchResultsCalendar req = new TLMethod_messages_getSearchResultsCalendar();
         if (photosVideosTypeFilter == SharedMediaLayout.FILTER_PHOTOS_ONLY) {
-            req.filter = new TLRPC.TL_inputMessagesFilterPhotos();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotos();
         } else if (photosVideosTypeFilter == SharedMediaLayout.FILTER_VIDEOS_ONLY) {
-            req.filter = new TLRPC.TL_inputMessagesFilterVideo();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterVideo();
         } else {
-            req.filter = new TLRPC.TL_inputMessagesFilterPhotoVideo();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo();
         }
 
         req.peer = getMessagesController().getInputPeer(dialogId);
         if (topicId != 0) {
             if (dialogId == getUserConfig().getClientUserId()) {
-                req.flags |= 4;
                 req.saved_peer_id = getMessagesController().getInputPeer(topicId);
             }
         }
@@ -600,10 +600,10 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         listView.setItemAnimator(null);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TLRPC.TL_messages_searchResultsCalendar res = (TLRPC.TL_messages_searchResultsCalendar) response;
+                TLGen_messages_SearchResultsCalendar res = (TLGen_messages_SearchResultsCalendar) response;
 
                 for (int i = 0; i < res.periods.size(); i++) {
-                    TLRPC.TL_searchResultsCalendarPeriod period = res.periods.get(i);
+                    TLGen_SearchResultsCalendarPeriod period = res.periods.get(i);
                     calendar.setTimeInMillis(period.date * 1000L);
                     int month = calendar.get(Calendar.YEAR) * 100 + calendar.get(Calendar.MONTH);
                     SparseArray<PeriodDay> messagesByDays = messagesByYearMounth.get(month);

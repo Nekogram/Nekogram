@@ -11,8 +11,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -31,7 +30,7 @@ public class StoryReactionWidgetView extends StoryMediaAreasView.AreaView {
     AnimatedTextView.AnimatedTextDrawable animatedTextDrawable = new AnimatedTextView.AnimatedTextDrawable();
     boolean hasCounter;
 
-    public StoryReactionWidgetView(Context context, View parent, TL_stories.TL_mediaAreaSuggestedReaction mediaArea, EmojiAnimationsOverlay overlay) {
+    public StoryReactionWidgetView(Context context, View parent, TLGen_MediaArea_mediaAreaSuggestedReaction mediaArea, EmojiAnimationsOverlay overlay) {
         super(context, parent, mediaArea);
         visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(mediaArea.reaction);
         if (mediaArea.flipped) {
@@ -42,7 +41,7 @@ public class StoryReactionWidgetView extends StoryMediaAreasView.AreaView {
         holder.setVisibleReaction(visibleReaction);
         overlay.preload(visibleReaction);
         if (visibleReaction.emojicon != null) {
-            TLRPC.TL_availableReaction r = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
+            TLGen_AvailableReaction r = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
             if (r != null) {
                 preloadSmallReaction.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", null, "webp", r, 1);
             }
@@ -64,7 +63,7 @@ public class StoryReactionWidgetView extends StoryMediaAreasView.AreaView {
         animatedTextDrawable.setTextSize(Math.min(AndroidUtilities.dp(18), .8f * ((1f - 0.61f) / 2f) * getMeasuredHeight()));
     }
 
-    public void setViews(TL_stories.StoryViews storyViews, boolean animated) {
+    public void setViews(TLGen_StoryViews storyViews, boolean animated) {
         if (storyViews != null) {
             for (int i = 0; i < storyViews.reactions.size(); i++) {
                 if (ReactionsUtils.compare(storyViews.reactions.get(i).reaction, visibleReaction)) {

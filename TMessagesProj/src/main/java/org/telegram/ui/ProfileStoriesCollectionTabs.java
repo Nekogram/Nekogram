@@ -48,7 +48,7 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         this(context, collections, delegate, null);
     }
 
-    /** The tabs take the colours of the provider, e.g. light ones over a profile's colours. */
+    /** The tabs take the colours of the provider. */
     public ProfileStoriesCollectionTabs(Context context, StoriesController.StoriesCollections collections, Delegate delegate, Theme.ResourcesProvider resourcesProvider) {
         super(context);
 

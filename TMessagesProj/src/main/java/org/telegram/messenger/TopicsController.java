@@ -13,10 +13,10 @@ import org.telegram.messenger.support.LongSparseLongArray;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.RequestDelegate;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_forum;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.Forum.ForumUtilities;
@@ -96,19 +96,18 @@ public class TopicsController extends BaseController {
         }
 
         final boolean isMonoForum = getMessagesController().isMonoForum(-chatId);
-        TLObject request;
+        TLMethod<?> request;
         if (isMonoForum) {
-            TLRPC.TL_messages_getSavedDialogs getForumTopics = new TLRPC.TL_messages_getSavedDialogs();
+            TLMethod_messages_getSavedDialogs getForumTopics = new TLMethod_messages_getSavedDialogs();
 
             getForumTopics.parent_peer = MessagesController.getInstance(currentAccount).getInputPeer(-chatId);
-            getForumTopics.flags |= 2;
             TopicsLoadOffset loadOffsets = getLoadOffset(chatId);
             if (loadType == LOAD_TYPE_PRELOAD || loadType == LOAD_TYPE_HASH_CHECK || loadType != LOAD_TYPE_LOAD_NEXT && loadOffsets.lastTopicId == 0) {
                 final ArrayList<TLRPC.TL_forumTopic> expected = getTopics(chatId);
                 getForumTopics.limit = MAX_PRELOAD_COUNT;
                 getForumTopics.offset_id = Integer.MAX_VALUE;
                 getForumTopics.offset_date = 0;
-                getForumTopics.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                getForumTopics.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                 getForumTopics.hash = expected != null ?
                     calculateHashSavedDialogs(expected, 0, Math.min(expected.size(), MAX_PRELOAD_COUNT)): 0;
             } else if (loadType == LOAD_TYPE_LOAD_NEXT) {
@@ -124,7 +123,7 @@ public class TopicsController extends BaseController {
 
             request = getForumTopics;
         } else {
-            TL_forum.TL_messages_getForumTopics getForumTopics = new TL_forum.TL_messages_getForumTopics();
+            TLMethod_messages_getForumTopics getForumTopics = new TLMethod_messages_getForumTopics();
             getForumTopics.peer = getMessagesController().getInputPeer(-chatId);
             if (loadType == LOAD_TYPE_PRELOAD) {
                 getForumTopics.limit = MAX_PRELOAD_COUNT;
@@ -144,8 +143,8 @@ public class TopicsController extends BaseController {
 
         getConnectionsManager().sendRequest(request, (response, error) -> {
             LongSparseArray<TLRPC.Message> messagesMap = new LongSparseArray<>();
-            if (response instanceof TLRPC.TL_messages_savedDialogs) {
-                TLRPC.TL_messages_savedDialogs topics = (TLRPC.TL_messages_savedDialogs) response;
+            if (response instanceof TLGen_messages_SavedDialogs_savedDialogs) {
+                TLGen_messages_SavedDialogs_savedDialogs topics = (TLGen_messages_SavedDialogs_savedDialogs) response;
                 for (int i = 0; i < topics.messages.size(); i++) {
                     messagesMap.put(topics.messages.get(i).id, topics.messages.get(i));
                 }
@@ -162,7 +161,7 @@ public class TopicsController extends BaseController {
                     getMessagesStorage().putMessages(topics.messages, false, true, false, 0, false, 0, 0);
 
                     if (!topics.dialogs.isEmpty() && loadType == LOAD_TYPE_LOAD_NEXT) {
-                        TLRPC.TL_monoForumDialog lastTopic = (TLRPC.TL_monoForumDialog) topics.dialogs.get(topics.dialogs.size() - 1);
+                        TLGen_SavedDialog_monoForumDialog lastTopic = (TLGen_SavedDialog_monoForumDialog) topics.dialogs.get(topics.dialogs.size() - 1);
                         TLRPC.Message lastTopicMessage = messagesMap.get(lastTopic.top_message);
                         saveLoadOffset(chatId, lastTopic.top_message, lastTopicMessage == null ? 0 : lastTopicMessage.date, DialogObject.getPeerDialogId(lastTopic.peer));
                     } else if (getTopics(chatId) == null || getTopics(chatId).size() < topics.dialogs.size()) {
@@ -170,8 +169,8 @@ public class TopicsController extends BaseController {
                         loadTopics(chatId);
                     }
                 });
-            } else if (response instanceof TLRPC.TL_messages_savedDialogsSlice) {
-                TLRPC.TL_messages_savedDialogsSlice topics = (TLRPC.TL_messages_savedDialogsSlice) response;
+            } else if (response instanceof TLGen_messages_SavedDialogs_savedDialogsSlice) {
+                TLGen_messages_SavedDialogs_savedDialogsSlice topics = (TLGen_messages_SavedDialogs_savedDialogsSlice) response;
                 for (int i = 0; i < topics.messages.size(); i++) {
                     messagesMap.put(topics.messages.get(i).id, topics.messages.get(i));
                 }
@@ -188,7 +187,7 @@ public class TopicsController extends BaseController {
                     getMessagesStorage().putMessages(topics.messages, false, true, false, 0, false, 0, 0);
 
                     if (!topics.dialogs.isEmpty() && loadType == LOAD_TYPE_LOAD_NEXT) {
-                        TLRPC.TL_monoForumDialog lastTopic = (TLRPC.TL_monoForumDialog) topics.dialogs.get(topics.dialogs.size() - 1);
+                        TLGen_SavedDialog_monoForumDialog lastTopic = (TLGen_SavedDialog_monoForumDialog) topics.dialogs.get(topics.dialogs.size() - 1);
                         TLRPC.Message lastTopicMessage = messagesMap.get(lastTopic.top_message);
                         saveLoadOffset(chatId, lastTopic.top_message, lastTopicMessage == null ? 0 : lastTopicMessage.date, DialogObject.getPeerDialogId(lastTopic.peer));
                     } else if (getTopics(chatId) == null || getTopics(chatId).size() < topics.count) {
@@ -196,8 +195,8 @@ public class TopicsController extends BaseController {
                         loadTopics(chatId);
                     }
                 });
-            } else if (response instanceof TLRPC.TL_messages_savedDialogsNotModified) {
-                TLRPC.TL_messages_savedDialogsNotModified res = (TLRPC.TL_messages_savedDialogsNotModified) response;
+            } else if (response instanceof TLGen_messages_SavedDialogs_savedDialogsNotModified) {
+                TLGen_messages_SavedDialogs_savedDialogsNotModified res = (TLGen_messages_SavedDialogs_savedDialogsNotModified) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     topicsIsLoading.put(chatId, 0);
                     ArrayList<TLRPC.TL_forumTopic> topics = getTopics(chatId);
@@ -209,19 +208,24 @@ public class TopicsController extends BaseController {
 
                     getNotificationCenter().postNotificationName(NotificationCenter.topicsDidLoaded, chatId, false);
                 });
-            } else if (response instanceof TLRPC.TL_messages_forumTopics) {
-                TLRPC.TL_messages_forumTopics topics = (TLRPC.TL_messages_forumTopics) response;
+            } else if (response instanceof TLGen_messages_ForumTopics) {
+                TLGen_messages_ForumTopics topics = (TLGen_messages_ForumTopics) response;
                 for (int i = 0; i < topics.messages.size(); i++) {
                     messagesMap.put(topics.messages.get(i).id, topics.messages.get(i));
                 }
                 AndroidUtilities.runOnUIThread(() -> {
-                    getMessagesStorage().putUsersAndChats(((TLRPC.TL_messages_forumTopics) response).users, ((TLRPC.TL_messages_forumTopics) response).chats, true, true);
-                    getMessagesController().putUsers(((TLRPC.TL_messages_forumTopics) response).users, false);
-                    getMessagesController().putChats(((TLRPC.TL_messages_forumTopics) response).chats, false);
+                    getMessagesStorage().putUsersAndChats(((TLGen_messages_ForumTopics) response).users, ((TLGen_messages_ForumTopics) response).chats, true, true);
+                    getMessagesController().putUsers(((TLGen_messages_ForumTopics) response).users, false);
+                    getMessagesController().putChats(((TLGen_messages_ForumTopics) response).chats, false);
 
                     topicsIsLoading.put(chatId, 0);
                     putTopIcons(chatId, topics.top_icons);
-                    processTopics(chatId, topics.topics, messagesMap, false, loadType, ((TLRPC.TL_messages_forumTopics) response).count);
+                    if (loadType == LOAD_TYPE_PRELOAD && topics.count == 0 && topics.topics.isEmpty()) {
+                        // the server has no topics: drop the ones left in cache
+                        topicsByChatId.remove(chatId);
+                        topicsMapByChatId.remove(chatId);
+                    }
+                    processTopics(chatId, topics.topics, messagesMap, false, loadType, ((TLGen_messages_ForumTopics) response).count);
                     sortTopics(chatId);
                     getMessagesStorage().saveTopics(-chatId, topicsByChatId.get(chatId), true, true, getConnectionsManager().getCurrentTime());
                     getMessagesStorage().putMessages(topics.messages, false, true, false, 0, false, 0, 0);
@@ -298,7 +302,7 @@ public class TopicsController extends BaseController {
                         newTopic.topicStartMessage.message = "";
                         newTopic.topicStartMessage.id = newTopic.id;
                         newTopic.topicStartMessage.peer_id = getMessagesController().getPeer(-chatId);
-                        newTopic.topicStartMessage.action = new TLRPC.TL_messageActionTopicCreate();
+                        newTopic.topicStartMessage.action = new TLGen_MessageAction_messageActionTopicCreate();
                         newTopic.topicStartMessage.action.title = newTopic.title;
                     }
                     topics.add(newTopic);
@@ -465,7 +469,7 @@ public class TopicsController extends BaseController {
                         } else {
                             topic.from_id = getMessagesController().getPeer(getUserConfig().getClientUserId());
                         }
-                        topic.notify_settings = new TLRPC.TL_peerNotifySettings();
+                        topic.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
                         topicsToUpdate.add(topic);
                     }
                     cursor.dispose();
@@ -543,11 +547,11 @@ public class TopicsController extends BaseController {
 
     public void reloadTopics(long chatId, ArrayList<TLRPC.TL_forumTopic> topicsToReload, Runnable callback) {
         final boolean isMonoForum = getMessagesController().isMonoForum(-chatId);
-        TLObject request;
+        TLMethod<?> request;
 
         HashSet<Long> ids = new HashSet<>();
         if (isMonoForum) {
-            TLRPC.TL_messages_getSavedDialogsByID req = new TLRPC.TL_messages_getSavedDialogsByID();
+            TLMethod_messages_getSavedDialogsByID req = new TLMethod_messages_getSavedDialogsByID();
             for (int i = 0; i < topicsToReload.size(); i++) {
                 long topicId = DialogObject.getPeerDialogId(topicsToReload.get(i).from_id);
                 ids.add(topicId);
@@ -556,7 +560,7 @@ public class TopicsController extends BaseController {
             req.parent_peer = getMessagesController().getInputPeer(-chatId);
             request = req;
         } else {
-            TL_forum.TL_messages_getForumTopicsByID req = new TL_forum.TL_messages_getForumTopicsByID();
+            TLMethod_messages_getForumTopicsByID req = new TLMethod_messages_getForumTopicsByID();
             for (int i = 0; i < topicsToReload.size(); i++) {
                 req.topics.add(topicsToReload.get(i).id);
             }
@@ -566,7 +570,7 @@ public class TopicsController extends BaseController {
         getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null && isMonoForum) {
                 LongSparseArray<TLRPC.Message> messagesMap = new LongSparseArray<>();
-                TLRPC.TL_messages_savedDialogs dialogs = (TLRPC.TL_messages_savedDialogs) response;
+                TLGen_messages_SavedDialogs_savedDialogs dialogs = (TLGen_messages_SavedDialogs_savedDialogs) response;
                 ArrayList<TLRPC.TL_forumTopic> topics = ForumUtilities.monoForumTopicToTopic(dialogs.dialogs);
                 for (int i = 0; i < dialogs.messages.size(); i++) {
                     messagesMap.put(dialogs.messages.get(i).id, dialogs.messages.get(i));
@@ -595,13 +599,13 @@ public class TopicsController extends BaseController {
                 });
             } else if (response != null) {
                 LongSparseArray<TLRPC.Message> messagesMap = new LongSparseArray<>();
-                TLRPC.TL_messages_forumTopics topics = (TLRPC.TL_messages_forumTopics) response;
+                TLGen_messages_ForumTopics topics = (TLGen_messages_ForumTopics) response;
                 for (int i = 0; i < topics.messages.size(); i++) {
                     messagesMap.put(topics.messages.get(i).id, topics.messages.get(i));
                 }
                 AndroidUtilities.runOnUIThread(() -> {
-                    getMessagesController().putUsers(((TLRPC.TL_messages_forumTopics) response).users, false);
-                    getMessagesController().putChats(((TLRPC.TL_messages_forumTopics) response).chats, false);
+                    getMessagesController().putUsers(((TLGen_messages_ForumTopics) response).users, false);
+                    getMessagesController().putChats(((TLGen_messages_ForumTopics) response).chats, false);
 
                     processTopics(chatId, topics.topics, messagesMap, false, LOAD_TYPE_LOAD_UNKNOWN, -1);
                     getMessagesStorage().saveTopics(-chatId, topicsByChatId.get(chatId), true, true, getConnectionsManager().getCurrentTime());
@@ -621,7 +625,7 @@ public class TopicsController extends BaseController {
 
     /** The forum's topics matching the query, icon and closed state on the server, also the ones not loaded yet; they are kept like the loaded ones. */
     public int searchTopics(long chatId, String query, long iconEmojiId, Boolean closed, TopicsSearchOffset offset, int limit, Utilities.Callback3<ArrayList<TLRPC.TL_forumTopic>, TopicsSearchOffset, Integer> onResult) {
-        final TL_forum.TL_messages_getForumTopics req = new TL_forum.TL_messages_getForumTopics();
+        final TLMethod_messages_getForumTopics req = new TLMethod_messages_getForumTopics();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.q = TextUtils.isEmpty(query) ? null : query;
         req.icon_emoji_id = iconEmojiId != 0 ? iconEmojiId : null;
@@ -636,8 +640,8 @@ public class TopicsController extends BaseController {
             final ArrayList<TLRPC.TL_forumTopic> result = new ArrayList<>();
             TopicsSearchOffset next = null;
             int count = 0;
-            if (response instanceof TLRPC.TL_messages_forumTopics) {
-                final TLRPC.TL_messages_forumTopics topics = (TLRPC.TL_messages_forumTopics) response;
+            if (response instanceof TLGen_messages_ForumTopics) {
+                final TLGen_messages_ForumTopics topics = (TLGen_messages_ForumTopics) response;
                 final LongSparseArray<TLRPC.Message> messagesMap = new LongSparseArray<>();
                 for (int i = 0; i < topics.messages.size(); i++) {
                     messagesMap.put(topics.messages.get(i).id, topics.messages.get(i));
@@ -682,14 +686,14 @@ public class TopicsController extends BaseController {
         if (getMessagesController().isMonoForum(-chatId) || topIconsLoading.get(chatId, 0) != 0) return;
         if (System.currentTimeMillis() - topIconsTime.get(chatId, 0) < 300_000) return;
         topIconsLoading.put(chatId, 1);
-        final TL_forum.TL_messages_getForumTopics req = new TL_forum.TL_messages_getForumTopics();
+        final TLMethod_messages_getForumTopics req = new TLMethod_messages_getForumTopics();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.limit = 1;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             topIconsLoading.delete(chatId);
-            if (response instanceof TLRPC.TL_messages_forumTopics) {
+            if (response instanceof TLGen_messages_ForumTopics) {
                 // no icons from the server is an empty list too: none is shown, and it isn't asked for again soon
-                final ArrayList<Long> icons = ((TLRPC.TL_messages_forumTopics) response).top_icons;
+                final ArrayList<Long> icons = ((TLGen_messages_ForumTopics) response).top_icons;
                 putTopIcons(chatId, icons != null ? icons : new ArrayList<>());
                 getNotificationCenter().postNotificationName(NotificationCenter.topicsDidLoaded, chatId, false);
             }
@@ -721,7 +725,7 @@ public class TopicsController extends BaseController {
         return null;
     }
 
-    public String getTopicName(TLRPC.Chat chat, MessageObject message) {
+    public String getTopicName(TLGen_Chat chat, MessageObject message) {
         if (message.messageOwner.reply_to == null) {
             return null;
         }
@@ -738,11 +742,11 @@ public class TopicsController extends BaseController {
         return "";
     }
 
-    public CharSequence getTopicIconName(TLRPC.Chat chat, MessageObject message, TextPaint paint) {
+    public CharSequence getTopicIconName(TLGen_Chat chat, MessageObject message, TextPaint paint) {
         return getTopicIconName(chat, message, paint, null);
     }
 
-    public CharSequence getTopicIconName(TLRPC.Chat chat, MessageObject message, TextPaint paint, Drawable[] drawableToSet) {
+    public CharSequence getTopicIconName(TLGen_Chat chat, MessageObject message, TextPaint paint, Drawable[] drawableToSet) {
         if (message.messageOwner.reply_to == null) {
             return null;
         }
@@ -814,7 +818,7 @@ public class TopicsController extends BaseController {
         sortTopics(-dialogId);
     }
 
-    public void onTopicEditedServerSide(long dialogId, TL_update.TL_updateEditForumTopic update) {
+    public void onTopicEditedServerSide(long dialogId, TLGen_Update_updateEditForumTopic update) {
         final TLRPC.TL_forumTopic forumTopic = new TLRPC.TL_forumTopic();
         forumTopic.id = update.topic_id;
         int flags = 0;
@@ -862,7 +866,7 @@ public class TopicsController extends BaseController {
     }
 
     private void deleteTopic(long chatId, int topicId, int offset) {
-        TL_forum.TL_messages_deleteTopicHistory deleteTopicHistory = new TL_forum.TL_messages_deleteTopicHistory();
+        TLMethod_messages_deleteTopicHistory deleteTopicHistory = new TLMethod_messages_deleteTopicHistory();
         deleteTopicHistory.peer = getMessagesController().getInputPeer(-chatId);
         deleteTopicHistory.top_msg_id = topicId;
         if (offset == 0) {
@@ -872,7 +876,7 @@ public class TopicsController extends BaseController {
             @Override
             public void run(TLObject response, TLRPC.TL_error error) {
                 if (error == null) {
-                    TLRPC.TL_messages_affectedHistory res = (TLRPC.TL_messages_affectedHistory) response;
+                    TLGen_messages_AffectedHistory res = (TLGen_messages_AffectedHistory) response;
                     getMessagesController().processNewChannelDifferenceParams(res.pts, res.pts_count, chatId);
                     if (res.offset > 0) {
                         deleteTopic(chatId, topicId, res.offset);
@@ -884,7 +888,7 @@ public class TopicsController extends BaseController {
     }
 
     public void toggleCloseTopic(long chatId, int topicId, boolean close) {
-        TL_forum.TL_messages_editForumTopic req = new TL_forum.TL_messages_editForumTopic();
+        TLMethod_messages_editForumTopic req = new TLMethod_messages_editForumTopic();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.topic_id = topicId;
         req.flags |= 4;
@@ -964,7 +968,7 @@ public class TopicsController extends BaseController {
     }
 
     public void toggleShowTopic(long chatId, int topicId, boolean show) {
-        TL_forum.TL_messages_editForumTopic req = new TL_forum.TL_messages_editForumTopic();
+        TLMethod_messages_editForumTopic req = new TLMethod_messages_editForumTopic();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.topic_id = topicId;
         req.flags = 8;
@@ -991,18 +995,18 @@ public class TopicsController extends BaseController {
     }
 
     public void toggleViewForumAsMessages(long channelId, boolean enabled) {
-        TLRPC.TL_channels_toggleViewForumAsMessages request = new TLRPC.TL_channels_toggleViewForumAsMessages();
-        request.channel_id = getMessagesController().getInputChannel(channelId);
+        TLMethod_channels_toggleViewForumAsMessages request = new TLMethod_channels_toggleViewForumAsMessages();
+        request.channel = getMessagesController().getInputChannel(channelId);
         request.enabled = enabled;
         getConnectionsManager().sendRequest(request, (res, err) -> {
             if (res != null) {
-                getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                getMessagesController().processUpdates((TLGen_Updates) res, false);
             }
         });
     }
 
     public void pinTopic(long chatId, int topicId, boolean pin, BaseFragment fragment) {
-        TL_forum.TL_messages_updatePinnedForumTopic req = new TL_forum.TL_messages_updatePinnedForumTopic();
+        TLMethod_messages_updatePinnedForumTopic req = new TLMethod_messages_updatePinnedForumTopic();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.topic_id = topicId;
         req.pinned = pin;
@@ -1039,7 +1043,7 @@ public class TopicsController extends BaseController {
     }
 
     public void reorderPinnedTopics(long chatId, ArrayList<Integer> topics) {
-        TL_forum.TL_messages_reorderPinnedForumTopics req = new TL_forum.TL_messages_reorderPinnedForumTopics();
+        TLMethod_messages_reorderPinnedForumTopics req = new TLMethod_messages_reorderPinnedForumTopics();
         req.peer = getMessagesController().getInputPeer(-chatId);
         if (topics != null) {
             req.order.addAll(topics);
@@ -1198,7 +1202,7 @@ public class TopicsController extends BaseController {
                     }
                     TLRPC.TL_forumTopic forumTopic = new TLRPC.TL_forumTopic();
                     if (ChatObject.isMonoForum(currentAccount, update.dialogId)) {
-                        forumTopic.from_id = new TLRPC.TL_peerUser();
+                        forumTopic.from_id = new TLGen_Peer_peerUser();
                         forumTopic.from_id.user_id = update.topicId;
                     } else {
                         forumTopic.id = (int) update.topicId;
@@ -1300,12 +1304,21 @@ public class TopicsController extends BaseController {
             endIsReached.delete(chatId);
             clearLoadingOffset(chatId);
 
-            TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            TLGen_Chat chat = getMessagesController().getChat(chatId);
             if (chat != null && (chat.forum || chat.monoforum)) {
                 loadTopics(chatId, fromCache, LOAD_TYPE_PRELOAD);
             }
             sortTopics(chatId);
         });
+    }
+
+    public void onDialogDeleted(long chatId) {
+        getUserConfig().getPreferences().edit().remove("topics_end_reached_" + chatId).apply();
+        topicsByChatId.remove(chatId);
+        topicsMapByChatId.remove(chatId);
+        endIsReached.delete(chatId);
+        clearLoadingOffset(chatId);
+        getNotificationCenter().postNotificationName(NotificationCenter.topicsDidLoaded, chatId, true);
     }
 
     public void databaseCleared() {
@@ -1463,15 +1476,15 @@ public class TopicsController extends BaseController {
         TLRPC.TL_forumTopic topic = findTopic(-dialogId, topicId);
         if (topic != null) {
             if (topic.totalMessagesCount == 0) {
-                TLObject request;
+                TLMethod<?> request;
                 if (getMessagesController().isMonoForum(dialogId)) {
-                    TLRPC.TL_messages_getSavedHistory req = new TLRPC.TL_messages_getSavedHistory();
+                    TLMethod_messages_getSavedHistory req = new TLMethod_messages_getSavedHistory();
                     req.peer = getMessagesController().getInputPeer(topicId);
                     req.parent_peer = getMessagesController().getInputPeer(dialogId);
                     req.limit = 1;
                     request = req;
                 } else {
-                    TLRPC.TL_messages_getReplies req = new TLRPC.TL_messages_getReplies();
+                    TLMethod_messages_getReplies req = new TLMethod_messages_getReplies();
                     req.peer = getMessagesController().getInputPeer(dialogId);
                     req.msg_id = (int) topicId;
                     req.limit = 1;
@@ -1479,7 +1492,7 @@ public class TopicsController extends BaseController {
                 }
                 getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (response != null) {
-                        TLRPC.messages_Messages messages = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages messages = (TLGen_messages_Messages) response;
                         topic.totalMessagesCount = messages.count;
                         getMessagesStorage().updateTopicData(dialogId, topic, TOPIC_FLAG_TOTAL_MESSAGES_COUNT);
                         if (messages.count == 0 && getMessagesController().isMonoForum(dialogId)) {

@@ -18,6 +18,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -99,7 +100,7 @@ public class OnchainGiftOffers {
     }
 
     /** Offer card of 777000 that still waits for a decision. */
-    public static boolean isPending(int currentAccount, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static boolean isPending(int currentAccount, TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         return !action.accepted && !action.declined && !action.cancelled && !action.expired && !action.settled && !action.cancelling
             && action.expires_at > ConnectionsManager.getInstance(currentAccount).getCurrentTime();
     }
@@ -108,12 +109,12 @@ public class OnchainGiftOffers {
      * Buyer's card that can still be withdrawn: no outcome yet. expires_at having passed doesn't end it: the escrow is
      * refunded only by the server's expiry, and until that executed the buyer may withdraw (the fine may be zero by then).
      */
-    public static boolean canWithdraw(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static boolean canWithdraw(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         return action.buyer && !action.accepted && !action.declined && !action.cancelled && !action.expired && !action.settled && !action.cancelling;
     }
 
     /** Whether the card has its button: Withdraw for the buyer, Review for the owner (only while the offer runs). */
-    public static boolean hasAction(int currentAccount, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static boolean hasAction(int currentAccount, TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         return action.buyer ? canWithdraw(action) : isPending(currentAccount, action);
     }
 
@@ -223,7 +224,7 @@ public class OnchainGiftOffers {
      * The card in one line, for the chat list and notifications: the offer while it waits, its outcome once it has one
      * (the server only edits the card, so the last message of the chat is this card in every state).
      */
-    public static CharSequence summaryText(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static CharSequence summaryText(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         final String giftName = nbsp(action.gift != null ? OnchainGiftSale.giftName(action.gift) : "");
         final String amount = nbsp(OnchainGiftSale.gramText(action.amount));
         final boolean accepted = action.accepted || action.settled;
@@ -243,7 +244,7 @@ public class OnchainGiftOffers {
     }
 
     /** Text of the 777000 card: "You offered…" / "You were offered…". */
-    public static CharSequence cardText(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static CharSequence cardText(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         // As in the designs: "708 Gram ($778.80) for" (non-breaking spaces in the strings) and the gift name each stay on one line.
         final String giftName = nbsp(action.gift != null ? OnchainGiftSale.giftName(action.gift) : "");
         final String amount = nbsp(OnchainGiftSale.gramText(action.amount));
@@ -264,7 +265,7 @@ public class OnchainGiftOffers {
      * Status line under the card text, null when the card shows none: a declined or accepted offer is told by the
      * separate service lines of the chat, the card only loses its button (and gets the "sold" ribbon for the owner).
      */
-    public static CharSequence cardStatus(int currentAccount, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static CharSequence cardStatus(int currentAccount, TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         // settled: the Accept went through on chain, the NFT's transfer to the buyer may still be in progress
         if (action.settled && !action.accepted) return getString(R.string.GiftOnchainOfferStatusSettled);
         if (action.accepted || action.declined) return null;
@@ -283,12 +284,12 @@ public class OnchainGiftOffers {
      * service message with the outcome lines, not as a second card; the card itself carries no outcome lines.
      */
     public static boolean isResolution(TLRPC.Message message) {
-        return message != null && message.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer
+        return message != null && message.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer
             && message.reply_to != null && message.reply_to.reply_to_msg_id != 0;
     }
 
     /** The resolution message's text: the outcome lines, one per line. */
-    public static CharSequence resolutionText(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static CharSequence resolutionText(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         final java.util.ArrayList<CharSequence> notes = outcomeNotes(action);
         if (notes.isEmpty()) return summaryText(action);
         final android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
@@ -300,7 +301,7 @@ public class OnchainGiftOffers {
     }
 
     /** The outcome lines of an offer, drawn by the client from the action's flags. */
-    private static java.util.ArrayList<CharSequence> outcomeNotes(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    private static java.util.ArrayList<CharSequence> outcomeNotes(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         final java.util.ArrayList<CharSequence> notes = new java.util.ArrayList<>();
         final String giftName = nbsp(action.gift != null ? OnchainGiftSale.giftName(action.gift) : "");
         final String amount = nbsp(OnchainGiftSale.gramText(action.amount));
@@ -333,7 +334,7 @@ public class OnchainGiftOffers {
         return notes;
     }
 
-    public static int remainingSeconds(int currentAccount, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static int remainingSeconds(int currentAccount, TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         return Math.max(0, action.expires_at - ConnectionsManager.getInstance(currentAccount).getCurrentTime());
     }
 
@@ -343,7 +344,7 @@ public class OnchainGiftOffers {
     }
 
     /** Owner sold the gift by this offer: the card's ribbon says "sold" instead of the number. */
-    public static boolean isSold(TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    public static boolean isSold(TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         return !action.buyer && (action.accepted || action.settled);
     }
 
@@ -355,7 +356,7 @@ public class OnchainGiftOffers {
      */
     public static void send(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long ownerDialogId, long amount, int duration, long randomId,
                             Theme.ResourcesProvider resourcesProvider, Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent, Runnable onBroadcast) {
-        final TL_stars.sendStarGiftOnchainOffer req = new TL_stars.sendStarGiftOnchainOffer();
+        final TLMethod_payments_sendStarGiftOnchainOffer req = new TLMethod_payments_sendStarGiftOnchainOffer();
         req.slug = gift.slug;
         req.amount = amount;
         req.duration = duration;
@@ -380,11 +381,11 @@ public class OnchainGiftOffers {
     }
 
     /** Buyer: withdraws an offer from their 777000 card (early withdrawal is fined). */
-    public static void withdraw(Context context, int currentAccount, int msgId, TLRPC.TL_messageActionStarGiftOnchainOffer action,
+    public static void withdraw(Context context, int currentAccount, int msgId, TLGen_MessageAction_messageActionStarGiftOnchainOffer action,
                                 Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins) {
         final long offerId = action.offer_id;
         if (!begin(offerId)) return;
-        final TL_stars.cancelStarGiftOnchainOffer req = new TL_stars.cancelStarGiftOnchainOffer();
+        final TLMethod_payments_cancelStarGiftOnchainOffer req = new TLMethod_payments_cancelStarGiftOnchainOffer();
         req.offer_msg_id = msgId;
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (tx, error) -> {
             if (tx == null || tx.message == null) {
@@ -405,7 +406,7 @@ public class OnchainGiftOffers {
     }
 
     /** Owner: accepts an offer from their 777000 card; the sale completes after the on-chain settlement. */
-    public static void accept(Context context, int currentAccount, int msgId, TLRPC.TL_messageActionStarGiftOnchainOffer action,
+    public static void accept(Context context, int currentAccount, int msgId, TLGen_MessageAction_messageActionStarGiftOnchainOffer action,
                               Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins) {
         final long offerId = action.offer_id;
         // the acceptance already went out (its sheet closed while the send was on its way): a second one would be
@@ -415,7 +416,7 @@ public class OnchainGiftOffers {
             return;
         }
         if (!begin(offerId)) return;
-        final TL_stars.acceptStarGiftOnchainOffer req = new TL_stars.acceptStarGiftOnchainOffer();
+        final TLMethod_payments_acceptStarGiftOnchainOffer req = new TLMethod_payments_acceptStarGiftOnchainOffer();
         req.offer_msg_id = msgId;
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (tx, error) -> {
             if (tx == null || tx.message == null) {
@@ -446,7 +447,7 @@ public class OnchainGiftOffers {
     }
 
     private static void showOfferConfirm(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long ownerDialogId, long amount,
-                                         TL_stars.TL_payments_starGiftOnchainOfferTx tx, GramWallet.PreparedMessage message,
+                                         TLGen_payments_StarGiftOnchainOfferTx tx, GramWallet.PreparedMessage message,
                                          Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, Runnable onSent, Runnable onBroadcast) {
         final String giftName = OnchainGiftSale.giftName(gift);
         final OnchainGiftConfirmSheet sheet = new OnchainGiftConfirmSheet(context, currentAccount, gift, resourcesProvider);
@@ -519,8 +520,8 @@ public class OnchainGiftOffers {
             .show();
     }
 
-    private static void showWithdrawAlert(Context context, int currentAccount, TLRPC.TL_messageActionStarGiftOnchainOffer action,
-                                          TL_stars.TL_payments_starGiftOnchainOfferTx tx, GramWallet.PreparedMessage message, long networkFee,
+    private static void showWithdrawAlert(Context context, int currentAccount, TLGen_MessageAction_messageActionStarGiftOnchainOffer action,
+                                          TLGen_payments_StarGiftOnchainOfferTx tx, GramWallet.PreparedMessage message, long networkFee,
                                           Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins) {
         final long fine = tx.fine > 0 ? tx.fine : 0;
         // the escrow holds the amount offered, the platform's fee inside it, and a withdrawn offer returns it less the
@@ -594,7 +595,7 @@ public class OnchainGiftOffers {
             .show();
     }
 
-    private static void showSaleConfirm(Context context, int currentAccount, int msgId, TLRPC.TL_messageActionStarGiftOnchainOffer action, GramWallet.PreparedMessage message,
+    private static void showSaleConfirm(Context context, int currentAccount, int msgId, TLGen_MessageAction_messageActionStarGiftOnchainOffer action, GramWallet.PreparedMessage message,
                                         Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins) {
         final String giftName = action.gift != null ? OnchainGiftSale.giftName(action.gift) : "";
         final OnchainGiftConfirmSheet sheet = new OnchainGiftConfirmSheet(context, currentAccount, action.gift, resourcesProvider);
@@ -653,13 +654,13 @@ public class OnchainGiftOffers {
     }
 
     /** Owner: declines an offer; the escrow is refunded asynchronously, nothing to sign. */
-    public static void decline(Context context, int currentAccount, int msgId, TLRPC.TL_messageActionStarGiftOnchainOffer action,
+    public static void decline(Context context, int currentAccount, int msgId, TLGen_MessageAction_messageActionStarGiftOnchainOffer action,
                                Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins) {
         decline(context, currentAccount, msgId, action, resourcesProvider, bulletins, null);
     }
 
     /** @param onDeclined after the server declined it (the Confirm Sale sheet closes) */
-    public static void decline(Context context, int currentAccount, int msgId, TLRPC.TL_messageActionStarGiftOnchainOffer action,
+    public static void decline(Context context, int currentAccount, int msgId, TLGen_MessageAction_messageActionStarGiftOnchainOffer action,
                                Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, Runnable onDeclined) {
         if (isAcceptSent(currentAccount, action.offer_id)) {
             showAcceptSent(bulletins);
@@ -681,7 +682,7 @@ public class OnchainGiftOffers {
                 final String key = acceptKey(currentAccount, action.offer_id);
                 declineSent.put(key, android.os.SystemClock.elapsedRealtime() + BUSY_REQUEST_MS);
                 busyChanged();
-                final TL_stars.declineStarGiftOnchainOffer req = new TL_stars.declineStarGiftOnchainOffer();
+                final TLMethod_payments_declineStarGiftOnchainOffer req = new TLMethod_payments_declineStarGiftOnchainOffer();
                 req.offer_msg_id = msgId;
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (updates, error) -> {
                     if (updates != null) {
@@ -706,7 +707,7 @@ public class OnchainGiftOffers {
         (bulletins != null ? bulletins : globalBulletins()).createSimpleBulletin(R.raw.error, getString(R.string.GiftOnchainOfferAcceptSent)).show();
     }
 
-    private static GramWallet.PreparedMessage prepared(Context context, Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, int currentAccount, TL_stars.TL_payments_starGiftOnchainOfferTx tx) {
+    private static GramWallet.PreparedMessage prepared(Context context, Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, int currentAccount, TLGen_payments_StarGiftOnchainOfferTx tx) {
         try {
             return GramWallet.PreparedMessage.of(tx.message);
         } catch (Exception e) {

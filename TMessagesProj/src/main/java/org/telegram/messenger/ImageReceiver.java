@@ -37,6 +37,7 @@ import androidx.annotation.Keep;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.AnimatedFileDrawable;
@@ -63,11 +64,11 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public boolean updateThumbShaderMatrix() {
         if (currentThumbDrawable != null && thumbShader != null) {
-            drawDrawable(null, currentThumbDrawable, 255, thumbShader, 0, 0, 0, null);
+            drawDrawable(null, currentThumbDrawable, 255, thumbShader, 0, 0, 0);
             return true;
         }
         if (staticThumbDrawable != null && staticThumbShader != null) {
-            drawDrawable(null, staticThumbDrawable, 255, staticThumbShader, 0, 0, 0, null);
+            drawDrawable(null, staticThumbDrawable, 255, staticThumbShader, 0, 0, 0);
             return true;
         }
         return false;
@@ -434,14 +435,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         ImageLocation videoLocation = null;
         TLRPC.VideoSize vectorImageMarkup = null;
         boolean isPremium = false;
-        if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             isPremium = user.premium;
             if (user.photo != null) {
                 strippedBitmap = user.photo.strippedBitmap;
                 hasStripped = user.photo.stripped_thumb != null;
                 if (vectorType == VectorAvatarThumbDrawable.TYPE_STATIC) {
-                    final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+                    final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull != null) {
                         TLRPC.Photo photo = user.photo.personal ? userFull.personal_photo : userFull.profile_photo;
                         if (photo != null) {
@@ -450,7 +451,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 }
                 if (vectorImageMarkup == null && animationEnabled && MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video && LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
-                    final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+                    final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull == null) {
                         MessagesController.getInstance(currentAccount).loadFullUser(user, currentGuid, false);
                     } else {
@@ -477,8 +478,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 }
             }
-        } else if (object instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) object;
             if (chat.photo != null) {
                 strippedBitmap = chat.photo.strippedBitmap;
                 hasStripped = chat.photo.stripped_thumb != null;
@@ -1242,7 +1243,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return false;
     }
 
-    private void drawDrawable(Canvas canvas, Drawable drawable, int alpha, BitmapShader shader, int orientation, int invert,  BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+    private void drawDrawable(Canvas canvas, Drawable drawable, int alpha, BitmapShader shader, int orientation, int invert) {
         if (isPressed == 0 && pressedProgress != 0) {
             pressedProgress -= 16 / 150f;
             if (pressedProgress < 0) {
@@ -1255,10 +1256,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             animateFromIsPressed = isPressed;
         }
         if (pressedProgress == 0 || pressedProgress == 1f) {
-            drawDrawable(canvas, drawable, alpha, shader, orientation, invert, isPressed, backgroundThreadDrawHolder);
+            drawDrawable(canvas, drawable, alpha, shader, orientation, invert, isPressed);
         } else {
-            drawDrawable(canvas, drawable, alpha, shader, orientation, invert, isPressed, backgroundThreadDrawHolder);
-            drawDrawable(canvas, drawable, (int) (alpha * pressedProgress), shader, orientation, invert, animateFromIsPressed, backgroundThreadDrawHolder);
+            drawDrawable(canvas, drawable, alpha, shader, orientation, invert, isPressed);
+            drawDrawable(canvas, drawable, (int) (alpha * pressedProgress), shader, orientation, invert, animateFromIsPressed);
         }
     }
 
@@ -1266,30 +1267,62 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         useRoundForThumb = value;
     }
 
-    protected void drawDrawable(Canvas canvas, Drawable drawable, int alpha, BitmapShader shader, int orientation, int invert, int isPressed, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+    /** Draws the image's bitmaps itself, e.g. under a custom mask; ImageReceiver keeps choosing what to draw and fading it. */
+    public interface BitmapPainter {
+        /**
+         * {@code frameTimeMs} is the time of a video frame, -1 for a still image; {@code shader}, when
+         * given, is a CLAMP shader of {@code bitmap}. The bitmap is shown turned clockwise by
+         * {@code orientation} degrees, then mirrored by {@code invert} (1 horizontally, 2 vertically),
+         * as the receiver's own drawing does it.
+         */
+        void paint(Canvas canvas, Bitmap bitmap, BitmapShader shader, int frameTimeMs, float alpha, int orientation, int invert);
+    }
+
+    private BitmapPainter bitmapPainter;
+    private float painterAlpha;
+    private int painterOrientation;
+    private final AnimatedFileDrawable.FramePainter animationPainter = (canvas, frame, shader, timeMs, paint) -> {
+        if (bitmapPainter != null) {
+            bitmapPainter.paint(canvas, frame, shader, timeMs, painterAlpha, painterOrientation, 0);
+        }
+    };
+
+    public void setBitmapPainter(BitmapPainter painter) {
+        bitmapPainter = painter;
+    }
+
+    protected void drawDrawable(Canvas canvas, Drawable drawable, int alpha, BitmapShader shader, int orientation, int invert, int isPressed) {
         float imageX, imageY, imageH, imageW;
         RectF drawRegion;
         ColorFilter colorFilter;
         int[] roundRadius;
         boolean reactionLastFrame = false;
-        if (backgroundThreadDrawHolder != null) {
-            imageX = backgroundThreadDrawHolder.imageX;
-            imageY = backgroundThreadDrawHolder.imageY;
-            imageH = backgroundThreadDrawHolder.imageH;
-            imageW = backgroundThreadDrawHolder.imageW;
-            drawRegion = backgroundThreadDrawHolder.drawRegion;
-            colorFilter = backgroundThreadDrawHolder.colorFilter;
-            roundRadius = backgroundThreadDrawHolder.roundRadius;
-        } else {
-            imageX = this.imageX;
-            imageY = this.imageY;
-            imageH = this.imageH;
-            imageW = this.imageW;
-            drawRegion = this.drawRegion;
-            colorFilter = this.colorFilter;
-            roundRadius = this.roundRadius;
-        }
+        imageX = this.imageX;
+        imageY = this.imageY;
+        imageH = this.imageH;
+        imageW = this.imageW;
+        drawRegion = this.drawRegion;
+        colorFilter = this.colorFilter;
+        roundRadius = this.roundRadius;
         if (!useRoundRadius) roundRadius = emptyRoundRadius;
+        if (bitmapPainter != null && drawable instanceof BitmapDrawable && !(drawable instanceof RLottieDrawable)) {
+            if (drawable instanceof AnimatedFileDrawable) {
+                final AnimatedFileDrawable animation = (AnimatedFileDrawable) drawable;
+                animation.skipFrameUpdate = skipUpdateFrame;
+                painterAlpha = alpha / 255f;
+                // Decoded frames are unrotated; the video's rotation is the drawable's own, as in its draw().
+                painterOrientation = animation.getOrientation();
+                animation.setFramePainter(animationPainter);
+                animation.draw(canvas);
+                animation.setFramePainter(null);
+            } else {
+                final Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmapPainter.paint(canvas, bitmap, null, -1, alpha / 255f, orientation, invert);
+                }
+            }
+            return;
+        }
         if (drawable instanceof BitmapDrawable) {
             BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
             if (drawable instanceof RLottieDrawable) {
@@ -1373,7 +1406,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 scaleW /= ReactionLastFrame.LAST_FRAME_SCALE;
                 scaleH /= ReactionLastFrame.LAST_FRAME_SCALE;
             }
-            if (shader != null && backgroundThreadDrawHolder == null) {
+            if (shader != null) {
                 if (isAspectFit) {
                     float scale = Math.max(scaleW, scaleH);
                     bitmapW /= scale;
@@ -1530,9 +1563,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                     }
                                 }
                             } catch (Exception e) {
-                                if (backgroundThreadDrawHolder == null) {
-                                    onBitmapException(bitmapDrawable);
-                                }
+                                onBitmapException(bitmapDrawable);
                                 FileLog.e(e);
                             }
                         } else {
@@ -1555,36 +1586,21 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     canvas.save();
                     bitmapW /= scale;
                     bitmapH /= scale;
-                    if (backgroundThreadDrawHolder == null) {
-                        drawRegion.set(imageX + (imageW - bitmapW) / 2.0f, imageY + (imageH - bitmapH) / 2.0f, imageX + (imageW + bitmapW) / 2.0f, imageY + (imageH + bitmapH) / 2.0f);
-                        bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
-                        if (bitmapDrawable instanceof AnimatedFileDrawable) {
-                            ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(drawRegion.left, drawRegion.top, drawRegion.width(), drawRegion.height());
-                        }
-                    }
-                    if (backgroundThreadDrawHolder != null && roundRadius != null && roundRadius[0] > 0) {
-                        canvas.save();
-                        Path path = backgroundThreadDrawHolder.roundPath == null ? backgroundThreadDrawHolder.roundPath = new Path() : backgroundThreadDrawHolder.roundPath;
-                        path.rewind();
-                        AndroidUtilities.rectTmp.set(imageX, imageY, imageX + imageW, imageY + imageH);
-                        path.addRoundRect(AndroidUtilities.rectTmp, roundRadius[0], roundRadius[2], Path.Direction.CW);
-                        canvas.clipPath(path);
+                    drawRegion.set(imageX + (imageW - bitmapW) / 2.0f, imageY + (imageH - bitmapH) / 2.0f, imageX + (imageW + bitmapW) / 2.0f, imageY + (imageH + bitmapH) / 2.0f);
+                    bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
+                    if (bitmapDrawable instanceof AnimatedFileDrawable) {
+                        ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(drawRegion.left, drawRegion.top, drawRegion.width(), drawRegion.height());
                     }
                     if (isVisible) {
                         try {
                             bitmapDrawable.setAlpha(alpha);
-                            drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
+                            drawBitmapDrawable(canvas, bitmapDrawable, alpha);
                         } catch (Exception e) {
-                            if (backgroundThreadDrawHolder == null) {
-                                onBitmapException(bitmapDrawable);
-                            }
+                            onBitmapException(bitmapDrawable);
                             FileLog.e(e);
                         }
                     }
                     canvas.restore();
-                    if (backgroundThreadDrawHolder != null && roundRadius != null && roundRadius[0] > 0) {
-                        canvas.restore();
-                    }
                 } else {
                     if (canvas != null) {
                         if (Math.abs(scaleW - scaleH) > 0.00001f) {
@@ -1616,16 +1632,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             if (bitmapDrawable instanceof AnimatedFileDrawable) {
                                 ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
                             }
-                            if (backgroundThreadDrawHolder == null) {
-                                if (orientation % 360 == 90 || orientation % 360 == 270) {
-                                    float width = drawRegion.width() / 2;
-                                    float height = drawRegion.height() / 2;
-                                    float centerX = drawRegion.centerX();
-                                    float centerY = drawRegion.centerY();
-                                    bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
-                                } else {
-                                    bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
-                                }
+                            if (orientation % 360 == 90 || orientation % 360 == 270) {
+                                float width = drawRegion.width() / 2;
+                                float height = drawRegion.height() / 2;
+                                float centerX = drawRegion.centerX();
+                                float centerY = drawRegion.centerY();
+                                bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
+                            } else {
+                                bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
                             }
                             if (isVisible) {
                                 try {
@@ -1636,11 +1650,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                             bitmapDrawable.getPaint().setBlendMode(null);
                                         }
                                     }
-                                    drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
+                                    drawBitmapDrawable(canvas, bitmapDrawable, alpha);
                                 } catch (Exception e) {
-                                    if (backgroundThreadDrawHolder == null) {
-                                        onBitmapException(bitmapDrawable);
-                                    }
+                                    onBitmapException(bitmapDrawable);
                                     FileLog.e(e);
                                 }
                             }
@@ -1667,16 +1679,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             if (bitmapDrawable instanceof AnimatedFileDrawable) {
                                 ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(imageX, imageY, imageW, imageH);
                             }
-                            if (backgroundThreadDrawHolder == null) {
-                                if (orientation % 360 == 90 || orientation % 360 == 270) {
-                                    float width = drawRegion.width() / 2;
-                                    float height = drawRegion.height() / 2;
-                                    float centerX = drawRegion.centerX();
-                                    float centerY = drawRegion.centerY();
-                                    bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
-                                } else {
-                                    bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
-                                }
+                            if (orientation % 360 == 90 || orientation % 360 == 270) {
+                                float width = drawRegion.width() / 2;
+                                float height = drawRegion.height() / 2;
+                                float centerX = drawRegion.centerX();
+                                float centerY = drawRegion.centerY();
+                                bitmapDrawable.setBounds((int) (centerX - height), (int) (centerY - width), (int) (centerX + height), (int) (centerY + width));
+                            } else {
+                                bitmapDrawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
                             }
                             if (isVisible) {
                                 try {
@@ -1688,7 +1698,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                         }
                                     }
 
-                                    drawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
+                                    drawBitmapDrawable(canvas, bitmapDrawable, alpha);
                                 } catch (Exception e) {
                                     onBitmapException(bitmapDrawable);
                                     FileLog.e(e);
@@ -1706,23 +1716,21 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 ((AnimatedFileDrawable) drawable).skipFrameUpdate = false;
             }
         } else {
-            if (backgroundThreadDrawHolder == null) {
-                if (isAspectFit) {
-                    int bitmapW = drawable.getIntrinsicWidth();
-                    int bitmapH = drawable.getIntrinsicHeight();
-                    float realImageW = imageW - sideClip * 2;
-                    float realImageH = imageH - sideClip * 2;
-                    float scaleW = imageW == 0 ? 1.0f : (bitmapW / realImageW);
-                    float scaleH = imageH == 0 ? 1.0f : (bitmapH / realImageH);
-                    float scale = Math.max(scaleW, scaleH);
-                    bitmapW /= scale;
-                    bitmapH /= scale;
-                    drawRegion.set(imageX + (imageW - bitmapW) / 2.0f, imageY + (imageH - bitmapH) / 2.0f, imageX + (imageW + bitmapW) / 2.0f, imageY + (imageH + bitmapH) / 2.0f);
-                } else {
-                    drawRegion.set(imageX, imageY, imageX + imageW, imageY + imageH);
-                }
-                drawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
+            if (isAspectFit) {
+                int bitmapW = drawable.getIntrinsicWidth();
+                int bitmapH = drawable.getIntrinsicHeight();
+                float realImageW = imageW - sideClip * 2;
+                float realImageH = imageH - sideClip * 2;
+                float scaleW = imageW == 0 ? 1.0f : (bitmapW / realImageW);
+                float scaleH = imageH == 0 ? 1.0f : (bitmapH / realImageH);
+                float scale = Math.max(scaleW, scaleH);
+                bitmapW /= scale;
+                bitmapH /= scale;
+                drawRegion.set(imageX + (imageW - bitmapW) / 2.0f, imageY + (imageH - bitmapH) / 2.0f, imageX + (imageW + bitmapW) / 2.0f, imageY + (imageH + bitmapH) / 2.0f);
+            } else {
+                drawRegion.set(imageX, imageY, imageX + imageW, imageY + imageH);
             }
+            drawable.setBounds((int) drawRegion.left, (int) drawRegion.top, (int) drawRegion.right, (int) drawRegion.bottom);
             if (isVisible && canvas != null) {
                 SvgHelper.SvgDrawable svgDrawable = null;
                 if (drawable instanceof SvgHelper.SvgDrawable) {
@@ -1737,19 +1745,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 }
                 try {
                     drawable.setAlpha(alpha);
-                    if (backgroundThreadDrawHolder != null) {
-                        if (svgDrawable != null) {
-                            long time = backgroundThreadDrawHolder.time;
-                            if (time == 0) {
-                                time = System.currentTimeMillis();
-                            }
-                            ((SvgHelper.SvgDrawable) drawable).drawInternal(canvas, true, backgroundThreadDrawHolder.threadIndex, time, backgroundThreadDrawHolder.imageX, backgroundThreadDrawHolder.imageY, backgroundThreadDrawHolder.imageW, backgroundThreadDrawHolder.imageH);
-                        } else {
-                            drawable.draw(canvas);
-                        }
-                    } else {
-                        drawable.draw(canvas);
-                    }
+                    drawable.draw(canvas);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -1760,36 +1756,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
-    private void drawBitmapDrawable(Canvas canvas, BitmapDrawable bitmapDrawable, BackgroundThreadDrawHolder backgroundThreadDrawHolder, int alpha) {
-        if (backgroundThreadDrawHolder != null) {
-            if (bitmapDrawable instanceof RLottieDrawable) {
-                ((RLottieDrawable) bitmapDrawable).drawInBackground(canvas, backgroundThreadDrawHolder.imageX, backgroundThreadDrawHolder.imageY, backgroundThreadDrawHolder.imageW, backgroundThreadDrawHolder.imageH, alpha, backgroundThreadDrawHolder.colorFilter, backgroundThreadDrawHolder.threadIndex);
-            } else if (bitmapDrawable instanceof AnimatedFileDrawable) {
-                ((AnimatedFileDrawable) bitmapDrawable).drawInBackground(canvas, backgroundThreadDrawHolder.imageX, backgroundThreadDrawHolder.imageY, backgroundThreadDrawHolder.imageW, backgroundThreadDrawHolder.imageH, alpha, backgroundThreadDrawHolder.colorFilter, backgroundThreadDrawHolder.threadIndex);
-            } else {
-                Bitmap bitmap = bitmapDrawable.getBitmap();
-                if (bitmap != null) {
-                    if (backgroundThreadDrawHolder.paint == null) {
-                        backgroundThreadDrawHolder.paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    }
-                    backgroundThreadDrawHolder.paint.setAlpha(alpha);
-                    backgroundThreadDrawHolder.paint.setColorFilter(backgroundThreadDrawHolder.colorFilter);
-                    canvas.save();
-                    canvas.translate(backgroundThreadDrawHolder.imageX, backgroundThreadDrawHolder.imageY);
-                    canvas.scale(backgroundThreadDrawHolder.imageW / bitmap.getWidth(), backgroundThreadDrawHolder.imageH / bitmap.getHeight());
-                    canvas.drawBitmap(bitmap, 0, 0, backgroundThreadDrawHolder.paint);
-                    canvas.restore();
-                }
-            }
+    private void drawBitmapDrawable(Canvas canvas, BitmapDrawable bitmapDrawable, int alpha) {
+        bitmapDrawable.setAlpha(alpha);
+        if (bitmapDrawable instanceof RLottieDrawable) {
+            ((RLottieDrawable) bitmapDrawable).drawInternal(canvas, null, currentTime);
+        } else if (bitmapDrawable instanceof AnimatedFileDrawable) {
+            ((AnimatedFileDrawable) bitmapDrawable).drawInternal(canvas, currentTime);
         } else {
-            bitmapDrawable.setAlpha(alpha);
-            if (bitmapDrawable instanceof RLottieDrawable) {
-                ((RLottieDrawable) bitmapDrawable).drawInternal(canvas, null, false, currentTime, 0);
-            } else if (bitmapDrawable instanceof AnimatedFileDrawable) {
-                ((AnimatedFileDrawable) bitmapDrawable).drawInternal(canvas, false, currentTime, 0);
-            } else {
-                bitmapDrawable.draw(canvas);
-            }
+            bitmapDrawable.draw(canvas);
         }
     }
 
@@ -1832,25 +1806,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         setImage(currentMediaLocation, currentMediaFilter, currentImageLocation, currentImageFilter, currentThumbLocation, currentThumbFilter, currentThumbDrawable, currentSize, currentExt, currentParentObject, currentCacheType);
     }
 
-    private void checkAlphaAnimation(boolean skip, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+    private void checkAlphaAnimation(boolean skip) {
         if (manualAlphaAnimator) {
             return;
         }
         if (currentAlpha != 1) {
             if (!skip) {
-                if (backgroundThreadDrawHolder != null) {
-                    long currentTime = System.currentTimeMillis();
-                    long dt = currentTime - lastUpdateAlphaTime;
-                    if (lastUpdateAlphaTime == 0) {
-                        dt = 16;
-                    }
-                    if (dt > 30 && AndroidUtilities.screenRefreshRate > 60) {
-                        dt = 30;
-                    }
-                    currentAlpha += dt / (float) crossfadeDuration;
-                } else {
-                    currentAlpha += 16f / (float) crossfadeDuration;
-                }
+                currentAlpha += 16f / (float) crossfadeDuration;
                 if (currentAlpha > 1) {
                     currentAlpha = 1;
                     previousAlpha = 1f;
@@ -1860,11 +1822,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 }
             }
-            if (backgroundThreadDrawHolder != null) {
-                AndroidUtilities.runOnUIThread(this::invalidate);
-            } else {
-                invalidate();
-            }
+            invalidate();
         }
     }
 
@@ -1876,10 +1834,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public boolean draw(Canvas canvas) {
-        return draw(canvas, null);
-    }
-
-    public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
         boolean result = false;
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.save();
@@ -1910,56 +1864,32 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             int[] roundRadius;
             boolean animationNotReady;
             ColorFilter colorFilter;
-            boolean drawInBackground = backgroundThreadDrawHolder != null;
-            if (drawInBackground) {
-                animation = backgroundThreadDrawHolder.animation;
-                lottieDrawable = backgroundThreadDrawHolder.lottieDrawable;
-                roundRadius = backgroundThreadDrawHolder.roundRadius;
-                currentMediaDrawable = backgroundThreadDrawHolder.mediaDrawable;
-                mediaShader = backgroundThreadDrawHolder.mediaShader;
-                currentImageDrawable = backgroundThreadDrawHolder.imageDrawable;
-                imageShader = backgroundThreadDrawHolder.imageShader;
-                thumbShader = backgroundThreadDrawHolder.thumbShader;
-                staticThumbShader = backgroundThreadDrawHolder.staticThumbShader;
-                crossfadeImage = backgroundThreadDrawHolder.crossfadeImage;
-                crossfadeWithOldImage = backgroundThreadDrawHolder.crossfadeWithOldImage;
-                crossfadingWithThumb = backgroundThreadDrawHolder.crossfadingWithThumb;
-                currentThumbDrawable = backgroundThreadDrawHolder.thumbDrawable;
-                staticThumbDrawable = backgroundThreadDrawHolder.staticThumbDrawable;
-                currentAlpha = backgroundThreadDrawHolder.currentAlpha;
-                previousAlpha = backgroundThreadDrawHolder.previousAlpha;
-                crossfadeShader = backgroundThreadDrawHolder.crossfadeShader;
-                animationNotReady = backgroundThreadDrawHolder.animationNotReady;
-                overrideAlpha = backgroundThreadDrawHolder.overrideAlpha;
-                colorFilter = backgroundThreadDrawHolder.colorFilter;
-            } else {
-                animation = getAnimation();
-                lottieDrawable = getLottieAnimation();
-                roundRadius = this.roundRadius;
-                currentMediaDrawable = this.currentMediaDrawable;
-                mediaShader = this.mediaShader;
-                currentImageDrawable = this.currentImageDrawable;
-                imageShader = this.imageShader;
-                currentThumbDrawable = this.currentThumbDrawable;
-                thumbShader = this.thumbShader;
-                staticThumbShader = this.staticThumbShader;
-                crossfadeWithOldImage = this.crossfadeWithOldImage;
-                crossfadingWithThumb = this.crossfadingWithThumb;
-                crossfadeImage = this.crossfadeImage;
-                staticThumbDrawable = this.staticThumbDrawable;
-                currentAlpha = this.currentAlpha;
-                previousAlpha = this.previousAlpha;
-                crossfadeShader = this.crossfadeShader;
-                overrideAlpha = this.overrideAlpha;
-                animationNotReady = animation != null && !animation.hasBitmap() || lottieDrawable != null && !lottieDrawable.hasBitmap();
-                colorFilter = this.colorFilter;
-            }
+            animation = getAnimation();
+            lottieDrawable = getLottieAnimation();
+            roundRadius = this.roundRadius;
+            currentMediaDrawable = this.currentMediaDrawable;
+            mediaShader = this.mediaShader;
+            currentImageDrawable = this.currentImageDrawable;
+            imageShader = this.imageShader;
+            currentThumbDrawable = this.currentThumbDrawable;
+            thumbShader = this.thumbShader;
+            staticThumbShader = this.staticThumbShader;
+            crossfadeWithOldImage = this.crossfadeWithOldImage;
+            crossfadingWithThumb = this.crossfadingWithThumb;
+            crossfadeImage = this.crossfadeImage;
+            staticThumbDrawable = this.staticThumbDrawable;
+            currentAlpha = this.currentAlpha;
+            previousAlpha = this.previousAlpha;
+            crossfadeShader = this.crossfadeShader;
+            overrideAlpha = this.overrideAlpha;
+            animationNotReady = animation != null && !animation.hasBitmap() || lottieDrawable != null && !lottieDrawable.hasBitmap();
+            colorFilter = this.colorFilter;
             if (!useRoundRadius) roundRadius = emptyRoundRadius;
 
             if (animation != null) {
                 animation.setRoundRadius(roundRadius);
             }
-            if ((animation != null || lottieDrawable != null) && !animationNotReady && !animationReadySent && !drawInBackground) {
+            if ((animation != null || lottieDrawable != null) && !animationNotReady && !animationReadySent) {
                 animationReadySent = true;
                 if (delegate != null) {
                     delegate.onAnimationReady(this);
@@ -2011,10 +1941,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             updateDrawableRadius(staticThumbDrawable);
                             staticThumbShader = this.staticThumbShader;
                         }
-                        drawDrawable(canvas, staticThumbDrawable, (int) (overrideAlpha * 255), staticThumbShader, orientation, invert, backgroundThreadDrawHolder);
+                        drawDrawable(canvas, staticThumbDrawable, (int) (overrideAlpha * 255), staticThumbShader, orientation, invert);
                     }
                     if (crossfadeWithThumb && animationNotReady) {
-                        drawDrawable(canvas, drawable, (int) (overrideAlpha * 255), shaderToUse, orientation, invert, backgroundThreadDrawHolder);
+                        drawDrawable(canvas, drawable, (int) (overrideAlpha * 255), shaderToUse, orientation, invert);
                     } else {
                         Drawable thumbDrawable = null;
                         if (crossfadeWithThumb && currentAlpha != 1.0f) {
@@ -2056,7 +1986,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 } else {
                                     alpha = (int) (overrideAlpha * previousAlpha * 255);
                                 }
-                                drawDrawable(canvas, thumbDrawable, alpha, thumbShaderToUse, thumbOrientation, thumbInvert, backgroundThreadDrawHolder);
+                                drawDrawable(canvas, thumbDrawable, alpha, thumbShaderToUse, thumbOrientation, thumbInvert);
                                 if (alpha != 255 && thumbDrawable instanceof Emoji.EmojiDrawable) {
                                     thumbDrawable.setAlpha(255);
                                 }
@@ -2077,29 +2007,29 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             float s = 1f + crossfadeByScale * (1f - CubicBezierInterpolator.EASE_IN.getInterpolation(crossfadeProgress));
                             canvas.scale(s, s, getCenterX(), getCenterY());
                         }
-                        drawDrawable(canvas, drawable, (int) (overrideAlpha * currentAlpha * 255), shaderToUse, orientation, invert, backgroundThreadDrawHolder);
+                        drawDrawable(canvas, drawable, (int) (overrideAlpha * currentAlpha * 255), shaderToUse, orientation, invert);
                         if (restore) {
                             canvas.restore();
                         }
                     }
                 } else {
-                    drawDrawable(canvas, drawable, (int) (overrideAlpha * 255), shaderToUse, orientation, invert, backgroundThreadDrawHolder);
+                    drawDrawable(canvas, drawable, (int) (overrideAlpha * 255), shaderToUse, orientation, invert);
                 }
 
-                checkAlphaAnimation(animationNotReady && crossfadeWithThumb, backgroundThreadDrawHolder);
+                checkAlphaAnimation(animationNotReady && crossfadeWithThumb);
                 result = true;
             } else if (staticThumbDrawable != null) {
                 if (staticThumbDrawable instanceof VectorAvatarThumbDrawable) {
                     ((VectorAvatarThumbDrawable) staticThumbDrawable).setParent(this);
                 }
-                drawDrawable(canvas, staticThumbDrawable, (int) (overrideAlpha * 255), null, thumbOrientation, thumbInvert, backgroundThreadDrawHolder);
-                checkAlphaAnimation(animationNotReady, backgroundThreadDrawHolder);
+                drawDrawable(canvas, staticThumbDrawable, (int) (overrideAlpha * 255), null, thumbOrientation, thumbInvert);
+                checkAlphaAnimation(animationNotReady);
                 result = true;
             } else {
-                checkAlphaAnimation(animationNotReady, backgroundThreadDrawHolder);
+                checkAlphaAnimation(animationNotReady);
             }
 
-            if (drawable == null && animationNotReady && !drawInBackground) {
+            if (drawable == null && animationNotReady) {
                 invalidate();
             }
         } catch (Exception e) {
@@ -2632,6 +2562,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setCrossfadeWithOldImage(boolean value) {
         crossfadeWithOldImage = value;
+    }
+
+    /**
+     * Lets go of the picture kept to crossfade from (see setCrossfadeWithOldImage) once the new image is shown whole: set
+     * from the memory cache there is no fade, whose end would let go of it.
+     */
+    public void releaseOldImageIfReplaced() {
+        if (crossfadeImage != null && !crossfadingWithThumb && currentImageDrawable != null && currentAlpha == 1.0f) {
+            recycleBitmap(null, TYPE_CROSSFDADE);
+        }
     }
 
     public boolean isCrossfadingWithOldImage() {
@@ -3292,40 +3232,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return fileLoadingPriority;
     }
 
-    public BackgroundThreadDrawHolder setDrawInBackgroundThread(BackgroundThreadDrawHolder holder, int threadIndex) {
-        if (holder == null) {
-            holder = new BackgroundThreadDrawHolder();
-        }
-        holder.threadIndex = threadIndex;
-        holder.animation = getAnimation();
-        holder.lottieDrawable = getLottieAnimation();
-        for (int i = 0; i < 4; i++) {
-            holder.roundRadius[i] = roundRadius[i];
-        }
-        holder.mediaDrawable = currentMediaDrawable;
-        holder.mediaShader = mediaShader;
-        holder.imageDrawable = currentImageDrawable;
-        holder.imageShader = imageShader;
-        holder.thumbDrawable = currentThumbDrawable;
-        holder.thumbShader = thumbShader;
-        holder.staticThumbShader = staticThumbShader;
-        holder.staticThumbDrawable = staticThumbDrawable;
-        holder.crossfadeImage = crossfadeImage;
-        holder.colorFilter = colorFilter;
-        holder.crossfadingWithThumb = crossfadingWithThumb;
-        holder.crossfadeWithOldImage = crossfadeWithOldImage;
-        holder.currentAlpha = currentAlpha;
-        holder.previousAlpha = previousAlpha;
-        holder.crossfadeShader = crossfadeShader;
-        holder.animationNotReady = holder.animation != null && !holder.animation.hasBitmap() || holder.lottieDrawable != null && !holder.lottieDrawable.hasBitmap();
-        holder.imageX = imageX;
-        holder.imageY = imageY;
-        holder.imageW = imageW;
-        holder.imageH = imageH;
-        holder.overrideAlpha = overrideAlpha;
-        return holder;
-    }
-
     public void clearDecorators() {
         if (decorators != null) {
             if (attachedToWindow) {
@@ -3343,80 +3249,6 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         decorators.add(decorator);
         if (attachedToWindow) {
             decorator.onAttachedToWindow(this);
-        }
-    }
-
-    public static class BackgroundThreadDrawHolder {
-        public boolean animationNotReady;
-        public float overrideAlpha;
-        public long time;
-        public int threadIndex;
-        public BitmapShader staticThumbShader;
-        private AnimatedFileDrawable animation;
-        private RLottieDrawable lottieDrawable;
-        private int[] roundRadius = new int[4];
-        private BitmapShader mediaShader;
-        private Drawable mediaDrawable;
-        private BitmapShader imageShader;
-        private Drawable imageDrawable;
-        private Drawable thumbDrawable;
-        private BitmapShader thumbShader;
-        private Drawable staticThumbDrawable;
-        private float currentAlpha;
-        private float previousAlpha;
-        private BitmapShader crossfadeShader;
-        public float imageH, imageW, imageX, imageY;
-        private boolean crossfadeWithOldImage;
-        private boolean crossfadingWithThumb;
-        private Drawable crossfadeImage;
-        public RectF drawRegion = new RectF();
-        public ColorFilter colorFilter;
-        Paint paint;
-        private Path roundPath;
-
-        public void release() {
-            animation = null;
-            lottieDrawable = null;
-            for (int i = 0; i < 4; i++) {
-                roundRadius[i] = roundRadius[i];
-            }
-            mediaDrawable = null;
-            mediaShader = null;
-            imageDrawable = null;
-            imageShader = null;
-            thumbDrawable = null;
-            thumbShader = null;
-            staticThumbShader = null;
-            staticThumbDrawable = null;
-            crossfadeImage = null;
-            colorFilter = null;
-        }
-
-        public void setBounds(Rect bounds) {
-            if (bounds != null) {
-                imageX = bounds.left;
-                imageY = bounds.top;
-                imageW = bounds.width();
-                imageH = bounds.height();
-            }
-        }
-
-        public void getBounds(RectF out) {
-            if (out != null) {
-                out.left = imageX;
-                out.top = imageY;
-                out.right = out.left + imageW;
-                out.bottom = out.top + imageH;
-            }
-        }
-
-        public void getBounds(Rect out) {
-            if (out != null) {
-                out.left = (int) imageX;
-                out.top = (int) imageY;
-                out.right = (int) (out.left + imageW);
-                out.bottom = (int) (out.top + imageH);
-            }
         }
     }
 

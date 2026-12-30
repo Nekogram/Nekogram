@@ -9,7 +9,7 @@ import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.SvgHelper;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Reactions.ReactionsEffectOverlay;
 
@@ -19,7 +19,7 @@ public class ReactionDrawingObject extends CarouselView.DrawingObject {
     ImageReceiver imageReceiver = new ImageReceiver();
     ImageReceiver actionReceiver = new ImageReceiver();
     ImageReceiver effectImageReceiver = new ImageReceiver();
-    TLRPC.TL_availableReaction reaction;
+    TLGen_AvailableReaction reaction;
     private int position;
     long lastSelectedTime;
     private boolean selected;
@@ -179,7 +179,7 @@ public class ReactionDrawingObject extends CarouselView.DrawingObject {
         selected = false;
     }
 
-    public void set(TLRPC.TL_availableReaction reaction) {
+    public void set(TLGen_AvailableReaction reaction) {
         this.reaction = reaction;
     }
 }

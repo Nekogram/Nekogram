@@ -9,7 +9,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Bulletin;
 
 import java.io.File;
@@ -35,8 +35,8 @@ public class RingtoneUploader implements NotificationCenter.NotificationCenterDe
                 return;
             }
             if (location.equals(filePath)) {
-                final TLRPC.InputFile file = (TLRPC.InputFile) args[1];
-                TL_account.uploadRingtone req = new TL_account.uploadRingtone();
+                final TLGen_InputFile file = (TLGen_InputFile) args[1];
+                TLMethod_account_uploadRingtone req = new TLMethod_account_uploadRingtone();
                 req.file = file;
                 req.file_name = file.name;
                 req.mime_type = FileLoader.getFileExtension(new File(file.name));

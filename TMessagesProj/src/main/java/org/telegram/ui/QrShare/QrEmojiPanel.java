@@ -34,6 +34,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -314,7 +315,7 @@ public class QrEmojiPanel extends FrameLayout implements NotificationCenter.Noti
     private ArrayList<TLRPC.Document> presets() {
         if (presetSet == null && !presetsRequested) {
             presetsRequested = true;
-            final TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+            final TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
             input.short_name = PRESETS_SET;
             final TLRPC.TL_messages_stickerSet cached = MediaDataController.getInstance(account).getStickerSet(input, null, false, true, set -> {
                 if (presetSet != null) return;
@@ -342,7 +343,7 @@ public class QrEmojiPanel extends FrameLayout implements NotificationCenter.Noti
         }
         long snowId = 0;
         if (presetSet != null && presetSet.packs != null) {
-            for (TLRPC.TL_stickerPack pack : presetSet.packs) {
+            for (TLGen_StickerPack pack : presetSet.packs) {
                 if (pack != null && pack.emoticon != null && pack.emoticon.replace("\uFE0F", "").equals("\u2744") && pack.documents != null && !pack.documents.isEmpty()) {
                     snowId = pack.documents.get(0);
                     break;

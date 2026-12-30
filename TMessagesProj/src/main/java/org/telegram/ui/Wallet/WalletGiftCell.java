@@ -6,8 +6,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
-import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -138,7 +138,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
             cell.imageView.setAlpha(1);
             cell.nft = (TL_wallet.nftItem) item.object;
             cell.board = (WalletGiftStickers) item.object2;
-            TL_stars.SavedStarGift gift = new TL_stars.SavedStarGift();
+            TLGen_SavedStarGift gift = new TLGen_SavedStarGift_savedStarGift();
             gift.gift = cell.nft.gift;
             cell.setWalletStickerState(0, false);
             cell.setStarsGift(gift, true, false);

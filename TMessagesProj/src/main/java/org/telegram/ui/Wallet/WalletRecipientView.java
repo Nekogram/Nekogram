@@ -30,7 +30,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -50,7 +50,7 @@ public class WalletRecipientView extends FrameLayout {
     private final TextView addressInfoName;
     private final AddressView addressInfoAddress;
     private final ImageView addressInfoIcon;
-    private TLRPC.User recipientUser;
+    private TLGen_User recipientUser;
     private String address;
 
     public WalletRecipientView(Context context, Theme.ResourcesProvider resourcesProvider,
@@ -190,7 +190,7 @@ public class WalletRecipientView extends FrameLayout {
         return Theme.getColor(key, resourcesProvider);
     }
 
-    public void setRecipient(TLRPC.User user, String address) {
+    public void setRecipient(TLGen_User user, String address) {
         final boolean recipientChanged = (recipientUser == null ? 0 : recipientUser.id) != (user == null ? 0 : user.id);
         this.recipientUser = user;
         this.address = address;

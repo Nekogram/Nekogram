@@ -43,8 +43,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
@@ -81,7 +80,7 @@ public class LinkEditActivity extends BaseFragment {
     private SlideChooseView usesChooseView;
     private SlideChooseView timeChooseView;
 
-    TLRPC.TL_chatInviteExported inviteToEdit;
+    TLGen_ExportedChatInvite inviteToEdit;
     private TextCheckCell approveCell;
     private TextInfoPrivacyCell approveHintCell;
     private TextCheckCell subCell;
@@ -330,7 +329,7 @@ public class LinkEditActivity extends BaseFragment {
         dividerUses.setText(getString(R.string.UsesLimitHelp));
         linearLayout.addView(dividerUses);
 
-        TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
+        TLGen_Chat chatLocal = getMessagesController().getChat(chatId);
 
         final boolean approveRestricted = ChatObject.isPublic(chatLocal) && !chatLocal.join_request && !chatLocal.join_to_send;
 
@@ -382,7 +381,7 @@ public class LinkEditActivity extends BaseFragment {
         linearLayout.addView(approveHintCell);
 
         if (chatLocal == null || chatLocal.username == null) {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chatId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chatId);
             if (inviteToEdit == null && ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(currentAccount).getChat(chatId)) && chatFull != null && chatFull.paid_media_allowed || inviteToEdit != null && inviteToEdit.subscription_pricing != null) {
                 subCell = new TextCheckCell(context);
                 ThemeBind.backgroundColor(subCell, Theme.key_windowBackgroundWhite);
@@ -604,7 +603,7 @@ public class LinkEditActivity extends BaseFragment {
             loading = true;
             progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
             progressDialog.showDelayed(500);
-            TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+            TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
             req.peer = getMessagesController().getInputPeer(-chatId);
             req.legacy_revoke_permanent = false;
 
@@ -629,14 +628,14 @@ public class LinkEditActivity extends BaseFragment {
                 req.usage_limit = 0;
             }
 
-            req.title = nameEditText.getText().toString();
-            if (!TextUtils.isEmpty(req.title)) {
-                req.flags |= 16;
+            final String title = nameEditText.getText().toString();
+            if (!TextUtils.isEmpty(title)) {
+                req.title = title;
             }
 
             if (stars > 0) {
                 req.flags |= 32;
-                req.subscription_pricing = new TL_stars.TL_starsSubscriptionPricing();
+                req.subscription_pricing = new TLGen_StarsSubscriptionPricing();
                 req.subscription_pricing.period = getConnectionsManager().isTestBackend() ? StarsController.PERIOD_5MINUTES : StarsController.PERIOD_MONTHLY;
                 req.subscription_pricing.amount = stars;
             }
@@ -660,7 +659,7 @@ public class LinkEditActivity extends BaseFragment {
                 progressDialog.dismiss();
             }
 
-            TLRPC.TL_messages_editExportedChatInvite req = new TLRPC.TL_messages_editExportedChatInvite();
+            TLMethod_messages_editExportedChatInvite req = new TLMethod_messages_editExportedChatInvite();
             req.link = inviteToEdit.link;
             req.revoked = false;
             req.peer = getMessagesController().getInputPeer(-chatId);
@@ -726,8 +725,8 @@ public class LinkEditActivity extends BaseFragment {
                         progressDialog.dismiss();
                     }
                     if (error == null) {
-                        if (response instanceof TLRPC.TL_messages_exportedChatInvite) {
-                            inviteToEdit = (TLRPC.TL_chatInviteExported) ((TLRPC.TL_messages_exportedChatInvite) response).invite;
+                        if (response instanceof TLGen_messages_ExportedChatInvite_exportedChatInvite) {
+                            inviteToEdit = ((TLGen_messages_ExportedChatInvite_exportedChatInvite) response).invite;
                         }
                         if (callback != null) {
                             callback.onLinkEdited(inviteToEdit, response);
@@ -841,7 +840,7 @@ public class LinkEditActivity extends BaseFragment {
         usesChooseView.setOptions(options.length - 1, options);
     }
 
-    public void setInviteToEdit(TLRPC.TL_chatInviteExported invite) {
+    public void setInviteToEdit(TLGen_ExportedChatInvite invite) {
         inviteToEdit = invite;
         if (fragmentView != null && invite != null) {
             if (invite.expire_date > 0) {
@@ -898,11 +897,11 @@ public class LinkEditActivity extends BaseFragment {
     public interface Callback {
         void onLinkCreated(TLObject response);
 
-        void onLinkEdited(TLRPC.TL_chatInviteExported inviteToEdit, TLObject response);
+        void onLinkEdited(TLGen_ExportedChatInvite inviteToEdit, TLObject response);
 
-        void onLinkRemoved(TLRPC.TL_chatInviteExported inviteFinal);
+        void onLinkRemoved(TLGen_ExportedChatInvite inviteFinal);
 
-        void revokeLink(TLRPC.TL_chatInviteExported inviteFinal);
+        void revokeLink(TLGen_ExportedChatInvite inviteFinal);
     }
 
     @Override

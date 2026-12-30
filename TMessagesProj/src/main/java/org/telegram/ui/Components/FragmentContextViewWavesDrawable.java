@@ -19,7 +19,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -216,7 +216,7 @@ public class FragmentContextViewWavesDrawable {
                 setState(FragmentContextViewWavesDrawable.MUTE_BUTTON_STATE_CONNECTING, animated);
             } else {
                 if (voIPService.groupCall != null) {
-                    TLRPC.GroupCallParticipant participant = voIPService.groupCall.participants.get(voIPService.getSelfId());
+                    TLGen_GroupCallParticipant participant = voIPService.groupCall.participants.get(voIPService.getSelfId());
                     if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(voIPService.getChat()) || voIPService.groupCall.call.rtmp_stream) {
                         voIPService.setMicMute(true, false, false);
                         setState(FragmentContextViewWavesDrawable.MUTE_BUTTON_STATE_MUTED_BY_ADMIN, animated);

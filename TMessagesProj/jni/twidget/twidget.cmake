@@ -51,7 +51,7 @@ endfunction()
 # The client library's share (jni/CMakeLists.txt): the JNI (twidget-client.cpp, WidgetClientNative) of widget-sandbox's
 # gesture policy and twidget's CPU filter pass, which are Rust in the client's bundle (libtgrust.a, from
 # jni/twidget/client: twidget_client.h), so the client process never maps libtwidget.so. An object library: its own
-# flags rather than the client library's (-ffast-math -Oz), and no archive to drop the unreferenced Java_* exports.
+# flags rather than the client library's (-ffast-math), and no archive to drop the unreferenced Java_* exports.
 function(twidget_client_sources target)
     add_library(twidget_client OBJECT "${_TWIDGET_BRIDGE_DIR}/twidget-client.cpp")
     target_include_directories(twidget_client PRIVATE "${_TWIDGET_BRIDGE_DIR}/client/include")

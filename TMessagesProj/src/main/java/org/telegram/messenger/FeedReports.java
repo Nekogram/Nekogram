@@ -8,9 +8,8 @@ import android.view.View;
 
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tgnet.TLMethod;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.BubbleActivity;
@@ -152,22 +151,22 @@ public final class FeedReports {
             cancel(inFlight.due(now));
             // One call per peer as sent: a channel, or one forward's inputPeerChannelFromMessage (reads.md §6).
             LinkedHashMap<String, ArrayList<FeedTelemetry.Metric>> byPeer = new LinkedHashMap<>();
-            HashMap<String, TLRPC.InputPeer> peers = new HashMap<>();
+            HashMap<String, TLGen_InputPeer> peers = new HashMap<>();
             for (FeedTelemetry.Metric m : pending) {
-                TLRPC.InputPeer peer = peer(account, m.dialogId, 0, m.via, m.viaMsg);
+                TLGen_InputPeer peer = peer(account, m.dialogId, 0, m.via, m.viaMsg);
                 if (peer == null) continue;
-                String key = m.dialogId + (peer instanceof TLRPC.TL_inputPeerChannelFromMessage ? "/" + m.via + ":" + m.viaMsg : "");
+                String key = m.dialogId + (peer instanceof TLGen_InputPeer_inputPeerChannelFromMessage ? "/" + m.via + ":" + m.viaMsg : "");
                 if (!byPeer.containsKey(key)) byPeer.put(key, new ArrayList<>());
                 byPeer.get(key).add(m);
                 peers.put(key, peer);
             }
             pending.clear();
             for (String key : byPeer.keySet()) for (List<FeedTelemetry.Metric> call : FeedTelemetry.calls(byPeer.get(key))) {
-                TLRPC.TL_messages_reportReadMetrics req = new TLRPC.TL_messages_reportReadMetrics();
+                TLMethod_messages_reportReadMetrics req = new TLMethod_messages_reportReadMetrics();
                 req.peer = peers.get(key);
                 req.metrics = new ArrayList<>();
                 for (FeedTelemetry.Metric m : call) {
-                    TLRPC.TL_inputMessageReadMetric t = new TLRPC.TL_inputMessageReadMetric();
+                    TLGen_InputMessageReadMetric t = new TLGen_InputMessageReadMetric();
                     t.msg_id = m.msgId;
                     t.view_id = m.viewId;
                     t.time_in_view_ms = m.inView;
@@ -199,7 +198,7 @@ public final class FeedReports {
     public static FeedTelemetry.ListViews listViews(int account) {
         if (!listViewsSent.containsKey(account)) listViewsSent.put(account, new HashSet<>());
         return new FeedTelemetry.ListViews(SystemClock::uptimeMillis, listViewsSent.get(account), (dialogId, msgId, start, end) -> {
-            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
             FeedTelemetry.Event e = new FeedTelemetry.Event(dialogId, chat != null && !chat.min ? chat.access_hash : 0, msgId, "list_view", null, "chat_list", null,
                 now(account) - (int) ((SystemClock.uptimeMillis() - start) / 1000), Utilities.random.nextLong());
             e.duration = (int) (end - start);
@@ -214,6 +213,19 @@ public final class FeedReports {
     /** An action on a post: logged now, then batched, persisted and retried by the user's outbox (messages.reportFeedEvents). */
     public static void event(int account, FeedTelemetry.Event event) {
         enqueue(owner(account), event);
+    }
+
+    // What waits for the server's answer to a call (Event.isCall), by its random id (on `queue`).
+    private static final HashMap<Long, Runnable> answers = new HashMap<>();
+
+    /** A call (Interesting / Not interested) as an event; `answered` runs on the UI thread once the server has answered it, however late. */
+    public static void event(int account, FeedTelemetry.Event event, Runnable answered) {
+        String owner = owner(account);
+        if (owner == null) return;
+        queue.postRunnable(() -> {
+            answers.put(event.randomId, answered);
+            outbox(owner).enqueue(event);
+        });
     }
 
     private static void enqueue(String owner, FeedTelemetry.Event event) {
@@ -266,7 +278,7 @@ public final class FeedReports {
     private static final FeedTelemetry.InFlight inFlight = new FeedTelemetry.InFlight();
 
     /** On the UI thread, where every logout runs: sends `req` if `owner` is still signed in to `account`; its token, or 0. */
-    private static int sendAs(String owner, int account, TLObject req, RequestDelegate done, int flags, int cancelAt) {
+    private static int sendAs(String owner, int account, TLMethod<?> req, RequestDelegate done, int flags, int cancelAt) {
         if (owner == null || !owner.equals(owner(account))) return 0;
         int[] token = {0};
         token[0] = ConnectionsManager.getInstance(account).sendRequestSync(req, (response, error) -> {
@@ -312,18 +324,18 @@ public final class FeedReports {
      * hash goes as the message it was seen in, `via`:`viaMsg` (inputPeerChannelFromMessage); null if none of these (not
      * sent). No storage lookup: it runs on the UI thread.
      */
-    private static TLRPC.InputPeer peer(int account, long dialogId, long accessHash, long via, int viaMsg) {
-        TLRPC.Chat chat = accessHash != 0 ? null : MessagesController.getInstance(account).getChat(-dialogId);
+    private static TLGen_InputPeer peer(int account, long dialogId, long accessHash, long via, int viaMsg) {
+        TLGen_Chat chat = accessHash != 0 ? null : MessagesController.getInstance(account).getChat(-dialogId);
         if (chat != null && !chat.min && chat.access_hash != 0) accessHash = chat.access_hash;
         if (accessHash != 0) {
-            TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+            TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
             peer.channel_id = -dialogId;
             peer.access_hash = accessHash;
             return peer;
         }
-        TLRPC.InputPeer in = via != 0 ? MessagesController.getInstance(account).getInputPeer(via) : null;
-        if (in != null && !(in instanceof TLRPC.TL_inputPeerEmpty)) {
-            TLRPC.TL_inputPeerChannelFromMessage peer = new TLRPC.TL_inputPeerChannelFromMessage();
+        TLGen_InputPeer in = via != 0 ? MessagesController.getInstance(account).getInputPeer(via) : null;
+        if (in != null && !(in instanceof TLGen_InputPeer_inputPeerEmpty)) {
+            TLGen_InputPeer_inputPeerChannelFromMessage peer = new TLGen_InputPeer_inputPeerChannelFromMessage();
             peer.peer = in;
             peer.msg_id = viaMsg;
             peer.channel_id = -dialogId;
@@ -362,23 +374,23 @@ public final class FeedReports {
                 queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.RETRY), 0);
                 return null;
             }
-            TLRPC.TL_messages_reportFeedEvents events = new TLRPC.TL_messages_reportFeedEvents();
-            TLObject req = events;
+            TLMethod_messages_reportFeedEvents events = new TLMethod_messages_reportFeedEvents();
+            TLMethod<?> req = events;
             for (FeedTelemetry.Event e : batch) {
-                TLRPC.InputPeer peer = peer(account, e.dialogId, e.accessHash, e.via, e.viaMsg);
+                TLGen_InputPeer peer = peer(account, e.dialogId, e.accessHash, e.via, e.viaMsg);
                 if (peer == null) {
                     queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.REFUSED), 0);
                     return null;
                 }
                 if (e.isCall()) { // feed.likePost / feed.dislikePost: a call of its own (the outbox sends it alone)
-                    TL_feed.TL_feed_likePost like = new TL_feed.TL_feed_likePost();
-                    TL_feed.TL_feed_dislikePost dislike = new TL_feed.TL_feed_dislikePost();
+                    TLMethod_feed_likePost like = new TLMethod_feed_likePost();
+                    TLMethod_feed_dislikePost dislike = new TLMethod_feed_dislikePost();
                     like.peer = dislike.peer = peer;
                     like.msg_id = dislike.msg_id = e.msgId;
                     req = e.action.equals(FeedTelemetry.Event.LIKE) ? like : dislike;
                     break;
                 }
-                TLRPC.TL_inputFeedEvent t = new TLRPC.TL_inputFeedEvent();
+                TLGen_InputFeedEvent t = new TLGen_InputFeedEvent();
                 t.peer = peer;
                 t.msg_id = e.msgId;
                 t.action = e.action;
@@ -402,14 +414,21 @@ public final class FeedReports {
                 t.random_id = e.randomId;
                 events.events.add(t);
             }
-            TLObject request = req;
+            TLMethod<?> request = req;
             // The user check and the send on the UI thread, where logouts run; the outbox's timeout cancels it.
             int slot = account;
             int[] token = {0};
             AndroidUtilities.runOnUIThread(() -> {
                 token[0] = sendAs(owner, slot, request, (response, error) -> {
-                    int result = FeedTelemetry.Outbox.classify(error != null ? error.text : null, error != null ? error.code : 0, response instanceof TLRPC.TL_boolTrue);
-                    queue.postRunnable(() -> done.done(result), 0);
+                    int result = FeedTelemetry.Outbox.classify(error != null ? error.text : null, error != null ? error.code : 0, TLGen_Bool.boolTrue.is(response));
+                    queue.postRunnable(() -> {
+                        done.done(result);
+                        if (result == FeedTelemetry.Outbox.RETRY || result >= 0) return; // not taken yet: it goes again
+                        for (FeedTelemetry.Event e : batch) {
+                            Runnable answered = answers.remove(e.randomId);
+                            if (answered != null) AndroidUtilities.runOnUIThread(answered);
+                        }
+                    }, 0);
                 }, ConnectionsManager.RequestFlagFailOnServerErrors, 0);
                 if (token[0] == 0) queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.RETRY), 0); // signed out meanwhile
             });

@@ -63,10 +63,9 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -116,6 +115,7 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider;
 import org.telegram.ui.Components.ViewPagerFixed;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -152,7 +152,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
     private static final int PAGE_SIZE = 30;
     private static final int FEED_CACHE_LIMIT = 300;
-    private static final long FOR_YOU_OPEN_REFRESH_INTERVAL_MS = 10L * 60L * 1000L;
+    // [NEWS-OPEN] For you opened this long after it was last on screen: the New posts pill, then a new feed at once
+    private static final long FOR_YOU_NEW_POSTS_MS = 10L * 60L * 1000L, FOR_YOU_START_OVER_MS = 60L * 60L * 1000L;
+    private static final String FOR_YOU_VIEWED_KEY = "news_for_you_viewed", FOR_YOU_POST_KEY = "news_for_you_post", FOR_YOU_OFFSET_KEY = "news_for_you_offset";
     private static final int RETRY = -1;
     private static final int RETRY_CATEGORIES = -2;
     private static final int ADDED = 1, SEARCH = 2;
@@ -160,7 +162,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private static final String EXPANDED_KEY = "news_expanded";
     private static final float MORPH_STIFFNESS = 460f;
     private final FeedState[] feeds = {new FeedState(), new FeedState(), new FeedState()};
-    private final ArrayList<TL_feed.InterestCategory> categories = new ArrayList<>();
+    private final ArrayList<TLGen_feed_InterestCategory> categories = new ArrayList<>();
     private final HashSet<Integer> selectedCategories = new HashSet<>();
     private final HashSet<Integer> savedCategories = new HashSet<>();
     private boolean savingCategories, destroyed, categoriesLoading, categoriesError, categoriesSaved;
@@ -198,6 +200,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private String timedLink;
     private boolean wasSelected;
     private int lastSelectedPage = -1;
+    // [NEWS-OPEN] when For you was last on screen, ms (0: not known)
+    private long forYouViewedAt;
+    private boolean forYouOnView;
     // [NEWS-SETTINGS] the tab News shows (FeedSettings.open_added); a switch by the user is saved with feed.setSelectedTab
     private int shownTab;
     private boolean restoringTab, tabChosen;
@@ -212,6 +217,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         final HashMap<String, FeedTelemetry.Attribution> recs = new HashMap<>();
         final HashMap<String, Integer> postIds = new HashMap<>();
         final HashSet<String> unseenNewPosts = new HashSet<>();
+        /** For you's posts (readKey) that have been on screen */
+        final HashSet<String> seen = new HashSet<>();
         UniversalRecyclerView list;
         RecyclerAnimationScrollHelper scrollHelper;
         FeedRefreshLayout refreshLayout;
@@ -225,11 +232,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         FlickerLoadingView loadingView;
         int caughtUpMessage = Utilities.random.nextInt(3);
         boolean loading, loaded, endReached, error, refreshPending, refreshing, retryRefresh;
-        /** the next refresh comes from a pull */
-        boolean pulled;
+        /** For you's next request asks for new recommendations (feed.getForYou refresh): a pull, the New posts pill, a feed started over */
+        boolean askNew;
+        /** the answer on its way is dropped and asked for again */
+        boolean stale;
+        /** the refresh comes from the New posts pill, which is back if it fails */
+        boolean fromPill;
         boolean cacheLoading, cacheLoaded, openRefreshInFlight, wantsOpenRefresh, hasNewer;
-        long lastRefreshTime;
-        TL_feed.FeedPosition offset, readPosition;
+        TLGen_FeedPosition offset, readPosition;
         Runnable readRunnable;
         // [NEWS-ADS] A post's (readKey) height when it was last laid out: the gap between two ads is measured with them.
         final HashMap<String, Integer> heights = new HashMap<>();
@@ -244,6 +254,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private HashSet<Long> sourcesFrozenOut;
 
     // [NEWS-TRANSLATE] the feeds' translation and For you's question about it (0 the question, 1 the languages)
+    /** [NEWS-TRANSLATE] translation as last offered to this user, to notice the app config changing it */
+    private boolean translationAllowed;
     private final NewsTranslator translator = new NewsTranslator(currentAccount, this::onPostTranslated);
     private int translateStep;
     private boolean translateFolding;
@@ -258,11 +270,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.newsSettingsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.newsFeedRead);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.appConfigUpdated);
+        translationAllowed = getMessagesController().newsTranslationAllowed();
         getNotificationCenter().addWeakObserver(this, NotificationCenter.dialogsNeedReload);
         loadArchiveForSources();
         // [NEWS-SETTINGS] the saved settings without loading a feed; News opens on the tab the user left it on
         shownTab = NewsSettings.isOpenAdded(currentAccount) ? 1 : 0;
         NewsSettings.load(currentAccount);
+        forYouViewedAt = MessagesController.getMainSettings(currentAccount).getLong(FOR_YOU_VIEWED_KEY, 0);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
         AndroidUtilities.runOnUIThread(telemetryTick, 100);
         FeedReports.resume(currentAccount);
@@ -278,9 +293,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             update(feeds[1]);
             applyTranslationSetting();
             restoreTab();
+        } else if (id == NotificationCenter.appConfigUpdated) {
+            // [NEWS-TRANSLATE] feed_translations_mode_nopremium came or went: the card and the posts on screen follow
+            final boolean allowed = getMessagesController().newsTranslationAllowed();
+            if (translationAllowed == allowed) return;
+            translationAllowed = allowed;
+            update(feeds[0]);
+            applyTranslationSetting();
         } else if (id == NotificationCenter.newsFeedRead) {
             // [NEWS] updateReadFeed: Added's read position moves on (never back), and the new posts pill follows
-            TL_update.TL_updateReadFeed update = (TL_update.TL_updateReadFeed) args[0];
+            TLGen_Update_updateReadFeed update = (TLGen_Update_updateReadFeed) args[0];
             if (update.filter_id != 0 || update.max_position == null) return;
             FeedState state = feeds[1];
             if (!isNewer(update.max_position, state.readPosition)) return;
@@ -300,7 +322,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             long dialogId = (Long) args[0];
             if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
             // Added includes every subscribed broadcast channel, not only in_news ones.
-            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+            TLGen_Chat chat = getMessagesController().getChat(-dialogId);
             if (!ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat)) return;
             FeedState state = feeds[1];
             // An unloaded or refreshing feed will fetch these posts from the server.
@@ -462,7 +484,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 state.scrollHelper = null;
                 state.refreshLayout = new FeedRefreshLayout(context, state.list, resourceProvider, () -> {
                     // [NEWS] a pull asks For you for new recommendations (feed.getForYou refresh)
-                    feeds[viewType].pulled = true;
+                    feeds[viewType].askNew = true;
                     loadFeed(viewType, true);
                     if (viewType == 0) loadCategories();
                 }) {
@@ -708,13 +730,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }, (item, view, position, x, y) -> {
             if (view instanceof FeedAdCell) {
                 showAdMenu((FeedAdCell) view);
-            } else if (item.object instanceof MessageObject && view instanceof FeedItemCell) {
-                showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
-            } else {
-                return false;
+                return true;
             }
-            // The rest of the gesture belongs to what the long press opened: the feed under it neither scrolls nor flings.
-            if (view.getParent() instanceof FeedList) ((FeedList) view.getParent()).holdGesture();
+            if (!(item.object instanceof MessageObject) || !(view instanceof FeedItemCell)) return false;
+            showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
             return true;
         });
         list.setClipToPadding(false);
@@ -729,6 +748,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
             @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 if (settingsHint != null) settingsHint.invalidate(); // [TOOLTIP-GLASS] the frost follows the feed
+                if (page == 0) noteSeen();
                 if (page != SEARCH) {
                     updateSearchField();
                     trackNewPostsSeen(page);
@@ -1046,38 +1066,42 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             state.unseenNewPosts.clear();
             state.hasNewer = false;
             if (page == 0 || page == 1) {
-                state.lastRefreshTime = System.currentTimeMillis();
                 updateNewPostsPill(page, true);
             }
-        } else if (!state.loaded && (page == 0 || page == 1)) {
-            state.lastRefreshTime = System.currentTimeMillis();
         }
         if (refresh && state.refreshLayout != null) state.refreshLayout.setRefreshing(true);
         state.loading = true;
+        state.stale = false;
         state.error = false;
         update(state);
         if (refresh) requestAds(page);
-        TLObject request;
+        TLMethod<?> request;
+        boolean asksNew = page == 0 && state.askNew;
         if (page == 0 || page == SEARCH) {
-            TL_feed.TL_feed_getForYou req = new TL_feed.TL_feed_getForYou();
+            TLMethod_feed_getForYou req = new TLMethod_feed_getForYou();
             req.limit = PAGE_SIZE;
             if (page == SEARCH) req.query = query;
-            req.refresh = page == 0 && refresh && state.pulled;
-            state.pulled = false;
+            req.refresh = asksNew;
+            state.askNew = false;
             request = req;
         } else {
-            TL_feed.TL_feed_getFeed req = new TL_feed.TL_feed_getFeed();
+            TLMethod_feed_getFeed req = new TLMethod_feed_getFeed();
             req.limit = PAGE_SIZE;
             req.offset_position = refresh ? null : state.offset;
             request = req;
         }
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
-            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
+            if (response instanceof TLGen_feed_FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TLGen_feed_FeedMessages) response));
             state.loading = false;
             if (state.refreshPending) {
                 state.refreshPending = false;
                 loadFeed(page, true);
+                return;
+            }
+            if (state.stale) {
+                state.askNew |= asksNew;
+                loadFeed(page, false);
                 return;
             }
             if (page == SEARCH && !query.equals(searchQuery)) {
@@ -1089,44 +1113,32 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             boolean cascade = refresh || !state.loaded;
             state.loaded = true;
             state.refreshing = false;
-            if (refresh && (response instanceof TL_feed.ForYouFeed || response instanceof TL_feed.TL_feedMessages)) {
-                state.items.clear();
-                state.messageKeys.clear();
-                state.albums.clear();
-                state.recs.clear();
-                state.postIds.clear();
-                state.emptyView = null;
-                state.caughtUpMessage = Utilities.random.nextInt(3);
-                state.offset = null;
-                state.endReached = false;
-                state.heights.clear();
-                // [NEWS-ADS] The feed starts over from its top, and so do its ads.
-                NewsAds.Queue adQueue = adQueue(page);
-                if (adQueue != null) adQueue.clearPlacements();
+            if (refresh && (response instanceof TLGen_feed_ForYouFeed || response instanceof TLGen_feed_FeedMessages_feedMessages)) {
+                clearFeed(page);
             }
             int count = 0, added = 0;
-            if (response instanceof TL_feed.ForYouFeed) {
-                TL_feed.ForYouFeed feed = (TL_feed.ForYouFeed) response;
+            if (response instanceof TLGen_feed_ForYouFeed) {
+                TLGen_feed_ForYouFeed feed = (TLGen_feed_ForYouFeed) response;
                 Long recommendation = (feed.flags & 1) != 0 ? feed.recommendation_id : null;
                 cachePeers(feed.users, feed.chats);
                 count = feed.items.size();
                 int rank = 0;
-                for (TL_feed.FeedItem item : feed.items) {
-                    if (item instanceof TL_feed.TL_feedItemMessage) {
-                        attribute(state, Collections.singletonList(((TL_feed.TL_feedItemMessage) item).message), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
-                        if (addMessage(state, ((TL_feed.TL_feedItemMessage) item).message)) added++;
-                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-                        ArrayList<TLRPC.Message> group = ((TL_feed.TL_feedItemMessageGroup) item).messages;
+                for (TLGen_FeedItem item : feed.items) {
+                    if (item instanceof TLGen_FeedItem_feedItemMessage) {
+                        attribute(state, Collections.singletonList(((TLGen_FeedItem_feedItemMessage) item).message), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
+                        if (addMessage(state, ((TLGen_FeedItem_feedItemMessage) item).message)) added++;
+                    } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = ((TLGen_FeedItem_feedItemMessageGroup) item).messages;
                         if (group != null) attribute(state, group, new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
                         TLRPC.Message main = pickGroupMessage(group);
                         if (addMessage(state, main)) added++;
                         if (group != null) for (TLRPC.Message message : group) if (message != main) addMessage(state, message);
-                    } else if (item instanceof TL_feed.TL_feedItemInterestCategories && page == 0 && !categoriesSaved && !hasCategories(state)) {
+                    } else if (item instanceof TLGen_FeedItem_feedItemInterestCategories && page == 0 && !categoriesSaved && !hasCategories(state)) {
                         state.items.add(item);
                     }
                 }
-            } else if (response instanceof TL_feed.TL_feedMessages) {
-                TL_feed.TL_feedMessages feed = (TL_feed.TL_feedMessages) response;
+            } else if (response instanceof TLGen_feed_FeedMessages_feedMessages) {
+                TLGen_feed_FeedMessages_feedMessages feed = (TLGen_feed_FeedMessages_feedMessages) response;
                 cachePeers(feed.users, feed.chats);
                 if (feed.read_max_position != null && isNewer(feed.read_max_position, state.readPosition)) state.readPosition = feed.read_max_position;
                 count = feed.messages.size();
@@ -1136,14 +1148,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     state.offset = feed.min_position;
                 } else if (!feed.messages.isEmpty()) {
                     TLRPC.Message last = feed.messages.get(feed.messages.size() - 1);
-                    state.offset = new TL_feed.FeedPosition();
+                    state.offset = new TLGen_FeedPosition();
                     state.offset.date = last.date;
                     state.offset.peer = last.peer_id;
                     state.offset.id = last.id;
                 }
-            } else if (!(response instanceof TL_feed.TL_feedMessagesNotModified)) {
+            } else if (!(response instanceof TLGen_feed_FeedMessages_feedMessagesNotModified)) {
                 state.error = true;
+                // Tried again, it asks for new recommendations again.
+                state.askNew = asksNew;
+                if (state.fromPill) state.hasNewer = true;
             }
+            state.fromPill = false;
             if (!state.error) {
                 // Recommendations are fresh batches, not fixed-size history pages.
                 // A short batch can still be followed by more recommendations.
@@ -1159,6 +1175,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (cascade) state.list.adapter.update(false);
             else update(state);
             if (refresh && !state.error && state.list != null) state.list.scrollToPosition(0);
+            if (page == 0 && !state.error && (refresh || cascade)) {
+                // [NEWS-OPEN] a feed loaded from its top is as new as one just seen
+                forYouViewedAt = System.currentTimeMillis();
+                MessagesController.getMainSettings(currentAccount).edit().putLong(FOR_YOU_VIEWED_KEY, forYouViewedAt).remove(FOR_YOU_POST_KEY).apply();
+            }
             if (cascade) cascade(state.list);
             if (refresh && state.refreshLayout != null) state.refreshLayout.setRefreshing(false);
             if (page == 1 && state.list != null) state.list.post(() -> markVisibleRead(state));
@@ -1178,6 +1199,25 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             });
         }));
         getConnectionsManager().bindRequestToGuid(requestId, classGuid);
+    }
+
+    /** The feed starts over from its top: every post goes. */
+    private void clearFeed(int page) {
+        FeedState state = feeds[page];
+        state.items.clear();
+        state.messageKeys.clear();
+        state.albums.clear();
+        state.recs.clear();
+        state.postIds.clear();
+        state.seen.clear();
+        state.emptyView = null;
+        state.caughtUpMessage = Utilities.random.nextInt(3);
+        state.offset = null;
+        state.endReached = false;
+        state.heights.clear();
+        // [NEWS-ADS] The feed starts over from its top, and so do its ads.
+        NewsAds.Queue adQueue = adQueue(page);
+        if (adQueue != null) adQueue.clearPlacements();
     }
 
     private void cascade(UniversalRecyclerView list) {
@@ -1220,6 +1260,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
     }
 
+    @Override public void onPause() {
+        super.onPause();
+        if (forYouOnView) saveForYouPlace();
+    }
+
     private void checkFontSize() {
         if (lastFontSize == SharedConfig.fontSize) return;
         lastFontSize = SharedConfig.fontSize;
@@ -1246,7 +1291,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (max == null || message.date > max.date || message.date == max.date && message.id > max.id) max = message;
         }
         if (max == null) return;
-        TL_feed.FeedPosition position = new TL_feed.FeedPosition();
+        TLGen_FeedPosition position = new TLGen_FeedPosition();
         position.date = max.date;
         position.peer = max.peer_id;
         position.id = max.id;
@@ -1257,15 +1302,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (state.readRunnable != null) AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
         AndroidUtilities.runOnUIThread(state.readRunnable = () -> {
             state.readRunnable = null;
-            TL_feed.TL_feed_readFeed req = new TL_feed.TL_feed_readFeed();
+            TLMethod_feed_readFeed req = new TLMethod_feed_readFeed();
             req.max_position = state.readPosition;
             getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.Updates) getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                if (response instanceof TLGen_Updates) getMessagesController().processUpdates((TLGen_Updates) response, false);
             });
         }, 500);
     }
 
-    private static boolean isNewer(TL_feed.FeedPosition a, TL_feed.FeedPosition b) {
+    private static boolean isNewer(TLGen_FeedPosition a, TLGen_FeedPosition b) {
         return b == null || a.date > b.date || a.date == b.date && a.id > b.id;
     }
 
@@ -1321,11 +1366,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private boolean hasCategories(FeedState state) {
-        for (Object item : state.items) if (item instanceof TL_feed.TL_feedItemInterestCategories) return true;
+        for (Object item : state.items) if (item instanceof TLGen_FeedItem_feedItemInterestCategories) return true;
         return false;
     }
 
-    private void cachePeers(ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
+    private void cachePeers(ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats) {
         getMessagesController().putUsers(users, false);
         getMessagesController().putChats(chats, false);
         getMessagesStorage().putUsersAndChats(users, chats, true, true);
@@ -1335,15 +1380,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (categoriesLoading || destroyed) return;
         categoriesLoading = true;
         categoriesError = false;
-        int id = getConnectionsManager().sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        int id = getConnectionsManager().sendRequest(new TLMethod_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
             categoriesLoading = false;
-            if (!(response instanceof TL_feed.TL_interestCategories)) {
+            if (!(response instanceof TLGen_feed_InterestCategories_interestCategories)) {
                 categoriesError = true;
                 update(feeds[0]);
                 return;
             }
-            TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+            TLGen_feed_InterestCategories_interestCategories result = (TLGen_feed_InterestCategories_interestCategories) response;
             NewsSettings.setInterests(currentAccount, result);
             categories.clear();
             categories.addAll(result.categories);
@@ -1458,7 +1503,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (destroyed || NewsHints.isArchiveAnswered(currentAccount)) return;
         MessagesController controller = getMessagesController();
         if (controller.isLoadingDialogs(1)) return;
-        ArrayList<TLRPC.Dialog> archived = controller.getDialogs(1);
+        ArrayList<TLGen_Dialog> archived = controller.getDialogs(1);
         if (archived != null && archived.size() >= 1000) return;
         boolean fromCache = !controller.isDialogsEndReached(1);
         if (fromCache || !controller.isServerDialogsEndReached(1)) controller.loadDialogs(1, -1, 100, fromCache);
@@ -1601,12 +1646,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private FeedPromptCell.Prompt translatePrompt() {
         if (NewsHints.isTranslateAnswered(currentAccount) && !translateFolding) return null;
-        // [NEWS-TRANSLATE] translation is Premium's
-        if (!translateFolding && !getUserConfig().isPremium()) return null;
+        // [NEWS-TRANSLATE] translation is Premium's or the app config's
+        if (!translateFolding && !getMessagesController().newsTranslationAllowed()) return null;
         FeedPromptCell.Prompt prompt = new FeedPromptCell.Prompt("news_translate", translateStep == 0 ? "ask" : "languages");
         if (translateStep == 0) {
             String target = NewsTranslator.target(currentAccount);
-            String language = org.telegram.ui.Components.TranslateAlert2.appLanguageNameCapital(target);
+            String language = org.telegram.ui.Components.TranslateAlert2.languageNameCapital(target);
             prompt.title = LocaleController.formatString(R.string.NewsTranslatePrompt, language == null ? target : language);
             prompt.buttons.add(new FeedPromptCell.ButtonSpec(getString(R.string.NewsTranslateYes), true, true, () -> {
                 if (translateFolding) return;
@@ -1685,7 +1730,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         for (String code : translateLanguages(account)) if (!codes.contains(code)) codes.add(code);
         for (String code : picked) if (!codes.contains(code)) codes.add(code);
         for (String code : codes) {
-            String name = org.telegram.ui.Components.TranslateAlert2.appLanguageNameCapital(code);
+            String name = org.telegram.ui.Components.TranslateAlert2.languageNameCapital(code);
             block.chips.add(new FeedPromptCell.ChipSpec(code, name == null ? code : name, null));
             if (code.equals(target) || picked.contains(code)) block.selected.add(code);
         }
@@ -1821,7 +1866,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     /** "Don't translate Ukrainian", in the language's accusative where the app has one (as the chats' menu says it). */
     private static CharSequence dontTranslateText(String lang) {
         boolean[] accusative = new boolean[1];
-        String name = TranslateAlert2.appLanguageName(lang, accusative);
+        String name = TranslateAlert2.languageName(lang, accusative);
         return LocaleController.formatString(accusative[0] ? R.string.DoNotTranslateLanguage : R.string.DoNotTranslateLanguageOther, name);
     }
 
@@ -1835,7 +1880,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         applyTranslationSetting();
         boolean[] accusative = new boolean[1];
-        String name = TranslateAlert2.appLanguageName(lang, accusative);
+        String name = TranslateAlert2.languageName(lang, accusative);
         CharSequence text = TranslateAlert2.capitalFirst(AndroidUtilities.replaceTags(LocaleController.formatString(accusative[0] ? R.string.AddedToDoNotTranslate : R.string.AddedToDoNotTranslateOther, name)));
         BulletinFactory.of(this).createSimpleBulletin(R.raw.msg_translate, text, getString(R.string.Settings), this::openNewsSettings).show();
     }
@@ -1916,18 +1961,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (savingCategories || selectedCategories.isEmpty() || selectedCategories.equals(savedCategories)) return;
         savingCategories = true;
         updateInterestsButton(true);
-        TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
+        TLMethod_feed_setInterestCategories req = new TLMethod_feed_setInterestCategories();
         req.category_ids.addAll(selectedCategories);
         int id = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
             savingCategories = false;
-            if (response instanceof TLRPC.TL_boolTrue) {
+            if (TLGen_Bool.boolTrue.is(response)) {
                 savedCategories.clear();
                 savedCategories.addAll(req.category_ids);
                 NewsSettings.setSelectedInterests(currentAccount, req.category_ids);
                 categoriesSaved = true;
                 for (int i = feeds[0].items.size() - 1; i >= 0; i--) {
-                    if (feeds[0].items.get(i) instanceof TL_feed.TL_feedItemInterestCategories) feeds[0].items.remove(i);
+                    if (feeds[0].items.get(i) instanceof TLGen_FeedItem_feedItemInterestCategories) feeds[0].items.remove(i);
                 }
                 update(feeds[0]);
                 // A compact centred pill hugging its text (glass radius 24 = half its 48dp height).
@@ -1995,7 +2040,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (isRowSwipeCandidate(forward)) return false;
         if (isPinching() || event.getPointerCount() > 1) return false; // [NEWS-PINCH-HINT] a pinch never pages
         if (searchResultsVisible) return true;
-        if (pager == null || simpleActionBar == null || pager.isManualScrolling()) return false;
+        if (pager == null || pager.isManualScrolling()) return false;
         int[] location = new int[2];
         simpleActionBar.getLocationOnScreen(location);
         // Header gestures navigate the main tabs. On the feed, a swipe toward the next page goes to Chats from either
@@ -2140,6 +2185,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().removeObserver(this, NotificationCenter.newsSettingsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.newsFeedRead);
+        getNotificationCenter().removeObserver(this, NotificationCenter.appConfigUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.dialogsNeedReload);
         Bulletin.removeDelegate(this);
         super.onFragmentDestroy();
@@ -2281,7 +2327,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private String postLink(MessageObject message) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         String username = ChatObject.getPublicUsername(chat);
         String prefix = "https://" + getMessagesController().linkPrefix + "/";
         if (!TextUtils.isEmpty(username)) return prefix + username + "/" + message.getId();
@@ -2298,14 +2344,24 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * (persisted, retried, under the post's id: an album's lowest). There is no Undo, so it goes at the tap (reads.md §5).
      */
     private void sendFeedback(int page, MessageObject message, boolean interesting) {
-        report(feedEvent(page, message, interesting ? FeedTelemetry.Event.LIKE : FeedTelemetry.Event.DISLIKE, null));
         if (interesting) {
+            report(feedEvent(page, message, FeedTelemetry.Event.LIKE, null));
             // [NEWS-PREVIEW] Filled thumbs that nod in (Lottie made from filled_reactions).
             BulletinFactory.of(this).createSimpleBulletin(R.raw.news_thumb_up, getString(R.string.NewsInterestingDone)).show();
             return;
         }
         // [NEWS-SETTINGS] hidden from For you on the server (listed under Hidden Channels); For you leaves it out at once
+        // [NEWS-UNSEEN] once the server has answered both, what For you loads next takes them into account
+        final int[] unanswered = {2};
+        final WeakReference<NewsActivity> screen = new WeakReference<>(this); // an answer may be long in coming (the outbox)
+        final Runnable answered = () -> {
+            NewsActivity news = screen.get();
+            if (--unanswered[0] == 0 && news != null) news.dropUnseenTail();
+        };
+        timed.end();
+        FeedReports.event(currentAccount, feedEvent(page, message, FeedTelemetry.Event.DISLIKE, null), answered);
         NewsSettings.setChannelHidden(currentAccount, -message.getDialogId(), true, error -> {
+            answered.run();
             if (error != null && "HIDDEN_CHANNELS_LIMIT".equals(error.text) && !destroyed) {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.NewsHiddenChannelsLimit)).show();
             }
@@ -2321,7 +2377,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private void forward(int page, MessageObject message, ArrayList<MessageObject> messages) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         String link = TextUtils.isEmpty(ChatObject.getPublicUsername(chat)) ? null : postLink(message);
         ShareAlert alert = new ShareAlert(getParentActivity(), messages, null, ChatObject.isChannelAndNotMegaGroup(chat), link, false, resourceProvider);
         // A forward to a chat is the server's to see; a copied link is the client's.
@@ -3148,6 +3204,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             boolean on = visible && FeedReports.isHalfOnScreen(feeds[page].list);
             counting |= on;
             if (on) markAdsViewed(page);
+            if (page == 0) trackForYouOnView(on);
             updateReads(page);
             reads[page].tracker.setActive(on);
             reads[page].tracker.tick();
@@ -3219,7 +3276,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private FeedTelemetry.Event feedEvent(int page, MessageObject message, String action, String kind) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         return new FeedTelemetry.Event(message.getDialogId(), chat != null && !chat.min ? chat.access_hash : 0, postId(feeds[page], message), action, kind,
             surface(page), slate(feeds[page], message), FeedReports.now(currentAccount), Utilities.random.nextLong());
     }
@@ -3433,7 +3490,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             // App fix: a mention by name opens the profile as in a chat (the span would open a browser page with the user's
             // id); a user not loaded opens nothing, as in a chat.
             boolean mention = span instanceof URLSpanUserMention;
-            TLRPC.User user = mention ? getMessagesController().getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL())) : null;
+            TLGen_User user = mention ? getMessagesController().getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL())) : null;
             if (mention && user == null) return true;
             // A formatted date opens its menu (NewsLinks), not a page.
             String url = mention ? "@" : span instanceof URLSpan && !(span instanceof FormattedDateSpan) ? ((URLSpan) span).getURL() : null;
@@ -3692,33 +3749,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             return super.onInterceptTouchEvent(e);
         }
 
-        // A long press opened a preview or a menu: the rest of that gesture is swallowed (the list, its pull-to-refresh
-        // and both pagers above it would otherwise scroll, fling or page under it). The list gets one CANCEL to drop its
-        // pressed row and any drag; the hold ends with the gesture.
-        private boolean holdingGesture, holdCancelled;
-
-        void holdGesture() {
-            holdingGesture = true;
-            holdCancelled = false;
-            stopScroll();
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        }
-
-        @Override public boolean dispatchTouchEvent(MotionEvent e) {
-            int action = e.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) holdingGesture = false;
-            if (!holdingGesture) return super.dispatchTouchEvent(e);
-            if (!holdCancelled) {
-                holdCancelled = true;
-                MotionEvent cancel = MotionEvent.obtain(e);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);
-                cancel.recycle();
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) holdingGesture = false;
-            return true;
-        }
-
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (handlePinch(e)) {
                 if (!pinchCancelSent) {
@@ -3948,7 +3978,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
         }
         // The left corner island (the gear, or the ads' palette) fades with the menu: the raised field covers it.
-        View back = simpleActionBar != null ? simpleActionBar.getBackButton() : null;
+        View back = simpleActionBar.getBackButton();
         if (back != null) {
             back.setAlpha(header);
             back.setVisibility(header > 0 ? View.VISIBLE : View.INVISIBLE);
@@ -4062,18 +4092,27 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             Object item = state.items.get(i);
             if (!(item instanceof MessageObject)) continue;
             if (++posts <= FEED_CACHE_LIMIT) continue;
-            MessageObject removed = (MessageObject) state.items.remove(i--);
-            ArrayList<MessageObject> album = state.albums.remove(removed);
-            if (album != null) {
-                for (MessageObject part : album) {
-                    if (part != null && part.messageOwner != null) {
-                        state.messageKeys.remove(MessageObject.getDialogId(part.messageOwner) + ":" + part.messageOwner.id);
-                    }
-                }
-            } else if (removed.messageOwner != null) {
-                state.messageKeys.remove(MessageObject.getDialogId(removed.messageOwner) + ":" + removed.messageOwner.id);
-            }
+            removePost(state, i--);
         }
+    }
+
+    /** Takes a post out of the feed, which may list it again later; its readKey. */
+    private static String removePost(FeedState state, int index) {
+        MessageObject removed = (MessageObject) state.items.remove(index);
+        ArrayList<MessageObject> album = state.albums.remove(removed);
+        if (album != null) {
+            for (MessageObject part : album) {
+                if (part != null && part.messageOwner != null) {
+                    state.messageKeys.remove(MessageObject.getDialogId(part.messageOwner) + ":" + part.messageOwner.id);
+                }
+            }
+        } else {
+            state.messageKeys.remove(MessageObject.getDialogId(removed.messageOwner) + ":" + removed.messageOwner.id);
+        }
+        String key = readKey(removed.messageOwner);
+        state.recs.remove(key);
+        state.postIds.remove(key);
+        return key;
     }
 
     private void saveFeedCache(int page) {
@@ -4094,7 +4133,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (cache != null) {
                 if (!cache.users.isEmpty()) getMessagesController().putUsers(cache.users, true);
                 if (!cache.chats.isEmpty()) getMessagesController().putChats(cache.chats, true);
-                if (state.items.isEmpty() && !cache.messages.isEmpty()) {
+                if (page == 0 && forYouViewedAt == 0) forYouViewedAt = cache.updatedAt;
+                // [NEWS-OPEN] For you left too long ago: its cache isn't shown, a new feed loads
+                final boolean startOver = page == 0 && !cache.messages.isEmpty() && forYouAway() >= FOR_YOU_START_OVER_MS;
+                if (startOver && !state.loaded) state.askNew = true;
+                if (state.items.isEmpty() && !cache.messages.isEmpty() && !startOver) {
                     for (TLRPC.Message message : cache.messages) {
                         addMessage(state, message);
                     }
@@ -4104,6 +4147,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     // Cached feed opens still without skeleton or cascade animation, matching iOS.
                     if (state.list != null) {
                         state.list.adapter.update(false);
+                        if (page == 0) restoreForYouPlace();
                         state.list.post(() -> {
                             prefetch(page);
                             placeAds(page);
@@ -4124,55 +4168,178 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     /**
-     * Port of Telegram iOS NewsForYouOpenRefresh + AddedFeedContext.revalidate:
-     * On first open after launch (or 10 minutes after the last refresh for For you), fetches a fresh batch
-     * and prepends it above the cached posts while keeping the visible posts in place under the New posts pill.
+     * The tab was opened. For you follows the time since it was last on screen (openForYou); Added asks for its newest
+     * posts and puts them above the listed ones, which stay in place under the New posts pill (AddedFeedContext.revalidate on iOS).
      */
     private void maybeRefreshOnOpen(int page) {
         if (destroyed || page != 0 && page != 1) return;
-        FeedState state = feeds[page];
+        if (page == 0) {
+            openForYou();
+            return;
+        }
+        FeedState state = feeds[1];
         if (!state.cacheLoaded) {
             state.wantsOpenRefresh = true;
             return;
         }
-        if (!hasMessageItems(state)) {
-            state.wantsOpenRefresh = false;
-            state.lastRefreshTime = System.currentTimeMillis();
-            return;
-        }
-        if (state.loading || state.openRefreshInFlight) {
-            state.wantsOpenRefresh = false;
-            return;
-        }
-        long now = System.currentTimeMillis();
-        if (page == 0 && state.lastRefreshTime != 0 && now >= state.lastRefreshTime && now - state.lastRefreshTime < FOR_YOU_OPEN_REFRESH_INTERVAL_MS) {
-            state.wantsOpenRefresh = false;
-            return;
-        }
         state.wantsOpenRefresh = false;
-        state.lastRefreshTime = now;
-        loadFeedOpenRefresh(page);
+        if (!hasMessageItems(state) || state.loading || state.openRefreshInFlight) return;
+        loadAddedOpenRefresh();
     }
 
-    private void loadFeedOpenRefresh(int page) {
-        if (destroyed || page != 0 && page != 1) return;
-        FeedState state = feeds[page];
-        if (state.openRefreshInFlight || state.loading) return;
-        state.openRefreshInFlight = true;
-        TLObject request;
-        if (page == 0) {
-            TL_feed.TL_feed_getForYou req = new TL_feed.TL_feed_getForYou();
-            req.limit = PAGE_SIZE;
-            request = req;
-        } else {
-            TL_feed.TL_feed_getFeed req = new TL_feed.TL_feed_getFeed();
-            req.limit = PAGE_SIZE;
-            req.offset_position = null;
-            request = req;
+    // MARK: [NEWS-OPEN] For you by the time since it was last on screen
+
+    /**
+     * For you was opened: soon after it was left it stands where it was; later the New posts pill is over it at once,
+     * nothing asked for until its tap; after FOR_YOU_START_OVER_MS its old posts go and a new feed loads.
+     */
+    private void openForYou() {
+        FeedState state = feeds[0];
+        // Not loaded yet (loadFeedCache looks at the time itself), or a new feed is on its way.
+        if (!state.cacheLoaded || state.refreshing || !hasMessageItems(state)) return;
+        long away = forYouAway();
+        if (away < FOR_YOU_NEW_POSTS_MS) return;
+        if (away < FOR_YOU_START_OVER_MS) {
+            state.hasNewer = true;
+            updateNewPostsPill(0, true);
+            return;
         }
+        clearFeed(0);
+        state.loaded = false;
+        state.error = false;
+        state.hasNewer = false;
+        state.askNew = true;
+        state.stale = state.loading;
+        anchors[0] = null;
+        if (state.list != null) {
+            state.list.stopScroll();
+            state.list.adapter.update(false);
+            state.list.scrollToPosition(0);
+        }
+        updateSearchField();
+        updateNewPostsPill(0, false);
+        updateInterestsButton(true);
+        cancelStalePrefetches(0);
+        requestAds(0);
+        loadFeed(0, false);
+    }
+
+    private long forYouAway() {
+        return Math.max(0, System.currentTimeMillis() - forYouViewedAt);
+    }
+
+    /** On the telemetry tick: For you is on screen (`on`) or not. */
+    private void trackForYouOnView(boolean on) {
+        if (on) {
+            if (!forYouOnView) {
+                forYouOnView = true;
+                openForYou();
+            }
+            if (hasMessageItems(feeds[0])) forYouViewedAt = System.currentTimeMillis();
+        } else if (forYouOnView) {
+            forYouOnView = false;
+            saveForYouPlace();
+        }
+    }
+
+    /** When For you was last on screen and the post at its top, for the next launch. */
+    private void saveForYouPlace() {
+        if (forYouViewedAt == 0) return;
+        String key = null;
+        int offset = 0;
+        UniversalRecyclerView list = feeds[0].list;
+        if (list != null && list.canScrollVertically(-1)) {
+            int first = Integer.MAX_VALUE;
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                if (!(child instanceof FeedItemCell) || ((FeedItemCell) child).getMessage() == null) continue;
+                int position = list.getChildAdapterPosition(child);
+                if (position < 0 || position >= first || child.getBottom() <= list.getPaddingTop()) continue;
+                first = position;
+                key = readKey(((FeedItemCell) child).getMessage().messageOwner);
+                offset = child.getTop() - list.getPaddingTop();
+            }
+        }
+        MessagesController.getMainSettings(currentAccount).edit()
+            .putLong(FOR_YOU_VIEWED_KEY, forYouViewedAt)
+            .putString(FOR_YOU_POST_KEY, key)
+            .putInt(FOR_YOU_OFFSET_KEY, offset)
+            .apply();
+    }
+
+    /** The cached feed after a launch opens at the post it was left on. */
+    private void restoreForYouPlace() {
+        UniversalRecyclerView list = feeds[0].list;
+        String key = MessagesController.getMainSettings(currentAccount).getString(FOR_YOU_POST_KEY, null);
+        if (list == null || key == null) return;
+        for (int i = 0; i < list.adapter.getItemCount(); i++) {
+            UItem item = list.adapter.getItem(i);
+            if (item == null || !(item.object instanceof MessageObject) || !key.equals(readKey(((MessageObject) item.object).messageOwner))) continue;
+            list.layoutManager.scrollToPositionWithOffset(i, MessagesController.getMainSettings(currentAccount).getInt(FOR_YOU_OFFSET_KEY, 0));
+            return;
+        }
+    }
+
+    // MARK: [NEWS-UNSEEN] For you's loaded posts that no one has seen
+
+    /** For you's posts laid out in its list are seen: Not interested leaves them. */
+    private void noteSeen() {
+        FeedState state = feeds[0];
+        for (int i = 0; state.list != null && i < state.list.getChildCount(); i++) {
+            View child = state.list.getChildAt(i);
+            if (child instanceof FeedItemCell && ((FeedItemCell) child).getMessage() != null) state.seen.add(readKey(((FeedItemCell) child).getMessage().messageOwner));
+        }
+    }
+
+    /**
+     * The server has taken a Not interested: the posts loaded below the last seen one were picked without it, so they go
+     * and the feed goes on with new ones. An answer still on its way was picked without it too and is asked for again.
+     */
+    private void dropUnseenTail() {
+        FeedState state = feeds[0];
+        if (destroyed || !state.cacheLoaded) return;
+        if (state.loading && state.refreshing) {
+            state.askNew = true;
+            state.refreshPending = true;
+            return;
+        }
+        if (!state.loaded) {
+            state.stale = state.loading;
+            return;
+        }
+        noteSeen();
+        int last = state.items.size() - 1;
+        while (last >= 0 && !(state.items.get(last) instanceof MessageObject && state.seen.contains(readKey(((MessageObject) state.items.get(last)).messageOwner)))) last--;
+        HashSet<String> dropped = new HashSet<>();
+        for (int i = state.items.size() - 1; i > last; i--) {
+            if (state.items.get(i) instanceof MessageObject) dropped.add(removePost(state, i));
+            else state.items.remove(i);
+        }
+        NewsAds.Queue queue = adQueue(0);
+        if (queue != null) queue.unplace(dropped);
+        state.endReached = false;
+        state.error = false;
+        state.askNew = false;
+        cancelStalePrefetches(0);
+        updateInterestsButton(true);
+        saveFeedCache(0);
+        if (state.loading) {
+            state.stale = true;
+            update(state);
+        } else {
+            loadFeed(0, false);
+        }
+    }
+
+    private void loadAddedOpenRefresh() {
+        FeedState state = feeds[1];
+        state.openRefreshInFlight = true;
+        TLMethod_feed_getFeed request = new TLMethod_feed_getFeed();
+        request.limit = PAGE_SIZE;
+        request.offset_position = null;
         int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
-            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
+            if (response instanceof TLGen_feed_FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TLGen_feed_FeedMessages) response));
             state.openRefreshInFlight = false;
             if (state.loading && state.refreshing) return;
 
@@ -4189,60 +4356,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 }
             }
 
-            if (page == 0 && response instanceof TL_feed.ForYouFeed) {
-                TL_feed.ForYouFeed feed = (TL_feed.ForYouFeed) response;
-                Long recommendation = (feed.flags & 1) != 0 ? feed.recommendation_id : null;
-                cachePeers(feed.users, feed.chats);
-                int insertIndex = 0;
-                int rank = 0;
-                ArrayList<String> newKeys = new ArrayList<>();
-                for (TL_feed.FeedItem item : feed.items) {
-                    if (item instanceof TL_feed.TL_feedItemMessage) {
-                        TLRPC.Message msg = ((TL_feed.TL_feedItemMessage) item).message;
-                        attribute(state, Collections.singletonList(msg), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
-                        int before = state.items.size();
-                        if (addMessage(state, msg, insertIndex)) {
-                            if (state.items.size() > before) insertIndex++;
-                            newKeys.add(readKey(msg));
-                        }
-                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-                        ArrayList<TLRPC.Message> group = ((TL_feed.TL_feedItemMessageGroup) item).messages;
-                        if (group != null) attribute(state, group, new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
-                        TLRPC.Message main = pickGroupMessage(group);
-                        int before = state.items.size();
-                        if (addMessage(state, main, insertIndex)) {
-                            if (state.items.size() > before) insertIndex++;
-                            if (main != null) newKeys.add(readKey(main));
-                        }
-                        if (group != null) {
-                            for (TLRPC.Message message : group) {
-                                if (message != main) addMessage(state, message, insertIndex);
-                            }
-                        }
-                    }
-                }
-                if (insertIndex > 0) {
-                    if (hadItems) {
-                        state.unseenNewPosts.addAll(newKeys);
-                    }
-                    trimFeedToCacheLimit(state);
-                    saveFeedCache(0);
-                    if (state.list != null) {
-                        state.list.adapter.update(false);
-                        if (hadItems && anchorPos >= 0) {
-                            state.list.layoutManager.scrollToPositionWithOffset(anchorPos + insertIndex, anchorTop);
-                        }
-                        state.list.post(() -> {
-                            updateSearchField();
-                            trackNewPostsSeen(0);
-                            updateNewPostsPill(0, true);
-                            prefetch(0);
-                            placeAds(0);
-                        });
-                    }
-                }
-            } else if (page == 1 && response instanceof TL_feed.TL_feedMessages) {
-                TL_feed.TL_feedMessages feed = (TL_feed.TL_feedMessages) response;
+            if (response instanceof TLGen_feed_FeedMessages_feedMessages) {
+                TLGen_feed_FeedMessages_feedMessages feed = (TLGen_feed_FeedMessages_feedMessages) response;
                 cachePeers(feed.users, feed.chats);
                 if (feed.read_max_position != null && isNewer(feed.read_max_position, state.readPosition)) {
                     state.readPosition = feed.read_max_position;
@@ -4400,9 +4515,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         state.newPostsPillContainer.setTranslationY(getNewPostsPillTop(page) - dp(4));
     }
 
-    /** Port of Telegram iOS NewsForYouNewPosts.noteVisible: posts wholly on screen and below are marked seen. */
+    /** Added's new posts (Telegram iOS NewsForYouNewPosts.noteVisible): those wholly on screen and below are marked seen. */
     private void trackNewPostsSeen(int page) {
-        if (destroyed || searching || page != 0 && page != 1) return;
+        if (destroyed || searching || page != 1) return;
         if (pager != null && pager.getCurrentPosition() != page) return;
         FeedState state = feeds[page];
         if (state.unseenNewPosts.isEmpty() || state.list == null || state.list.getChildCount() == 0) return;
@@ -4459,23 +4574,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         String title = null;
         if (!searching) {
             if (page == 0) {
-                if (!state.unseenNewPosts.isEmpty() && state.list != null) {
-                    int firstVisible = findFirstVisibleAdapterPosition(0);
-                    if (firstVisible > 0) {
-                        int countAbove = 0;
-                        for (int i = 0; i < firstVisible; i++) {
-                            UItem item = state.list.adapter.getItem(i);
-                            if (item != null && item.object instanceof MessageObject) {
-                                if (state.unseenNewPosts.contains(readKey(((MessageObject) item.object).messageOwner))) {
-                                    countAbove++;
-                                }
-                            }
-                        }
-                        if (countAbove > 0) {
-                            title = getString(R.string.NewsNewPosts);
-                        }
-                    }
-                }
+                if (state.hasNewer) title = getString(R.string.NewsNewPosts);
             } else {
                 if (state.hasNewer) {
                     title = getString(R.string.NewsNewPosts);
@@ -4488,7 +4587,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                             if (item != null && item.object instanceof MessageObject) {
                                 TLRPC.Message msg = ((MessageObject) item.object).messageOwner;
                                 if (state.readPosition != null) {
-                                    TL_feed.FeedPosition pos = new TL_feed.FeedPosition();
+                                    TLGen_FeedPosition pos = new TLGen_FeedPosition();
                                     pos.date = msg.date;
                                     pos.id = msg.id;
                                     if (isNewer(pos, state.readPosition)) unreadAbove++;
@@ -4547,10 +4646,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private void onNewPostsPillClick(int page) {
         if (page != 0 && page != 1) return;
         FeedState state = feeds[page];
-        if (page == 1 && state.hasNewer) {
+        if (state.hasNewer) {
+            // For you's old posts go with the answer: there is no scrolling back to them.
+            state.askNew = page == 0;
+            state.fromPill = true;
             state.hasNewer = false;
-            updateNewPostsPill(1, true);
-            loadFeed(1, true);
+            updateNewPostsPill(page, true);
+            loadFeed(page, true);
             return;
         }
         state.unseenNewPosts.clear();

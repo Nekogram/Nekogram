@@ -49,8 +49,8 @@ import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -78,6 +78,10 @@ import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.Stories.StoriesController;
 import org.telegram.ui.Stories.StoriesListPlaceProvider;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.grid.GridSpacing;
+import org.telegram.utils.grid.GridZoomController;
+import org.telegram.utils.grid.GridZoomModel;
+import org.telegram.utils.grid.GridZoomRenderer;
 import org.telegram.ui.Stories.recorder.StoryEntry;
 import org.telegram.ui.Stories.recorder.StoryRecorder;
 
@@ -101,7 +105,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
     private final ViewPagerFixed.TabsView tabsView;
     private Boolean shownTabs = null;
 
-    public static void push(int currentAccount, long did, String lang_code, TL_bots.botPreviewMedia media) {
+    public static void push(int currentAccount, long did, String lang_code, TLGen_BotPreviewMedia media) {
         if (cachedLists != null) {
             LongSparseArray<StoriesController.BotPreviewsList> arr = cachedLists.get(currentAccount);
             if (arr != null) {
@@ -131,7 +135,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             }
         }
     }
-    public static void edit(int currentAccount, long did, String lang_code, TLRPC.InputMedia old_media, TL_bots.botPreviewMedia media) {
+    public static void edit(int currentAccount, long did, String lang_code, TLRPC.InputMedia old_media, TLGen_BotPreviewMedia media) {
         if (cachedLists != null) {
             LongSparseArray<StoriesController.BotPreviewsList> arr = cachedLists.get(currentAccount);
             if (arr != null) {
@@ -379,13 +383,26 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
         }
     }
 
-    public boolean checkPinchToZoom(MotionEvent ev) {
-        View view = viewPager.getCurrentView();
-        if (view instanceof BotPreviewsEditLangContainer) {
-            return ((BotPreviewsEditLangContainer) view).checkPinchToZoom(ev);
+    /** Ends a zoom of the languages' grids at once: for a change of what they show or where. */
+    public void cancelGridZoom() {
+        final View[] views = viewPager.getViewPages();
+        if (views == null) {
+            return;
         }
-        return false;
+        for (View view : views) {
+            if (view instanceof BotPreviewsEditLangContainer) {
+                ((BotPreviewsEditLangContainer) view).gridZoom.cancel();
+            }
+        }
     }
+
+    /** The grids rest at the list's top while the profile scrolls them with it (see GridZoomController.Host#isCellsTopFixed). */
+    protected boolean isPinnedToTop() {
+        return true;
+    }
+
+    /** The column counts of the grids: the steps of their pinch. */
+    private static final int[] GRID_COLUMNS = {2, 3, 4, 5, 6};
 
     private int visibleHeight = AndroidUtilities.displaySize.y;
     public void setVisibleHeight(int height) {
@@ -521,7 +538,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             }
         }
         if (list != null) {
-            TL_bots.deletePreviewMedia req = new TL_bots.deletePreviewMedia();
+            TLMethod_bots_deletePreviewMedia req = new TLMethod_bots_deletePreviewMedia();
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot_id);
             req.lang_code = lang;
             for (int i = 0; i < list.messageObjects.size(); ++i) {
@@ -655,21 +672,17 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
         private StoriesController.BotPreviewsList list;
 
-        private boolean columnsAnimation;
-        private float columnsAnimationProgress;
-
         private int columnsCount = Utilities.clamp(SharedConfig.storiesColumnsCount, 6, 2);
-        private int animateToColumnsCount = Utilities.clamp(SharedConfig.storiesColumnsCount, 6, 2);
 
         private final SharedMediaLayout.SharedMediaListView listView;
         private final ExtendedGridLayoutManager layoutManager;
         private final DefaultItemAnimator itemAnimator;
 
-        private final SharedMediaLayout.InternalListView supportingListView;
-        private final GridLayoutManager supportingLayoutManager;
+        /** Exact cells and gaps (see updateGridPadding), and the grid's pinch zoom (see GridZoom). */
+        private final GridSpacing gridSpacing = new GridSpacing();
+        private final GridZoomController gridZoom;
 
         private final StoriesAdapter adapter;
-        private final StoriesAdapter supportingAdapter;
 
         private final FlickerLoadingView progressView;
         private final StickerEmptyView emptyView;
@@ -686,13 +699,13 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
         public void setList(StoriesController.BotPreviewsList list) {
             if (this.list != list) {
+                gridZoom.cancel();
                 allowStoriesSingleColumn = false;
                 storiesColumnsCountSet = false;
                 columnsCount = setColumnsCount;
             }
             this.list = list;
             adapter.setList(list);
-            supportingAdapter.setList(list);
             updateFooter();
         }
 
@@ -788,7 +801,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                 @Override
                 public int getSpanSize(int position) {
                     if (adapter.getItemViewType(position) == 2) {
-                        return columnsCount;
+                        return layoutManager.getSpanCount();
                     }
                     return 1;
                 }
@@ -801,63 +814,49 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
             this.listView = new SharedMediaLayout.SharedMediaListView(context) {
                 @Override
-                public boolean isStories() {
-                    return true;
+                protected void onMeasure(int widthSpec, int heightSpec) {
+                    if (gridZoom != null && getMeasuredWidth() > 0 && MeasureSpec.getSize(widthSpec) != getMeasuredWidth()) {
+                        // the zoom's grids are of the width it started at
+                        gridZoom.cancel();
+                    }
+                    updateGridPadding(MeasureSpec.getSize(widthSpec));
+                    super.onMeasure(widthSpec, heightSpec);
                 }
-                @Override
-                public int getColumnsCount() {
-                    return columnsCount;
-                }
-                @Override
-                public int getAnimateToColumnsCount() {
-                    return animateToColumnsCount;
-                }
-                @Override
-                public boolean isChangeColumnsAnimation() {
-                    return columnsAnimation;
-                }
-                @Override
-                public float getChangeColumnsProgress() {
-                    return columnsAnimationProgress;
-                }
-                @Override
-                public SharedMediaLayout.InternalListView getSupportingListView() {
-                    return supportingListView;
-                }
-                @Override
-                public RecyclerListView.FastScrollAdapter getMovingAdapter() {
-                    if (!reorder.isIdle() || isActionModeShowed()) return null;
-                    return adapter;
-                }
-                @Override
-                public RecyclerListView.FastScrollAdapter getSupportingAdapter() {
-                    return supportingAdapter;
-                }
+
                 @Override
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
-                    float bottom = getListBottom(this);
-                    if (columnsAnimation) {
-                        bottom = lerp(bottom, getListBottom(supportingListView), columnsAnimationProgress);
-                    }
                     footer.setVisibility(adapter.getItemCount() > 0 ? View.VISIBLE : View.GONE);
-                    footer.setTranslationY(bottom);
+                    footer.setTranslationY(getListBottom());
                 }
-                private int getListBottom(ViewGroup listView) {
+
+                /** The bottom of the last row, from the list's top padding: where the zoom draws it, else where it is laid out. */
+                private float getListBottom() {
+                    if (gridZoom != null && gridZoom.isActive()) {
+                        final GridZoomModel model = gridZoom.getModel();
+                        final float small = bottomOf(model, GridZoomModel.SMALL), large = bottomOf(model, GridZoomModel.LARGE);
+                        return small + (large - small) * model.getProgress() - getPaddingTop();
+                    }
                     int bottom = 0;
-                    for (int i = 0; i < listView.getChildCount(); ++i) {
-                        View child = listView.getChildAt(i);
-                        int childBottom = child.getBottom() - listView.getPaddingTop();
+                    for (int i = 0; i < getChildCount(); ++i) {
+                        View child = getChildAt(i);
+                        int childBottom = child.getBottom() - getPaddingTop();
                         if (childBottom > bottom) {
                             bottom = childBottom;
                         }
                     }
                     return bottom;
                 }
+
+                private float bottomOf(GridZoomModel model, int grid) {
+                    final int rows = model.rowsAt(model.columnsOf(grid));
+                    return model.cellsTopOf(grid) + rows * model.getRowPitch() - (rows > 0 ? model.getGap() : 0);
+                }
             };
             this.listView.setScrollingTouchSlop(RecyclerView.TOUCH_SLOP_PAGING);
             this.listView.setPinnedSectionOffsetY(-dp(2));
-            this.listView.setPadding(0, 0, 0, 0);
+            // the grid's gaps are under its rows: the first row keeps a gap above it too
+            this.listView.setPadding(0, dp(2), 0, 0);
             this.listView.setItemAnimator(null);
             this.listView.setClipToPadding(false);
             this.listView.setSectionsType(RecyclerListView.SECTIONS_TYPE_DATE);
@@ -867,15 +866,10 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                 @Override
                 public void getItemOffsets(android.graphics.Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
                     if (view instanceof SharedPhotoVideoCell2) {
-                        SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
-                        final int position = listView.getChildAdapterPosition(cell), spanCount = layoutManager.getSpanCount();
-                        cell.isTop = position < spanCount;
-                        cell.isFirst = position % spanCount == 0;
-                        cell.isLast = position % spanCount == spanCount - 1;
-                        outRect.left = 0;
-                        outRect.top = 0;
-                        outRect.bottom = 0;
-                        outRect.right = 0;
+                        final SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
+                        updateCellCorners(cell);
+                        // each cell's gap right of it and under it (see GridSpacing)
+                        outRect.set(0, 0, gridSpacing.getGap(), gridSpacing.getGap());
                     } else {
                         outRect.left = 0;
                         outRect.top = 0;
@@ -921,59 +915,16 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                 return false;
             });
 
-            this.supportingListView = new SharedMediaLayout.InternalListView(context);
-            this.supportingListView.setLayoutManager(supportingLayoutManager = new GridLayoutManager(context, 3) {
-                @Override
-                public boolean supportsPredictiveItemAnimations() {
-                    return false;
-                }
-                @Override
-                public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
-                    if (columnsAnimation) {
-                        dy = 0;
-                    }
-                    return super.scrollVerticallyBy(dy, recycler, state);
-                }
-            });
-            this.supportingListView.addItemDecoration(new RecyclerView.ItemDecoration() {
-                @Override
-                public void getItemOffsets(@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                    if (view instanceof SharedPhotoVideoCell2) {
-                        SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
-                        final int position = supportingListView.getChildAdapterPosition(cell), spanCount = supportingLayoutManager.getSpanCount();
-                        cell.isTop = position < spanCount;
-                        cell.isFirst = position % spanCount == 0;
-                        cell.isLast = position % spanCount == spanCount - 1;
-                        outRect.left = 0;
-                        outRect.top = 0;
-                        outRect.bottom = 0;
-                        outRect.right = 0;
-                    } else {
-                        outRect.left = 0;
-                        outRect.top = 0;
-                        outRect.bottom = 0;
-                        outRect.right = 0;
-                    }
-                }
-            });
-            supportingLayoutManager.setSpanCount(animateToColumnsCount);
-            this.supportingListView.setVisibility(View.GONE);
-            addView(this.supportingListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
             this.adapter = new StoriesAdapter(context) {
                 @Override
                 public void notifyDataSetChanged() {
                     super.notifyDataSetChanged();
-                    if (supportingListView.getVisibility() == View.VISIBLE) {
-                        supportingAdapter.notifyDataSetChanged();
-                    }
                     if (emptyView != null) {
                         emptyView.showProgress(storiesList != null && storiesList.isLoading());
                     }
                 }
             };
             this.listView.setAdapter(adapter);
-            this.supportingListView.setAdapter(this.supportingAdapter = adapter.makeSupporting());
 
             this.progressView = new FlickerLoadingView(context) {
 
@@ -1099,6 +1050,12 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             });
             this.reorder.attachToRecyclerView(listView);
 
+            // after the list's item listeners: a pinch takes the touch from them once it is told from a scroll
+            final GridZoom gridZoomHost = new GridZoom();
+            this.gridZoom = new GridZoomController(listView, gridZoomHost, GRID_COLUMNS);
+            this.listView.setGridZoom(gridZoom, new GridZoomRenderer(listView, gridZoom, gridZoomHost));
+            this.listView.addOnItemTouchListener(gridZoom.getGesture());
+
             this.footer = new FooterView(context, resourcesProvider);
             addView(this.footer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         }
@@ -1119,19 +1076,12 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             }
         }
 
-        @Override
-        protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-            if (child == supportingListView) return true;
-            return super.drawChild(canvas, child, drawingTime);
-        }
-
         public class StoriesAdapter extends RecyclerListView.FastScrollAdapter {
 
             private final Context context;
             private final ArrayList<StoriesController.UploadingStory> uploadingStories = new ArrayList<>();
             @Nullable
             public StoriesController.StoriesList storiesList;
-            private StoriesAdapter supportingAdapter;
 
             public StoriesAdapter(Context context) {
                 this.context = context;
@@ -1140,16 +1090,8 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
             public void setList(StoriesController.StoriesList list) {
                 this.storiesList = list;
-                if (this != BotPreviewsEditLangContainer.this.supportingAdapter) {
-                    checkColumns();
-                }
+                checkColumns();
                 notifyDataSetChanged();
-            }
-
-            public StoriesAdapter makeSupporting() {
-                StoriesAdapter adapter = new StoriesAdapter(getContext());
-                this.supportingAdapter = adapter;
-                return adapter;
             }
 
             private void checkColumns() {
@@ -1162,7 +1104,11 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                         allowStoriesSingleColumn = columnsCount == 1;
                     } else if (allowStoriesSingleColumn || columnsCount == 1) {
                         allowStoriesSingleColumn = false;
-                        columnsCount = Math.max(2, SharedConfig.storiesColumnsCount);
+                        columnsCount = Utilities.clamp(SharedConfig.storiesColumnsCount, 6, 2);
+                    }
+                    if (gridZoom != null) {
+                        // the zoom's counts are of the grid it started with
+                        gridZoom.cancel();
                     }
                     layoutManager.setSpanCount(columnsCount);
                     storiesColumnsCountSet = true;
@@ -1185,13 +1131,8 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                     }
                 }
                 super.notifyDataSetChanged();
-                if (supportingAdapter != null) {
-                    supportingAdapter.notifyDataSetChanged();
-                }
-                if (this != BotPreviewsEditLangContainer.this.supportingAdapter) {
-                    checkColumns();
-                    updateFooter();
-                }
+                checkColumns();
+                updateFooter();
             }
 
             @Override
@@ -1221,6 +1162,8 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
                     sharedResources = new SharedPhotoVideoCell2.SharedResources(parent.getContext(), resourcesProvider);
                 }
                 SharedPhotoVideoCell2 cell = new SharedPhotoVideoCell2(context, sharedResources, currentAccount);
+                // the gaps are the list's (see the decoration)
+                cell.setSpaced(true);
                 cell.setCheck2();
                 cell.setGradientView(globalGradientView);
                 cell.isStory = true;
@@ -1229,7 +1172,6 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
 
             private int columnsCount() {
-                if (this == supportingAdapter) return animateToColumnsCount;
                 return columnsCount;
             }
 
@@ -1319,7 +1261,7 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             public boolean canReorder(int position) {
                 if (storiesList == null) return false;
                 if (storiesList instanceof StoriesController.BotPreviewsList) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(bot_id);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(bot_id);
                     return user != null && user.bot && user.bot_has_main_app && user.bot_can_edit;
                 }
                 if (position < 0 || position >= storiesList.messageObjects.size()) return false;
@@ -1397,7 +1339,8 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
 
             @Override
             public void getPositionForScrollProgress(RecyclerListView listView, float progress, int[] position) {
-                int viewHeight = listView.getChildAt(0).getMeasuredHeight();
+                // a row is a cell and the gap under it
+                int viewHeight = listView.getChildAt(0).getMeasuredHeight() + gridSpacing.getGap();
                 int columnsCount = columnsCount();
                 int totalHeight = (int) (Math.ceil(getTotalItemsCount() / (float) columnsCount) * viewHeight);
                 int listHeight =  listView.getMeasuredHeight() - listView.getPaddingTop();
@@ -1410,378 +1353,176 @@ public class BotPreviewsEditContainer extends FrameLayout implements Theme.Color
             }
         }
 
-        boolean isInPinchToZoomTouchMode;
-        boolean maybePinchToZoomTouchMode;
-        boolean maybePinchToZoomTouchMode2;
-        boolean isPinnedToTop;
-
-        private int pointerId1, pointerId2;
-
-        float pinchStartDistance;
-        float pinchScale;
-        boolean pinchScaleUp;
-        int pinchCenterPosition;
-        int pinchCenterOffset;
-        int pinchCenterX;
-        int pinchCenterY;
-        Rect rect = new Rect();
-//
-//        private int startedTrackingPointerId;
-//        private boolean startedTracking;
-//        private boolean maybeStartTracking;
-//        private int startedTrackingX;
-//        private int startedTrackingY;
-//        private VelocityTracker velocityTracker;
-
-        public boolean checkPinchToZoom(MotionEvent ev) {
-            if (list == null || getParent() == null) {
-                return false;
-            }
-            if (columnsAnimation && !isInPinchToZoomTouchMode) {
-                return true;
-            }
-
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-                if (maybePinchToZoomTouchMode && !isInPinchToZoomTouchMode && ev.getPointerCount() == 2 /*&& finishZoomTransition == null*/) {
-                    pinchStartDistance = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0));
-
-                    pinchScale = 1f;
-
-                    pointerId1 = ev.getPointerId(0);
-                    pointerId2 = ev.getPointerId(1);
-
-                    listView.cancelClickRunnables(false);
-                    listView.cancelLongPress();
-                    listView.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0));
-
-                    View view = (View) getParent();
-                    pinchCenterX = (int) ((int) ((ev.getX(0) + ev.getX(1)) / 2.0f) - view.getX() - getX());
-                    pinchCenterY = (int) ((int) ((ev.getY(0) + ev.getY(1)) / 2.0f) - view.getY() - getY());
-
-                    selectPinchPosition(pinchCenterX, pinchCenterY);
-                    maybePinchToZoomTouchMode2 = true;
-                }
-                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    View view = (View) getParent();
-                    float y = ev.getY() - view.getY() - getY();
-                    if (y > 0) {
-                        maybePinchToZoomTouchMode = true;
-                    }
-                }
-
-            } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && (isInPinchToZoomTouchMode || maybePinchToZoomTouchMode2)) {
-                int index1 = -1;
-                int index2 = -1;
-                for (int i = 0; i < ev.getPointerCount(); i++) {
-                    if (pointerId1 == ev.getPointerId(i)) {
-                        index1 = i;
-                    }
-                    if (pointerId2 == ev.getPointerId(i)) {
-                        index2 = i;
-                    }
-                }
-                if (index1 == -1 || index2 == -1) {
-                    maybePinchToZoomTouchMode = false;
-                    maybePinchToZoomTouchMode2 = false;
-                    isInPinchToZoomTouchMode = false;
-                    finishPinchToMediaColumnsCount();
-                    return false;
-                }
-                pinchScale = (float) Math.hypot(ev.getX(index2) - ev.getX(index1), ev.getY(index2) - ev.getY(index1)) / pinchStartDistance;
-                if (!isInPinchToZoomTouchMode && (pinchScale > 1.01f || pinchScale < 0.99f)) {
-                    isInPinchToZoomTouchMode = true;
-                    pinchScaleUp = pinchScale > 1f;
-
-                    startPinchToMediaColumnsCount(pinchScaleUp);
-                }
-                if (isInPinchToZoomTouchMode) {
-                    if ((pinchScaleUp && pinchScale < 1f) || (!pinchScaleUp && pinchScale > 1f)) {
-                        columnsAnimationProgress = 0;
-                    } else {
-                        columnsAnimationProgress = Math.max(0, Math.min(1, pinchScaleUp ? (1f - (2f - pinchScale) / 1f) : ((1f - pinchScale) / 0.5f)));
-                    }
-                    if (columnsAnimationProgress == 1f || columnsAnimationProgress == 0f) {
-                        if (columnsAnimationProgress == 1f) {
-                            int newRow = (int) Math.ceil(pinchCenterPosition / (float) animateToColumnsCount);
-                            int columnWidth = (int) (listView.getMeasuredWidth() / (float) animateToColumnsCount);
-                            int newColumn = (int) ((getStartedTrackingX() / (float) (listView.getMeasuredWidth() - columnWidth)) * (animateToColumnsCount - 1));
-                            int newPosition = newRow * animateToColumnsCount + newColumn;
-                            if (newPosition >= adapter.getItemCount()) {
-                                newPosition = adapter.getItemCount() - 1;
-                            }
-                            pinchCenterPosition = newPosition;
-                        }
-
-                        finishPinchToMediaColumnsCount();
-                        if (columnsAnimationProgress == 0) {
-                            pinchScaleUp = !pinchScaleUp;
-                        }
-
-                        startPinchToMediaColumnsCount(pinchScaleUp);
-                        pinchStartDistance = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0));
-                    }
-
-                    listView.invalidate();
-//                    if (mediaPages[0].fastScrollHintView != null) {
-//                        mediaPages[0].invalidate();
-//                    }
-                }
-            } else if ((ev.getActionMasked() == MotionEvent.ACTION_UP || (ev.getActionMasked() == MotionEvent.ACTION_POINTER_UP && checkPointerIds(ev)) || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) && isInPinchToZoomTouchMode) {
-                maybePinchToZoomTouchMode2 = false;
-                maybePinchToZoomTouchMode = false;
-                isInPinchToZoomTouchMode = false;
-                finishPinchToMediaColumnsCount();
-            }
-
-            return isInPinchToZoomTouchMode;
-        }
-
-        private void selectPinchPosition(int pinchCenterX, int pinchCenterY) {
-            pinchCenterPosition = -1;
-            int y = pinchCenterY - listView.getTop();
-//            if (getY() != 0 && viewType == VIEW_TYPE_PROFILE_ACTIVITY) {
-//                y = 0;
-//            }
-            for (int i = 0; i < listView.getChildCount(); i++) {
-                View child = listView.getChildAt(i);
-                child.getHitRect(rect);
-                if (rect.contains(pinchCenterX, y)) {
-                    pinchCenterPosition = listView.getChildLayoutPosition(child);
-                    pinchCenterOffset = child.getTop();
-                }
-            }
-//            if (delegate.canSearchMembers()) {
-//                if (pinchCenterPosition == -1) {
-//                    float x = Math.min(1, Math.max(pinchCenterX / (float) mediaPages[0].listView.getMeasuredWidth(), 0));
-//                    final int ci = mediaPages[0].selectedType == TAB_STORIES || mediaPages[0].selectedType == TAB_ARCHIVED_STORIES ? 1 : 0;
-//                    pinchCenterPosition = (int) (mediaPages[0].layoutManager.findFirstVisibleItemPosition() + (columnsCount - 1) * x);
-//                    pinchCenterOffset = 0;
-//                }
-//            }
-        }
-
-        private boolean checkPointerIds(MotionEvent ev) {
-            if (ev.getPointerCount() < 2) {
-                return false;
-            }
-            if (pointerId1 == ev.getPointerId(0) && pointerId2 == ev.getPointerId(1)) {
-                return true;
-            }
-            if (pointerId1 == ev.getPointerId(1) && pointerId2 == ev.getPointerId(0)) {
-                return true;
-            }
-            return false;
-        }
-
-
-        public int getNextMediaColumnsCount(int mediaColumnsCount, boolean up) {
-            int newColumnsCount = mediaColumnsCount + (!up ? 1 : -1);
-            if (newColumnsCount > 6) {
-                newColumnsCount = !up ? 9 : 6;
-            }
-            return Utilities.clamp(newColumnsCount, 6, allowStoriesSingleColumn ? 1 : 2);
-        }
-
-        private void startPinchToMediaColumnsCount(boolean pinchScaleUp) {
-            if (columnsAnimation) {
+        /** The list's sides at the count it is laid out at (see GridSpacing): the cells and the gaps are exact. */
+        private void updateGridPadding(int width) {
+            if (width <= 0) {
                 return;
             }
-            if (isActionModeShowed()) {
-                return;
-            }
-            int newColumnsCount = getNextMediaColumnsCount(columnsCount, pinchScaleUp);
-            animateToColumnsCount = newColumnsCount;
-            if (animateToColumnsCount == columnsCount || allowStoriesSingleColumn) {
-                return;
-            }
-            supportingListView.setVisibility(View.VISIBLE);
-            supportingListView.setAdapter(supportingAdapter);
-            supportingListView.setPadding(
-                    supportingListView.getPaddingLeft(),
-                    0, // changeColumnsTab == TAB_ARCHIVED_STORIES ? dp(64) : 0,
-                    supportingListView.getPaddingRight(),
-                    dp(42) + footer.getMeasuredHeight() // isStoriesView() ? dp(72) : 0
-            );
-//            mediaPage.buttonView.setVisibility(changeColumnsTab == TAB_STORIES && isStoriesView() ? View.VISIBLE : View.GONE);
-
-            supportingLayoutManager.setSpanCount(newColumnsCount);
-            supportingListView.invalidateItemDecorations();
-            supportingLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                @Override
-                public int getSpanSize(int position) {
-                    if (adapter.getItemViewType(position) == 2) {
-                        return columnsCount;
-                    }
-                    return 1;
-                }
-            });
-            AndroidUtilities.updateVisibleRows(listView);
-
-            columnsAnimation = true;
-//            if (changeColumnsTab == TAB_PHOTOVIDEO) {
-//                sharedMediaData[0].setListFrozen(true);
-//            }
-            columnsAnimationProgress = 0;
-            if (pinchCenterPosition >= 0) {
-                supportingLayoutManager.scrollToPositionWithOffset(pinchCenterPosition, pinchCenterOffset - supportingListView.getPaddingTop());
-            } else {
-                saveScrollPosition();
+            gridSpacing.update(width, dp(2), layoutManager.getSpanCount(), dp(2));
+            final int left = gridSpacing.getPaddingLeft(), right = gridSpacing.getPaddingRight();
+            if (listView.getPaddingLeft() != left || listView.getPaddingRight() != right) {
+                listView.setPadding(left, listView.getPaddingTop(), right, listView.getPaddingBottom());
             }
         }
 
-        private void finishPinchToMediaColumnsCount() {
-            if (columnsAnimation) {
-                if (columnsAnimationProgress == 1f) {
-                    columnsAnimation = false;
-                    setColumnsCount = columnsCount = animateToColumnsCount;
-                    SharedConfig.setStoriesColumnsCount(animateToColumnsCount);
+        /** The first row's outer corners of a cell: the cell rounds them itself, except while zooming (the zoom draws them). */
+        private void updateCellCorners(SharedPhotoVideoCell2 cell) {
+            if (gridZoom != null && gridZoom.isActive()) {
+                cell.isTop = cell.isFirst = cell.isLast = false;
+                return;
+            }
+            final int position = listView.getChildAdapterPosition(cell), spanCount = layoutManager.getSpanCount();
+            cell.isTop = position >= 0 && position < spanCount;
+            cell.isFirst = position % spanCount == 0;
+            cell.isLast = position % spanCount == spanCount - 1;
+        }
 
-                    int oldItemCount = adapter.getItemCount();
-//                    if (i == TAB_PHOTOVIDEO) {
-//                        sharedMediaData[0].setListFrozen(false);
-//                    }
-                    supportingListView.setVisibility(View.GONE);
-                    layoutManager.setSpanCount(columnsCount);
-                    listView.invalidateItemDecorations();
-                    listView.invalidate();
-                    if (adapter.getItemCount() == oldItemCount) {
-                        AndroidUtilities.updateVisibleRows(listView);
-                    } else {
-                        adapter.notifyDataSetChanged();
-                    }
-                    if (pinchCenterPosition >= 0) {
-                        View view = supportingLayoutManager.findViewByPosition(pinchCenterPosition);
-                        if (view != null) {
-                            pinchCenterOffset = view.getTop();
-                        }
-                        layoutManager.scrollToPositionWithOffset(pinchCenterPosition, -listView.getPaddingTop() + pinchCenterOffset);
-                    } else {
-                        saveScrollPosition();
-                    }
-                    return;
+        private void updateCellsCorners() {
+            for (int i = 0, count = listView.getChildCount(); i < count; i++) {
+                final View child = listView.getChildAt(i);
+                if (child instanceof SharedPhotoVideoCell2) {
+                    updateCellCorners((SharedPhotoVideoCell2) child);
+                    child.invalidate();
                 }
-                if (columnsAnimationProgress == 0) {
-                    columnsAnimation = false;
-//                    if (changeColumnsTab == TAB_PHOTOVIDEO) {
-//                        sharedMediaData[0].setListFrozen(false);
-//                    }
-                    supportingListView.setVisibility(View.GONE);
-                    listView.invalidate();
-                    return;
-                }
-                boolean forward = columnsAnimationProgress > 0.2f;
-                ValueAnimator animator = ValueAnimator.ofFloat(columnsAnimationProgress, forward ? 1f : 0);
-                animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                    @Override
-                    public void onAnimationUpdate(ValueAnimator valueAnimator) {
-                        columnsAnimationProgress = (float) valueAnimator.getAnimatedValue();
-                        listView.invalidate();
-                    }
-                });
-                animator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        columnsAnimation = false;
-                        if (forward) {
-                            columnsCount = animateToColumnsCount;
-                            setColumnsCount = columnsCount;
-                            SharedConfig.setStoriesColumnsCount(animateToColumnsCount);
-                        }
-                        int oldItemCount = adapter.getItemCount();
-//                        if (i == TAB_PHOTOVIDEO) {
-//                            sharedMediaData[0].setListFrozen(false);
-//                        }
-                        if (forward) {
-                            layoutManager.setSpanCount(columnsCount);
-                            listView.invalidateItemDecorations();
-                            if (adapter.getItemCount() == oldItemCount) {
-                                AndroidUtilities.updateVisibleRows(listView);
-                            } else {
-                                adapter.notifyDataSetChanged();
-                            }
-                        }
-                        supportingListView.setVisibility(View.GONE);
-                        if (pinchCenterPosition >= 0) {
-                            if (forward) {
-                                View view = supportingLayoutManager.findViewByPosition(pinchCenterPosition);
-                                if (view != null) {
-                                    pinchCenterOffset = view.getTop();
-                                }
-                            }
-                            layoutManager.scrollToPositionWithOffset(pinchCenterPosition, -listView.getPaddingTop() + pinchCenterOffset);
-                        } else {
-                            saveScrollPosition();
-                        }
-                        super.onAnimationEnd(animation);
-                    }
-                });
-                animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                animator.setDuration(200);
-                animator.start();
             }
         }
 
-        private void saveScrollPosition() {
-//            for (int k = 0; k < mediaPages.length; k++) {
-//                RecyclerListView listView = mediaPages[k].listView;
-//                if (listView != null) {
-//                    int messageId = 0;
-//                    int offset = 0;
-//                    for (int i = 0; i < listView.getChildCount(); i++) {
-//                        View child = listView.getChildAt(i);
-//                        if (child instanceof SharedPhotoVideoCell2) {
-//                            SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) child;
-//                            messageId = cell.getMessageId();
-//                            offset = cell.getTop();
-//                        }
-//                        if (child instanceof SharedDocumentCell) {
-//                            SharedDocumentCell cell = (SharedDocumentCell) child;
-//                            messageId = cell.getMessage().getId();
-//                            offset = cell.getTop();
-//                        }
-//                        if (child instanceof SharedAudioCell) {
-//                            SharedAudioCell cell = (SharedAudioCell) child;
-//                            messageId = cell.getMessage().getId();
-//                            offset = cell.getTop();
-//                        }
-//                        if (messageId != 0) {
-//                            break;
-//                        }
-//                    }
-//                    if (messageId != 0) {
-//                        int index = -1, position = -1;
-//                        final int type = mediaPages[k].selectedType;
-//                        if (type == TAB_STORIES || type == TAB_ARCHIVED_STORIES) {
-//                            SharedMediaLayout.StoriesAdapter adapter = type == TAB_STORIES ? storiesAdapter : archivedStoriesAdapter;
-//                            if (adapter.storiesList != null) {
-//                                for (int i = 0; i < adapter.storiesList.messageObjects.size(); ++i) {
-//                                    if (messageId == adapter.storiesList.messageObjects.get(i).getId()) {
-//                                        index = i;
-//                                        break;
-//                                    }
-//                                }
-//                            }
-//                            position = index;
-//                        } else if (type >= 0 && type < sharedMediaData.length) {
-//                            for (int i = 0; i < sharedMediaData[type].messages.size(); i++) {
-//                                if (messageId == sharedMediaData[type].messages.get(i).getId()) {
-//                                    index = i;
-//                                    break;
-//                                }
-//                            }
-//                            position = sharedMediaData[type].startOffset + index;
-//                        } else {
-//                            continue;
-//                        }
-//                        if (index >= 0) {
-//                            ((LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(position, -mediaPages[k].listView.getPaddingTop() + offset);
-//                            if (photoVideoChangeColumnsAnimation) {
-//                                mediaPages[k].animationSupportingLayoutManager.scrollToPositionWithOffset(position, -mediaPages[k].listView.getPaddingTop() + offset);
-//                            }
-//                        }
-//                    }
-//                }
-//            }
+        /** The pinch zoom of the grid; the count it ends at is the grids' resting count (and the stories' setting). */
+        private final class GridZoom implements GridZoomController.Host, GridZoomRenderer.Host {
+
+            private final GridSpacing spacing = new GridSpacing();
+
+            @Override
+            public boolean canZoom(float x, float y) {
+                return list != null && getParent() != null && viewPager.getCurrentView() == BotPreviewsEditLangContainer.this
+                    && !isActionModeShowed() && !allowStoriesSingleColumn && adapter.getItemCount() > 0
+                    && !listView.getFastScroll().isPressed()
+                    && y >= listView.getPaddingTop() - dp(2);
+            }
+
+            @Override
+            public void fillModel(@NonNull GridZoomModel model) {
+                model.setContent(false, 0, adapter.getItemCount(), 0, listView.getPaddingBottom());
+                final int width = listView.getWidth();
+                for (int columns : model.getCounts()) {
+                    spacing.update(width, dp(2), columns, dp(2));
+                    final int cell = spacing.getCellSize();
+                    // as SharedPhotoVideoCell2 measures a story
+                    model.setColumnState(columns, cell, (int) (1.25f * cell), spacing.getGap(), spacing.getPaddingLeft(), spacing.getContentWidth(), 0);
+                }
+            }
+
+            @Override
+            public int getLayoutColumns() {
+                return layoutManager.getSpanCount();
+            }
+
+            @Override
+            public int keyOf(@NonNull View child) {
+                if (!(child instanceof SharedPhotoVideoCell2) || !(child.getLayoutParams() instanceof RecyclerView.LayoutParams)) {
+                    return GridZoomModel.KEY_NONE;
+                }
+                // the position as of the data now (a change moves cells before it rebinds them), not what it is bound to
+                final int position = listView.getChildAdapterPosition(child);
+                return position == RecyclerView.NO_POSITION ? GridZoomModel.KEY_NONE : position;
+            }
+
+            @Override
+            public void drawChild(@NonNull Canvas canvas, @NonNull View child, long drawingTime) {
+                listView.drawChild(canvas, child, drawingTime);
+            }
+
+            @Override
+            public int getFirstRowCornerRadius() {
+                // as SharedPhotoVideoCell2 rounds the first row
+                return dp(18);
+            }
+
+            @Nullable
+            @Override
+            public Object identityOf(int key) {
+                if (key < 0) {
+                    return null;
+                }
+                if (key < adapter.uploadingStories.size()) {
+                    return adapter.uploadingStories.get(key);
+                }
+                final int index = key - adapter.uploadingStories.size();
+                return adapter.storiesList != null && index < adapter.storiesList.messageObjects.size() ? adapter.storiesList.messageObjects.get(index) : null;
+            }
+
+            @Override
+            public int findKey(@NonNull Object identity) {
+                final int uploading = adapter.uploadingStories.indexOf(identity);
+                if (uploading >= 0) {
+                    return uploading;
+                }
+                if (identity instanceof MessageObject && adapter.storiesList != null) {
+                    final MessageObject message = (MessageObject) identity;
+                    final ArrayList<MessageObject> messages = adapter.storiesList.messageObjects;
+                    for (int i = 0, count = messages.size(); i < count; i++) {
+                        final MessageObject m = messages.get(i);
+                        if (m == message || m.getId() == message.getId()) {
+                            return adapter.uploadingStories.size() + i;
+                        }
+                    }
+                }
+                return GridZoomModel.KEY_NONE;
+            }
+
+            @Override
+            public boolean isCellsTopFixed() {
+                return !isPinnedToTop();
+            }
+
+            @Override
+            public float getMaxCellsTop() {
+                return listView.getPaddingTop();
+            }
+
+            @Override
+            public void applyColumns(int columns, float cellsTop, int key, float keyTop) {
+                layoutManager.setSpanCount(columns);
+                updateGridPadding(listView.getWidth());
+                listView.invalidateItemDecorations();
+                final int position = key >= 0 ? key : 0;
+                final float top = key >= 0 ? keyTop : cellsTop;
+                layoutManager.scrollToPositionWithOffset(position, Math.round(top) - listView.getPaddingTop());
+            }
+
+            @Override
+            public void cancelClicks() {
+                listView.cancelClickRunnables(true);
+            }
+
+            @Override
+            public void onZoomStart() {
+                updateCellsCorners();
+                listView.invalidate();
+            }
+
+            @Override
+            public void onZoomFrame() {
+                listView.updateGridZoomScales();
+            }
+
+            @Override
+            public void onZoomEnd(int columns, boolean changed) {
+                if (changed) {
+                    setColumnsCount = columnsCount = columns;
+                    SharedConfig.setStoriesColumnsCount(columns);
+                }
+                listView.updateGridZoomScales();
+                // the cells take the count's marks
+                AndroidUtilities.updateVisibleRows(listView);
+                // now, not at the next layout: the last one ran with the zoom still on, the next frame draws the cells themselves
+                updateCellsCorners();
+                listView.invalidate();
+            }
+
+            @Override
+            public void onListReleased() {
+            }
         }
 
         public class FooterView extends LinearLayout {

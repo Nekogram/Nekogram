@@ -23,6 +23,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BackupImageView;
@@ -88,7 +89,7 @@ public class PaymentInfoCell extends FrameLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), h);
     }
 
-    public void setInfo(String title, String description, TLRPC.WebDocument photo, String botname, Object parentObject) {
+    public void setInfo(String title, String description, TLGen_WebDocument photo, String botname, Object parentObject) {
         nameTextView.setText(title);
         detailTextView.setText(description);
         detailExTextView.setText(botname);
@@ -123,7 +124,7 @@ public class PaymentInfoCell extends FrameLayout {
         setInfo(invoice.title, invoice.description, invoice.webPhoto, botname, invoice);
     }
 
-    public void setReceipt(TLRPC.PaymentReceipt receipt, String botname) {
+    public void setReceipt(TLGen_payments_PaymentReceipt receipt, String botname) {
         setInfo(receipt.title, receipt.description, receipt.photo, botname, receipt);
     }
 }

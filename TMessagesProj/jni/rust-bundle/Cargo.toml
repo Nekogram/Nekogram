@@ -17,10 +17,11 @@ path = "src/lib.rs"
 # panic handler) would clash with std's.
 tlottie = { path = "../tlottie", default-features = false, features = ["cpu", "std", "c-api"] }
 tinyasr = { path = "../tinyasr", default-features = false, features = ["std", "c-api"] }
-tinylid = { path = "../tinylid", default-features = false, features = ["std", "c-api"] }
 gram-wallet = { path = "../gram-wallet" }
 mtproto-ffi = { path = "../mtproto-engine/crates/mtproto-ffi" }
 twidget_client = { path = "../twidget/client" }
+# Code highlighting (prisma_*); prohibit-unsafe keeps regress off its unsafe code.
+libprisma = { path = "../third_party/libprisma/rust", default-features = false, features = ["std", "prohibit-unsafe", "c-api"] }
 
 [profile.release]
 opt-level = 3

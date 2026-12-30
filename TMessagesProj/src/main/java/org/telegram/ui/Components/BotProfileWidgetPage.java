@@ -16,7 +16,7 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
@@ -118,7 +118,7 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
     // ── the widget ──
 
     /** UI: the server's widget for this bot (bot_profile_widget); a new one makes the host anew. */
-    public void setWidget(@NonNull TL_bots.TL_botProfileWidget widget) {
+    public void setWidget(@NonNull TLGen_BotProfileWidget widget) {
         WidgetSandboxMessage next = WidgetMedia.profileWidget(account, botId, widget);
         if (next == message) return;
         release();

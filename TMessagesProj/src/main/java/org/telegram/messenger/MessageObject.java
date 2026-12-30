@@ -63,8 +63,10 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Business.QuickRepliesController;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ChatMessageTransitionParams;
 import org.telegram.ui.ChatActivity;
@@ -87,6 +89,8 @@ import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.TranscribeButton;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanBotCommand;
+import org.telegram.utils.roundvideo.RoundVideoTimebase;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
 import org.telegram.utils.twidget.WidgetMedia;
 import org.telegram.ui.Components.URLSpanBrowser;
 import org.telegram.ui.Components.URLSpanMono;
@@ -223,7 +227,7 @@ public class MessageObject {
     public boolean forcePlayEffect;
     private int isRoundVideoCached;
     public long eventId;
-    public int contentType;
+    public ChatItemType contentType = ChatItemType.MESSAGE;
     public int realDate;
     public String dateKey;
     public int dateKeyInt;
@@ -346,7 +350,7 @@ public class MessageObject {
 
     public int currentAccount;
 
-    public TLRPC.TL_channelAdminLogEvent currentEvent;
+    public TLGen_ChannelAdminLogEvent currentEvent;
 
     public boolean forceUpdate;
 
@@ -359,6 +363,7 @@ public class MessageObject {
     private int generatedWithMinSize;
     private float generatedWithDensity;
     private boolean generatedWithCompactMode;
+    private int generatedWithAvatarColumn;
     private float generatedWithFontSize;
     public boolean wasJustSent;
     public boolean isBotPendingDraft;
@@ -382,7 +387,7 @@ public class MessageObject {
 
     // forwarding preview params
     public boolean hideSendersName;
-    public TLRPC.Peer sendAsPeer;
+    public TLGen_Peer sendAsPeer;
     public Drawable[] topicIconDrawable = new Drawable[1];
 
     static final String[] excludeWords = new String[]{
@@ -422,7 +427,7 @@ public class MessageObject {
         return hasUnreadReactions(message.reactions);
     }
 
-    public static boolean hasUnreadReactions(TLRPC.TL_messageReactions reactions) {
+    public static boolean hasUnreadReactions(TLGen_MessageReactions reactions) {
         if (reactions == null) {
             return false;
         }
@@ -475,13 +480,13 @@ public class MessageObject {
     }
 
     public long getTopicId() {
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
-        final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(getDialogId());
+        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
+        final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(getDialogId());
 
         return getTopicId(currentAccount, messageOwner, getForumFlags(chat, user));
     }
 
-    private static int getForumFlags(TLRPC.Chat chat, TLRPC.User user) {
+    private static int getForumFlags(TLGen_Chat chat, TLGen_User user) {
         int flags = 0;
         flags = BitwiseUtils.setFlag(flags, MessagesStorage.FORUM_TYPE_CHAT, ChatObject.isForum(chat));
         flags = BitwiseUtils.setFlag(flags, MessagesStorage.FORUM_TYPE_DIRECT, ChatObject.isMonoForum(chat));
@@ -519,13 +524,13 @@ public class MessageObject {
         if (!sureIsForum && message != null && currentAccount >= 0 && DialogObject.getPeerDialogId(message.peer_id) == selfId) {
             return getSavedDialogId(selfId, message);
         }
-        if (message != null && message.action instanceof TLRPC.TL_messageActionTopicCreate) {
+        if (message != null && message.action instanceof TLGen_MessageAction_messageActionTopicCreate) {
             return message.id;
         }
         if (message == null || message.reply_to == null || !message.reply_to.forum_topic) {
             return sureIsForum ? 1 : 0; // 1 = general topic
         }
-        if (message instanceof TLRPC.TL_messageService && !(message.action instanceof TLRPC.TL_messageActionPinMessage)) {
+        if (message instanceof TLRPC.TL_messageService && !(message.action instanceof TLGen_MessageAction_messageActionPinMessage)) {
             int topicId = message.reply_to.reply_to_msg_id;
             if (topicId == 0) {
                 topicId = message.reply_to.reply_to_top_id;
@@ -540,12 +545,17 @@ public class MessageObject {
         }
     }
 
+    /** The scheme has only days. */
+    public static int getGiftPremiumMonths(TLGen_MessageAction action) {
+        return Math.round(action.days / 30.0f);
+    }
+
     public static boolean isTopicActionMessage(MessageObject message) {
         if (message == null || message.messageOwner == null) {
             return false;
         }
-        return message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate ||
-                message.messageOwner.action instanceof TLRPC.TL_messageActionTopicEdit;
+        return message.messageOwner.action instanceof TLGen_MessageAction_messageActionTopicCreate ||
+                message.messageOwner.action instanceof TLGen_MessageAction_messageActionTopicEdit;
     }
 
     public static boolean canCreateStripedThubms() {
@@ -635,13 +645,13 @@ public class MessageObject {
     }
 
     public boolean isWallpaperForBoth() {
-        return isWallpaperAction() && messageOwner != null && messageOwner.action instanceof TLRPC.TL_messageActionSetChatWallPaper && ((TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action).for_both;
+        return isWallpaperAction() && messageOwner != null && messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatWallPaper && ((TLGen_MessageAction_messageActionSetChatWallPaper) messageOwner.action).for_both;
     }
 
     public boolean isCurrentWallpaper() {
         if (!isWallpaperAction() || messageOwner == null || messageOwner.action == null || messageOwner.action.wallpaper == null)
             return false;
-        TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(getDialogId());
+        TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(getDialogId());
         if (userFull == null || userFull.wallpaper == null || !userFull.wallpaper_overridden)
             return false;
         return messageOwner.action.wallpaper.id == userFull.wallpaper.id;
@@ -662,7 +672,7 @@ public class MessageObject {
         if (!canBeSensitive()) return false;
         if (!messageOwner.restriction_reason.isEmpty()) {
             for (int i = 0; i < messageOwner.restriction_reason.size(); ++i) {
-                TLRPC.RestrictionReason reason = messageOwner.restriction_reason.get(i);
+                TLGen_RestrictionReason reason = messageOwner.restriction_reason.get(i);
                 if (
                     "sensitive".equals(reason.reason) &&
                     (
@@ -676,10 +686,10 @@ public class MessageObject {
             }
         }
         if (getDialogId() < 0) {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
             if (chat != null && chat.restriction_reason != null) {
                 for (int i = 0; i < chat.restriction_reason.size(); ++i) {
-                    TLRPC.RestrictionReason reason = chat.restriction_reason.get(i);
+                    TLGen_RestrictionReason reason = chat.restriction_reason.get(i);
                     if (
                         "sensitive".equals(reason.reason) &&
                         (
@@ -721,7 +731,7 @@ public class MessageObject {
         return true;
     }
 
-    public TLRPC.MessagePeerReaction getRandomUnreadReaction() {
+    public TLGen_MessagePeerReaction getRandomUnreadReaction() {
         if (messageOwner.reactions == null || messageOwner.reactions.recent_reactions == null || messageOwner.reactions.recent_reactions.isEmpty()) {
             return null;
         }
@@ -1431,7 +1441,7 @@ public class MessageObject {
                     isOut = messageObject.isOutOwner();
                     needShare = !isOut && (
                             messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.saved_from_peer != null ||
-                                    messageObject.messageOwner.from_id instanceof TLRPC.TL_peerUser && (messageObject.messageOwner.peer_id.channel_id != 0 || messageObject.messageOwner.peer_id.chat_id != 0 ||
+                                    messageObject.messageOwner.from_id instanceof TLGen_Peer_peerUser && (messageObject.messageOwner.peer_id.channel_id != 0 || messageObject.messageOwner.peer_id.chat_id != 0 ||
                                             getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice)
                     );
                     if (messageObject.isMusic() || messageObject.isDocument()) {
@@ -1791,17 +1801,19 @@ public class MessageObject {
                     }
                 }
                 MessageObject messageObject = messages.get(a);
-                if (!isOut && !compactIn && messageObject.needDrawAvatarInternal()) {
+                // compact albums that keep the grid (a tall item beside stacked ones) leave the avatar column as bubbles leave the avatar
+                final int offset = compactIn ? (hasSibling ? Math.round(messageObject.getCompactAvatarColumnWidth() * 1000f / getCompactListWidth()) : 0) : avatarOffset;
+                if (!isOut && offset > 0 && (compactIn || messageObject.needDrawAvatarInternal())) {
                     if (pos.edge) {
                         if (pos.spanSize != 1000) {
-                            pos.spanSize += avatarOffset;
+                            pos.spanSize += offset;
                         }
-                        pos.pw += avatarOffset;
+                        pos.pw += offset;
                     } else if ((pos.flags & POSITION_FLAG_RIGHT) != 0) {
                         if (pos.spanSize != 1000) {
-                            pos.spanSize -= avatarOffset;
+                            pos.spanSize -= offset;
                         } else if (pos.leftSpanOffset != 0) {
-                            pos.leftSpanOffset += avatarOffset;
+                            pos.leftSpanOffset += offset;
                         }
                     }
                 }
@@ -1821,10 +1833,10 @@ public class MessageObject {
                 return;
             }
             final int listWidth = getCompactListWidth();
-            final float pad = AndroidUtilities.dp(COMPACT_IN_HORIZONTAL_PADDING);
+            final float pad = AndroidUtilities.dp(COMPACT_IN_HORIZONTAL_PADDING) + messages.get(0).getCompactAvatarColumnWidth() + messages.get(0).getCompactWideInset();
             final float gap = AndroidUtilities.dp(3);
             // with the topics side menu the cells are moved past it (ChatMessageCell#updateTranslation)
-            final float contentWidth = listWidth - pad * 2 - (messages.get(0).sideMenuEnabled ? AndroidUtilities.dp(ChatActivity.SIDE_MENU_WIDTH) : 0);
+            final float contentWidth = listWidth - pad - AndroidUtilities.dp(COMPACT_IN_HORIZONTAL_PADDING) - messages.get(0).getCompactWideInset() - (messages.get(0).sideMenuEnabled ? AndroidUtilities.dp(ChatActivity.SIDE_MENU_WIDTH) : 0);
             for (int a = 0; a < count; a++) {
                 final GroupedMessagePosition first = posArray.get(a);
                 if ((first.flags & POSITION_FLAG_LEFT) == 0) {
@@ -1986,7 +1998,7 @@ public class MessageObject {
     public float textXOffset;
     public RichMessageLayout richLayout;
     /** A widget message laid out as a rich one (WidgetMedia#richMessage); messageOwner.rich_message stays null. */
-    private TL_iv.RichMessage widgetRichMessage;
+    private TLGen_RichMessage widgetRichMessage;
     public boolean richCheckboxEcho; // next edit-echo for this message is our own checkbox toggle -> reuse layout, skip relayout
     public ArrayList<TextLayoutBlock> textLayoutBlocks;
     public boolean hasCode;
@@ -2027,11 +2039,11 @@ public class MessageObject {
         localEdit = edit;
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLRPC.User> users, boolean generateLayout, boolean checkMediaExists) {
+    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLGen_User> users, boolean generateLayout, boolean checkMediaExists) {
         this(accountNum, message, users, null, generateLayout, checkMediaExists);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLRPC.User> users, boolean generateLayout, boolean checkMediaExists) {
+    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLGen_User> users, boolean generateLayout, boolean checkMediaExists) {
         this(accountNum, message, users, null, generateLayout, checkMediaExists);
     }
 
@@ -2043,31 +2055,31 @@ public class MessageObject {
         this(accountNum, message, replyToMessage, null, null, null, null, generateLayout, checkMediaExists, 0);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, boolean generateLayout, boolean checkMediaExists) {
+    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, boolean generateLayout, boolean checkMediaExists) {
         this(accountNum, message, users, chats, generateLayout, checkMediaExists, 0);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLRPC.User> users, LongSparseArray<TLRPC.Chat> chats, boolean generateLayout, boolean checkMediaExists) {
+    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLGen_User> users, LongSparseArray<TLGen_Chat> chats, boolean generateLayout, boolean checkMediaExists) {
         this(accountNum, message, null, null, null, users, chats, generateLayout, checkMediaExists, 0, false, false, false);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLRPC.User> users, LongSparseArray<TLRPC.Chat> chats, boolean generateLayout, boolean checkMediaExists,  boolean isSavedMessages) {
+    public MessageObject(int accountNum, TLRPC.Message message, LongSparseArray<TLGen_User> users, LongSparseArray<TLGen_Chat> chats, boolean generateLayout, boolean checkMediaExists,  boolean isSavedMessages) {
         this(accountNum, message, null, null, null, users, chats, generateLayout, checkMediaExists, 0, false, false, isSavedMessages);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, boolean generateLayout, boolean checkMediaExists, long eid) {
+    public MessageObject(int accountNum, TLRPC.Message message, AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, boolean generateLayout, boolean checkMediaExists, long eid) {
         this(accountNum, message, null, users, chats, null, null, generateLayout, checkMediaExists, eid);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid) {
+    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, LongSparseArray<TLGen_User> sUsers, LongSparseArray<TLGen_Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid) {
         this(accountNum, message, replyToMessage, users, chats, sUsers, sChats, generateLayout, checkMediaExists, eid, false, false, false);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid, boolean isRepostPreview, boolean isRepostVideoPreview, boolean isSavedMessages) {
+    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, LongSparseArray<TLGen_User> sUsers, LongSparseArray<TLGen_Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid, boolean isRepostPreview, boolean isRepostVideoPreview, boolean isSavedMessages) {
         this(accountNum, message, replyToMessage, users, chats, sUsers, sChats, generateLayout, checkMediaExists, eid, isRepostPreview, isRepostVideoPreview, isSavedMessages, 0);
     }
 
-    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid, boolean isRepostPreview, boolean isRepostVideoPreview, boolean isSavedMessages, int searchType) {
+    public MessageObject(int accountNum, TLRPC.Message message, MessageObject replyToMessage, AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, LongSparseArray<TLGen_User> sUsers, LongSparseArray<TLGen_Chat> sChats, boolean generateLayout, boolean checkMediaExists, long eid, boolean isRepostPreview, boolean isRepostVideoPreview, boolean isSavedMessages, int searchType) {
         Theme.createCommonMessageResources();
 
         this.isRepostPreview = isRepostPreview;
@@ -2085,11 +2097,12 @@ public class MessageObject {
             replyMessageObject = new MessageObject(currentAccount, message.replyMessage, null, users, chats, sUsers, sChats, false, checkMediaExists, eid);
         }
 
-        TLRPC.User fromUser = null;
-        if (message.from_id instanceof TLRPC.TL_peerUser) {
+        TLGen_User fromUser = null;
+        if (message.from_id instanceof TLGen_Peer_peerUser) {
             fromUser = getUser(users, sUsers, message.from_id.user_id);
         }
 
+        applySavedTranscription(message);
         updateMessageText(users, chats, sUsers, sChats);
         setType();
         if (generateLayout) {
@@ -2220,7 +2233,7 @@ public class MessageObject {
         }
     }
 
-    private void createDateArray(int accountNum, TLRPC.TL_channelAdminLogEvent event, ArrayList<MessageObject> messageObjects, HashMap<String, ArrayList<MessageObject>> messagesByDays, boolean addToEnd) {
+    private void createDateArray(int accountNum, TLGen_ChannelAdminLogEvent event, ArrayList<MessageObject> messageObjects, HashMap<String, ArrayList<MessageObject>> messagesByDays, boolean addToEnd) {
         ArrayList<MessageObject> dayArray = messagesByDays.get(dateKey);
         if (dayArray == null) {
             dayArray = new ArrayList<>();
@@ -2231,7 +2244,7 @@ public class MessageObject {
             dateMsg.date = event.date;
             MessageObject dateObj = new MessageObject(accountNum, dateMsg, false, false);
             dateObj.type = TYPE_DATE;
-            dateObj.contentType = 1;
+            dateObj.contentType = ChatItemType.ACTION;
             dateObj.isDateObject = true;
             if (addToEnd) {
                 messageObjects.add(0, dateObj);
@@ -2362,11 +2375,11 @@ public class MessageObject {
         }
     }
 
-    public MessageObject(int accountNum, TLRPC.TL_channelAdminLogEvent event, ArrayList<MessageObject> messageObjects, HashMap<String, ArrayList<MessageObject>> messagesByDays, TLRPC.Chat chat, int[] mid, boolean addToEnd) {
+    public MessageObject(int accountNum, TLGen_ChannelAdminLogEvent event, ArrayList<MessageObject> messageObjects, HashMap<String, ArrayList<MessageObject>> messagesByDays, TLGen_Chat chat, int[] mid, boolean addToEnd) {
         currentEvent = event;
         currentAccount = accountNum;
 
-        TLRPC.User fromUser = null;
+        TLGen_User fromUser = null;
         if (event.user_id > 0) {
             fromUser = MessagesController.getInstance(currentAccount).getUser(event.user_id);
         }
@@ -2380,30 +2393,30 @@ public class MessageObject {
         dateKeyInt = dateYear + 1000 * dateMonth + 1000 * 100 * dateDay;
         monthKey = String.format("%d_%02d", dateYear, dateMonth);
 
-        TLRPC.Peer peer_id = new TLRPC.TL_peerChannel();
+        TLGen_Peer peer_id = new TLGen_Peer_peerChannel();
         peer_id.channel_id = chat.id;
 
         TLRPC.Message message = null;
         ArrayList<TLRPC.MessageEntity> webPageDescriptionEntities = null;
-        if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeTitle) {
-            String title = ((TLRPC.TL_channelAdminLogEventActionChangeTitle) event.action).new_value;
+        if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeTitle) {
+            String title = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeTitle) event.action).new_value;
             if (chat.megagroup) {
                 messageText = replaceWithLink(formatString("EventLogEditedGroupTitle", R.string.EventLogEditedGroupTitle, title), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(formatString("EventLogEditedChannelTitle", R.string.EventLogEditedChannelTitle, title), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangePhoto) {
-            TLRPC.TL_channelAdminLogEventActionChangePhoto action = (TLRPC.TL_channelAdminLogEventActionChangePhoto) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePhoto) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePhoto action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePhoto) event.action;
             messageOwner = new TLRPC.TL_messageService();
             if (action.new_photo instanceof TLRPC.TL_photoEmpty) {
-                messageOwner.action = new TLRPC.TL_messageActionChatDeletePhoto();
+                messageOwner.action = new TLGen_MessageAction_messageActionChatDeletePhoto();
                 if (chat.megagroup) {
                     messageText = replaceWithLink(getString(R.string.EventLogRemovedWGroupPhoto), "un1", fromUser);
                 } else {
                     messageText = replaceWithLink(getString(R.string.EventLogRemovedChannelPhoto), "un1", fromUser);
                 }
             } else {
-                messageOwner.action = new TLRPC.TL_messageActionChatEditPhoto();
+                messageOwner.action = new TLGen_MessageAction_messageActionChatEditPhoto();
                 messageOwner.action.photo = action.new_photo;
 
                 if (chat.megagroup) {
@@ -2420,25 +2433,25 @@ public class MessageObject {
                     }
                 }
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoin) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoin) {
             if (chat.megagroup) {
                 messageText = replaceWithLink(getString(R.string.EventLogGroupJoined), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogChannelJoined), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantLeave) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantLeave) {
             messageOwner = new TLRPC.TL_messageService();
-            messageOwner.action = new TLRPC.TL_messageActionChatDeleteUser();
+            messageOwner.action = new TLGen_MessageAction_messageActionChatDeleteUser();
             messageOwner.action.user_id = event.user_id;
             if (chat.megagroup) {
                 messageText = replaceWithLink(getString(R.string.EventLogLeftGroup), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogLeftChannel), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantInvite) {
-            TLRPC.TL_channelAdminLogEventActionParticipantInvite action = (TLRPC.TL_channelAdminLogEventActionParticipantInvite) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantInvite) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantInvite action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantInvite) event.action;
             messageOwner = new TLRPC.TL_messageService();
-            messageOwner.action = new TLRPC.TL_messageActionChatAddUser();
+            messageOwner.action = new TLGen_MessageAction_messageActionChatAddUser();
             long peerId = getPeerId(action.participant.peer);
             TLObject whoUser;
             if (peerId > 0) {
@@ -2446,7 +2459,7 @@ public class MessageObject {
             } else {
                 whoUser = MessagesController.getInstance(currentAccount).getChat(-peerId);
             }
-            if (messageOwner.from_id instanceof TLRPC.TL_peerUser && peerId == messageOwner.from_id.user_id) {
+            if (messageOwner.from_id instanceof TLGen_Peer_peerUser && peerId == messageOwner.from_id.user_id) {
                 if (chat.megagroup) {
                     messageText = replaceWithLink(getString(R.string.EventLogGroupJoined), "un1", fromUser);
                 } else {
@@ -2456,16 +2469,16 @@ public class MessageObject {
                 messageText = replaceWithLink(getString(R.string.EventLogAdded), "un2", whoUser);
                 messageText = replaceWithLink(messageText, "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin ||
-                event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleBan && ((TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) event.action).prev_participant instanceof TLRPC.TL_channelParticipantAdmin && ((TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) event.action).new_participant instanceof TLRPC.TL_channelParticipant) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin ||
+                event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan && ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan) event.action).prev_participant instanceof TLRPC.TL_channelParticipantAdmin && ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan) event.action).new_participant instanceof TLRPC.TL_channelParticipant) {
             TLRPC.ChannelParticipant prev_participant;
             TLRPC.ChannelParticipant new_participant;
-            if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) {
-                TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) event.action;
+            if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) {
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) event.action;
                 prev_participant = action.prev_participant;
                 new_participant = action.new_participant;
             } else {
-                TLRPC.TL_channelAdminLogEventActionParticipantToggleBan action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) event.action;
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan) event.action;
                 prev_participant = action.prev_participant;
                 new_participant = action.new_participant;
             }
@@ -2586,8 +2599,8 @@ public class MessageObject {
                 }
             }
             messageText = rights.toString();
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDefaultBannedRights) {
-            TLRPC.TL_channelAdminLogEventActionDefaultBannedRights bannedRights = (TLRPC.TL_channelAdminLogEventActionDefaultBannedRights) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDefaultBannedRights) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDefaultBannedRights bannedRights = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDefaultBannedRights) event.action;
             messageOwner = new TLRPC.TL_message();
             messageOwner.realId = -1;
 
@@ -2678,8 +2691,8 @@ public class MessageObject {
                 rights.append(getString(R.string.EventLogRestrictedSendReactions));
             }
             messageText = rights.toString();
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) {
-            TLRPC.TL_channelAdminLogEventActionParticipantToggleBan action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleBan) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleBan) event.action;
             messageOwner = new TLRPC.TL_message();
             messageOwner.realId = -1;
             long peerId = getPeerId(action.prev_participant.peer);
@@ -2842,11 +2855,11 @@ public class MessageObject {
                 int offset = str.indexOf("%1$s");
                 messageText = String.format(str, getUserName(whoUser, messageOwner.entities, offset));
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionUpdatePinned) {
-            TLRPC.TL_channelAdminLogEventActionUpdatePinned action = (TLRPC.TL_channelAdminLogEventActionUpdatePinned) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionUpdatePinned) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionUpdatePinned action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionUpdatePinned) event.action;
             message = action.message;
-            if (fromUser != null && fromUser.id == 136817688 && action.message.fwd_from != null && action.message.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
-                TLRPC.Chat channel = MessagesController.getInstance(currentAccount).getChat(action.message.fwd_from.from_id.channel_id);
+            if (fromUser != null && fromUser.id == 136817688 && action.message.fwd_from != null && action.message.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
+                TLGen_Chat channel = MessagesController.getInstance(currentAccount).getChat(action.message.fwd_from.from_id.channel_id);
                 if (action.message instanceof TLRPC.TL_messageEmpty || !action.message.pinned) {
                     messageText = replaceWithLink(getString(R.string.EventLogUnpinnedMessages), "un1", channel);
                 } else {
@@ -2859,89 +2872,89 @@ public class MessageObject {
                     messageText = replaceWithLink(getString(R.string.EventLogPinnedMessages), "un1", fromUser);
                 }
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionStopPoll) {
-            TLRPC.TL_channelAdminLogEventActionStopPoll action = (TLRPC.TL_channelAdminLogEventActionStopPoll) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionStopPoll) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionStopPoll action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionStopPoll) event.action;
             message = action.message;
             if (getMedia(message) instanceof TLRPC.TL_messageMediaPoll && ((TLRPC.TL_messageMediaPoll) getMedia(message)).poll.quiz) {
                 messageText = replaceWithLink(getString(R.string.EventLogStopQuiz), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogStopPoll), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleSignatures) {
-            if (((TLRPC.TL_channelAdminLogEventActionToggleSignatures) event.action).new_value) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSignatures) {
+            if (((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSignatures) event.action).new_value) {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledSignaturesOn), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledSignaturesOff), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantSubExtend) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantSubExtend) {
             messageText = replaceWithLink(getString(R.string.EventLogSubExtend), "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleSignatureProfiles) {
-            if (((TLRPC.TL_channelAdminLogEventActionToggleSignatureProfiles) event.action).value) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSignatureProfiles) {
+            if (((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSignatureProfiles) event.action).value) {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledSignaturesProfilesOn), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledSignaturesProfilesOff), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleInvites) {
-            if (((TLRPC.TL_channelAdminLogEventActionToggleInvites) event.action).new_value) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleInvites) {
+            if (((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleInvites) event.action).new_value) {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledInvitesOn), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledInvitesOff), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
-            message = ((TLRPC.TL_channelAdminLogEventActionDeleteMessage) event.action).message;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
+            message = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) event.action).message;
             if (fromUser != null && fromUser.id == MessagesController.getInstance(currentAccount).telegramAntispamUserId) {
                 messageText = getString(R.string.EventLogDeletedMessages).replace("un1", UserObject.getUserName(fromUser));
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogDeletedMessages), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeLinkedChat) {
-            long newChatId = ((TLRPC.TL_channelAdminLogEventActionChangeLinkedChat) event.action).new_value;
-            long oldChatId = ((TLRPC.TL_channelAdminLogEventActionChangeLinkedChat) event.action).prev_value;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLinkedChat) {
+            long newChatId = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLinkedChat) event.action).new_value;
+            long oldChatId = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLinkedChat) event.action).prev_value;
             if (chat.megagroup) {
                 if (newChatId == 0) {
-                    TLRPC.Chat oldChat = MessagesController.getInstance(currentAccount).getChat(oldChatId);
+                    TLGen_Chat oldChat = MessagesController.getInstance(currentAccount).getChat(oldChatId);
                     messageText = replaceWithLink(getString(R.string.EventLogRemovedLinkedChannel), "un1", fromUser);
                     messageText = replaceWithLink(messageText, "un2", oldChat);
                 } else {
-                    TLRPC.Chat newChat = MessagesController.getInstance(currentAccount).getChat(newChatId);
+                    TLGen_Chat newChat = MessagesController.getInstance(currentAccount).getChat(newChatId);
                     messageText = replaceWithLink(getString(R.string.EventLogChangedLinkedChannel), "un1", fromUser);
                     messageText = replaceWithLink(messageText, "un2", newChat);
                 }
             } else {
                 if (newChatId == 0) {
-                    TLRPC.Chat oldChat = MessagesController.getInstance(currentAccount).getChat(oldChatId);
+                    TLGen_Chat oldChat = MessagesController.getInstance(currentAccount).getChat(oldChatId);
                     messageText = replaceWithLink(getString(R.string.EventLogRemovedLinkedGroup), "un1", fromUser);
                     messageText = replaceWithLink(messageText, "un2", oldChat);
                 } else {
-                    TLRPC.Chat newChat = MessagesController.getInstance(currentAccount).getChat(newChatId);
+                    TLGen_Chat newChat = MessagesController.getInstance(currentAccount).getChat(newChatId);
                     messageText = replaceWithLink(getString(R.string.EventLogChangedLinkedGroup), "un1", fromUser);
                     messageText = replaceWithLink(messageText, "un2", newChat);
                 }
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionTogglePreHistoryHidden) {
-            if (((TLRPC.TL_channelAdminLogEventActionTogglePreHistoryHidden) event.action).new_value) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionTogglePreHistoryHidden) {
+            if (((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionTogglePreHistoryHidden) event.action).new_value) {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledInvitesHistoryOff), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledInvitesHistoryOn), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeAbout) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAbout) {
             messageText = replaceWithLink(chat.megagroup ? getString(R.string.EventLogEditedGroupDescription) : getString(R.string.EventLogEditedChannelDescription), "un1", fromUser);
             message = new TLRPC.TL_message();
             message.out = false;
             message.unread = false;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = event.user_id;
             message.peer_id = peer_id;
             message.date = event.date;
-            message.message = ((TLRPC.TL_channelAdminLogEventActionChangeAbout) event.action).new_value;
-            if (!TextUtils.isEmpty(((TLRPC.TL_channelAdminLogEventActionChangeAbout) event.action).prev_value)) {
+            message.message = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAbout) event.action).new_value;
+            if (!TextUtils.isEmpty(((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAbout) event.action).prev_value)) {
                 message.media = new TLRPC.TL_messageMediaWebPage();
-                message.media.webpage = new TLRPC.TL_webPage();
+                message.media.webpage = new TLGen_WebPage_webPage();
                 message.media.webpage.flags = 10;
                 message.media.webpage.display_url = "";
                 message.media.webpage.url = "";
                 message.media.webpage.site_name = getString(R.string.EventLogPreviousGroupDescription);
-                message.media.webpage.description = ((TLRPC.TL_channelAdminLogEventActionChangeAbout) event.action).prev_value;
+                message.media.webpage.description = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAbout) event.action).prev_value;
             } else {
                 message.media = new TLRPC.TL_messageMediaEmpty();
             }
@@ -2950,14 +2963,14 @@ public class MessageObject {
             message = new TLRPC.TL_message();
             message.out = false;
             message.unread = false;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = event.user_id;
             message.peer_id = peer_id;
             message.date = event.date;
             message.message = ((TLRPC.TL_channelAdminLogEventActionChangeTheme) event.action).new_value;
             if (!TextUtils.isEmpty(((TLRPC.TL_channelAdminLogEventActionChangeTheme) event.action).prev_value)) {
                 message.media = new TLRPC.TL_messageMediaWebPage();
-                message.media.webpage = new TLRPC.TL_webPage();
+                message.media.webpage = new TLGen_WebPage_webPage();
                 message.media.webpage.flags = 10;
                 message.media.webpage.display_url = "";
                 message.media.webpage.url = "";
@@ -2966,8 +2979,8 @@ public class MessageObject {
             } else {
                 message.media = new TLRPC.TL_messageMediaEmpty();
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeUsername) {
-            String newLink = ((TLRPC.TL_channelAdminLogEventActionChangeUsername) event.action).new_value;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsername) {
+            String newLink = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsername) event.action).new_value;
             if (!TextUtils.isEmpty(newLink)) {
                 messageText = replaceWithLink(chat.megagroup ? getString(R.string.EventLogChangedGroupLink) : getString(R.string.EventLogChangedChannelLink), "un1", fromUser);
             } else {
@@ -2976,7 +2989,7 @@ public class MessageObject {
             message = new TLRPC.TL_message();
             message.out = false;
             message.unread = false;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = event.user_id;
             message.peer_id = peer_id;
             message.date = event.date;
@@ -2989,25 +3002,25 @@ public class MessageObject {
             url.offset = 0;
             url.length = message.message.length();
             message.entities.add(url);
-            if (!TextUtils.isEmpty(((TLRPC.TL_channelAdminLogEventActionChangeUsername) event.action).prev_value)) {
+            if (!TextUtils.isEmpty(((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsername) event.action).prev_value)) {
                 message.media = new TLRPC.TL_messageMediaWebPage();
-                message.media.webpage = new TLRPC.TL_webPage();
+                message.media.webpage = new TLGen_WebPage_webPage();
                 message.media.webpage.flags = 10;
                 message.media.webpage.display_url = "";
                 message.media.webpage.url = "";
                 message.media.webpage.site_name = getString(R.string.EventLogPreviousLink);
-                message.media.webpage.description = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/" + ((TLRPC.TL_channelAdminLogEventActionChangeUsername) event.action).prev_value;
+                message.media.webpage.description = "https://" + MessagesController.getInstance(currentAccount).linkPrefix + "/" + ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsername) event.action).prev_value;
             } else {
                 message.media = new TLRPC.TL_messageMediaEmpty();
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage) {
             message = new TLRPC.TL_message();
             message.out = false;
             message.unread = false;
             message.peer_id = peer_id;
             message.date = event.date;
-            TLRPC.Message newMessage = ((TLRPC.TL_channelAdminLogEventActionEditMessage) event.action).new_message;
-            TLRPC.Message oldMessage = ((TLRPC.TL_channelAdminLogEventActionEditMessage) event.action).prev_message;
+            TLRPC.Message newMessage = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage) event.action).new_message;
+            TLRPC.Message oldMessage = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage) event.action).prev_message;
             if (oldMessage != null) {
                 message.reply_to = oldMessage.reply_to;
                 message.id = oldMessage.id;
@@ -3018,7 +3031,7 @@ public class MessageObject {
             if (newMessage != null && newMessage.from_id != null) {
                 message.from_id = newMessage.from_id;
             } else {
-                message.from_id = new TLRPC.TL_peerUser();
+                message.from_id = new TLGen_Peer_peerUser();
                 message.from_id.user_id = event.user_id;
             }
             if (getMedia(newMessage) != null && !(getMedia(newMessage) instanceof TLRPC.TL_messageMediaEmpty) && !(getMedia(newMessage) instanceof TLRPC.TL_messageMediaWebPage)/* && TextUtils.isEmpty(newMessage.message)*/) {
@@ -3056,7 +3069,7 @@ public class MessageObject {
                 }
                 message.media = getMedia(newMessage);
                 if (changedCaption) {
-                    message.media.webpage = new TLRPC.TL_webPage();
+                    message.media.webpage = new TLGen_WebPage_webPage();
                     message.media.webpage.site_name = getString(R.string.EventLogOriginalCaption);
                     if (TextUtils.isEmpty(oldMessage.message)) {
                         message.media.webpage.description = getString(R.string.EventLogOriginalCaptionEmpty);
@@ -3067,14 +3080,14 @@ public class MessageObject {
                 }
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogEditedMessages), "un1", fromUser);
-                if (newMessage.action instanceof TLRPC.TL_messageActionGroupCall) {
+                if (newMessage.action instanceof TLGen_MessageAction_messageActionGroupCall) {
                     message = newMessage;
                     message.media = new TLRPC.TL_messageMediaEmpty();
                 } else {
                     message.message = newMessage.message;
                     message.entities = newMessage.entities;
                     message.media = new TLRPC.TL_messageMediaWebPage();
-                    message.media.webpage = new TLRPC.TL_webPage();
+                    message.media.webpage = new TLGen_WebPage_webPage();
                     message.media.webpage.site_name = getString(R.string.EventLogOriginalMessages);
                     if (TextUtils.isEmpty(oldMessage.message)) {
                         message.media.webpage.description = getString(R.string.EventLogOriginalCaptionEmpty);
@@ -3090,32 +3103,32 @@ public class MessageObject {
                 message.media.webpage.display_url = "";
                 message.media.webpage.url = "";
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) {
-            TLRPC.InputStickerSet newPack = ((TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
-            TLRPC.InputStickerSet oldPack = ((TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
-            if (newPack == null || newPack instanceof TLRPC.TL_inputStickerSetEmpty) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStickerSet) {
+            TLGen_InputStickerSet newPack = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
+            TLGen_InputStickerSet oldPack = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
+            if (newPack == null || newPack instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                 messageText = replaceWithLink(getString(R.string.EventLogRemovedEmojiPack), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogChangedEmojiPack), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeStickerSet) {
-            TLRPC.InputStickerSet newStickerset = ((TLRPC.TL_channelAdminLogEventActionChangeStickerSet) event.action).new_stickerset;
-            TLRPC.InputStickerSet oldStickerset = ((TLRPC.TL_channelAdminLogEventActionChangeStickerSet) event.action).new_stickerset;
-            if (newStickerset == null || newStickerset instanceof TLRPC.TL_inputStickerSetEmpty) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet) {
+            TLGen_InputStickerSet newStickerset = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet) event.action).new_stickerset;
+            TLGen_InputStickerSet oldStickerset = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet) event.action).new_stickerset;
+            if (newStickerset == null || newStickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                 messageText = replaceWithLink(getString(R.string.EventLogRemovedStickersSet), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogChangedStickersSet), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeLocation) {
-            TLRPC.TL_channelAdminLogEventActionChangeLocation location = (TLRPC.TL_channelAdminLogEventActionChangeLocation) event.action;
-            if (location.new_value instanceof TLRPC.TL_channelLocationEmpty) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLocation) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLocation location = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeLocation) event.action;
+            if (location.new_value instanceof TLGen_ChannelLocation_channelLocationEmpty) {
                 messageText = replaceWithLink(getString(R.string.EventLogRemovedLocation), "un1", fromUser);
             } else {
-                TLRPC.TL_channelLocation channelLocation = (TLRPC.TL_channelLocation) location.new_value;
+                TLGen_ChannelLocation_channelLocation channelLocation = (TLGen_ChannelLocation_channelLocation) location.new_value;
                 messageText = replaceWithLink(formatString("EventLogChangedLocation", R.string.EventLogChangedLocation, channelLocation.address), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleSlowMode) {
-            TLRPC.TL_channelAdminLogEventActionToggleSlowMode slowMode = (TLRPC.TL_channelAdminLogEventActionToggleSlowMode) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSlowMode) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSlowMode slowMode = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleSlowMode) event.action;
             if (slowMode.new_value == 0) {
                 messageText = replaceWithLink(getString(R.string.EventLogToggledSlowmodeOff), "un1", fromUser);
             } else {
@@ -3129,23 +3142,23 @@ public class MessageObject {
                 }
                 messageText = replaceWithLink(formatString(R.string.EventLogToggledSlowmodeOn, string), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleAutotranslation) {
-            final TLRPC.TL_channelAdminLogEventActionToggleAutotranslation action = (TLRPC.TL_channelAdminLogEventActionToggleAutotranslation) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAutotranslation) {
+            final TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAutotranslation action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAutotranslation) event.action;
             messageText = replaceWithLink(getString(action.new_value ? R.string.EventLogToggledAutotranslationOn : R.string.EventLogToggledAutotranslationOff), "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionStartGroupCall) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionStartGroupCall) {
             if (ChatObject.isChannel(chat) && (!chat.megagroup || chat.gigagroup)) {
                 messageText = replaceWithLink(getString(R.string.EventLogStartedLiveStream), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogStartedVoiceChat), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDiscardGroupCall) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDiscardGroupCall) {
             if (ChatObject.isChannel(chat) && (!chat.megagroup || chat.gigagroup)) {
                 messageText = replaceWithLink(getString(R.string.EventLogEndedLiveStream), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogEndedVoiceChat), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantMute) {
-            TLRPC.TL_channelAdminLogEventActionParticipantMute action = (TLRPC.TL_channelAdminLogEventActionParticipantMute) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantMute) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantMute action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantMute) event.action;
             long id = getPeerId(action.participant.peer);
             TLObject object;
             if (id > 0) {
@@ -3155,8 +3168,8 @@ public class MessageObject {
             }
             messageText = replaceWithLink(getString(R.string.EventLogVoiceChatMuted), "un1", fromUser);
             messageText = replaceWithLink(messageText, "un2", object);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantUnmute) {
-            TLRPC.TL_channelAdminLogEventActionParticipantUnmute action = (TLRPC.TL_channelAdminLogEventActionParticipantUnmute) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantUnmute) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantUnmute action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantUnmute) event.action;
             long id = getPeerId(action.participant.peer);
             TLObject object;
             if (id > 0) {
@@ -3166,15 +3179,15 @@ public class MessageObject {
             }
             messageText = replaceWithLink(getString(R.string.EventLogVoiceChatUnmuted), "un1", fromUser);
             messageText = replaceWithLink(messageText, "un2", object);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleGroupCallSetting) {
-            TLRPC.TL_channelAdminLogEventActionToggleGroupCallSetting action = (TLRPC.TL_channelAdminLogEventActionToggleGroupCallSetting) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleGroupCallSetting) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleGroupCallSetting action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleGroupCallSetting) event.action;
             if (action.join_muted) {
                 messageText = replaceWithLink(getString(R.string.EventLogVoiceChatNotAllowedToSpeak), "un1", fromUser);
             } else {
                 messageText = replaceWithLink(getString(R.string.EventLogVoiceChatAllowedToSpeak), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite) {
-            TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite action = (TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite) event.action;
             if (action.via_chatlist) {
                 messageText = replaceWithLink(getString(ChatObject.isChannelAndNotMegaGroup(chat) ? R.string.ActionInviteChannelUserFolder : R.string.ActionInviteUserFolder), "un1", fromUser);
             } else {
@@ -3183,8 +3196,8 @@ public class MessageObject {
             if (action.invite != null && !TextUtils.isEmpty(action.invite.link)) {
                 messageText = TextUtils.concat(messageText, " ", action.invite.link);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleNoForwards) {
-            TLRPC.TL_channelAdminLogEventActionToggleNoForwards action = (TLRPC.TL_channelAdminLogEventActionToggleNoForwards) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleNoForwards) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleNoForwards action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleNoForwards) event.action;
             boolean isChannel = ChatObject.isChannel(chat) && !chat.megagroup;
             if (action.new_value) {
                 if (isChannel) {
@@ -3199,16 +3212,16 @@ public class MessageObject {
                     messageText = replaceWithLink(getString(R.string.ActionForwardsEnabledGroup), "un1", fromUser);
                 }
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionExportedInviteDelete) {
-            TLRPC.TL_channelAdminLogEventActionExportedInviteDelete action = (TLRPC.TL_channelAdminLogEventActionExportedInviteDelete) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteDelete) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteDelete action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteDelete) event.action;
             messageText = replaceWithLink(formatString(R.string.ActionDeletedInviteLinkClickable), "un1", fromUser);
             messageText = replaceWithLink(messageText, "un2", action.invite);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke) {
-            TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke action = (TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteRevoke) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteRevoke action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteRevoke) event.action;
             messageText = replaceWithLink(formatString(R.string.ActionRevokedInviteLinkClickable, action.invite.link), "un1", fromUser);
             messageText = replaceWithLink(messageText, "un2", action.invite);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionExportedInviteEdit) {
-            TLRPC.TL_channelAdminLogEventActionExportedInviteEdit action = (TLRPC.TL_channelAdminLogEventActionExportedInviteEdit) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteEdit) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteEdit action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteEdit) event.action;
             if (action.prev_invite.link != null && action.prev_invite.link.equals(action.new_invite.link)) {
                 messageText = replaceWithLink(formatString(R.string.ActionEditedInviteLinkToSameClickable), "un1", fromUser);
             } else {
@@ -3216,8 +3229,8 @@ public class MessageObject {
             }
             messageText = replaceWithLink(messageText, "un2", action.prev_invite);
             messageText = replaceWithLink(messageText, "un3", action.new_invite);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantVolume) {
-            TLRPC.TL_channelAdminLogEventActionParticipantVolume action = (TLRPC.TL_channelAdminLogEventActionParticipantVolume) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantVolume) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantVolume action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantVolume) event.action;
             long id = getPeerId(action.participant.peer);
             TLObject object;
             if (id > 0) {
@@ -3228,8 +3241,8 @@ public class MessageObject {
             double vol = ChatObject.getParticipantVolume(action.participant) / 100.0;
             messageText = replaceWithLink(formatString("ActionVolumeChanged", R.string.ActionVolumeChanged, (int) (vol > 0 ? Math.max(vol, 1) : 0)), "un1", fromUser);
             messageText = replaceWithLink(messageText, "un2", object);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeHistoryTTL) {
-            TLRPC.TL_channelAdminLogEventActionChangeHistoryTTL action = (TLRPC.TL_channelAdminLogEventActionChangeHistoryTTL) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeHistoryTTL) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeHistoryTTL action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeHistoryTTL) event.action;
             if (!chat.megagroup) {
                 if (action.new_value != 0) {
                     messageText = formatString("ActionTTLChannelChanged", R.string.ActionTTLChannelChanged, LocaleController.formatTTLString(action.new_value));
@@ -3251,10 +3264,10 @@ public class MessageObject {
                 }
                 messageText = replaceWithLink(formatString(R.string.ActionTTLChanged, time), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoinByRequest) {
-            TLRPC.TL_channelAdminLogEventActionParticipantJoinByRequest action = (TLRPC.TL_channelAdminLogEventActionParticipantJoinByRequest) event.action;
-            if (action.invite instanceof TLRPC.TL_chatInviteExported && "https://t.me/+PublicChat".equals(((TLRPC.TL_chatInviteExported) action.invite).link) ||
-                    action.invite instanceof TLRPC.TL_chatInvitePublicJoinRequests) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByRequest) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByRequest action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByRequest) event.action;
+            if (action.invite != null && "https://t.me/+PublicChat".equals(action.invite.link) ||
+                    action.invite instanceof TLGen_ExportedChatInvite_chatInvitePublicJoinRequests) {
                 messageText = replaceWithLink(getString(R.string.JoinedViaRequestApproved), "un1", fromUser);
                 messageText = replaceWithLink(messageText, "un2", MessagesController.getInstance(currentAccount).getUser(action.approved_by));
             } else {
@@ -3262,11 +3275,11 @@ public class MessageObject {
                 messageText = replaceWithLink(messageText, "un2", action.invite);
                 messageText = replaceWithLink(messageText, "un3", MessagesController.getInstance(currentAccount).getUser(action.approved_by));
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionSendMessage) {
-            message = ((TLRPC.TL_channelAdminLogEventActionSendMessage) event.action).message;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionSendMessage) {
+            message = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionSendMessage) event.action).message;
             messageText = replaceWithLink(getString(R.string.EventLogSendMessages), "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantEditRank) {
-            final TLRPC.TL_channelAdminLogEventActionParticipantEditRank action = (TLRPC.TL_channelAdminLogEventActionParticipantEditRank) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantEditRank) {
+            final TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantEditRank action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantEditRank) event.action;
             if (action.user_id == event.user_id) {
                 if (!TextUtils.isEmpty(action.prev_rank) && !TextUtils.isEmpty(action.new_rank)) {
                     messageText = formatString(R.string.EventLogRankSelfEdit, action.prev_rank, action.new_rank);
@@ -3279,7 +3292,7 @@ public class MessageObject {
                     messageText = replaceWithLink(messageText, "un1", fromUser);
                 }
             } else {
-                final TLRPC.User ofUser = MessagesController.getInstance(currentAccount).getUser(action.user_id);
+                final TLGen_User ofUser = MessagesController.getInstance(currentAccount).getUser(action.user_id);
                 if (!TextUtils.isEmpty(action.prev_rank) && !TextUtils.isEmpty(action.new_rank)) {
                     messageText = formatString(R.string.EventLogRankEdit, action.prev_rank, action.new_rank);
                     messageText = replaceWithLink(messageText, "un1", fromUser);
@@ -3294,10 +3307,10 @@ public class MessageObject {
                     messageText = replaceWithLink(messageText, "un2", ofUser);
                 }
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeAvailableReactions) {
-            TLRPC.TL_channelAdminLogEventActionChangeAvailableReactions eventActionChangeAvailableReactions = (TLRPC.TL_channelAdminLogEventActionChangeAvailableReactions) event.action;
-            boolean customReactionsChanged = eventActionChangeAvailableReactions.prev_value instanceof TLRPC.TL_chatReactionsSome
-                    && eventActionChangeAvailableReactions.new_value instanceof TLRPC.TL_chatReactionsSome;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAvailableReactions) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAvailableReactions eventActionChangeAvailableReactions = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeAvailableReactions) event.action;
+            boolean customReactionsChanged = eventActionChangeAvailableReactions.prev_value instanceof TLGen_ChatReactions_chatReactionsSome
+                    && eventActionChangeAvailableReactions.new_value instanceof TLGen_ChatReactions_chatReactionsSome;
             CharSequence newReactions = getStringFrom(eventActionChangeAvailableReactions.new_value);
             String newStr = "**new**";
             String oldStr = "**old**";
@@ -3321,8 +3334,8 @@ public class MessageObject {
                 }
                 messageText = spannableStringBuilder;
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeUsernames) {
-            TLRPC.TL_channelAdminLogEventActionChangeUsernames log = (TLRPC.TL_channelAdminLogEventActionChangeUsernames) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsernames) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsernames log = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeUsernames) event.action;
 
             ArrayList<String> oldUsernames = log.prev_value;
             ArrayList<String> newUsernames = log.new_value;
@@ -3377,8 +3390,8 @@ public class MessageObject {
                     "un1", fromUser
                 );
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleForum) {
-            TLRPC.TL_channelAdminLogEventActionToggleForum toggleForum = (TLRPC.TL_channelAdminLogEventActionToggleForum) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleForum) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleForum toggleForum = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleForum) event.action;
             if (toggleForum.new_value) {
                 messageText = replaceWithLink(
                         formatString("EventLogSwitchToForum", R.string.EventLogSwitchToForum),
@@ -3390,15 +3403,15 @@ public class MessageObject {
                         "un1", fromUser
                 );
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionCreateTopic) {
-            TLRPC.TL_channelAdminLogEventActionCreateTopic createTopic = (TLRPC.TL_channelAdminLogEventActionCreateTopic) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionCreateTopic) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionCreateTopic createTopic = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionCreateTopic) event.action;
             messageText = replaceWithLink(
                     formatString("EventLogCreateTopic", R.string.EventLogCreateTopic),
                     "un1", fromUser
             );
             messageText = replaceWithLink(messageText, "un2", createTopic.topic);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionEditTopic) {
-            TLRPC.TL_channelAdminLogEventActionEditTopic editTopic = (TLRPC.TL_channelAdminLogEventActionEditTopic) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditTopic) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditTopic editTopic = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditTopic) event.action;
             if (
                 editTopic.prev_topic instanceof TLRPC.TL_forumTopic && editTopic.new_topic instanceof TLRPC.TL_forumTopic &&
                 ((TLRPC.TL_forumTopic) editTopic.prev_topic).hidden != ((TLRPC.TL_forumTopic) editTopic.new_topic).hidden
@@ -3423,15 +3436,15 @@ public class MessageObject {
                 messageText = replaceWithLink(messageText, "un2", editTopic.prev_topic);
                 messageText = replaceWithLink(messageText, "un3", editTopic.new_topic);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteTopic) {
-            TLRPC.TL_channelAdminLogEventActionDeleteTopic deleteTopic = (TLRPC.TL_channelAdminLogEventActionDeleteTopic) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteTopic) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteTopic deleteTopic = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteTopic) event.action;
             messageText = replaceWithLink(
                     getString(R.string.EventLogDeleteTopic),
                     "un1", fromUser
             );
             messageText = replaceWithLink(messageText, "un2", deleteTopic.topic);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionPinTopic) {
-            TLRPC.TL_channelAdminLogEventActionPinTopic pinTopic = (TLRPC.TL_channelAdminLogEventActionPinTopic) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionPinTopic) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionPinTopic pinTopic = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionPinTopic) event.action;
             if (pinTopic.new_topic instanceof TLRPC.TL_forumTopic && ((TLRPC.TL_forumTopic)pinTopic.new_topic).pinned) {
                 messageText = replaceWithLink(
                         formatString("EventLogPinTopic", R.string.EventLogPinTopic),
@@ -3445,8 +3458,8 @@ public class MessageObject {
                 );
                 messageText = replaceWithLink(messageText, "un2", pinTopic.new_topic);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionToggleAntiSpam) {
-            TLRPC.TL_channelAdminLogEventActionToggleAntiSpam action = (TLRPC.TL_channelAdminLogEventActionToggleAntiSpam) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAntiSpam) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAntiSpam action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAntiSpam) event.action;
             messageText = replaceWithLink(
                 action.new_value ?
                     getString(R.string.EventLogEnabledAntiSpam) :
@@ -3454,13 +3467,13 @@ public class MessageObject {
                 "un1",
                 fromUser
             );
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeColor) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor_layer167) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLRPC.TL_channelAdminLogEventActionChangeColor action = (TLRPC.TL_channelAdminLogEventActionChangeColor) event.action;
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor_layer167 action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor_layer167) event.action;
             messageText = replaceWithLink(formatString(isChannel ? R.string.EventLogChangedColor : R.string.EventLogChangedColorGroup, AvatarDrawable.colorName(action.prev_value).toLowerCase(), AvatarDrawable.colorName(action.new_value).toLowerCase()), "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangePeerColor) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLRPC.TL_channelAdminLogEventActionChangePeerColor action = (TLRPC.TL_channelAdminLogEventActionChangePeerColor) event.action;
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor) event.action;
             SpannableStringBuilder ssb = new SpannableStringBuilder(getString(isChannel ? R.string.EventLogChangedPeerColorIcon : R.string.EventLogChangedPeerColorIconGroup));
 
             SpannableStringBuilder prev = new SpannableStringBuilder();
@@ -3497,9 +3510,9 @@ public class MessageObject {
             ssb = AndroidUtilities.replaceCharSequence("%2$s", ssb, next);
 
             messageText = replaceWithLink(ssb, "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeProfilePeerColor) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeProfilePeerColor) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLRPC.TL_channelAdminLogEventActionChangeProfilePeerColor action = (TLRPC.TL_channelAdminLogEventActionChangeProfilePeerColor) event.action;
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeProfilePeerColor action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeProfilePeerColor) event.action;
             SpannableStringBuilder ssb = new SpannableStringBuilder(getString(isChannel ? R.string.EventLogChangedProfileColorIcon : R.string.EventLogChangedProfileColorIconGroup));
 
             SpannableStringBuilder prev = new SpannableStringBuilder();
@@ -3536,9 +3549,9 @@ public class MessageObject {
             ssb = AndroidUtilities.replaceCharSequence("%2$s", ssb, next);
 
             messageText = replaceWithLink(ssb, "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeEmojiStatus) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStatus) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLRPC.TL_channelAdminLogEventActionChangeEmojiStatus action = (TLRPC.TL_channelAdminLogEventActionChangeEmojiStatus) event.action;
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStatus action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStatus) event.action;
 
             boolean prevNone = false;
             SpannableString prev;
@@ -3576,10 +3589,10 @@ public class MessageObject {
             }
 
             messageText = replaceWithLink(ssb, "un1", fromUser);
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeWallpaper) {
-            TLRPC.TL_channelAdminLogEventActionChangeWallpaper action = (TLRPC.TL_channelAdminLogEventActionChangeWallpaper) event.action;
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) event.action;
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            if (action.new_value instanceof TLRPC.TL_wallPaperNoFile && action.new_value.id == 0 && action.new_value.settings == null) {
+            if (action.new_value instanceof TLGen_WallPaper_wallPaperNoFile && action.new_value.id == 0 && action.new_value.settings == null) {
                 messageText = replaceWithLink(getString(isChannel ? R.string.EventLogRemovedWallpaper : R.string.EventLogRemovedWallpaperGroup), "un1", fromUser);
             } else {
                 photoThumbs = new ArrayList<>();
@@ -3589,9 +3602,9 @@ public class MessageObject {
                 }
                 messageText = replaceWithLink(getString(isChannel ? R.string.EventLogChangedWallpaper : R.string.EventLogChangedWallpaperGroup), "un1", fromUser);
             }
-        } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeBackgroundEmoji) {
+        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji_layer167) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLRPC.TL_channelAdminLogEventActionChangeBackgroundEmoji action = (TLRPC.TL_channelAdminLogEventActionChangeBackgroundEmoji) event.action;
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji_layer167 action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji_layer167) event.action;
             messageText = replaceWithLink(getString(isChannel ? R.string.EventLogChangedEmoji : R.string.EventLogChangedEmojiGroup), "un1", fromUser);
 
             SpannableString emoji1;
@@ -3619,13 +3632,13 @@ public class MessageObject {
             messageOwner = new TLRPC.TL_messageService();
         }
         messageOwner.message = messageText.toString();
-        messageOwner.from_id = new TLRPC.TL_peerUser();
+        messageOwner.from_id = new TLGen_Peer_peerUser();
         messageOwner.from_id.user_id = event.user_id;
         messageOwner.date = event.date;
         messageOwner.id = mid[0]++;
         eventId = event.id;
         messageOwner.out = false;
-        messageOwner.peer_id = new TLRPC.TL_peerChannel();
+        messageOwner.peer_id = new TLGen_Peer_peerChannel();
         messageOwner.peer_id.channel_id = chat.id;
         messageOwner.unread = false;
         MediaController mediaController = MediaController.getInstance();
@@ -3642,14 +3655,14 @@ public class MessageObject {
             message.flags = message.flags & ~TLRPC.MESSAGE_FLAG_EDITED;
             message.dialog_id = -chat.id;
             int realDate = 0;
-            if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
+            if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
                 realDate = message.date;
                 message.date = event.date;
             }
             MessageObject messageObject = new MessageObject(currentAccount, message, null, null, true, true, eventId);
             messageObject.realDate = realDate;
             messageObject.currentEvent = event;
-            if (messageObject.contentType >= 0) {
+            if (messageObject.contentType != ChatItemType.HIDDEN) {
                 if (mediaController.isPlayingMessage(messageObject)) {
                     MessageObject player = mediaController.getPlayingMessageObject();
                     messageObject.audioProgress = player.audioProgress;
@@ -3662,7 +3675,7 @@ public class MessageObject {
                     messageObjects.add(messageObjects.size() - 1, messageObject);
                 }
             } else {
-                contentType = -1;
+                contentType = ChatItemType.HIDDEN;
             }
             if (webPageDescriptionEntities != null) {
                 messageObject.webPageDescriptionEntities = webPageDescriptionEntities;
@@ -3670,10 +3683,10 @@ public class MessageObject {
                 messageObject.generateLinkDescription();
             }
         }
-        if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
+        if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
             return;
         }
-        if (contentType >= 0) {
+        if (contentType != ChatItemType.HIDDEN) {
             createDateArray(currentAccount, event, messageObjects, messagesByDays, addToEnd);
             if (addToEnd) {
                 messageObjects.add(0, this);
@@ -3721,7 +3734,7 @@ public class MessageObject {
     private boolean spoiledLoginCode = false;
     private static Pattern loginCodePattern;
     public void spoilLoginCode() { // spoil login code from +42777
-        if (!spoiledLoginCode && messageText != null && messageOwner != null && messageOwner.entities != null && messageOwner.from_id instanceof TLRPC.TL_peerUser && (messageOwner.from_id.user_id == 777000 || messageOwner.from_id.user_id == UserObject.VERIFY)) {
+        if (!spoiledLoginCode && messageText != null && messageOwner != null && messageOwner.entities != null && messageOwner.from_id instanceof TLGen_Peer_peerUser && (messageOwner.from_id.user_id == 777000 || messageOwner.from_id.user_id == UserObject.VERIFY)) {
             if (loginCodePattern == null) {
                 loginCodePattern = Pattern.compile("[\\d\\-]{5,8}");
             }
@@ -3744,12 +3757,12 @@ public class MessageObject {
         return spoiledLoginCode;
     }
 
-    private CharSequence getStringFrom(TLRPC.ChatReactions reactions) {
-        if (reactions instanceof TLRPC.TL_chatReactionsAll) {
+    private CharSequence getStringFrom(TLGen_ChatReactions reactions) {
+        if (reactions instanceof TLGen_ChatReactions_chatReactionsAll) {
             return getString(R.string.AllReactions);
         }
-        if (reactions instanceof TLRPC.TL_chatReactionsSome) {
-            TLRPC.TL_chatReactionsSome reactionsSome = (TLRPC.TL_chatReactionsSome) reactions;
+        if (reactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+            TLGen_ChatReactions_chatReactionsSome reactionsSome = (TLGen_ChatReactions_chatReactionsSome) reactions;
             SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
             for (int i = 0; i < reactionsSome.reactions.size(); i++) {
                 if (i != 0) {
@@ -3786,8 +3799,8 @@ public class MessageObject {
             name = "";
             username = null;
             id = 0;
-        } else if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        } else if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             if (user.deleted) {
                 name = getString(R.string.HiddenName);
             } else {
@@ -3796,7 +3809,7 @@ public class MessageObject {
             username = UserObject.getPublicUsername(user);
             id = user.id;
         } else {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+            TLGen_Chat chat = (TLGen_Chat) object;
             name = chat.title;
             username = ChatObject.getPublicUsername(chat);
             id = -chat.id;
@@ -3958,7 +3971,7 @@ public class MessageObject {
         if (TextUtils.isEmpty(text)) {
             return;
         }
-        TLRPC.User fromUser = null;
+        TLGen_User fromUser = null;
         if (isFromUser()) {
             fromUser = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
         }
@@ -3988,15 +4001,15 @@ public class MessageObject {
         if (messageOwner == null || messageOwner.peer_id == null || messageOwner.peer_id.channel_id == 0 && messageOwner.peer_id.chat_id == 0) {
             return true;
         }
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id != 0 ? messageOwner.peer_id.channel_id : messageOwner.peer_id.chat_id);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id != 0 ? messageOwner.peer_id.channel_id : messageOwner.peer_id.chat_id);
         return chat != null && chat.gigagroup || (!ChatObject.isActionBanned(chat, ChatObject.ACTION_SEND_STICKERS) || ChatObject.hasAdminRights(chat));
     }
 
-    public void generateGameMessageText(TLRPC.User fromUser) {
+    public void generateGameMessageText(TLGen_User fromUser) {
         if (fromUser == null && isFromUser()) {
             fromUser = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
         }
-        TLRPC.TL_game game = null;
+        TLGen_Game game = null;
         if (replyMessageObject != null && getMedia(replyMessageObject) != null && getMedia(replyMessageObject).game != null) {
             game = getMedia(replyMessageObject).game;
         }
@@ -4020,7 +4033,7 @@ public class MessageObject {
         if (messageOwner != null && messageOwner.reply_to != null && messageOwner.reply_to.forum_topic && messageOwner.reply_to.reply_to_msg_id == messageOwner.reply_to.reply_to_top_id) {
             return false;
         }
-        return !(replyMessageObject == null || replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty || replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear || replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate);
+        return !(replyMessageObject == null || replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty || replyMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear || replyMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionTopicCreate);
     }
 
     @Deprecated
@@ -4033,7 +4046,7 @@ public class MessageObject {
         */
     }
 
-    public void generatePaymentSentMessageText(TLRPC.User fromUser, boolean me) {
+    public void generatePaymentSentMessageText(TLGen_User fromUser, boolean me) {
         if (fromUser == null) {
             fromUser = MessagesController.getInstance(currentAccount).getUser(getDialogId());
         }
@@ -4077,20 +4090,20 @@ public class MessageObject {
         messageText = StarsIntroActivity.replaceStars(messageText);
     }
 
-    public void generatePinMessageText(TLRPC.User fromUser, TLRPC.Chat chat) {
+    public void generatePinMessageText(TLGen_User fromUser, TLGen_Chat chat) {
         if (fromUser == null && chat == null) {
             if (isFromUser()) {
                 fromUser = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
             }
             if (fromUser == null) {
-                if (messageOwner.peer_id instanceof TLRPC.TL_peerChannel) {
+                if (messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
                     chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id);
-                } else if (messageOwner.peer_id instanceof TLRPC.TL_peerChat) {
+                } else if (messageOwner.peer_id instanceof TLGen_Peer_peerChat) {
                     chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.chat_id);
                 }
             }
         }
-        if (replyMessageObject == null || replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty || replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear) {
+        if (replyMessageObject == null || replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty || replyMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
             messageText = replaceWithLink(getString(R.string.ActionPinnedNoText), "un1", fromUser != null ? fromUser : chat);
         } else {
             if (replyMessageObject.isMusic()) {
@@ -4154,7 +4167,7 @@ public class MessageObject {
         }
     }
 
-    public static void updateReactions(TLRPC.Message message, TLRPC.TL_messageReactions reactions) {
+    public static void updateReactions(TLRPC.Message message, TLGen_MessageReactions reactions) {
         if (message == null || reactions == null) {
             return;
         }
@@ -4208,7 +4221,7 @@ public class MessageObject {
     }
 
 
-    public static void updatePollResults(TLRPC.TL_messageMediaPoll media, TLRPC.PollResults results) {
+    public static void updatePollResults(TLRPC.TL_messageMediaPoll media, TLGen_PollResults results) {
         if (media == null || results == null) {
             return;
         }
@@ -4217,7 +4230,7 @@ public class MessageObject {
             byte[] correct = null;
             if (results.min && media.results.results != null) {
                 for (int b = 0, N2 = media.results.results.size(); b < N2; b++) {
-                    TLRPC.PollAnswerVoters answerVoters = media.results.results.get(b);
+                    TLGen_PollAnswerVoters answerVoters = media.results.results.get(b);
                     if (answerVoters.chosen) {
                         if (chosen == null) {
                             chosen = new ArrayList<>();
@@ -4232,7 +4245,7 @@ public class MessageObject {
             media.results.results = results.results;
             if (chosen != null || correct != null) {
                 for (int b = 0, N2 = media.results.results.size(); b < N2; b++) {
-                    TLRPC.PollAnswerVoters answerVoters = media.results.results.get(b);
+                    TLGen_PollAnswerVoters answerVoters = media.results.results.get(b);
                     if (chosen != null) {
                         for (int a = 0, N = chosen.size(); a < N; a++) {
                             if (Arrays.equals(answerVoters.option, chosen.get(a))) {
@@ -4375,7 +4388,7 @@ public class MessageObject {
             return false;
         }
         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-            TLRPC.PollAnswerVoters answer = mediaPoll.results.results.get(a);
+            TLGen_PollAnswerVoters answer = mediaPoll.results.results.get(a);
             if (answer.chosen) {
                 return true;
             }
@@ -4383,12 +4396,12 @@ public class MessageObject {
         return false;
     }
 
-    public static TLRPC.PollAnswerVoters getPollResult(TLRPC.TL_messageMediaPoll mediaPoll, byte[] option) {
+    public static TLGen_PollAnswerVoters getPollResult(TLRPC.TL_messageMediaPoll mediaPoll, byte[] option) {
         if (mediaPoll == null || mediaPoll.results == null || mediaPoll.results.results.isEmpty()) {
             return null;
         }
         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-            TLRPC.PollAnswerVoters answer = mediaPoll.results.results.get(a);
+            TLGen_PollAnswerVoters answer = mediaPoll.results.results.get(a);
             if (Arrays.equals(answer.option, option)) {
                 return answer;
             }
@@ -4411,7 +4424,7 @@ public class MessageObject {
             return false;
         }
         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-            TLRPC.PollAnswerVoters answer = mediaPoll.results.results.get(a);
+            TLGen_PollAnswerVoters answer = mediaPoll.results.results.get(a);
             if (answer.chosen) {
                 return true;
             }
@@ -4440,7 +4453,7 @@ public class MessageObject {
             return false;
         }
         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-            TLRPC.PollAnswerVoters answer = mediaPoll.results.results.get(a);
+            TLGen_PollAnswerVoters answer = mediaPoll.results.results.get(a);
             if (answer.voters > 0) {
                 return true;
             }
@@ -4487,7 +4500,7 @@ public class MessageObject {
         return 0;
     }
 
-    private TLRPC.Photo getPhotoWithId(TLRPC.WebPage webPage, long id) {
+    private TLRPC.Photo getPhotoWithId(TLGen_WebPage webPage, long id) {
         if (webPage == null || webPage.cached_page == null) {
             return null;
         }
@@ -4503,7 +4516,7 @@ public class MessageObject {
         return null;
     }
 
-    private TLRPC.Document getDocumentWithId(TLRPC.WebPage webPage, long id) {
+    private TLRPC.Document getDocumentWithId(TLGen_WebPage webPage, long id) {
         if (webPage == null || webPage.cached_page == null) {
             return null;
         }
@@ -4527,7 +4540,7 @@ public class MessageObject {
             return cachedIsSupergroup;
         }
         if (messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0) {
-            TLRPC.Chat chat = getChat(null, null, messageOwner.peer_id.channel_id);
+            TLGen_Chat chat = getChat(null, null, messageOwner.peer_id.channel_id);
             if (chat != null) {
                 return (cachedIsSupergroup = chat.megagroup);
             } else {
@@ -4539,7 +4552,7 @@ public class MessageObject {
         return false;
     }
 
-    private MessageObject getMessageObjectForBlock(TLRPC.WebPage webPage, TL_iv.PageBlock pageBlock) {
+    private MessageObject getMessageObjectForBlock(TLGen_WebPage webPage, TL_iv.PageBlock pageBlock) {
         TLRPC.TL_message message = null;
         if (pageBlock instanceof TL_iv.pageBlockPhoto) {
             TL_iv.pageBlockPhoto pageBlockPhoto = (TL_iv.pageBlockPhoto) pageBlock;
@@ -4575,7 +4588,7 @@ public class MessageObject {
         if (getMedia(messageOwner) == null || getMedia(messageOwner).webpage == null) {
             return messageObjects;
         }
-        TLRPC.WebPage webPage = getMedia(messageOwner).webpage;
+        TLGen_WebPage webPage = getMedia(messageOwner).webpage;
         if (webPage.cached_page == null) {
             return messageObjects;
         }
@@ -4653,12 +4666,12 @@ public class MessageObject {
         return m instanceof TLRPC.TL_messageMediaPaidMedia && m.extended_media.size() == 1 && isExtendedVideo(m.extended_media.get(0));
     }
 
-    public static boolean isExtendedVideo(TLRPC.MessageExtendedMedia em) {
-        if (em instanceof TLRPC.TL_messageExtendedMedia) {
-            TLRPC.TL_messageExtendedMedia eem = (TLRPC.TL_messageExtendedMedia) em;
+    public static boolean isExtendedVideo(TLGen_MessageExtendedMedia em) {
+        if (em instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+            TLGen_MessageExtendedMedia_messageExtendedMedia eem = (TLGen_MessageExtendedMedia_messageExtendedMedia) em;
             return eem.media instanceof TLRPC.TL_messageMediaDocument && isVideoDocument(eem.media.document);
-        } else if (em instanceof TLRPC.TL_messageExtendedMediaPreview) {
-            TLRPC.TL_messageExtendedMediaPreview eem = (TLRPC.TL_messageExtendedMediaPreview) em;
+        } else if (em instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+            TLGen_MessageExtendedMedia_messageExtendedMediaPreview eem = (TLGen_MessageExtendedMedia_messageExtendedMediaPreview) em;
             return (eem.flags & 4) != 0;
         }
         return false;
@@ -4779,8 +4792,8 @@ public class MessageObject {
         return localType != 0;
     }
 
-    private TLRPC.User getUser(AbstractMap<Long, TLRPC.User> users, LongSparseArray<TLRPC.User> sUsers, long userId) {
-        TLRPC.User user = null;
+    private TLGen_User getUser(AbstractMap<Long, TLGen_User> users, LongSparseArray<TLGen_User> sUsers, long userId) {
+        TLGen_User user = null;
         if (users != null) {
             user = users.get(userId);
         } else if (sUsers != null) {
@@ -4792,8 +4805,8 @@ public class MessageObject {
         return user;
     }
 
-    private TLRPC.Chat getChat(AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.Chat> sChats, long chatId) {
-        TLRPC.Chat chat = null;
+    private TLGen_Chat getChat(AbstractMap<Long, TLGen_Chat> chats, LongSparseArray<TLGen_Chat> sChats, long chatId) {
+        TLGen_Chat chat = null;
         if (chats != null) {
             chat = chats.get(chatId);
         } else if (sChats != null) {
@@ -4809,12 +4822,12 @@ public class MessageObject {
         updateMessageText(MessagesController.getInstance(currentAccount).getUsers(), MessagesController.getInstance(currentAccount).getChats(), null, null);
     }
 
-    private void updateMessageText(AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats) {
-        TLRPC.User fromUser = null;
-        TLRPC.Chat fromChat = null;
-        if (messageOwner.from_id instanceof TLRPC.TL_peerUser) {
+    private void updateMessageText(AbstractMap<Long, TLGen_User> users, AbstractMap<Long, TLGen_Chat> chats, LongSparseArray<TLGen_User> sUsers, LongSparseArray<TLGen_Chat> sChats) {
+        TLGen_User fromUser = null;
+        TLGen_Chat fromChat = null;
+        if (messageOwner.from_id instanceof TLGen_Peer_peerUser) {
             fromUser = getUser(users, sUsers, messageOwner.from_id.user_id);
-        } else if (messageOwner.from_id instanceof TLRPC.TL_peerChannel) {
+        } else if (messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
             fromChat = getChat(chats, sChats, messageOwner.from_id.channel_id);
         }
         TLObject fromObject = fromUser != null ? fromUser : fromChat;
@@ -4823,38 +4836,38 @@ public class MessageObject {
         channelJoined = false;
         if (messageOwner instanceof TLRPC.TL_messageService) {
             if (messageOwner.action != null) {
-                if (messageOwner.action instanceof TLRPC.TL_messageActionNewCreatorPending) {
-                    final TLRPC.TL_messageActionNewCreatorPending action = (TLRPC.TL_messageActionNewCreatorPending) messageOwner.action;
-                    final TLRPC.User new_creator = getUser(users, sUsers, action.new_creator_id);
+                if (messageOwner.action instanceof TLGen_MessageAction_messageActionNewCreatorPending) {
+                    final TLGen_MessageAction_messageActionNewCreatorPending action = (TLGen_MessageAction_messageActionNewCreatorPending) messageOwner.action;
+                    final TLGen_User new_creator = getUser(users, sUsers, action.new_creator_id);
                     messageText = getString(R.string.ActionNewCreatorPending);
                     messageText = replaceWithLink(messageText, "un1", new_creator);
                     messageText = replaceWithLink(messageText, "un2", fromObject);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChangeCreator) {
-                    final TLRPC.TL_messageActionChangeCreator action = (TLRPC.TL_messageActionChangeCreator) messageOwner.action;
-                    final TLRPC.User new_creator = getUser(users, sUsers, action.new_creator_id);
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChangeCreator) {
+                    final TLGen_MessageAction_messageActionChangeCreator action = (TLGen_MessageAction_messageActionChangeCreator) messageOwner.action;
+                    final TLGen_User new_creator = getUser(users, sUsers, action.new_creator_id);
                     messageText = getString(R.string.ActionChangeCreator);
                     messageText = replaceWithLink(messageText, "un1", fromObject);
                     messageText = replaceWithLink(messageText, "un2", new_creator);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionManagedBotCreated) {
-                    final TLRPC.TL_messageActionManagedBotCreated action = (TLRPC.TL_messageActionManagedBotCreated) messageOwner.action;
-                    final TLRPC.User bot = getUser(users, sUsers, action.bot_id);
-                    final TLRPC.User toBot = getUser(users, sUsers, messageOwner.peer_id.user_id);
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionManagedBotCreated) {
+                    final TLGen_MessageAction_messageActionManagedBotCreated action = (TLGen_MessageAction_messageActionManagedBotCreated) messageOwner.action;
+                    final TLGen_User bot = getUser(users, sUsers, action.bot_id);
+                    final TLGen_User toBot = getUser(users, sUsers, messageOwner.peer_id.user_id);
                     messageText = getString(R.string.ActionManagedBotCreated);
                     messageText = replaceWithLink(messageText, "un1", bot);
                     messageText = replaceWithLink(messageText, "un2", toBot);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionBotInvite) {
-                    final TLRPC.TL_messageActionBotInvite action = (TLRPC.TL_messageActionBotInvite) messageOwner.action;
-                    final TLRPC.User inviter = action.inviter_id != 0 ? getUser(users, sUsers, action.inviter_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionBotInvite) {
+                    final TLGen_MessageAction_messageActionBotInvite action = (TLGen_MessageAction_messageActionBotInvite) messageOwner.action;
+                    final TLGen_User inviter = action.inviter_id != 0 ? getUser(users, sUsers, action.inviter_id) : null;
                     if (inviter != null && !UserObject.isUserSelf(inviter)) {
                         messageText = replaceWithLink(getString(R.string.ActionBotInvite), "un1", inviter);
                     } else {
                         messageText = getString(R.string.ActionBotInviteUnknown);
                     }
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetSameChatWallPaper) {
-                    contentType = 1;
+                    contentType = ChatItemType.ACTION;
                     type = TYPE_DATE;
                     TLRPC.TL_messageActionSetSameChatWallPaper action = (TLRPC.TL_messageActionSetSameChatWallPaper) messageOwner.action;
-                    TLRPC.User user = getUser(users, sUsers, isOutOwner() ? 0 : getDialogId());
+                    TLGen_User user = getUser(users, sUsers, isOutOwner() ? 0 : getDialogId());
                     photoThumbs = new ArrayList<>();
                     if (action.wallpaper.document != null) {
                         photoThumbs.addAll(action.wallpaper.document.thumbs);
@@ -4871,17 +4884,17 @@ public class MessageObject {
                     } else if (fromUser != null) {
                         messageText = formatString(R.string.ActionSetWallpaperForThisGroupByUser, UserObject.getFirstName(fromUser));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatWallPaper) {
-                    contentType = 1;
-                    TLRPC.TL_messageActionSetChatWallPaper wallPaper = (TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatWallPaper) {
+                    contentType = ChatItemType.ACTION;
+                    TLGen_MessageAction_messageActionSetChatWallPaper wallPaper = (TLGen_MessageAction_messageActionSetChatWallPaper) messageOwner.action;
                     type = TYPE_ACTION_WALLPAPER;
                     photoThumbs = new ArrayList<>();
                     if (wallPaper.wallpaper.document != null) {
                         photoThumbs.addAll(wallPaper.wallpaper.document.thumbs);
                         photoThumbsObject = wallPaper.wallpaper.document;
                     }
-                    TLRPC.User user = getUser(users, sUsers, isOutOwner() ? 0 : getDialogId());
-                    TLRPC.User partner = getUser(users, sUsers, getDialogId());
+                    TLGen_User user = getUser(users, sUsers, isOutOwner() ? 0 : getDialogId());
+                    TLGen_User partner = getUser(users, sUsers, getDialogId());
                     if (user != null) {
                         if (user.id == UserConfig.getInstance(currentAccount).clientUserId) {
                             if (wallPaper.same) {
@@ -4913,14 +4926,14 @@ public class MessageObject {
                     } else if (fromUser != null) {
                         messageText = formatString(R.string.ActionSetWallpaperForThisGroupByUser, UserObject.getFirstName(fromUser));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGroupCallScheduled) {
-                    TLRPC.TL_messageActionGroupCallScheduled action = (TLRPC.TL_messageActionGroupCallScheduled) messageOwner.action;
-                    if (messageOwner.peer_id instanceof TLRPC.TL_peerChat || isSupergroup()) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGroupCallScheduled) {
+                    TLGen_MessageAction_messageActionGroupCallScheduled action = (TLGen_MessageAction_messageActionGroupCallScheduled) messageOwner.action;
+                    if (messageOwner.peer_id instanceof TLGen_Peer_peerChat || isSupergroup()) {
                         messageText = formatString(R.string.ActionGroupCallScheduled, LocaleController.formatStartsTime(action.schedule_date, 3, false));
                     } else {
                         messageText = formatString(R.string.ActionChannelCallScheduled, LocaleController.formatStartsTime(action.schedule_date, 3, false));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGroupCall) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGroupCall) {
                     if (messageOwner.action.duration != 0) {
                         String time;
                         int days = messageOwner.action.duration / (3600 * 24);
@@ -4940,7 +4953,7 @@ public class MessageObject {
                             }
                         }
 
-                        if (messageOwner.peer_id instanceof TLRPC.TL_peerChat || isSupergroup()) {
+                        if (messageOwner.peer_id instanceof TLGen_Peer_peerChat || isSupergroup()) {
                             if (isOut()) {
                                 messageText = formatString(R.string.ActionGroupCallEndedByYou, time);
                             } else {
@@ -4950,7 +4963,7 @@ public class MessageObject {
                             messageText = formatString(R.string.ActionChannelCallEnded, time);
                         }
                     } else {
-                        if (messageOwner.peer_id instanceof TLRPC.TL_peerChat || isSupergroup()) {
+                        if (messageOwner.peer_id instanceof TLGen_Peer_peerChat || isSupergroup()) {
                             if (isOut()) {
                                 messageText = getString(R.string.ActionGroupCallStartedByYou);
                             } else {
@@ -4960,13 +4973,13 @@ public class MessageObject {
                             messageText = getString(R.string.ActionChannelCallJustStarted);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionInviteToGroupCall) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionInviteToGroupCall) {
                     long singleUserId = messageOwner.action.user_id;
                     if (singleUserId == 0 && messageOwner.action.users.size() == 1) {
                         singleUserId = messageOwner.action.users.get(0);
                     }
                     if (singleUserId != 0) {
-                        TLRPC.User whoUser = getUser(users, sUsers, singleUserId);
+                        TLGen_User whoUser = getUser(users, sUsers, singleUserId);
 
                         if (isOut()) {
                             messageText = replaceWithLink(getString(R.string.ActionGroupCallYouInvited), "un2", whoUser);
@@ -4984,8 +4997,8 @@ public class MessageObject {
                             messageText = replaceWithLink(messageText, "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGeoProximityReached) {
-                    TLRPC.TL_messageActionGeoProximityReached action = (TLRPC.TL_messageActionGeoProximityReached) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGeoProximityReached) {
+                    TLGen_MessageAction_messageActionGeoProximityReached action = (TLGen_MessageAction_messageActionGeoProximityReached) messageOwner.action;
                     long fromId = getPeerId(action.from_id);
                     TLObject from;
                     if (fromId > 0) {
@@ -5011,15 +5024,15 @@ public class MessageObject {
                             messageText = replaceWithLink(messageText, "un1", from);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionCustomAction) {
-                    messageText = messageOwner.action.message;
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatCreate) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionCustomAction) {
+                    messageText = ((TLGen_MessageAction_messageActionCustomAction) messageOwner.action).message;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatCreate) {
                     if (isOut()) {
                         messageText = getString(R.string.ActionYouCreateGroup);
                     } else {
                         messageText = replaceWithLink(getString(R.string.ActionCreateGroup), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatDeleteUser) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatDeleteUser) {
                     if (isFromUser() && messageOwner.action.user_id == messageOwner.from_id.user_id) {
                         if (isOut()) {
                             messageText = getString(R.string.ActionYouLeftUser);
@@ -5027,7 +5040,7 @@ public class MessageObject {
                             messageText = replaceWithLink(getString(R.string.ActionLeftUser), "un1", fromObject);
                         }
                     } else {
-                        TLRPC.User whoUser = getUser(users, sUsers, messageOwner.action.user_id);
+                        TLGen_User whoUser = getUser(users, sUsers, messageOwner.action.user_id);
                         if (isOut()) {
                             messageText = replaceWithLink(getString(R.string.ActionYouKickUser), "un2", whoUser);
                         } else if (messageOwner.action.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) {
@@ -5037,8 +5050,8 @@ public class MessageObject {
                             messageText = replaceWithLink(messageText, "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPaymentRefunded) {
-                    TLRPC.TL_messageActionPaymentRefunded action = (TLRPC.TL_messageActionPaymentRefunded) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentRefunded) {
+                    TLGen_MessageAction_messageActionPaymentRefunded action = (TLGen_MessageAction_messageActionPaymentRefunded) messageOwner.action;
                     long did = DialogObject.getPeerDialogId(action.peer);
                     TLObject who;
                     if (did >= 0) {
@@ -5047,12 +5060,12 @@ public class MessageObject {
                         who = getChat(chats, sChats, -did);
                     }
                     messageText = StarsIntroActivity.replaceStars(replaceWithLink(formatString(R.string.ActionRefunded, action.currency + " " + LocaleController.formatNumber(action.total_amount, ',')), "un1", who));
-                } else if (TlUtils.isInstance(messageOwner.action, TLRPC.TL_messageActionSuggestedPostRefund.class, TLRPC.TL_messageActionSuggestedPostSuccess.class)) {
+                } else if (TlUtils.isInstance(messageOwner.action, TLGen_MessageAction_messageActionSuggestedPostRefund.class, TLGen_MessageAction_messageActionSuggestedPostSuccess.class)) {
                     String channelName = ForumUtilities.getMonoForumTitle(currentAccount, DialogObject.getPeerDialogId(messageOwner.peer_id), true);
                     if (channelName == null) {
-                        TLRPC.Chat chat = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
+                        TLGen_Chat chat = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
                         if (chat != null && chat.linked_monoforum_id != 0) {
-                            TLRPC.Chat chat2 = getChat(chats, sChats, chat.linked_monoforum_id);
+                            TLGen_Chat chat2 = getChat(chats, sChats, chat.linked_monoforum_id);
                             if (chat2 != null) {
                                 chat = chat2;
                             }
@@ -5063,8 +5076,8 @@ public class MessageObject {
                     final String userName = DialogObject.getName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.saved_peer_id)));
                     final MessageSuggestionParams sp = obtainSuggestionOfferFromReply();
 
-                    if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostRefund) {
-                        final boolean refundByUser = ((TLRPC.TL_messageActionSuggestedPostRefund) messageOwner.action).payer_initiated;
+                    if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostRefund) {
+                        final boolean refundByUser = ((TLGen_MessageAction_messageActionSuggestedPostRefund) messageOwner.action).payer_initiated;
                         if (sp != null && sp.amount != null) {
                             final int key = refundByUser ? R.string.SuggestedOfferRefundByUserAmountF : R.string.SuggestedOfferRefundByAdminAmountF;
                             messageText = StarsIntroActivity.replaceStars(sp.amount.currency == AmountUtils.Currency.TON,
@@ -5076,7 +5089,7 @@ public class MessageObject {
 
                             messageText = LocaleController.formatString(key, userName, channelName);
                         }
-                    } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostSuccess) {
+                    } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostSuccess) {
                         if (sp != null && sp.amount != null) {
                             messageText = StarsIntroActivity.replaceStars(sp.amount.currency == AmountUtils.Currency.TON,
                                 LocaleController.formatString(R.string.SuggestedOfferCompleteAmountF, channelName, sp.amount.asDecimalString()));
@@ -5085,14 +5098,14 @@ public class MessageObject {
                         }
                     }
 
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatAddUser) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatAddUser) {
                     long singleUserId = messageOwner.action.user_id;
                     if (singleUserId == 0 && messageOwner.action.users.size() == 1) {
                         singleUserId = messageOwner.action.users.get(0);
                     }
                     if (singleUserId != 0) {
-                        TLRPC.User whoUser = getUser(users, sUsers, singleUserId);
-                        TLRPC.Chat chat = null;
+                        TLGen_User whoUser = getUser(users, sUsers, singleUserId);
+                        TLGen_Chat chat = null;
                         if (messageOwner.peer_id.channel_id != 0) {
                             chat = getChat(chats, sChats, messageOwner.peer_id.channel_id);
                         }
@@ -5139,9 +5152,9 @@ public class MessageObject {
                             messageText = replaceWithLink(messageText, "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedViaCommunity) {
-                    final TLRPC.Chat communityChat = getChat(chats, sChats, ((TLRPC.TL_messageActionChatJoinedViaCommunity) messageOwner.action).community_id);
-                    final TLRPC.Chat peer = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatJoinedViaCommunity) {
+                    final TLGen_Chat communityChat = getChat(chats, sChats, ((TLGen_MessageAction_messageActionChatJoinedViaCommunity) messageOwner.action).community_id);
+                    final TLGen_Chat peer = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
                     final boolean isChannel = ChatObject.isChannelAndNotMegaGroup(peer);
                     if (isOut()) {
                         messageText = replaceWithLink(getString(isChannel ?
@@ -5152,15 +5165,15 @@ public class MessageObject {
                         messageText = replaceWithLink(getString(R.string.ActionJoinedFromCommunityUser), "un1", communityChat);
                         messageText = replaceWithLink(messageText, "un2", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByLink) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatJoinedByLink) {
                     if (isOut()) {
                         messageText = getString(R.string.ActionInviteYou);
                     } else {
                         messageText = replaceWithLink(getString(R.string.ActionInviteUser), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiveawayLaunch) {
-                    TLRPC.TL_messageActionGiveawayLaunch giveawayLaunch = (TLRPC.TL_messageActionGiveawayLaunch) messageOwner.action;
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiveawayLaunch) {
+                    TLGen_MessageAction_messageActionGiveawayLaunch giveawayLaunch = (TLGen_MessageAction_messageActionGiveawayLaunch) messageOwner.action;
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
                     boolean isStars = (giveawayLaunch.flags & 1) != 0;
                     if (isStars) {
@@ -5168,8 +5181,8 @@ public class MessageObject {
                     } else {
                         messageText = formatString(isChannel ? R.string.BoostingGiveawayJustStarted : R.string.BoostingGiveawayJustStartedGroup, chat != null ? chat.title : "");
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionWalletTonConnectRequest) {
-                    final TLRPC.TL_messageActionWalletTonConnectRequest request = (TLRPC.TL_messageActionWalletTonConnectRequest) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionWalletTonConnectRequest) {
+                    final TLGen_MessageAction_messageActionWalletTonConnectRequest request = (TLGen_MessageAction_messageActionWalletTonConnectRequest) messageOwner.action;
                     if (!TextUtils.isEmpty(request.dapp_name)) {
                         messageText = formatString(
                               request.declined ? R.string.WalletTonConnectRequestAppDeclined
@@ -5186,18 +5199,18 @@ public class MessageObject {
                             ? R.string.WalletTonConnectRequestExpired : R.string.WalletTonConnectRequestPending
                         );
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionBoostApply) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionBoostApply) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-                    TLRPC.TL_messageActionBoostApply messageActionBoostApply = (TLRPC.TL_messageActionBoostApply) messageOwner.action;
+                    TLGen_MessageAction_messageActionBoostApply messageActionBoostApply = (TLGen_MessageAction_messageActionBoostApply) messageOwner.action;
                     String name = "";
                     boolean self = false;
-                    if (fromObject instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) fromObject;
+                    if (fromObject instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) fromObject;
                         self = UserObject.isUserSelf(user);
                         name = UserObject.getFirstName(user);
-                    } else if (fromObject instanceof TLRPC.Chat) {
-                        name = ((TLRPC.Chat) fromObject).title;
+                    } else if (fromObject instanceof TLGen_Chat) {
+                        name = ((TLGen_Chat) fromObject).title;
                     }
                     if (self) {
                         if (messageActionBoostApply.boosts <= 1) {
@@ -5212,10 +5225,10 @@ public class MessageObject {
                             messageText = LocaleController.formatPluralString(isChannel ? "BoostingBoostsChannelByUserServiceMsgCount" : "BoostingBoostsGroupByUserServiceMsgCount", messageActionBoostApply.boosts, name);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiveawayResults) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiveawayResults) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-                    TLRPC.TL_messageActionGiveawayResults giveawayResults = (TLRPC.TL_messageActionGiveawayResults) messageOwner.action;
+                    TLGen_MessageAction_messageActionGiveawayResults giveawayResults = (TLGen_MessageAction_messageActionGiveawayResults) messageOwner.action;
                     SpannableStringBuilder stringBuilder = new SpannableStringBuilder();
                     if (giveawayResults.stars) {
                         stringBuilder.append(formatPluralStringComma("BoostingStarsGiveawayServiceWinnersSelected", giveawayResults.winners_count));
@@ -5231,13 +5244,13 @@ public class MessageObject {
                         }
                     }
                     messageText = stringBuilder;
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPrizeStars) {
-                    final TLRPC.TL_messageActionPrizeStars action = (TLRPC.TL_messageActionPrizeStars) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPrizeStars) {
+                    final TLGen_MessageAction_messageActionPrizeStars action = (TLGen_MessageAction_messageActionPrizeStars) messageOwner.action;
                     final long chatId = -DialogObject.getPeerDialogId(action.boost_peer);
-                    final TLRPC.Chat chat = getChat(chats, sChats, chatId);
+                    final TLGen_Chat chat = getChat(chats, sChats, chatId);
                     messageText = replaceWithLink(AndroidUtilities.replaceTags(formatPluralStringComma("ActionStarGiveawayPrize", (int) action.stars)), "un1", chat);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
-                    final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
+                    final TLGen_MessageAction_messageActionStarGift action = (TLGen_MessageAction_messageActionStarGift) messageOwner.action;
                     int stars = 0;
                     if (action.prepaid_upgrade) {
                         stars += (int) action.upgrade_stars;
@@ -5252,7 +5265,7 @@ public class MessageObject {
 //                    if (action.can_upgrade && action.upgrade_stars == 0) {
 //                    }
                     final boolean isForChannel = action.peer != null && DialogObject.getPeerDialogId(action.peer) < 0;
-                    TLRPC.User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
+                    TLGen_User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
                     TLObject obj = fromObject;
                     if (!action.prepaid_upgrade && action.from_id != null) {
                         final long fromId = DialogObject.getPeerDialogId(action.from_id);
@@ -5272,7 +5285,7 @@ public class MessageObject {
                         }
                     }
                     if (action.prepaid_upgrade) {
-                        if (obj instanceof TLRPC.User && ((TLRPC.User) obj).self && !action.forceIn) {
+                        if (obj instanceof TLGen_User && ((TLGen_User) obj).self && !action.forceIn) {
                             messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionPrepaidGiftOutbound)), "un1", user);
                         } else {
                             messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionPrepaidGiftInbound)), "un1", obj);
@@ -5288,7 +5301,7 @@ public class MessageObject {
                     } else if (UserObject.isUserSelf(user)) {
                         messageText = AndroidUtilities.replaceTags(getString(action.auction_acquired ? R.string.ActionGiftAuctionSelf : R.string.ActionGiftSelf));
                         messageTextShort = getString(R.string.ActionStarGift);
-                    } else if (obj instanceof TLRPC.User && ((TLRPC.User) obj).self && !action.forceIn) {
+                    } else if (obj instanceof TLGen_User && ((TLGen_User) obj).self && !action.forceIn) {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftOutbound)), "un1", user);
                         if (action.message != null && !TextUtils.isEmpty(action.message.text)) {
                             SpannableStringBuilder stringBuilder = new SpannableStringBuilder(action.message.text);
@@ -5297,7 +5310,7 @@ public class MessageObject {
                         } else {
                             messageTextShort = getString(R.string.ActionStarGift);
                         }
-                    } else if (obj instanceof TLRPC.User && UserObject.isService(((TLRPC.User) obj).id)) {
+                    } else if (obj instanceof TLGen_User && UserObject.isService(((TLGen_User) obj).id)) {
                         messageText = TextUtils.replace(AndroidUtilities.replaceTags(getString(R.string.ActionGiftInbound)), new String[] {"un1"}, new CharSequence[]{ getString(R.string.StarsTransactionUnknown) });
                     } else {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftInbound)), "un1", obj);
@@ -5314,9 +5327,9 @@ public class MessageObject {
                         SpannableStringBuilder sb = SpannableStringBuilder.valueOf(messageText);
                         messageText = sb.replace(i, i + 3, formatPluralStringComma("Gift2StarsCount", (int) stars));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique) {
-                    TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) messageOwner.action;
-                    TLRPC.User user = getUser(users, sUsers, getDialogId());
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique) {
+                    TLGen_MessageAction_messageActionStarGiftUnique action = (TLGen_MessageAction_messageActionStarGiftUnique) messageOwner.action;
+                    TLGen_User user = getUser(users, sUsers, getDialogId());
                     if (action.resale_amount != null) {
                         final AmountUtils.Amount amount = AmountUtils.Amount.ofSafe(action.resale_amount);
                         long fromId = getDialogId();
@@ -5408,11 +5421,11 @@ public class MessageObject {
                             messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(isOutOwner() ? R.string.ActionUniqueGiftTransferOutbound : R.string.ActionUniqueGiftTransferInbound)), "un1", obj);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftStars) {
-                    if (fromObject instanceof TLRPC.User && ((TLRPC.User) fromObject).self) {
-                        TLRPC.User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars) {
+                    if (fromObject instanceof TLGen_User && ((TLGen_User) fromObject).self) {
+                        TLGen_User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftOutbound)), "un1", user);
-                    } else if (fromObject instanceof TLRPC.User && UserObject.isService(((TLRPC.User) fromObject).id)) {
+                    } else if (fromObject instanceof TLGen_User && UserObject.isService(((TLGen_User) fromObject).id)) {
                         messageText = TextUtils.replace(AndroidUtilities.replaceTags(getString(R.string.ActionGiftInbound)), new String[] {"un1"}, new CharSequence[]{ getString(R.string.StarsTransactionUnknown) });
                     } else {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftInbound)), "un1", fromObject);
@@ -5426,13 +5439,13 @@ public class MessageObject {
                         }
                         messageText = sb.replace(i, i + 3, price);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftCode && ((TLRPC.TL_messageActionGiftCode) messageOwner.action).boost_peer != null) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode && ((TLGen_MessageAction_messageActionGiftCode) messageOwner.action).boost_peer != null) {
                     messageText = getString(R.string.BoostingReceivedGiftNoName);
-                } else if (TlUtils.isInstance(messageOwner.action, TLRPC.TL_messageActionGiftPremium.class, TLRPC.TL_messageActionGiftCode.class, TLRPC.TL_messageActionGiftTon.class)) {
-                    if (fromObject instanceof TLRPC.User && ((TLRPC.User) fromObject).self) {
-                        TLRPC.User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
+                } else if (TlUtils.isInstance(messageOwner.action, TLGen_MessageAction_messageActionGiftPremium.class, TLGen_MessageAction_messageActionGiftCode.class, TLGen_MessageAction_messageActionGiftTon.class)) {
+                    if (fromObject instanceof TLGen_User && ((TLGen_User) fromObject).self) {
+                        TLGen_User user = getUser(users, sUsers, messageOwner.peer_id.user_id);
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftOutbound)), "un1", user);
-                    } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
+                    } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
                         messageText = AndroidUtilities.replaceTags(getString(R.string.ActionGiftTonInbound));
                     } else {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionGiftInbound)), "un1", fromObject);
@@ -5447,20 +5460,20 @@ public class MessageObject {
                         messageText = sb.replace(i, i + 3, price);
                     }
                     messageText = StarsIntroActivity.replaceStars(messageText);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestBirthday) {
                     if (isOutOwner()) {
                         messageText = getString(R.string.ActionYouSuggestBirthday);
                     } else {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(getString(R.string.ActionSuggestBirthday)), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestProfilePhoto) {
                     if (messageOwner.action.photo != null && messageOwner.action.photo.video_sizes != null && !messageOwner.action.photo.video_sizes.isEmpty()) {
                         messageText = getString(R.string.ActionSuggestVideoShort);
                     } else {
                         messageText = getString(R.string.ActionSuggestPhotoShort);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatEditPhoto) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatEditPhoto) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     if (ChatObject.isChannel(chat) && !chat.megagroup) {
                         if (isVideoAvatar()) {
                             messageText = getString(R.string.ActionChannelChangedVideo);
@@ -5482,8 +5495,8 @@ public class MessageObject {
                             }
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatEditTitle) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatEditTitle) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     if (ChatObject.isChannel(chat) && !chat.megagroup) {
                         messageText = getString(R.string.ActionChannelChangedTitle).replace("un2", messageOwner.action.title);
                     } else {
@@ -5493,8 +5506,8 @@ public class MessageObject {
                             messageText = replaceWithLink(getString(R.string.ActionChangedTitle).replace("un2", messageOwner.action.title), "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatDeletePhoto) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatDeletePhoto) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     if (ChatObject.isChannel(chat) && !chat.megagroup) {
                         messageText = getString(R.string.ActionChannelRemovedPhoto);
                     } else {
@@ -5518,33 +5531,33 @@ public class MessageObject {
                             messageText = formatString(R.string.MessageLifetimeRemoved, UserObject.getFirstName(fromUser));
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionRequestedPeer) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionRequestedPeer) {
                     List<TLObject> peerObjects = new ArrayList<>();
                     int sharedUsers = 0;
                     int sharedChannels = 0;
                     int sharedChats = 0;
-                    List<TLRPC.Peer> peers = ((TLRPC.TL_messageActionRequestedPeer) messageOwner.action).peers;
-                    for (TLRPC.Peer peer : peers) {
+                    List<TLGen_Peer> peers = ((TLGen_MessageAction_messageActionRequestedPeer) messageOwner.action).peers;
+                    for (TLGen_Peer peer : peers) {
                         TLObject peerObject = null;
-                        if (peer instanceof TLRPC.TL_peerUser) {
+                        if (peer instanceof TLGen_Peer_peerUser) {
                             peerObject = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
                             if (peerObject == null) {
                                 peerObject = getUser(users, sUsers, peer.user_id);
                             }
-                        } else if (peer instanceof TLRPC.TL_peerChat) {
+                        } else if (peer instanceof TLGen_Peer_peerChat) {
                             peerObject = MessagesController.getInstance(currentAccount).getChat(peer.chat_id);
                             if (peerObject == null) {
                                 peerObject = getChat(chats, sChats, peer.chat_id);
                             }
-                        } else if (peer instanceof TLRPC.TL_peerChannel) {
+                        } else if (peer instanceof TLGen_Peer_peerChannel) {
                             peerObject = MessagesController.getInstance(currentAccount).getChat(peer.channel_id);
                             if (peerObject == null) {
                                 peerObject = getChat(chats, sChats, peer.channel_id);
                             }
                         }
-                        if (peer instanceof TLRPC.TL_peerUser) {
+                        if (peer instanceof TLGen_Peer_peerUser) {
                             sharedUsers++;
-                        } else if (peer instanceof TLRPC.TL_peerChat) {
+                        } else if (peer instanceof TLGen_Peer_peerChat) {
                             sharedChats++;
                         } else {
                             sharedChannels++;
@@ -5570,14 +5583,14 @@ public class MessageObject {
                         }
                         messageText = AndroidUtilities.replaceCharSequence("un1", getString(R.string.ActionRequestedPeer), names);
                     }
-                    TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(getDialogId());
+                    TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(getDialogId());
                     if (bot == null) {
                         bot = getUser(users, sUsers, getDialogId());
                     }
                     messageText = replaceWithLink(messageText, "un2", bot);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetMessagesTTL) {
-                    TLRPC.TL_messageActionSetMessagesTTL action = (TLRPC.TL_messageActionSetMessagesTTL) messageOwner.action;
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSetMessagesTTL) {
+                    TLGen_MessageAction_messageActionSetMessagesTTL action = (TLGen_MessageAction_messageActionSetMessagesTTL) messageOwner.action;
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     if (chat != null && !chat.megagroup) {
                         if (action.period != 0) {
                             messageText = formatString(R.string.ActionTTLChannelChanged, LocaleController.formatTTLString(action.period));
@@ -5632,13 +5645,13 @@ public class MessageObject {
                     } else {
                         date = "" + messageOwner.date;
                     }
-                    TLRPC.User to_user = UserConfig.getInstance(currentAccount).getCurrentUser();
+                    TLGen_User to_user = UserConfig.getInstance(currentAccount).getCurrentUser();
                     if (to_user == null) {
                         to_user = getUser(users, sUsers, messageOwner.peer_id.user_id);
                     }
                     String name = to_user != null ? UserObject.getFirstName(to_user) : "";
                     messageText = formatString(R.string.NotificationUnrecognizedDevice, name, date, messageOwner.action.title, messageOwner.action.address);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionUserJoined || messageOwner.action instanceof TLRPC.TL_messageActionContactSignUp) {
+                } else if (messageOwner.action instanceof TLRPC.TL_messageActionUserJoined || messageOwner.action instanceof TLGen_MessageAction_messageActionContactSignUp) {
                     messageText = formatString(R.string.NotificationContactJoined, UserObject.getUserName(fromUser));
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionUserUpdatedPhoto) {
                     messageText = formatString(R.string.NotificationContactNewPhoto, UserObject.getUserName(fromUser));
@@ -5665,7 +5678,7 @@ public class MessageObject {
                             }
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionScreenshotTaken) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionScreenshotTaken) {
                     if (isOut()) {
                         messageText = getString(R.string.ActionTakeScreenshootYou);
                     } else {
@@ -5673,39 +5686,39 @@ public class MessageObject {
                     }
                 } else if (messageOwner.action instanceof TLRPC.TL_messageActionCreatedBroadcastList) {
                     messageText = getString(R.string.YouCreatedBroadcastList);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChannelCreate) {
-                    TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChannelCreate) {
+                    TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(chats, sChats, messageOwner.peer_id.channel_id) : null;
                     if (ChatObject.isChannel(chat) && chat.megagroup) {
                         messageText = getString(R.string.ActionCreateMega);
                     } else {
                         messageText = getString(R.string.ActionCreateChannel);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatMigrateTo) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatMigrateTo) {
                     messageText = getString(R.string.ActionMigrateFromGroup);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChannelMigrateFrom) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChannelMigrateFrom) {
                     messageText = getString(R.string.ActionMigrateFromGroup);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
-                    TLRPC.Chat chat;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPinMessage) {
+                    TLGen_Chat chat;
                     if (fromUser == null) {
                         chat = getChat(chats, sChats, messageOwner.peer_id.channel_id);
                     } else {
                         chat = null;
                     }
                     generatePinMessageText(fromUser, chat);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
                     messageText = getString(R.string.HistoryCleared);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionTopicCreate) {
                     messageText = getString(R.string.TopicCreated);
 
-                    TLRPC.TL_messageActionTopicCreate createAction = (TLRPC.TL_messageActionTopicCreate) messageOwner.action;
+                    TLGen_MessageAction_messageActionTopicCreate createAction = (TLGen_MessageAction_messageActionTopicCreate) messageOwner.action;
                     TLRPC.TL_forumTopic forumTopic = new TLRPC.TL_forumTopic();
                     forumTopic.icon_emoji_id = createAction.icon_emoji_id;
                     forumTopic.title = createAction.title;
                     forumTopic.icon_color = createAction.icon_color;
 
                     messageTextShort = AndroidUtilities.replaceCharSequence("%s", getString(R.string.TopicWasCreatedAction), ForumUtilities.getTopicSpannedName(forumTopic, null, false));
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionTopicEdit) {
-                    TLRPC.TL_messageActionTopicEdit editAction = (TLRPC.TL_messageActionTopicEdit) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionTopicEdit) {
+                    TLGen_MessageAction_messageActionTopicEdit editAction = (TLGen_MessageAction_messageActionTopicEdit) messageOwner.action;
 
                     String name = null;
                     TLObject object = null;
@@ -5723,7 +5736,7 @@ public class MessageObject {
                     }
 
                     if ((messageOwner.action.flags & 8) > 0) {
-                        if (((TLRPC.TL_messageActionTopicEdit) messageOwner.action).hidden) {
+                        if (((TLGen_MessageAction_messageActionTopicEdit) messageOwner.action).hidden) {
                             messageText = replaceWithLink(getString(R.string.TopicHidden2), "%s", object);
                             messageTextShort = getString(R.string.TopicHidden);
                         } else {
@@ -5731,7 +5744,7 @@ public class MessageObject {
                             messageTextShort = getString(R.string.TopicShown);
                         }
                     } else if ((messageOwner.action.flags & 4) > 0) {
-                        if (((TLRPC.TL_messageActionTopicEdit) messageOwner.action).closed) {
+                        if (((TLGen_MessageAction_messageActionTopicEdit) messageOwner.action).closed) {
                             messageText = replaceWithLink(getString(R.string.TopicClosed2), "%s", object);
                             messageTextShort = getString(R.string.TopicClosed);
                         } else {
@@ -5767,10 +5780,10 @@ public class MessageObject {
                             messageTextForReply = AndroidUtilities.replaceCharSequence("%s", getString(R.string.TopicRenamedToInReply), editAction.title);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGameScore) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGameScore) {
                     generateGameMessageText(fromUser);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
-                    final TLRPC.TL_messageActionConferenceCall call = (TLRPC.TL_messageActionConferenceCall) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
+                    final TLGen_MessageAction_messageActionConferenceCall call = (TLGen_MessageAction_messageActionConferenceCall) messageOwner.action;
                     if (isOutOwner()) {
                         messageText = getString(R.string.ConferenceCallOutgoing);
                     } else if (call.missed) {
@@ -5796,9 +5809,9 @@ public class MessageObject {
                             messageText = sp;
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
-                    final TLRPC.TL_messageActionPhoneCall call = (TLRPC.TL_messageActionPhoneCall) messageOwner.action;
-                    boolean isMissed = call.reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
+                    final TLGen_MessageAction_messageActionPhoneCall call = (TLGen_MessageAction_messageActionPhoneCall) messageOwner.action;
+                    boolean isMissed = call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed;
                     if (isFromUser() && messageOwner.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) {
                         if (isMissed) {
                             if (call.video) {
@@ -5820,7 +5833,7 @@ public class MessageObject {
                             } else {
                                 messageText = getString(R.string.CallMessageIncomingMissed);
                             }
-                        } else if (call.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) {
+                        } else if (call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy) {
                             if (call.video) {
                                 messageText = getString(R.string.CallMessageVideoIncomingDeclined);
                             } else {
@@ -5852,16 +5865,16 @@ public class MessageObject {
                             messageText = sp;
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPaymentSent) {
-                    final TLRPC.User user = getUser(users, sUsers, getDialogId());
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSent) {
+                    final TLGen_User user = getUser(users, sUsers, getDialogId());
                     generatePaymentSentMessageText(user, false);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPaymentSentMe) {
-                    final TLRPC.User user = getUser(users, sUsers, getDialogId());
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPaymentSentMe) {
+                    final TLGen_User user = getUser(users, sUsers, getDialogId());
                     generatePaymentSentMessageText(user, true);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionBotAllowed) {
-                    String domain = ((TLRPC.TL_messageActionBotAllowed) messageOwner.action).domain;
-                    TLRPC.BotApp botApp = ((TLRPC.TL_messageActionBotAllowed) messageOwner.action).app;
-                    if (((TLRPC.TL_messageActionBotAllowed) messageOwner.action).from_request) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionBotAllowed) {
+                    String domain = ((TLGen_MessageAction_messageActionBotAllowed) messageOwner.action).domain;
+                    TLGen_BotApp botApp = ((TLGen_MessageAction_messageActionBotAllowed) messageOwner.action).app;
+                    if (((TLGen_MessageAction_messageActionBotAllowed) messageOwner.action).from_request) {
                         messageText = getString(R.string.ActionBotAllowedWebapp);
                     } else if (botApp != null) {
                         String botAppTitle = botApp.title;
@@ -5871,7 +5884,7 @@ public class MessageObject {
                         String text = getString(R.string.ActionBotAllowedApp);
                         int start = text.indexOf("%1$s");
                         SpannableString str = new SpannableString(String.format(text, botAppTitle));
-                        TLRPC.User bot = getUser(users, sUsers, getDialogId());
+                        TLGen_User bot = getUser(users, sUsers, getDialogId());
                         if (start >= 0 && bot != null) {
                             final String username = UserObject.getPublicUsername(bot);
                             if (username != null) {
@@ -5892,59 +5905,59 @@ public class MessageObject {
                         }
                         messageText = str;
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionAttachMenuBotAllowed || messageOwner.action instanceof TLRPC.TL_messageActionBotAllowed && ((TLRPC.TL_messageActionBotAllowed) messageOwner.action).attach_menu) {
+                } else if (messageOwner.action instanceof TLRPC.TL_messageActionAttachMenuBotAllowed || messageOwner.action instanceof TLGen_MessageAction_messageActionBotAllowed && ((TLGen_MessageAction_messageActionBotAllowed) messageOwner.action).attach_menu) {
                     messageText = getString(R.string.ActionAttachMenuBotAllowed);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSecureValuesSent) {
-                    TLRPC.TL_messageActionSecureValuesSent valuesSent = (TLRPC.TL_messageActionSecureValuesSent) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSecureValuesSent) {
+                    TLGen_MessageAction_messageActionSecureValuesSent valuesSent = (TLGen_MessageAction_messageActionSecureValuesSent) messageOwner.action;
                     StringBuilder str = new StringBuilder();
                     for (int a = 0, size = valuesSent.types.size(); a < size; a++) {
-                        TLRPC.SecureValueType type = valuesSent.types.get(a);
+                        TLGen_SecureValueType type = valuesSent.types.get(a);
                         if (str.length() > 0) {
                             str.append(", ");
                         }
-                        if (type instanceof TLRPC.TL_secureValueTypePhone) {
+                        if (type == TLGen_SecureValueType.secureValueTypePhone) {
                             str.append(getString(R.string.ActionBotDocumentPhone));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeEmail) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeEmail) {
                             str.append(getString(R.string.ActionBotDocumentEmail));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeAddress) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeAddress) {
                             str.append(getString(R.string.ActionBotDocumentAddress));
-                        } else if (type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                             str.append(getString(R.string.ActionBotDocumentIdentity));
-                        } else if (type instanceof TLRPC.TL_secureValueTypePassport) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypePassport) {
                             str.append(getString(R.string.ActionBotDocumentPassport));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                             str.append(getString(R.string.ActionBotDocumentDriverLicence));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
                             str.append(getString(R.string.ActionBotDocumentIdentityCard));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                             str.append(getString(R.string.ActionBotDocumentUtilityBill));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                             str.append(getString(R.string.ActionBotDocumentBankStatement));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                             str.append(getString(R.string.ActionBotDocumentRentalAgreement));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                             str.append(getString(R.string.ActionBotDocumentInternalPassport));
-                        } else if (type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                             str.append(getString(R.string.ActionBotDocumentPassportRegistration));
-                        } else if (type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                        } else if (type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                             str.append(getString(R.string.ActionBotDocumentTemporaryRegistration));
                         }
                     }
-                    TLRPC.User user = null;
+                    TLGen_User user = null;
                     if (messageOwner.peer_id != null) {
                         user = getUser(users, sUsers, messageOwner.peer_id.user_id);
                     }
                     messageText = formatString(R.string.ActionBotDocuments, UserObject.getFirstName(user), str.toString());
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionWebViewDataSent) {
-                    TLRPC.TL_messageActionWebViewDataSent dataSent = (TLRPC.TL_messageActionWebViewDataSent) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionWebViewDataSent) {
+                    TLGen_MessageAction_messageActionWebViewDataSent dataSent = (TLGen_MessageAction_messageActionWebViewDataSent) messageOwner.action;
                     messageText = formatString(R.string.ActionBotWebViewData, dataSent.text);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {
-                    final TLRPC.ChatTheme actionTheme = ((TLRPC.TL_messageActionSetChatTheme) messageOwner.action).theme;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatTheme) {
+                    final TLGen_ChatTheme actionTheme = ((TLGen_MessageAction_messageActionSetChatTheme) messageOwner.action).theme;
                     final String title = TlUtils.getThemeEmoticonOrGiftTitle(actionTheme);
                     CharSequence emoticon = title;
-                    if (title != null && actionTheme instanceof TLRPC.TL_chatThemeUniqueGift) {
+                    if (title != null && actionTheme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
                         final SpannableStringBuilder ssb = new SpannableStringBuilder(title);
-                        final TLRPC.Document document = TlUtils.getGiftDocument(((TLRPC.TL_chatThemeUniqueGift) actionTheme).gift);
+                        final TLRPC.Document document = TlUtils.getGiftDocument(((TLGen_ChatTheme_chatThemeUniqueGift) actionTheme).gift);
                         if (document != null) {
                             //ssb.setSpan(new AnimatedEmojiSpan(document, /*Theme.chat_actionTextPaint.getFontMetricsInt()*/ null), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         }
@@ -5966,7 +5979,7 @@ public class MessageObject {
                             ? formatSpannable(R.string.ChatThemeChangedYou, emoticon)
                             : formatSpannable(isChannel ? R.string.ChannelThemeChangedTo : R.string.ChatThemeChangedTo, userName, emoticon);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatJoinedByRequest) {
                     if (UserObject.isUserSelf(fromUser)) {
                         boolean isChannel = ChatObject.isChannelAndNotMegaGroup(messageOwner.peer_id.channel_id, currentAccount);
                         messageText = isChannel
@@ -5975,8 +5988,8 @@ public class MessageObject {
                     } else {
                         messageText = replaceWithLink(getString(R.string.UserAcceptedToGroupAction), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPaidMessagesPrice) {
-                    final TLRPC.TL_messageActionPaidMessagesPrice action = (TLRPC.TL_messageActionPaidMessagesPrice) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPaidMessagesPrice) {
+                    final TLGen_MessageAction_messageActionPaidMessagesPrice action = (TLGen_MessageAction_messageActionPaidMessagesPrice) messageOwner.action;
                     if (ChatObject.isChannel(fromChat) && fromChat != null && fromChat.broadcast) {
                         if ((action.flags & 1) != 0) {
                             if (action.stars > 0) {
@@ -5992,10 +6005,10 @@ public class MessageObject {
                     } else {
                         messageText = replaceWithLink(formatPluralStringComma("PaidMessagesPriceUpdated", (int) action.stars), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionNoPaidMessagesTokenUsed) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionNoPaidMessagesTokenUsed) {
                     // sent by the one who used a free messaging link (QR code) of the other
                     if (isOutOwner()) {
-                        final TLRPC.User user;
+                        final TLGen_User user;
                         if (messageOwner.saved_peer_id != null) {
                             user = getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.saved_peer_id));
                         } else {
@@ -6005,10 +6018,10 @@ public class MessageObject {
                     } else {
                         messageText = replaceWithLink(getString(R.string.NoPaidMessagesTokenUsed), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPaidMessagesRefunded) {
-                    final TLRPC.TL_messageActionPaidMessagesRefunded action = (TLRPC.TL_messageActionPaidMessagesRefunded) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPaidMessagesRefunded) {
+                    final TLGen_MessageAction_messageActionPaidMessagesRefunded action = (TLGen_MessageAction_messageActionPaidMessagesRefunded) messageOwner.action;
                     if (isOutOwner()) {
-                        final TLRPC.User user;
+                        final TLGen_User user;
                         if (messageOwner.saved_peer_id != null) {
                             user = getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.saved_peer_id));
                         } else {
@@ -6018,15 +6031,15 @@ public class MessageObject {
                     } else {
                         messageText = replaceWithLink(formatPluralStringComma("PaidMessagesRefunded", (int) action.stars), "un1", fromObject);
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionTodoCompletions) {
-                    final TLRPC.TL_messageActionTodoCompletions action = (TLRPC.TL_messageActionTodoCompletions) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionTodoCompletions) {
+                    final TLGen_MessageAction_messageActionTodoCompletions action = (TLGen_MessageAction_messageActionTodoCompletions) messageOwner.action;
                     boolean completed = !action.completed.isEmpty();
                     int id = !action.completed.isEmpty() ? action.completed.get(0) : !action.incompleted.isEmpty() ? action.incompleted.get(0) : 0;
-                    TLRPC.TodoItem task = null;
+                    TLGen_TodoItem task = null;
                     if (replyMessageObject != null && getMedia(replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaToDo) {
                         TLRPC.TL_messageMediaToDo m = (TLRPC.TL_messageMediaToDo) getMedia(replyMessageObject.messageOwner);
                         for (int i = 0; i < m.todo.list.size(); ++i) {
-                            TLRPC.TodoItem item = m.todo.list.get(i);
+                            TLGen_TodoItem item = m.todo.list.get(i);
                             if (item.id == id) {
                                 task = item;
                                 break;
@@ -6048,8 +6061,8 @@ public class MessageObject {
                             messageText = replaceWithLink(formatSpannable(completed ? R.string.TodoTaskCompleted : R.string.TodoTaskNotCompleted, taskText), "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionTodoAppendTasks) {
-                    final TLRPC.TL_messageActionTodoAppendTasks action = (TLRPC.TL_messageActionTodoAppendTasks) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionTodoAppendTasks) {
+                    final TLGen_MessageAction_messageActionTodoAppendTasks action = (TLGen_MessageAction_messageActionTodoAppendTasks) messageOwner.action;
                     if (isOutOwner()) {
                         if (action.list.size() == 1) {
                             messageText = formatSpannable(R.string.TodoAddedOneTaskOut, formatTaskTitle(action.list.get(0)));
@@ -6071,12 +6084,12 @@ public class MessageObject {
                             messageText = replaceWithLink(formatPluralSpannable("TodoAddedMoreTasks", action.list.size() - 3, formatTaskTitle(action.list.get(0)), formatTaskTitle(action.list.get(1)), formatTaskTitle(action.list.get(2))), "un1", fromObject);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval) {
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval) {
                     String channelName = ForumUtilities.getMonoForumTitle(currentAccount, DialogObject.getPeerDialogId(messageOwner.peer_id), true);
                     if (channelName == null) {
-                        TLRPC.Chat chat = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
+                        TLGen_Chat chat = getChat(chats, sChats, -DialogObject.getPeerDialogId(messageOwner.peer_id));
                         if (chat != null && chat.linked_monoforum_id != 0) {
-                            TLRPC.Chat chat2 = getChat(chats, sChats, chat.linked_monoforum_id);
+                            TLGen_Chat chat2 = getChat(chats, sChats, chat.linked_monoforum_id);
                             if (chat2 != null) {
                                 chat = chat2;
                             }
@@ -6086,15 +6099,15 @@ public class MessageObject {
                     }
                     final String userName = DialogObject.getName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.saved_peer_id)));
                     messageText = getActionSuggestionApprovalText(channelName, userName);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
-                    final TLRPC.TL_messageActionStarGiftOnchainOffer action = (TLRPC.TL_messageActionStarGiftOnchainOffer) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer) {
+                    final TLGen_MessageAction_messageActionStarGiftOnchainOffer action = (TLGen_MessageAction_messageActionStarGiftOnchainOffer) messageOwner.action;
                     // the resolution message is its outcome lines (its bubble draws this text); the card's text is the
                     // chat list's line: the offer, or its outcome once the server edited the card (the card draws its own)
                     messageText = org.telegram.ui.Gifts.OnchainGiftOffers.isResolution(messageOwner) ?
                         org.telegram.ui.Gifts.OnchainGiftOffers.resolutionText(action) :
                         org.telegram.ui.Gifts.OnchainGiftOffers.summaryText(action);
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer) {
-                    final TLRPC.TL_messageActionStarGiftPurchaseOffer action = (TLRPC.TL_messageActionStarGiftPurchaseOffer) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer) {
+                    final TLGen_MessageAction_messageActionStarGiftPurchaseOffer action = (TLGen_MessageAction_messageActionStarGiftPurchaseOffer) messageOwner.action;
                     final AmountUtils.Amount amount = AmountUtils.Amount.ofSafe(action.price);
                     final String giftTitle = action.gift.title + " #" + LocaleController.formatNumber(action.gift.num, ',');
                     final String userName = DialogObject.getShortName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.peer_id)));
@@ -6105,8 +6118,8 @@ public class MessageObject {
                                     isOut() ? R.string.GiftOfferOfferedTextTONOut : R.string.GiftOfferOfferedTextTON2,
                             userName, amount.asFormatString(), giftTitle)));
                     messageText = ssb;
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionChangeCommunity) {
-                    final TLRPC.TL_messageActionChangeCommunity action = (TLRPC.TL_messageActionChangeCommunity) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChangeCommunity) {
+                    final TLGen_MessageAction_messageActionChangeCommunity action = (TLGen_MessageAction_messageActionChangeCommunity) messageOwner.action;
                     final long peerId = DialogObject.getPeerDialogId(messageOwner.peer_id);
                     final long fromId = DialogObject.getPeerDialogId(messageOwner.from_id);
                     final boolean isChannel = peerId < 0 && ChatObject.isChannelAndNotMegaGroup(getChat(chats, sChats, -peerId));
@@ -6119,8 +6132,8 @@ public class MessageObject {
                     SpannableStringBuilder ssb = new SpannableStringBuilder();
                     ssb.append(CommunityUtils.buildServiceMessageText(this, communityName, userName, isChannel, isBot));
                     messageText = ssb;
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOfferDeclined) {
-                    final TLRPC.TL_messageActionStarGiftPurchaseOfferDeclined action = (TLRPC.TL_messageActionStarGiftPurchaseOfferDeclined) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOfferDeclined) {
+                    final TLGen_MessageAction_messageActionStarGiftPurchaseOfferDeclined action = (TLGen_MessageAction_messageActionStarGiftPurchaseOfferDeclined) messageOwner.action;
                     final AmountUtils.Amount amount = AmountUtils.Amount.ofSafe(action.price);
                     final String giftName = action.gift.title + " #" + LocaleController.formatNumber(action.gift.num, ',');
                     final String userName = DialogObject.getShortName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.peer_id)));
@@ -6142,24 +6155,24 @@ public class MessageObject {
                     }
 
                     messageText = replaceTags(formatString(key, userName, amountFmt, giftName));
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPollAppendAnswer) {
-                    final TLRPC.TL_messageActionPollAppendAnswer action = (TLRPC.TL_messageActionPollAppendAnswer) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPollAppendAnswer) {
+                    final TLGen_MessageAction_messageActionPollAppendAnswer action = (TLGen_MessageAction_messageActionPollAppendAnswer) messageOwner.action;
                     if (isOut()) {
                         messageText = formatSpannable(R.string.PollAddingActionYou, formatTextWithEntities(action.answer.text, isOutOwner()));
                     } else {
                         final String userName = DialogObject.getShortName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.from_id)));
                         messageText = formatSpannable(R.string.PollAddingActionOther, userName, formatTextWithEntities(action.answer.text, isOutOwner()));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionPollDeleteAnswer) {
-                    final TLRPC.TL_messageActionPollDeleteAnswer action = (TLRPC.TL_messageActionPollDeleteAnswer) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPollDeleteAnswer) {
+                    final TLGen_MessageAction_messageActionPollDeleteAnswer action = (TLGen_MessageAction_messageActionPollDeleteAnswer) messageOwner.action;
                     if (isOut()) {
                         messageText = formatSpannable(R.string.PollRemovedActionYou, formatTextWithEntities(action.answer.text, isOutOwner()));
                     } else {
                         final String userName = DialogObject.getShortName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.from_id)));
                         messageText = formatSpannable(R.string.PollRemovedActionOther, userName, formatTextWithEntities(action.answer.text, isOutOwner()));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsToggle) {
-                    TLRPC.TL_messageActionNoForwardsToggle action = (TLRPC.TL_messageActionNoForwardsToggle) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsToggle) {
+                    TLGen_MessageAction_messageActionNoForwardsToggle action = (TLGen_MessageAction_messageActionNoForwardsToggle) messageOwner.action;
                     if (action.new_value == action.prev_value) {
                         messageText = getString(action.new_value ? R.string.DisableSharingActionStillDisabled : R.string.DisableSharingActionStillEnabled);
                     } else {
@@ -6170,17 +6183,17 @@ public class MessageObject {
                             messageText = formatString(action.new_value ? R.string.DisableSharingActionOther : R.string.EnableSharingActionOther, userName);
                         }
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsRequest) {
-                    final TLRPC.TL_messageActionNoForwardsRequest action = (TLRPC.TL_messageActionNoForwardsRequest) messageOwner.action;
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsRequest) {
+                    final TLGen_MessageAction_messageActionNoForwardsRequest action = (TLGen_MessageAction_messageActionNoForwardsRequest) messageOwner.action;
                     final String userName = DialogObject.getShortName(getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.peer_id)));
                     if (action.new_value) {
                         messageText = isOut() ? getString(R.string.SharingOfferDisableHeaderShortYou) : replaceTags(formatString(R.string.SharingOfferDisableHeaderShortOther, userName));
                     } else {
                         messageText = isOut() ? getString(R.string.SharingOfferEnableHeaderShortYou) : replaceTags(formatString(R.string.SharingOfferEnableHeaderShortOther, userName));
                     }
-                } else if (messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer) {
-                    final TLRPC.TL_messageActionGramTransfer action = (TLRPC.TL_messageActionGramTransfer) messageOwner.action;
-                    final TLRPC.User user = getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.peer_id));
+                } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGramTransfer) {
+                    final TLGen_MessageAction_messageActionGramTransfer action = (TLGen_MessageAction_messageActionGramTransfer) messageOwner.action;
+                    final TLGen_User user = getUser(users, sUsers, DialogObject.getPeerDialogId(messageOwner.peer_id));
                     if (isOut()) {
                         messageText = replaceWithLink(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.WalletActionSentGrams, GramWallet.formatGramsWithUnit(action.amount))), "un1", user);
                     } else if (UserObject.isService(DialogObject.getPeerDialogId(messageOwner.peer_id)) && !TextUtils.isEmpty(action.onramp_provider_name)) {
@@ -6215,8 +6228,8 @@ public class MessageObject {
 //                messageText = getMediaTitle(getMedia(messageOwner)); // I'm afraid doing this
                 if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGiveaway) {
                     boolean isChannel;
-                    if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
-                        TLRPC.Chat chat = getChat(chats, sChats, messageOwner.fwd_from.from_id.channel_id);
+                    if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
+                        TLGen_Chat chat = getChat(chats, sChats, messageOwner.fwd_from.from_id.channel_id);
                         isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
                     } else {
                         isChannel = ChatObject.isChannelAndNotMegaGroup(fromChat);
@@ -6226,7 +6239,7 @@ public class MessageObject {
                     messageText = getString(R.string.BoostingGiveawayResults);
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaStory) {
                     if (getMedia(messageOwner).via_mention) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(getMedia(messageOwner).user_id);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(getMedia(messageOwner).user_id);
                         String link = null, username;
                         if (user != null && (username = UserObject.getPublicUsername(user)) != null) {
                             link = MessagesController.getInstance(currentAccount).linkPrefix + "/" + username + "/s/" + getMedia(messageOwner).id;
@@ -6264,12 +6277,12 @@ public class MessageObject {
                     final int count = paidMedia.extended_media.size();
                     boolean video = false;
                     for (int i = 0; i < count; ++i) {
-                        TLRPC.MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
-                        if (emedia instanceof TLRPC.TL_messageExtendedMedia) {
-                            video = ((TLRPC.TL_messageExtendedMedia) emedia).media instanceof TLRPC.TL_messageMediaDocument &&
-                                isVideoDocument(((TLRPC.TL_messageExtendedMedia) emedia).media.document);
-                        } else if (emedia instanceof TLRPC.TL_messageExtendedMediaPreview) {
-                            video = (((TLRPC.TL_messageExtendedMediaPreview) emedia).flags & 4) != 0;
+                        TLGen_MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
+                        if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                            video = ((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media instanceof TLRPC.TL_messageMediaDocument &&
+                                isVideoDocument(((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media.document);
+                        } else if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+                            video = (((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) emedia).flags & 4) != 0;
                         }
                         if (video) break;
                     }
@@ -6365,7 +6378,7 @@ public class MessageObject {
         cachedSavedTimestamp = null;
     }
 
-    private CharSequence formatTaskTitle(TLRPC.TodoItem task) {
+    private CharSequence formatTaskTitle(TLGen_TodoItem task) {
         CharSequence text = formatTextWithEntities(task.title, isOutOwner());
         if (!(text instanceof Spannable)) {
             text = new SpannableStringBuilder(text);
@@ -6402,10 +6415,10 @@ public class MessageObject {
         return taskText;
     }
 
-    public static CharSequence formatRichMessage(TL_iv.RichMessage richMessage, boolean isOut) {
+    public static CharSequence formatRichMessage(TLGen_RichMessage richMessage, boolean isOut) {
         return formatRichMessage(richMessage, isOut, false, 1024);
     }
-    public static CharSequence formatRichMessage(TL_iv.RichMessage richMessage, boolean isOut, boolean photoViewer, int maxLength) {
+    public static CharSequence formatRichMessage(TLGen_RichMessage richMessage, boolean isOut, boolean photoViewer, int maxLength) {
         final SpannableStringBuilder out = new SpannableStringBuilder();
         if (richMessage != null) {
             final ArrayList<TL_iv.PageBlock> blocks = TL_iv.pageBlockGroup.unwrap(richMessage.blocks);
@@ -6434,7 +6447,7 @@ public class MessageObject {
     public static SpannableStringBuilder checkboxSpan(boolean enabled) {
         return span(enabled ? "✅" : "☑️", enabled ? R.drawable.iv_checkbox_on : R.drawable.iv_checkbox_off);
     }
-    public static CharSequence formatRichBlock(TL_iv.PageBlock block, boolean isOut, boolean photoViewer, int maxLength, SpannableStringBuilder out, TL_iv.RichMessage richMessage) {
+    public static CharSequence formatRichBlock(TL_iv.PageBlock block, boolean isOut, boolean photoViewer, int maxLength, SpannableStringBuilder out, TLGen_RichMessage richMessage) {
         if (
             block instanceof TL_iv.pageBlockTitle ||
             block instanceof TL_iv.pageBlockHeader ||
@@ -6484,17 +6497,17 @@ public class MessageObject {
             final TL_iv.pageBlockList list = (TL_iv.pageBlockList) block;
             for (int j = 0; j < list.items.size(); ++j) {
                 if (j > 0) out.append("  ");
-                final TL_iv.PageListItem item = list.items.get(j);
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    final TL_iv.TL_pageListItemText i = (TL_iv.TL_pageListItemText) item;
+                final TLGen_PageListItem item = list.items.get(j);
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    final TLGen_PageListItem_pageListItemText i = (TLGen_PageListItem_pageListItemText) item;
                     if (i.checkbox) {
                         out.append(checkboxSpan(i.checked)).append(" ");
                     } else {
                         out.append("• ");
                     }
                     formatRichText(i.text, isOut, photoViewer, maxLength, out, 0);
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    final TL_iv.TL_pageListItemBlocks i = (TL_iv.TL_pageListItemBlocks) item;
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    final TLGen_PageListItem_pageListItemBlocks i = (TLGen_PageListItem_pageListItemBlocks) item;
                     if (i.checkbox) {
                         out.append(checkboxSpan(i.checked)).append(" ");
                     } else {
@@ -6521,17 +6534,17 @@ public class MessageObject {
             final TL_iv.pageBlockOrderedList list = (TL_iv.pageBlockOrderedList) block;
             for (int j = 0; j < list.items.size(); ++j) {
                 if (j > 0) out.append("  ");
-                final TL_iv.PageListOrderedItem item = list.items.get(j);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    final TL_iv.TL_pageListOrderedItemText i = (TL_iv.TL_pageListOrderedItemText) item;
+                final TLGen_PageListOrderedItem item = list.items.get(j);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemText i = (TLGen_PageListOrderedItem_pageListOrderedItemText) item;
                     out.append(i.num);
                     out.append(". ");
                     if (i.checkbox) {
                         out.append(checkboxSpan(i.checked)).append(" ");
                     }
                     formatRichText(i.text, isOut, photoViewer, maxLength, out, 0);
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    final TL_iv.TL_pageListOrderedItemBlocks i = (TL_iv.TL_pageListOrderedItemBlocks) item;
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemBlocks i = (TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item;
                     out.append(i.num);
                     out.append(". ");
                     if (i.checkbox) {
@@ -6698,7 +6711,7 @@ public class MessageObject {
             return getString(R.string.BoostingGiveawayResults);
         } else if (media instanceof TLRPC.TL_messageMediaStory) {
             if (media.via_mention) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(media.user_id);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(media.user_id);
                 String link = null, username;
                 if (user != null && (username = UserObject.getPublicUsername(user)) != null) {
                     link = MessagesController.getInstance(currentAccount).linkPrefix + "/" + username + "/s/" + media.id;
@@ -6733,12 +6746,12 @@ public class MessageObject {
             final int count = paidMedia.extended_media.size();
             boolean video = false;
             for (int i = 0; i < count; ++i) {
-                TLRPC.MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
-                if (emedia instanceof TLRPC.TL_messageExtendedMedia) {
-                    video = ((TLRPC.TL_messageExtendedMedia) emedia).media instanceof TLRPC.TL_messageMediaDocument &&
-                            isVideoDocument(((TLRPC.TL_messageExtendedMedia) emedia).media.document);
-                } else if (emedia instanceof TLRPC.TL_messageExtendedMediaPreview) {
-                    video = (((TLRPC.TL_messageExtendedMediaPreview) emedia).flags & 4) != 0;
+                TLGen_MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
+                if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                    video = ((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media instanceof TLRPC.TL_messageMediaDocument &&
+                            isVideoDocument(((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media.document);
+                } else if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+                    video = (((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) emedia).flags & 4) != 0;
                 }
                 if (video) break;
             }
@@ -6826,9 +6839,9 @@ public class MessageObject {
             messageOwner.media != null &&
             !(messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) &&
             !messageOwner.media.extended_media.isEmpty() &&
-            messageOwner.media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMedia
+            messageOwner.media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMedia
         ) {
-            return ((TLRPC.TL_messageExtendedMedia) messageOwner.media.extended_media.get(0)).media;
+            return ((TLGen_MessageExtendedMedia_messageExtendedMedia) messageOwner.media.extended_media.get(0)).media;
         }
         return messageOwner.media;
     }
@@ -6846,7 +6859,7 @@ public class MessageObject {
             messageOwner.media != null &&
             !(messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) &&
             !messageOwner.media.extended_media.isEmpty() &&
-            messageOwner.media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMedia
+            messageOwner.media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMedia
         );
     }
 
@@ -6859,7 +6872,7 @@ public class MessageObject {
             messageOwner.media != null &&
             messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia &&
             !messageOwner.media.extended_media.isEmpty() &&
-            messageOwner.media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMediaPreview
+            messageOwner.media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview
         );
     }
 
@@ -6868,7 +6881,7 @@ public class MessageObject {
             messageOwner.media != null &&
             !(messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) &&
             !messageOwner.media.extended_media.isEmpty() &&
-            messageOwner.media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMediaPreview
+            messageOwner.media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview
         );
     }
 
@@ -6888,12 +6901,12 @@ public class MessageObject {
         if (isSponsored()) {
             type = TYPE_TEXT;
         } else if (channelJoined) {
-            contentType = 0;
+            contentType = ChatItemType.MESSAGE;
             type = TYPE_JOINED_CHANNEL;
             channelJoinedExpanded = MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("c" + getDialogId() + "_rec", true);
         } else if (messageOwner instanceof TLRPC.TL_message || messageOwner instanceof TLRPC.TL_messageForwarded_old2) {
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaUnsupported) {
-                contentType = 10;
+                contentType = ChatItemType.UNSUPPORTED;
                 type = TYPE_UNSUPPORTED;
             } else if (isRestrictedMessage) {
                 type = TYPE_TEXT;
@@ -6918,7 +6931,7 @@ public class MessageObject {
             } else if (hasExtendedMediaPreview()) {
                 type = TYPE_EXTENDED_MEDIA_PREVIEW;
             } else if (getMedia(messageOwner).ttl_seconds != 0 && (getMedia(messageOwner).photo instanceof TLRPC.TL_photoEmpty || getDocumentFast() instanceof TLRPC.TL_documentEmpty || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && getDocumentFast() == null || forceExpired)) {
-                contentType = 1;
+                contentType = ChatItemType.ACTION;
                 type = TYPE_DATE;
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGiveaway) {
                 type = TYPE_GIVEAWAY;
@@ -6978,13 +6991,13 @@ public class MessageObject {
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaStory) {
                 type = getMedia(messageOwner).via_mention ? TYPE_STORY_MENTION : TYPE_STORY;
                 if (type == TYPE_STORY_MENTION) {
-                    contentType = 1;
+                    contentType = ChatItemType.ACTION;
                 }
             }
-        } else if (currentEvent != null && currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeWallpaper) {
-            TLRPC.TL_channelAdminLogEventActionChangeWallpaper wallPaper = (TLRPC.TL_channelAdminLogEventActionChangeWallpaper) currentEvent.action;
-            contentType = 1;
-            if (wallPaper.new_value instanceof TLRPC.TL_wallPaperNoFile && wallPaper.new_value.id == 0 && wallPaper.new_value.settings == null) {
+        } else if (currentEvent != null && currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper wallPaper = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) currentEvent.action;
+            contentType = ChatItemType.ACTION;
+            if (wallPaper.new_value instanceof TLGen_WallPaper_wallPaperNoFile && wallPaper.new_value.id == 0 && wallPaper.new_value.settings == null) {
                 type = TYPE_DATE;
             } else {
                 type = TYPE_ACTION_WALLPAPER;
@@ -6995,78 +7008,78 @@ public class MessageObject {
                 }
             }
         } else if (messageOwner instanceof TLRPC.TL_messageService) {
-            if (messageOwner.action instanceof TLRPC.TL_messageActionChangeCreator || messageOwner.action instanceof TLRPC.TL_messageActionNewCreatorPending || messageOwner.action instanceof TLRPC.TL_messageActionManagedBotCreated) {
-                contentType = 1;
+            if (messageOwner.action instanceof TLGen_MessageAction_messageActionChangeCreator || messageOwner.action instanceof TLGen_MessageAction_messageActionNewCreatorPending || messageOwner.action instanceof TLGen_MessageAction_messageActionManagedBotCreated) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_DATE;
             } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetSameChatWallPaper) {
-                contentType = 1;
+                contentType = ChatItemType.ACTION;
                 type = TYPE_DATE;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatWallPaper) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatWallPaper) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_ACTION_WALLPAPER;
-                TLRPC.TL_messageActionSetChatWallPaper wallPaper = (TLRPC.TL_messageActionSetChatWallPaper) messageOwner.action;
+                TLGen_MessageAction_messageActionSetChatWallPaper wallPaper = (TLGen_MessageAction_messageActionSetChatWallPaper) messageOwner.action;
                 photoThumbs = new ArrayList<>();
                 if (wallPaper.wallpaper.document != null) {
                     photoThumbs.addAll(wallPaper.wallpaper.document.thumbs);
                     photoThumbsObject = wallPaper.wallpaper.document;
                 }
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestProfilePhoto) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_SUGGEST_PHOTO;
                 photoThumbs = new ArrayList<>();
                 photoThumbs.addAll(messageOwner.action.photo.sizes);
                 photoThumbsObject = messageOwner.action.photo;
             } else if (messageOwner.action instanceof TLRPC.TL_messageActionLoginUnknownLocation) {
                 type = TYPE_TEXT;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftCode && ((TLRPC.TL_messageActionGiftCode) messageOwner.action).boost_peer != null) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode && ((TLGen_MessageAction_messageActionGiftCode) messageOwner.action).boost_peer != null) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_GIFT_PREMIUM_CHANNEL;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftPremium || messageOwner.action instanceof TLRPC.TL_messageActionGiftCode) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftPremium || messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_GIFT_PREMIUM;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionGiftStars || messageOwner.action instanceof TLRPC.TL_messageActionStarGift || messageOwner.action instanceof TLRPC.TL_messageActionPrizeStars || messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique && ((TLRPC.TL_messageActionStarGiftUnique) messageOwner.action).refunded || messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars || messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift || messageOwner.action instanceof TLGen_MessageAction_messageActionPrizeStars || messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique && ((TLGen_MessageAction_messageActionStarGiftUnique) messageOwner.action).refunded || messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_GIFT_STARS;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionChatEditPhoto || messageOwner.action instanceof TLRPC.TL_messageActionUserUpdatedPhoto) {
-                contentType = 1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatEditPhoto || messageOwner.action instanceof TLRPC.TL_messageActionUserUpdatedPhoto) {
+                contentType = ChatItemType.ACTION;
                 type = TYPE_ACTION_PHOTO;
             } else if (messageOwner.action instanceof TLRPC.TL_messageEncryptedAction) {
                 if (messageOwner.action.encryptedAction instanceof TLRPC.TL_decryptedMessageActionScreenshotMessages || messageOwner.action.encryptedAction instanceof TLRPC.TL_decryptedMessageActionSetMessageTTL) {
-                    contentType = 1;
+                    contentType = ChatItemType.ACTION;
                     type = TYPE_DATE;
                 } else {
-                    contentType = -1;
+                    contentType = ChatItemType.HIDDEN;
                     type = -1;
                 }
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear) {
-                contentType = -1;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
+                contentType = ChatItemType.HIDDEN;
                 type = -1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall || messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionPhoneCall || messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
                 type = TYPE_PHONE_CALL;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme && ((TLRPC.TL_messageActionSetChatTheme) messageOwner.action).theme instanceof TLRPC.TL_chatThemeUniqueGift) {
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatTheme && ((TLGen_MessageAction_messageActionSetChatTheme) messageOwner.action).theme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
                 type = TYPE_GIFT_THEME_UPDATE;
-                contentType = 1;
+                contentType = ChatItemType.ACTION;
             } else if (org.telegram.ui.Gifts.OnchainGiftOffers.isResolution(messageOwner)) {
                 // an on-chain offer's resolution: an ordinary service message with its outcome lines, as in the designs
                 type = TYPE_DATE;
-                contentType = 1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer || messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
+                contentType = ChatItemType.ACTION;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer || messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer) {
                 type = TYPE_GIFT_OFFER;
-                contentType = 1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionChangeCommunity && ((TLRPC.TL_messageActionChangeCommunity) messageOwner.action).community_id != 0) {
+                contentType = ChatItemType.ACTION;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChangeCommunity && ((TLGen_MessageAction_messageActionChangeCommunity) messageOwner.action).community_id != 0) {
                 type = TYPE_COMMUNITY_CHANGED;
-                contentType = 1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOfferDeclined) {
+                contentType = ChatItemType.ACTION;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOfferDeclined) {
                 type = TYPE_GIFT_OFFER_REJECTED;
-                contentType = 1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday) {
+                contentType = ChatItemType.ACTION;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestBirthday) {
                 type = TYPE_SUGGEST_BIRTHDAY;
-                contentType = 1;
-            } else if (messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsRequest) {
+                contentType = ChatItemType.ACTION;
+            } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsRequest) {
                 type = TYPE_SHARING_OFFER;
-                contentType = 1;
+                contentType = ChatItemType.ACTION;
             } else {
-                contentType = 1;
+                contentType = ChatItemType.ACTION;
                 type = TYPE_DATE;
             }
         }
@@ -7086,13 +7099,13 @@ public class MessageObject {
             // A rich message fills its max width, so any change of it must regenerate the layout
             // (e.g. a Fold's inner tablet chat pane is only ~18dp wider than its cover screen).
             final int tolerance = type == TYPE_ARTICLE ? 0 : dp(52);
-            if (Math.abs(generatedWithMinSize - newMinSize) > tolerance || generatedWithDensity != AndroidUtilities.density || generatedWithFontSize != newFontSize || generatedWithCompactMode != isCompactMode()) {
+            if (Math.abs(generatedWithMinSize - newMinSize) > tolerance || generatedWithDensity != AndroidUtilities.density || generatedWithFontSize != newFontSize || generatedWithCompactMode != isCompactMode() || generatedWithAvatarColumn != getCompactAvatarColumnWidth()) {
                 layoutCreated = false;
             }
         }
         if (!layoutCreated) {
             layoutCreated = true;
-            TLRPC.User fromUser = null;
+            TLGen_User fromUser = null;
             if (isFromUser()) {
                 fromUser = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
             }
@@ -7130,7 +7143,7 @@ public class MessageObject {
         if (document != null) {
             return document.mime_type;
         } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice) {
-            TLRPC.WebDocument photo = ((TLRPC.TL_messageMediaInvoice) getMedia(messageOwner)).webPhoto;
+            TLGen_WebDocument photo = ((TLRPC.TL_messageMediaInvoice) getMedia(messageOwner)).webPhoto;
             if (photo != null) {
                 return photo.mime_type;
             }
@@ -7267,12 +7280,12 @@ public class MessageObject {
     }
 
     public static boolean isSystemSignUp(MessageObject message) {
-        return message != null && message.messageOwner instanceof TLRPC.TL_messageService && ((TLRPC.TL_messageService) message.messageOwner).action instanceof TLRPC.TL_messageActionContactSignUp;
+        return message != null && message.messageOwner instanceof TLRPC.TL_messageService && ((TLRPC.TL_messageService) message.messageOwner).action instanceof TLGen_MessageAction_messageActionContactSignUp;
     }
 
     public void generateThumbs(boolean update) {
         if (hasExtendedMediaPreview()) {
-            TLRPC.TL_messageExtendedMediaPreview preview = (TLRPC.TL_messageExtendedMediaPreview) messageOwner.media.extended_media.get(0);
+            TLGen_MessageExtendedMedia_messageExtendedMediaPreview preview = (TLGen_MessageExtendedMedia_messageExtendedMediaPreview) messageOwner.media.extended_media.get(0);
             if (!update) {
                 photoThumbs = new ArrayList<>(Collections.singletonList(preview.thumb));
             } else {
@@ -7284,7 +7297,7 @@ public class MessageObject {
                 createStrippedThumb();
             }
         } else if (messageOwner instanceof TLRPC.TL_messageService) {
-            if (messageOwner.action instanceof TLRPC.TL_messageActionChatEditPhoto) {
+            if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatEditPhoto) {
                 TLRPC.Photo photo = messageOwner.action.photo;
                 if (!update) {
                     photoThumbs = new ArrayList<>(photo.sizes);
@@ -7519,12 +7532,12 @@ public class MessageObject {
         }
     }
 
-    public CharSequence replaceWithLink(CharSequence source, String param, ArrayList<Long> uids, AbstractMap<Long, TLRPC.User> usersDict, LongSparseArray<TLRPC.User> sUsersDict) {
+    public CharSequence replaceWithLink(CharSequence source, String param, ArrayList<Long> uids, AbstractMap<Long, TLGen_User> usersDict, LongSparseArray<TLGen_User> sUsersDict) {
         int start = TextUtils.indexOf(source, param);
         if (start >= 0) {
             SpannableStringBuilder names = new SpannableStringBuilder("");
             for (int a = 0; a < uids.size(); a++) {
-                TLRPC.User user = null;
+                TLGen_User user = null;
                 if (usersDict != null) {
                     user = usersDict.get(uids.get(a));
                 } else if (sUsersDict != null) {
@@ -7565,18 +7578,18 @@ public class MessageObject {
             CharSequence name;
             String id;
             TLObject spanObject = null;
-            if (object instanceof TLRPC.User) {
-                name = makeShort ? UserObject.getForcedFirstName((TLRPC.User) object).replace('\n', ' ') : UserObject.getUserName((TLRPC.User) object).replace('\n', ' ');
-                id = "" + ((TLRPC.User) object).id;
-            } else if (object instanceof TLRPC.Chat) {
-                name = ((TLRPC.Chat) object).title.replace('\n', ' ');
-                id = "" + -((TLRPC.Chat) object).id;
-            } else if (object instanceof TLRPC.TL_game) {
-                TLRPC.TL_game game = (TLRPC.TL_game) object;
+            if (object instanceof TLGen_User) {
+                name = makeShort ? UserObject.getForcedFirstName((TLGen_User) object).replace('\n', ' ') : UserObject.getUserName((TLGen_User) object).replace('\n', ' ');
+                id = "" + ((TLGen_User) object).id;
+            } else if (object instanceof TLGen_Chat) {
+                name = ((TLGen_Chat) object).title.replace('\n', ' ');
+                id = "" + -((TLGen_Chat) object).id;
+            } else if (object instanceof TLGen_Game) {
+                TLGen_Game game = (TLGen_Game) object;
                 name = game.title.replace('\n', ' ');
                 id = "game";
-            } else if (object instanceof TLRPC.TL_chatInviteExported) {
-                TLRPC.TL_chatInviteExported invite = (TLRPC.TL_chatInviteExported) object;
+            } else if (object instanceof TLGen_ExportedChatInvite) {
+                TLGen_ExportedChatInvite invite = (TLGen_ExportedChatInvite) object;
                 name = invite.link.replace('\n', ' ');
                 id = "invite";
                 spanObject = invite;
@@ -7745,7 +7758,7 @@ public class MessageObject {
         }
         boolean allowUsernames = false;
         int hashtagsType = 0;
-        TLRPC.WebPage webpage = null;
+        TLGen_WebPage webpage = null;
         if (storyMentionWebpage != null) {
             webpage = storyMentionWebpage;
         } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage) {
@@ -7766,7 +7779,7 @@ public class MessageObject {
             }
         }
         if (linkDescription == null) {
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage && getMedia(messageOwner).webpage.description != null) {
+            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage && getMedia(messageOwner).webpage.description != null) {
                 linkDescription = Spannable.Factory.getInstance().newSpannable(getMedia(messageOwner).webpage.description);
                 String siteName = getMedia(messageOwner).webpage.site_name;
                 if (siteName != null) {
@@ -7803,6 +7816,108 @@ public class MessageObject {
                 addUrlsByPattern(isOutOwner(), linkDescription, false, hashtagsType, 0, false);
             }
         }
+    }
+
+    /** A voice / round video whose {@code message} is its saved transcription (layer 238), not a caption. */
+    public static boolean hasSavedTranscription(TLRPC.Message message) {
+        return message != null && message.transcribed && !TextUtils.isEmpty(message.message) && (isVoiceMessage(message) || isRoundVideoMessage(message));
+    }
+
+    public boolean hasSavedTranscription() {
+        return hasSavedTranscription(messageOwner);
+    }
+
+    /** The shown transcription is the saved one, i.e. the message text: a selection in it can be quoted */
+    public boolean canQuoteTranscription() {
+        return hasSavedTranscription() && !translated && isVoiceTranscriptionOpen() && TextUtils.equals(messageOwner.message, messageOwner.voiceTranscription);
+    }
+
+    /** The saved transcription becomes the message's transcription as if it had just been transcribed: final, shown
+     *  (a voice: open by default, as a preview — see {@link #isTranscriptionPreview}), its words timed by the saved
+     *  timestamps (the spoken word is lit while playing, a tap on a word seeks there). */
+    public static void applySavedTranscription(TLRPC.Message message) {
+        if (!hasSavedTranscription(message)) {
+            dropSavedTranscription(message);
+            return;
+        }
+        if (message.voiceTranscriptionLocal && message.voiceTranscription != null) return; // made on this device meanwhile: kept
+        if (message.message.equals(message.voiceTranscription) && message.voiceTranscriptionFinal) {
+            message.voiceTranscriptionWords = savedTranscriptionWords(message); // an edit may change or drop only the timestamps
+            return;
+        }
+        final boolean first = message.voiceTranscription == null;
+        message.voiceTranscription = message.message;
+        message.voiceTranscriptionFinal = true;
+        message.voiceTranscriptionRated = true; // nothing to rate: not the server's recognition
+        message.voiceTranscriptionId = 0;
+        message.voiceTranscriptionWords = savedTranscriptionWords(message);
+        if (first && !message.voiceTranscriptionExpanded) message.voiceTranscriptionOpen = true; // seen already: as it was left
+    }
+
+    /** The message was edited into a plain caption (or its media replaced): the transcription kept in its local params
+     *  from {@link #applySavedTranscription} goes away. One made by the server has an id, one made here is local. */
+    private static void dropSavedTranscription(TLRPC.Message message) {
+        if (message == null || message.voiceTranscription == null || message.voiceTranscriptionLocal || message.voiceTranscriptionId != 0
+            || !message.voiceTranscriptionFinal || !message.voiceTranscriptionRated) return;
+        message.voiceTranscription = null;
+        message.voiceTranscriptionWords = null;
+        message.voiceTranscriptionOpen = false;
+        message.voiceTranscriptionFinal = false;
+        message.voiceTranscriptionRated = false;
+        message.voiceTranscriptionExpanded = false;
+    }
+
+    /** {@code transcription_timestamps} as the spoken words: per timestamp char start, char end, start ms, end ms. A
+     *  timestamp may start a word or a whole phrase: it covers the text up to the next one. */
+    private static int[] savedTranscriptionWords(TLRPC.Message message) {
+        final ArrayList<TLGen_TranscriptionTimestamp> list = message.transcription_timestamps;
+        if (list == null || list.isEmpty()) return null;
+        final String text = message.message;
+        int length = text.length();
+        while (length > 0 && Character.isWhitespace(text.charAt(length - 1))) length--;
+        final int[] words = new int[list.size() * 4];
+        int n = 0, lastOffset = -1, lastTime = -1;
+        for (int i = 0; i < list.size(); i++) {
+            final TLGen_TranscriptionTimestamp ts = list.get(i);
+            if (ts == null || ts.offset < 0 || ts.time_ms < lastTime || ts.time_ms < 0) continue;
+            int start = ts.offset;
+            while (start < length && Character.isWhitespace(text.charAt(start))) start++; // may point at the space before the word
+            if (start <= lastOffset || start >= length) continue;
+            if (n > 0) {
+                int end = start;
+                while (end > lastOffset + 1 && Character.isWhitespace(text.charAt(end - 1))) end--;
+                words[n - 3] = end; // the previous one ends where this one starts
+                words[n - 1] = ts.time_ms;
+            }
+            words[n++] = start;
+            words[n++] = length;
+            words[n++] = ts.time_ms;
+            words[n++] = ts.time_ms + 600;
+            lastOffset = start;
+            lastTime = ts.time_ms;
+        }
+        return n == 0 ? null : n == words.length ? words : java.util.Arrays.copyOf(words, n);
+    }
+
+    /** [VOICE-FIELD-SAVE] a finished transcription shows its first lines with "Show transcript" until it is opened in full */
+    public static final int TRANSCRIPTION_PREVIEW_LINES = 3;
+
+    /** found by a search: the transcription is shown in full with the found words lit, not as a preview (not kept) */
+    public boolean transcriptionSearchFound;
+
+    /** set by the cell: the transcription is longer than {@link #TRANSCRIPTION_PREVIEW_LINES}, so the preview differs from the full text */
+    public boolean transcriptionPreviewable;
+
+    /** A finished transcription can be shown in one of three states, kept in the custom params: closed
+     *  ({@code !voiceTranscriptionOpen}), half (open, not {@code voiceTranscriptionExpanded}: its first lines with
+     *  "Show transcript") and expanded (open and expanded). Closing goes expanded → half → closed, opening: expanded. */
+    public boolean canTranscriptionPreview() {
+        return messageOwner != null && !transcriptionSearchFound && !translated && isVoiceTranscriptionOpen()
+            && messageOwner.voiceTranscriptionFinal && !TextUtils.isEmpty(messageOwner.voiceTranscription);
+    }
+
+    public boolean isTranscriptionPreview() {
+        return canTranscriptionPreview() && !messageOwner.voiceTranscriptionExpanded;
     }
 
     public CharSequence getVoiceTranscription() {
@@ -7886,6 +8001,10 @@ public class MessageObject {
 
     public void generateCaption() {
         if (isRoundVideo()) return;
+        if (hasSavedTranscription()) { // the text is the transcription (shown by the transcribe button), not a caption
+            caption = null;
+            return;
+        }
         final boolean hideLinks = shouldHideLinks();
         if (caption != null &&
             (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
@@ -8099,7 +8218,7 @@ public class MessageObject {
         }
     }
 
-    public static int[] getWebDocumentWidthAndHeight(TLRPC.WebDocument document) {
+    public static int[] getWebDocumentWidthAndHeight(TLGen_WebDocument document) {
         if (document == null) {
             return null;
         }
@@ -8114,7 +8233,7 @@ public class MessageObject {
         return null;
     }
 
-    public static double getWebDocumentDuration(TLRPC.WebDocument document) {
+    public static double getWebDocumentDuration(TLGen_WebDocument document) {
         if (document == null) {
             return 0;
         }
@@ -8129,7 +8248,7 @@ public class MessageObject {
         return 0;
     }
 
-    public static int[] getInlineResultWidthAndHeight(TLRPC.BotInlineResult inlineResult) {
+    public static int[] getInlineResultWidthAndHeight(TLGen_BotInlineResult inlineResult) {
         int[] result = getWebDocumentWidthAndHeight(inlineResult.content);
         if (result == null) {
             result = getWebDocumentWidthAndHeight(inlineResult.thumb);
@@ -8140,7 +8259,7 @@ public class MessageObject {
         return result;
     }
 
-    public static int getInlineResultDuration(TLRPC.BotInlineResult inlineResult) {
+    public static int getInlineResultDuration(TLGen_BotInlineResult inlineResult) {
         int result = (int) getWebDocumentDuration(inlineResult.content);
         if (result == 0) {
             result = (int) getWebDocumentDuration(inlineResult.thumb);
@@ -8699,14 +8818,14 @@ public class MessageObject {
             return true;
         } else if (type == TYPE_STICKER || type == TYPE_ANIMATED_STICKER || type == TYPE_EMOJIS) {
             return false;
-        } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel && !isOutOwner()) {
+        } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel && !isOutOwner()) {
             return true;
         } else if (isFromUser()) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
             if (user != null && user.bot && ("reviews_bot".equals(UserObject.getPublicUsername(user)) || "ReviewInsightsBot".equals(UserObject.getPublicUsername(user)))) {
                 return true;
             }
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty || getMedia(messageOwner) == null || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !(getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage)) {
+            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty || getMedia(messageOwner) == null || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !(getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage)) {
                 return false;
             }
             if (user != null && user.bot && !hasExtendedMedia()) {
@@ -8716,12 +8835,12 @@ public class MessageObject {
                 if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice && !hasExtendedMedia() || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage) {
                     return true;
                 }
-                TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
+                TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
                 if (ChatObject.isChannel(chat) && chat.megagroup) {
                     return ChatObject.isPublic(chat) && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaContact) && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGeo);
                 }
             }
-        } else if (messageOwner.from_id instanceof TLRPC.TL_peerChannel || messageOwner.post) {
+        } else if (messageOwner.from_id instanceof TLGen_Peer_peerChannel || messageOwner.post) {
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !isOutOwner()) {
                 return true;
             }
@@ -8764,7 +8883,62 @@ public class MessageObject {
     }
 
     public boolean sideMenuEnabled;
-    public static final int COMPACT_IN_HORIZONTAL_PADDING = 16;
+    public static final int COMPACT_IN_HORIZONTAL_PADDING = 12;
+    public static final int COMPACT_AVATAR_SIZE = 40;
+    public static final int COMPACT_AVATAR_GAP = 12;
+    public static final int COMPACT_LINE_SPACING_ADD = 1;
+
+    /** Compact mode in groups: the sender's avatar takes a column of its own, left of the content. */
+    public boolean hasCompactAvatarColumn() {
+        return isCompactMode() && !isOutOwner() && !sideMenuEnabled && type != TYPE_JOINED_CHANNEL && !isSponsored()
+            && messageOwner != null && !messageOwner.isThreadMessage && (compactAvatarSender() || getDialogId() > 0) && !isCompactInlineHeader()
+            // someone to show: settings previews' incoming messages have no sender and stay without a column
+            && (customName != null || getFromChatId() != 0 || messageOwner.post);
+    }
+
+    private byte compactBotChatState; // 0 unknown, 1 no, 2 yes
+
+    /** Plain: a bot's message in its private chat reads like a channel post (full width, one-line header). */
+    public boolean isCompactBotChat() {
+        if (compactBotChatState == 0) {
+            final TLGen_User user = getDialogId() > 0 ? MessagesController.getInstance(currentAccount).getUser(getDialogId()) : null;
+            compactBotChatState = user != null && user.bot ? (byte) 2 : 1;
+        }
+        return compactBotChatState == 2;
+    }
+
+    /** Plain: full-width messages with the small avatar, name and time on one line: channel posts and bot chats. */
+    public boolean isCompactInlineHeader() {
+        return isCompactChannelPost() || isCompactBotChat() && !isOutOwner();
+    }
+
+    private byte compactChannelPostState; // 0 unknown, 1 no, 2 yes
+
+    /** Plain: a broadcast channel's post: full width, its own one-line header (small avatar, name, time, views). */
+    public boolean isCompactChannelPost() {
+        if (compactChannelPostState == 0) {
+            compactChannelPostState = getDialogId() < 0 && ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(currentAccount).getChat(-getDialogId())) ? (byte) 2 : 1;
+        }
+        return compactChannelPostState == 2;
+    }
+
+    private byte compactAvatarSenderState; // 0 unknown, 1 no, 2 yes
+
+    private boolean compactAvatarSender() {
+        if (compactAvatarSenderState == 0) {
+            compactAvatarSenderState = needDrawAvatarInternal() ? (byte) 2 : 1;
+        }
+        return compactAvatarSenderState == 2;
+    }
+
+    /** Plain full-width incoming messages (channels, bots, AI agents): 3 dp more from each edge. */
+    public int getCompactWideInset() {
+        return isCompactMode() && !isOutOwner() && isCompactInlineHeader() ? dp(3) : 0;
+    }
+
+    public int getCompactAvatarColumnWidth() {
+        return hasCompactAvatarColumn() ? dp(COMPACT_AVATAR_SIZE + COMPACT_AVATAR_GAP) : 0;
+    }
 
     public int getMaxMessageTextWidth() {
         int maxWidth = 0;
@@ -8776,13 +8950,14 @@ public class MessageObject {
         generatedWithDensity = AndroidUtilities.density;
         generatedWithFontSize = Theme.chat_msgTextPaint != null ? Theme.chat_msgTextPaint.getTextSize() : 0;
         generatedWithCompactMode = isCompactMode();
-        // compact mode: incoming messages span the whole chat with 16dp on each side
+        generatedWithAvatarColumn = getCompactAvatarColumnWidth();
+        // compact mode: incoming messages span the whole chat with 12dp on each side
         final boolean compactIn = generatedWithCompactMode && !isOutOwner();
         final int compactSideMenuWidth = sideMenuEnabled ? dp(ChatActivity.SIDE_MENU_WIDTH) : 0;
         if (hasCode && !isSaved) {
             maxWidth = generatedWithMinSize - dp(45 + 15);
             if (compactIn) {
-                maxWidth = generatedWithMinSize - dp(COMPACT_IN_HORIZONTAL_PADDING * 2) - compactSideMenuWidth;
+                maxWidth = generatedWithMinSize - dp(COMPACT_IN_HORIZONTAL_PADDING * 2) - compactSideMenuWidth - getCompactAvatarColumnWidth() - 2 * getCompactWideInset();
             } else if (sideMenuEnabled) {
                 maxWidth -= dp(64);
             } else if (needDrawAvatarInternal() && !isOutOwner() && !messageOwner.isThreadMessage) {
@@ -8802,7 +8977,7 @@ public class MessageObject {
             maxWidth = dp(200);
         }
         if (maxWidth == 0 && compactIn) {
-            maxWidth = generatedWithMinSize - dp(COMPACT_IN_HORIZONTAL_PADDING * 2) - compactSideMenuWidth;
+            maxWidth = generatedWithMinSize - dp(COMPACT_IN_HORIZONTAL_PADDING * 2) - compactSideMenuWidth - getCompactAvatarColumnWidth() - 2 * getCompactWideInset();
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
                 maxWidth -= dp(10);
             }
@@ -8861,7 +9036,7 @@ public class MessageObject {
         }
 
         if (text == messageText) {
-            if (messageOwner != null && (messageOwner.action instanceof TLRPC.TL_messageActionTodoCompletions || messageOwner.action instanceof TLRPC.TL_messageActionTodoAppendTasks)) {
+            if (messageOwner != null && (messageOwner.action instanceof TLGen_MessageAction_messageActionTodoCompletions || messageOwner.action instanceof TLGen_MessageAction_messageActionTodoAppendTasks)) {
                 updateMessageText();
             }
         }
@@ -8971,7 +9146,7 @@ public class MessageObject {
         }
     }
 
-    public TL_iv.RichMessage getDisplayRichMessage() {
+    public TLGen_RichMessage getDisplayRichMessage() {
         if (messageOwner == null) {
             return null;
         }
@@ -9001,7 +9176,7 @@ public class MessageObject {
         forceUpdate = true;
     }
 
-    public void generateLayout(TLRPC.User fromUser) {
+    public void generateLayout(TLGen_User fromUser) {
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
             if (richLayout == null || messageOwner != null && richLayout.needsUpdate(getDisplayRichMessage(), maxWidth)) {
@@ -9527,6 +9702,8 @@ public class MessageObject {
             }
             // captions only, not poll explanations
             final boolean compactCode = messageObject != null && messageObject.isCompactMode() && !messageObject.isOutOwner() && textPaint == Theme.chat_msgTextPaint;
+            // the Plain style reads with a little more air between lines
+            final float lineAdd = messageObject != null && messageObject.isCompactMode() && !messageObject.isOutOwner() ? AndroidUtilities.dp(COMPACT_LINE_SPACING_ADD) : 0;
 
             hasCode = text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), CodeHighlighting.Span.class).length > 0;
             hasQuote = text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), QuoteSpan.QuoteStyleSpan.class).length > 0;
@@ -9556,7 +9733,7 @@ public class MessageObject {
             final boolean simpleBreak = messageObject != null && messageObject.isVoiceTranscriptionOpen();
             int textLayoutOriginalWidth;
             try {
-                textLayout = makeStaticLayout(text, textPaint, textLayoutOriginalWidth = width, 1f, 0f, false, Layout.Alignment.ALIGN_NORMAL, simpleBreak);
+                textLayout = makeStaticLayout(text, textPaint, textLayoutOriginalWidth = width, 1f, lineAdd, false, Layout.Alignment.ALIGN_NORMAL, simpleBreak);
             } catch (Exception e) {
                 FileLog.e(e);
                 return;
@@ -9601,7 +9778,7 @@ public class MessageObject {
 
                     try {
                         textLayoutOriginalWidth = width;
-                        textLayout = makeStaticLayout(text, textPaint, width, 1f, 0f, false);
+                        textLayout = makeStaticLayout(text, textPaint, width, 1f, lineAdd, false);
                     } catch (Exception e) {
                         FileLog.e(e);
                         return;
@@ -9725,7 +9902,7 @@ public class MessageObject {
                             sb = new SpannableString(text.subSequence(range.start, range.end));
                         }
                         block.originalWidth = textLayoutOriginalWidth = blockMaxWidth;
-                        textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, 0f, false);
+                        textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, lineAdd, false);
                     } else {
                         block.originalWidth = textLayoutOriginalWidth;
                     }
@@ -9752,7 +9929,7 @@ public class MessageObject {
                             sb = SpannableString.valueOf(text.subSequence(startCharacter, endCharacter));
                         }
                         block.originalWidth = blockMaxWidth;
-                        block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, 0f, false);
+                        block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, lineAdd, false);
 
                         block.height = block.textLayout.getHeight();
                         block.collapsedHeight = (int) Math.min(textPaint.getTextSize() * 1.4f * 3, block.height);
@@ -9935,8 +10112,8 @@ public class MessageObject {
                 return isOutOwnerCached = true;
             }
         }
-        TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
-        if (!messageOwner.out || !(messageOwner.from_id instanceof TLRPC.TL_peerUser) && (!(messageOwner.from_id instanceof TLRPC.TL_peerChannel) || ChatObject.isChannelAndNotMegaGroup(chat)) /*|| ChatObject.isMonoForum(chat)*/ || messageOwner.post) {
+        TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
+        if (!messageOwner.out || !(messageOwner.from_id instanceof TLGen_Peer_peerUser) && (!(messageOwner.from_id instanceof TLGen_Peer_peerChannel) || ChatObject.isChannelAndNotMegaGroup(chat)) /*|| ChatObject.isMonoForum(chat)*/ || messageOwner.post) {
             return isOutOwnerCached = false;
         }
         if (messageOwner.fwd_from == null) {
@@ -9963,7 +10140,7 @@ public class MessageObject {
         }
         boolean channelSignatureProfiles = false;
         if (getDialogId() < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
             if (isEphemeral() && ChatObject.isChannelAndNotMegaGroup(chat)) {
                 return false;
             }
@@ -9990,7 +10167,7 @@ public class MessageObject {
         }
         boolean channelSignatureProfiles = false;
         if (getDialogId() < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
             if (isEphemeral() && ChatObject.isChannelAndNotMegaGroup(chat)) {
                 return false;
             }
@@ -10005,7 +10182,7 @@ public class MessageObject {
         if (getDialogId() == UserConfig.getInstance(currentAccount).clientUserId) {
             return true;
         }
-        TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
+        TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
         if (ChatObject.isChannel(chat) && chat.megagroup || messageOwner.peer_id != null && messageOwner.peer_id.chat_id != 0) {
             return true;
         }
@@ -10023,98 +10200,98 @@ public class MessageObject {
         if (peer == null) {
             return 0;
         }
-        if (peer instanceof TLRPC.Chat) {
-            return -((TLRPC.Chat) peer).id;
-        } else if (peer instanceof TLRPC.User) {
-            return ((TLRPC.User) peer).id;
+        if (peer instanceof TLGen_Chat) {
+            return -((TLGen_Chat) peer).id;
+        } else if (peer instanceof TLGen_User) {
+            return ((TLGen_User) peer).id;
         }
         return 0;
     }
 
-    public static long getPeerId(TLRPC.Peer peer) {
+    public static long getPeerId(TLGen_Peer peer) {
         if (peer == null) {
             return 0;
         }
-        if (peer instanceof TLRPC.TL_peerChat) {
+        if (peer instanceof TLGen_Peer_peerChat) {
             return -peer.chat_id;
-        } else if (peer instanceof TLRPC.TL_peerChannel) {
+        } else if (peer instanceof TLGen_Peer_peerChannel) {
             return -peer.channel_id;
         } else {
             return peer.user_id;
         }
     }
 
-    public static boolean peersEqual(TLRPC.InputPeer a, TLRPC.InputPeer b) {
+    public static boolean peersEqual(TLGen_InputPeer a, TLGen_InputPeer b) {
         if (a == null && b == null) {
             return true;
         }
         if (a == null || b == null) {
             return false;
         }
-        if (a instanceof TLRPC.TL_inputPeerChat && b instanceof TLRPC.TL_inputPeerChat) {
+        if (a instanceof TLGen_InputPeer_inputPeerChat && b instanceof TLGen_InputPeer_inputPeerChat) {
             return a.chat_id == b.chat_id;
         }
-        if (a instanceof TLRPC.TL_inputPeerChannel && b instanceof TLRPC.TL_inputPeerChannel) {
+        if (a instanceof TLGen_InputPeer_inputPeerChannel && b instanceof TLGen_InputPeer_inputPeerChannel) {
             return a.channel_id == b.channel_id;
         }
-        if (a instanceof TLRPC.TL_inputPeerUser && b instanceof TLRPC.TL_inputPeerUser) {
+        if (a instanceof TLGen_InputPeer_inputPeerUser && b instanceof TLGen_InputPeer_inputPeerUser) {
             return a.user_id == b.user_id;
         }
-        if (a instanceof TLRPC.TL_inputPeerSelf && b instanceof TLRPC.TL_inputPeerSelf) {
+        if (a instanceof TLGen_InputPeer_inputPeerSelf && b instanceof TLGen_InputPeer_inputPeerSelf) {
             return true;
         }
         return false;
     }
 
-    public static boolean peersEqual(TLRPC.InputPeer a, TLRPC.Peer b) {
+    public static boolean peersEqual(TLGen_InputPeer a, TLGen_Peer b) {
         if (a == null && b == null) {
             return true;
         }
         if (a == null || b == null) {
             return false;
         }
-        if (a instanceof TLRPC.TL_inputPeerChat && b instanceof TLRPC.TL_peerChat) {
+        if (a instanceof TLGen_InputPeer_inputPeerChat && b instanceof TLGen_Peer_peerChat) {
             return a.chat_id == b.chat_id;
         }
-        if (a instanceof TLRPC.TL_inputPeerChannel && b instanceof TLRPC.TL_peerChannel) {
+        if (a instanceof TLGen_InputPeer_inputPeerChannel && b instanceof TLGen_Peer_peerChannel) {
             return a.channel_id == b.channel_id;
         }
-        if (a instanceof TLRPC.TL_inputPeerUser && b instanceof TLRPC.TL_peerUser) {
+        if (a instanceof TLGen_InputPeer_inputPeerUser && b instanceof TLGen_Peer_peerUser) {
             return a.user_id == b.user_id;
         }
         return false;
     }
 
-    public static boolean peersEqual(TLRPC.Peer a, TLRPC.Peer b) {
+    public static boolean peersEqual(TLGen_Peer a, TLGen_Peer b) {
         if (a == null && b == null) {
             return true;
         }
         if (a == null || b == null) {
             return false;
         }
-        if (a instanceof TLRPC.TL_peerChat && b instanceof TLRPC.TL_peerChat) {
+        if (a instanceof TLGen_Peer_peerChat && b instanceof TLGen_Peer_peerChat) {
             return a.chat_id == b.chat_id;
         }
-        if (a instanceof TLRPC.TL_peerChannel && b instanceof TLRPC.TL_peerChannel) {
+        if (a instanceof TLGen_Peer_peerChannel && b instanceof TLGen_Peer_peerChannel) {
             return a.channel_id == b.channel_id;
         }
-        if (a instanceof TLRPC.TL_peerUser && b instanceof TLRPC.TL_peerUser) {
+        if (a instanceof TLGen_Peer_peerUser && b instanceof TLGen_Peer_peerUser) {
             return a.user_id == b.user_id;
         }
         return false;
     }
 
-    public static boolean peersEqual(TLRPC.Chat a, TLRPC.Peer b) {
+    public static boolean peersEqual(TLGen_Chat a, TLGen_Peer b) {
         if (a == null && b == null) {
             return true;
         }
         if (a == null || b == null) {
             return false;
         }
-        if (ChatObject.isChannel(a) && b instanceof TLRPC.TL_peerChannel) {
+        if (ChatObject.isChannel(a) && b instanceof TLGen_Peer_peerChannel) {
             return a.id == b.channel_id;
         }
-        if (!ChatObject.isChannel(a) && b instanceof TLRPC.TL_peerChat) {
+        if (!ChatObject.isChannel(a) && b instanceof TLGen_Peer_peerChat) {
             return a.id == b.chat_id;
         }
         return false;
@@ -10125,15 +10302,15 @@ public class MessageObject {
     }
 
     public long getChatId() {
-        if (messageOwner.peer_id instanceof TLRPC.TL_peerChat) {
+        if (messageOwner.peer_id instanceof TLGen_Peer_peerChat) {
             return messageOwner.peer_id.chat_id;
-        } else if (messageOwner.peer_id instanceof TLRPC.TL_peerChannel) {
+        } else if (messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
             return messageOwner.peer_id.channel_id;
         }
         return 0;
     }
 
-    public TLRPC.Peer getFromPeer() {
+    public TLGen_Peer getFromPeer() {
         if (messageOwner != null) {
             return messageOwner.from_id;
         }
@@ -10142,18 +10319,11 @@ public class MessageObject {
 
     public TLObject getFromPeerObject() {
         if (messageOwner != null) {
-            if (messageOwner.from_id instanceof TLRPC.TL_peerChannel_layer131 ||
-                messageOwner.from_id instanceof TLRPC.TL_peerChannel) {
+            if (messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.channel_id);
-            } else if (
-                messageOwner.from_id instanceof TLRPC.TL_peerUser_layer131 ||
-                messageOwner.from_id instanceof TLRPC.TL_peerUser
-            ) {
+            } else if (messageOwner.from_id instanceof TLGen_Peer_peerUser) {
                 return MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
-            } else if (
-                messageOwner.from_id instanceof TLRPC.TL_peerChat_layer131 ||
-                messageOwner.from_id instanceof TLRPC.TL_peerChat
-            ) {
+            } else if (messageOwner.from_id instanceof TLGen_Peer_peerChat) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.chat_id);
             }
         }
@@ -10162,18 +10332,11 @@ public class MessageObject {
 
     public TLObject getPeerObject() {
         if (messageOwner != null) {
-            if (messageOwner.peer_id instanceof TLRPC.TL_peerChannel_layer131 ||
-                messageOwner.peer_id instanceof TLRPC.TL_peerChannel) {
+            if (messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id);
-            } else if (
-                messageOwner.peer_id instanceof TLRPC.TL_peerUser_layer131 ||
-                messageOwner.peer_id instanceof TLRPC.TL_peerUser
-            ) {
+            } else if (messageOwner.peer_id instanceof TLGen_Peer_peerUser) {
                 return MessagesController.getInstance(currentAccount).getUser(messageOwner.peer_id.user_id);
-            } else if (
-                messageOwner.peer_id instanceof TLRPC.TL_peerChat_layer131 ||
-                messageOwner.peer_id instanceof TLRPC.TL_peerChat
-            ) {
+            } else if (messageOwner.peer_id instanceof TLGen_Peer_peerChat) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.chat_id);
             }
         }
@@ -10181,25 +10344,25 @@ public class MessageObject {
     }
 
     public static String getPeerObjectName(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            return UserObject.getUserName((TLRPC.User) object);
-        } else if (object instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) object).title;
+        if (object instanceof TLGen_User) {
+            return UserObject.getUserName((TLGen_User) object);
+        } else if (object instanceof TLGen_Chat) {
+            return ((TLGen_Chat) object).title;
         }
         return "DELETED";
     }
 
     public boolean isFromUser() {
-        return messageOwner.from_id instanceof TLRPC.TL_peerUser && !messageOwner.post;
+        return messageOwner.from_id instanceof TLGen_Peer_peerUser && !messageOwner.post;
     }
 
     public boolean isFromChannel() {
-        TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
-        if (messageOwner.peer_id instanceof TLRPC.TL_peerChannel && ChatObject.isChannelAndNotMegaGroup(chat)) {
+        TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
+        if (messageOwner.peer_id instanceof TLGen_Peer_peerChannel && ChatObject.isChannelAndNotMegaGroup(chat)) {
             return true;
         }
         chat = messageOwner.from_id != null && messageOwner.from_id.channel_id != 0 ? getChat(null, null, messageOwner.from_id.channel_id) : null;
-        if (messageOwner.from_id instanceof TLRPC.TL_peerChannel && ChatObject.isChannelAndNotMegaGroup(chat)) {
+        if (messageOwner.from_id instanceof TLGen_Peer_peerChannel && ChatObject.isChannelAndNotMegaGroup(chat)) {
             return true;
         }
         return false;
@@ -10207,12 +10370,12 @@ public class MessageObject {
 
     public boolean isFromGroup() {
         if (messageOwner == null) return false;
-        TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
-        return messageOwner.from_id instanceof TLRPC.TL_peerChannel && ChatObject.isChannel(chat) && chat.megagroup;
+        TLGen_Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
+        return messageOwner.from_id instanceof TLGen_Peer_peerChannel && ChatObject.isChannel(chat) && chat.megagroup;
     }
 
     public boolean isForwardedChannelPost() {
-        return messageOwner.from_id instanceof TLRPC.TL_peerChannel && messageOwner.fwd_from != null && messageOwner.fwd_from.channel_post != 0 && messageOwner.fwd_from.saved_from_peer instanceof TLRPC.TL_peerChannel && messageOwner.from_id.channel_id == messageOwner.fwd_from.saved_from_peer.channel_id;
+        return messageOwner.from_id instanceof TLGen_Peer_peerChannel && messageOwner.fwd_from != null && messageOwner.fwd_from.channel_post != 0 && messageOwner.fwd_from.saved_from_peer instanceof TLGen_Peer_peerChannel && messageOwner.from_id.channel_id == messageOwner.fwd_from.saved_from_peer.channel_id;
     }
 
     public boolean isUnread() {
@@ -10295,7 +10458,7 @@ public class MessageObject {
         for (int a = 0; a < messages.size(); a++) {
             TLRPC.Message message = messages.get(a);
             if (message instanceof TLRPC.TL_messageEmpty) {
-                message.peer_id = new TLRPC.TL_peerChannel();
+                message.peer_id = new TLGen_Peer_peerChannel();
                 message.peer_id.channel_id = channelId;
             }
         }
@@ -10316,9 +10479,9 @@ public class MessageObject {
         if (message == null) {
             return 0;
         }
-        if (message.peer_id instanceof TLRPC.TL_peerChat) {
+        if (message.peer_id instanceof TLGen_Peer_peerChat) {
             return message.peer_id.chat_id;
-        } else if (message.peer_id instanceof TLRPC.TL_peerChannel) {
+        } else if (message.peer_id instanceof TLGen_Peer_peerChannel) {
             return message.peer_id.channel_id;
         }
         return 0;
@@ -10406,7 +10569,7 @@ public class MessageObject {
 
     public boolean isSavedFromMegagroup() {
         if (messageOwner.fwd_from != null && messageOwner.fwd_from.saved_from_peer != null && messageOwner.fwd_from.saved_from_peer.channel_id != 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.saved_from_peer.channel_id);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.saved_from_peer.channel_id);
             return ChatObject.isMegagroup(chat);
         }
         return false;
@@ -10416,20 +10579,8 @@ public class MessageObject {
         return message.out;
     }
 
-    // cached: checked while drawing, and a message doesn't change its dialog
-    private byte agentBotDialog; // 0 unknown, 1 no, 2 yes
-
     public boolean isCompactMode() {
-        if (SharedConfig.compactMode) {
-            return true;
-        }
-        if (agentBotDialog == 0 && messageOwner != null) {
-            final long dialogId = getDialogId();
-            if (dialogId != 0) {
-                agentBotDialog = SharedConfig.isCompactMode(currentAccount, dialogId) ? (byte) 2 : 1;
-            }
-        }
-        return agentBotDialog == 2;
+        return SharedConfig.compactMode;
     }
 
     public long getDialogId() {
@@ -10500,7 +10651,7 @@ public class MessageObject {
         return 0;
     }
 
-    public static TLRPC.Peer getSavedDialogPeer(long self, TLRPC.Message message) {
+    public static TLGen_Peer getSavedDialogPeer(long self, TLRPC.Message message) {
         if (message.saved_peer_id != null) {
             return message.saved_peer_id;
         }
@@ -10508,15 +10659,15 @@ public class MessageObject {
             if (message.fwd_from != null && message.fwd_from.saved_from_peer != null) {
                 return message.fwd_from.saved_from_peer;
             } else if (message.fwd_from != null && message.fwd_from.from_id != null) {
-                TLRPC.Peer peer = new TLRPC.TL_peerUser();
+                TLGen_Peer peer = new TLGen_Peer_peerUser();
                 peer.user_id = self;
                 return peer;
             } else if (message.fwd_from != null) {
-                TLRPC.Peer peer = new TLRPC.TL_peerUser();
+                TLGen_Peer peer = new TLGen_Peer_peerUser();
                 peer.user_id = 2666000L;
                 return peer;
             } else {
-                TLRPC.Peer peer = new TLRPC.TL_peerUser();
+                TLGen_Peer peer = new TLGen_Peer_peerUser();
                 peer.user_id = self;
                 return peer;
             }
@@ -10645,7 +10796,7 @@ public class MessageObject {
         if (document != null) {
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
-                if (attribute instanceof TLRPC.TL_documentAttributeSticker && attribute.stickerset != null && !(attribute.stickerset instanceof TLRPC.TL_inputStickerSetEmpty)) {
+                if (attribute instanceof TLRPC.TL_documentAttributeSticker && attribute.stickerset != null && !(attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty)) {
                     return true;
                 }
             }
@@ -10661,7 +10812,7 @@ public class MessageObject {
             for (int a = 0, N = document.attributes.size(); a < N; a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
                 if (attribute instanceof TLRPC.TL_documentAttributeSticker) {
-                    return attribute.stickerset instanceof TLRPC.TL_inputStickerSetShortName;
+                    return attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetShortName;
                 } else if (attribute instanceof TLRPC.TL_documentAttributeCustomEmoji) {
                     return true;
                 }
@@ -10874,8 +11025,8 @@ public class MessageObject {
                 return story.storyItem.media.document;
         } else if (getMedia(message) instanceof TLRPC.TL_messageMediaPaidMedia) {
             TLRPC.TL_messageMediaPaidMedia paidMedia = (TLRPC.TL_messageMediaPaidMedia) getMedia(message);
-            if (paidMedia.extended_media.size() == 1 && paidMedia.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMedia) {
-                return ((TLRPC.TL_messageExtendedMedia) paidMedia.extended_media.get(0)).media.document;
+            if (paidMedia.extended_media.size() == 1 && paidMedia.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                return ((TLGen_MessageExtendedMedia_messageExtendedMedia) paidMedia.extended_media.get(0)).media.document;
             }
         }
         return getMedia(message) != null ? getMedia(message).document : null;
@@ -10894,11 +11045,11 @@ public class MessageObject {
         return getMedia(message) != null ? getMedia(message).photo : null;
     }
 
-    public static TLRPC.Document findVideo(TL_iv.RichMessage rich_message) {
+    public static TLRPC.Document findVideo(TLGen_RichMessage rich_message) {
         if (rich_message == null) return null;
         return findVideo(TL_iv.pageBlockGroup.unwrap(rich_message.blocks), rich_message);
     }
-    public static TLRPC.Document findVideo(ArrayList<TL_iv.PageBlock> blocks, TL_iv.RichMessage rich_message) {
+    public static TLRPC.Document findVideo(ArrayList<TL_iv.PageBlock> blocks, TLGen_RichMessage rich_message) {
         if (blocks == null || rich_message == null) return null;
         for (final TL_iv.PageBlock block : blocks) {
             if (block instanceof TL_iv.pageBlockVideo) {
@@ -10912,11 +11063,11 @@ public class MessageObject {
         return null;
     }
 
-    public static TLRPC.Document findAudio(TL_iv.RichMessage rich_message) {
+    public static TLRPC.Document findAudio(TLGen_RichMessage rich_message) {
         if (rich_message == null) return null;
         return findAudio(TL_iv.pageBlockGroup.unwrap(rich_message.blocks), rich_message);
     }
-    public static TLRPC.Document findAudio(ArrayList<TL_iv.PageBlock> blocks, TL_iv.RichMessage rich_message) {
+    public static TLRPC.Document findAudio(ArrayList<TL_iv.PageBlock> blocks, TLGen_RichMessage rich_message) {
         if (blocks == null || rich_message == null) return null;
         for (final TL_iv.PageBlock block : blocks) {
             if (block instanceof TL_iv.pageBlockAudio) {
@@ -10930,11 +11081,11 @@ public class MessageObject {
         return null;
     }
 
-    public static TLRPC.Photo findPhoto(TL_iv.RichMessage rich_message) {
+    public static TLRPC.Photo findPhoto(TLGen_RichMessage rich_message) {
         if (rich_message == null) return null;
         return findPhoto(TL_iv.pageBlockGroup.unwrap(rich_message.blocks), rich_message);
     }
-    public static TLRPC.Photo findPhoto(ArrayList<TL_iv.PageBlock> blocks, TL_iv.RichMessage rich_message) {
+    public static TLRPC.Photo findPhoto(ArrayList<TL_iv.PageBlock> blocks, TLGen_RichMessage rich_message) {
         if (blocks == null || rich_message == null) return null;
         for (final TL_iv.PageBlock block : blocks) {
             if (block instanceof TL_iv.pageBlockPhoto) {
@@ -11015,6 +11166,20 @@ public class MessageObject {
         return getMedia(message) != null && isNewGifDocument(getMedia(message).document);
     }
 
+    // an edit doesn't change the "via @bot" attribution, like on other platforms
+    public static void keepViaBot(TLRPC.Message oldMessage, TLRPC.Message message) {
+        if (oldMessage == null || message == null) {
+            return;
+        }
+        message.via_bot_id = oldMessage.via_bot_id;
+        message.via_bot_name = oldMessage.via_bot_name;
+        if ((oldMessage.flags & TLRPC.MESSAGE_FLAG_HAS_BOT_ID) != 0) {
+            message.flags |= TLRPC.MESSAGE_FLAG_HAS_BOT_ID;
+        } else {
+            message.flags &= ~TLRPC.MESSAGE_FLAG_HAS_BOT_ID;
+        }
+    }
+
     public static boolean isLiveLocationMessage(TLRPC.Message message) {
         return getMedia(message) instanceof TLRPC.TL_messageMediaGeoLive;
     }
@@ -11039,7 +11204,7 @@ public class MessageObject {
         return getMedia(message) instanceof TLRPC.TL_messageMediaInvoice;
     }
 
-    public static TLRPC.InputStickerSet getInputStickerSet(TLRPC.Message message) {
+    public static TLGen_InputStickerSet getInputStickerSet(TLRPC.Message message) {
         TLRPC.Document document = getDocument(message);
         if (document != null) {
             return getInputStickerSet(document);
@@ -11047,7 +11212,7 @@ public class MessageObject {
         return null;
     }
 
-    public static TLRPC.InputStickerSet getInputStickerSet(TLRPC.Document document) {
+    public static TLGen_InputStickerSet getInputStickerSet(TLRPC.Document document) {
         if (document == null) {
             return null;
         }
@@ -11055,7 +11220,7 @@ public class MessageObject {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeSticker ||
                 attribute instanceof TLRPC.TL_documentAttributeCustomEmoji) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetEmpty) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                     return null;
                 }
                 return attribute.stickerset;
@@ -11085,7 +11250,7 @@ public class MessageObject {
                     StringBuilder emoji = new StringBuilder("");
                     if (set != null && set.packs != null) {
                         for (int p = 0; p < set.packs.size(); ++p) {
-                            TLRPC.TL_stickerPack pack = set.packs.get(p);
+                            TLGen_StickerPack pack = set.packs.get(p);
                             if (pack.documents.contains(document.id)) {
                                 emoji.append(pack.emoticon);
                             }
@@ -11115,7 +11280,7 @@ public class MessageObject {
                     TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccountForFull).getStickerSet(attribute.stickerset, true);
                     if (set != null && set.packs != null) {
                         for (int p = 0; p < set.packs.size(); ++p) {
-                            TLRPC.TL_stickerPack pack = set.packs.get(p);
+                            TLGen_StickerPack pack = set.packs.get(p);
                             if (pack.documents.contains(document.id) && Emoji.getEmojiDrawable(pack.emoticon) != null) {
                                 emojis.add(pack.emoticon);
                             }
@@ -11164,11 +11329,11 @@ public class MessageObject {
         if (document == null) {
             return false;
         }
-        TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+        TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
         for (int a = 0, N = document.attributes.size(); a < N; a++) {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeCustomEmoji) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetID && attribute.stickerset.id == 1269403972611866647L) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetID && attribute.stickerset.id == 1269403972611866647L) {
                     return true;
                 }
                 return ((TLRPC.TL_documentAttributeCustomEmoji) attribute).text_color;
@@ -11205,11 +11370,11 @@ public class MessageObject {
     }
 
 
-    public static boolean isPremiumEmojiPack(TLRPC.StickerSetCovered covered) {
+    public static boolean isPremiumEmojiPack(TLGen_StickerSetCovered covered) {
         if (covered != null && covered.set != null && !covered.set.emojis) {
             return false;
         }
-        ArrayList<TLRPC.Document> documents = covered instanceof TLRPC.TL_stickerSetFullCovered ? ((TLRPC.TL_stickerSetFullCovered) covered).documents : covered.covers;
+        ArrayList<TLRPC.Document> documents = covered instanceof TLGen_StickerSetCovered_stickerSetFullCovered ? ((TLGen_StickerSetCovered_stickerSetFullCovered) covered).documents : covered.covers;
         if (covered != null && documents != null) {
             for (int i = 0; i < documents.size(); ++i) {
                 if (!MessageObject.isFreeEmoji(documents.get(i))) {
@@ -11227,7 +11392,7 @@ public class MessageObject {
         for (int a = 0; a < document.attributes.size(); a++) {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeSticker) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetEmpty) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                     return -1;
                 }
                 return attribute.stickerset.id;
@@ -11243,7 +11408,7 @@ public class MessageObject {
         for (int a = 0; a < document.attributes.size(); a++) {
             TLRPC.DocumentAttribute attribute = document.attributes.get(a);
             if (attribute instanceof TLRPC.TL_documentAttributeSticker) {
-                if (attribute.stickerset instanceof TLRPC.TL_inputStickerSetEmpty) {
+                if (attribute.stickerset instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                     return null;
                 }
                 return attribute.stickerset.short_name;
@@ -11275,7 +11440,7 @@ public class MessageObject {
     }
     public int getApproximateHeight(boolean fast) {
         if (type == TYPE_TEXT) {
-            int height = (fast ? textHeightCached() : textHeight()) + (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage ? dp(100) : 0);
+            int height = (fast ? textHeightCached() : textHeight()) + (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage ? dp(100) : 0);
             if (isReply()) {
                 height += dp(42);
             }
@@ -11410,13 +11575,13 @@ public class MessageObject {
     }
 
     public boolean isConferenceCall() {
-        return messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall;
+        return messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall;
     }
 
     public boolean isVideoCall() {
         return (
-            messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall && messageOwner.action.video ||
-            messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall && messageOwner.action.video
+            messageOwner.action instanceof TLGen_MessageAction_messageActionPhoneCall && messageOwner.action.video ||
+            messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall && messageOwner.action.video
         );
     }
 
@@ -11458,7 +11623,7 @@ public class MessageObject {
     public long getStakedDiceWinAmount() {
         final TLRPC.MessageMedia media = getMedia(messageOwner);
         if (media instanceof TLRPC.TL_messageMediaDice && ((TLRPC.TL_messageMediaDice) media).game_outcome != null) {
-            final TLRPC.TL_messages_emojiGameOutcome outcome = ((TLRPC.TL_messageMediaDice) media).game_outcome;
+            final TLGen_messages_EmojiGameOutcome outcome = ((TLRPC.TL_messageMediaDice) media).game_outcome;
             if (outcome.ton_amount > 0) {
                 return outcome.ton_amount;
             } else {
@@ -11618,6 +11783,69 @@ public class MessageObject {
             isRoundVideoCached = type == TYPE_ROUND_VIDEO || isRoundVideoMessage(messageOwner) ? 1 : 2;
         }
         return isRoundVideoCached == 1;
+    }
+
+    private RoundVideoTimeline roundVideoTimeline;
+    private TLGen_VideoMessageDisplayMetadata roundVideoTimelineSource;
+    private int roundVideoTimelineBase;
+
+    /** Display metadata of a round video message; it counts only with round_message set. */
+    public TLGen_VideoMessageDisplayMetadata getVideoDisplayMetadata() {
+        if (!isRoundVideo()) {
+            return null;
+        }
+        final TLRPC.TL_documentAttributeVideo attribute = getRoundVideoAttribute(getDocument());
+        return attribute != null ? attribute.display_metadata : null;
+    }
+
+    private static TLRPC.TL_documentAttributeVideo getRoundVideoAttribute(TLRPC.Document document) {
+        if (document == null || document.attributes == null) {
+            return null;
+        }
+        for (int i = 0; i < document.attributes.size(); i++) {
+            final TLRPC.DocumentAttribute attribute = document.attributes.get(i);
+            if (attribute instanceof TLRPC.TL_documentAttributeVideo && attribute.round_message) {
+                return (TLRPC.TL_documentAttributeVideo) attribute;
+            }
+        }
+        return null;
+    }
+
+    /** Whether this round is drawn by its display metadata rather than as a plain circle. */
+    public boolean hasRoundVideoDisplay() {
+        final TLRPC.Document document = getDocument();
+        return document != null && getRoundVideoTimeline(RoundVideoTimebase.get(document.id)) != null;
+    }
+
+    /**
+     * Compiled display metadata, or null for a plain round. {@code timebase} is the video track's
+     * timescale, 0 while unknown; the timeline is rebuilt when it changes.
+     */
+    public RoundVideoTimeline getRoundVideoTimeline(int timebase) {
+        final TLGen_VideoMessageDisplayMetadata metadata = getVideoDisplayMetadata();
+        if (metadata == null) {
+            return null;
+        }
+        final int wanted = timebase > 0 ? timebase : RoundVideoTimeline.DEFAULT_TIMEBASE;
+        if (roundVideoTimelineSource != metadata || roundVideoTimelineBase != wanted) {
+            roundVideoTimelineSource = metadata;
+            roundVideoTimelineBase = wanted;
+            roundVideoTimeline = compileRoundVideoTimeline(metadata, wanted);
+        }
+        return roundVideoTimeline;
+    }
+
+    /** Like {@link #getRoundVideoTimeline}, without the cache, so it may run off the main thread. */
+    public RoundVideoTimeline compileRoundVideoTimeline(int timebase) {
+        return compileRoundVideoTimeline(getVideoDisplayMetadata(), timebase > 0 ? timebase : RoundVideoTimeline.DEFAULT_TIMEBASE);
+    }
+
+    private RoundVideoTimeline compileRoundVideoTimeline(TLGen_VideoMessageDisplayMetadata metadata, int timebase) {
+        final TLRPC.TL_documentAttributeVideo attribute = getRoundVideoAttribute(getDocument());
+        if (metadata == null || attribute == null) {
+            return null;
+        }
+        return RoundVideoTimeline.compile(metadata, attribute.w, attribute.h, timebase);
     }
 
     public boolean shouldAnimateSending() {
@@ -11847,22 +12075,22 @@ public class MessageObject {
                     if (!unknown) {
                         return null;
                     }
-                    if (isOutOwner() || messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser && messageOwner.fwd_from.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) {
+                    if (isOutOwner() || messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser && messageOwner.fwd_from.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) {
                         return getString(R.string.FromYou);
                     }
-                    TLRPC.User user = null;
-                    TLRPC.Chat chat = null;
-                    if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
+                    TLGen_User user = null;
+                    TLGen_Chat chat = null;
+                    if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
                         chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.channel_id);
-                    } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChat) {
+                    } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChat) {
                         chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.chat_id);
-                    } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser) {
+                    } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser) {
                         user = MessagesController.getInstance(currentAccount).getUser(messageOwner.fwd_from.from_id.user_id);
                     } else if (messageOwner.fwd_from != null && messageOwner.fwd_from.from_name != null) {
                         return messageOwner.fwd_from.from_name;
-                    } else if (messageOwner.from_id instanceof TLRPC.TL_peerChat) {
+                    } else if (messageOwner.from_id instanceof TLGen_Peer_peerChat) {
                         chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.chat_id);
-                    } else if (messageOwner.from_id instanceof TLRPC.TL_peerChannel) {
+                    } else if (messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
                         chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.channel_id);
                     } else if (messageOwner.from_id == null && messageOwner.peer_id.channel_id != 0) {
                         chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id);
@@ -11898,7 +12126,7 @@ public class MessageObject {
         return getString(R.string.AudioUnknownArtist);
     }
 
-    public TLRPC.InputStickerSet getInputStickerSet() {
+    public TLGen_InputStickerSet getInputStickerSet() {
         return getInputStickerSet(messageOwner);
     }
 
@@ -11924,7 +12152,7 @@ public class MessageObject {
             if (fromId == 0) return savedId >= 0 && savedId != UserObject.ANONYMOUS;
             return savedId != fromId && fromId != selfId;
         }
-        return ((messageOwner.flags & TLRPC.MESSAGE_FLAG_FWD) != 0 || getMedia(this) instanceof TLRPC.TL_messageMediaPaidMedia) && messageOwner.fwd_from != null && !messageOwner.fwd_from.imported && (messageOwner.fwd_from.saved_from_peer == null || !(messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) || messageOwner.fwd_from.saved_from_peer.channel_id != messageOwner.fwd_from.from_id.channel_id) && UserConfig.getInstance(currentAccount).getClientUserId() != getDialogId();
+        return ((messageOwner.flags & TLRPC.MESSAGE_FLAG_FWD) != 0 || getMedia(this) instanceof TLRPC.TL_messageMediaPaidMedia) && messageOwner.fwd_from != null && !messageOwner.fwd_from.imported && (messageOwner.fwd_from.saved_from_peer == null || !(messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) || messageOwner.fwd_from.saved_from_peer.channel_id != messageOwner.fwd_from.from_id.channel_id) && UserConfig.getInstance(currentAccount).getClientUserId() != getDialogId();
     }
 
     public static boolean isForwardedMessage(TLRPC.Message message) {
@@ -11982,11 +12210,11 @@ public class MessageObject {
         return messageOwner.replies != null ? messageOwner.replies.replies : 0;
     }
 
-    public boolean canEditMessage(TLRPC.Chat chat) {
+    public boolean canEditMessage(TLGen_Chat chat) {
         return !isEphemeralAndNotWelcome() && canEditMessage(currentAccount, messageOwner, chat, scheduled);
     }
 
-    public boolean canEditMessageScheduleTime(TLRPC.Chat chat) {
+    public boolean canEditMessageScheduleTime(TLGen_Chat chat) {
         return canEditMessageScheduleTime(currentAccount, messageOwner, chat);
     }
 
@@ -12009,15 +12237,15 @@ public class MessageObject {
         return false;
     }
 
-    public boolean canEditMessageAnytime(TLRPC.Chat chat) {
+    public boolean canEditMessageAnytime(TLGen_Chat chat) {
         return canEditMessageAnytime(currentAccount, messageOwner, chat);
     }
 
-    public static boolean canEditMessageAnytime(int currentAccount, TLRPC.Message message, TLRPC.Chat chat) {
-        if (message == null || message.peer_id == null || getMedia(message) != null && (isRoundVideoDocument(getMedia(message).document) || isStickerDocument(getMedia(message).document) || isAnimatedStickerDocument(getMedia(message).document, true)) || message.action != null && !(message.action instanceof TLRPC.TL_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0) {
+    public static boolean canEditMessageAnytime(int currentAccount, TLRPC.Message message, TLGen_Chat chat) {
+        if (message == null || message.peer_id == null || getMedia(message) != null && (isRoundVideoDocument(getMedia(message).document) || isStickerDocument(getMedia(message).document) || isAnimatedStickerDocument(getMedia(message).document, true)) || message.action != null && !(message.action instanceof TLGen_MessageAction_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0) {
             return false;
         }
-        if (message.from_id instanceof TLRPC.TL_peerUser && message.from_id.user_id == message.peer_id.user_id && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId() && !isLiveLocationMessage(message)) {
+        if (message.from_id instanceof TLGen_Peer_peerUser && message.from_id.user_id == message.peer_id.user_id && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId() && !isLiveLocationMessage(message)) {
             return true;
         }
         if (chat == null && message.peer_id.channel_id != 0) {
@@ -12036,7 +12264,7 @@ public class MessageObject {
         return false;
     }
 
-    public static boolean canEditMessageScheduleTime(int currentAccount, TLRPC.Message message, TLRPC.Chat chat) {
+    public static boolean canEditMessageScheduleTime(int currentAccount, TLRPC.Message message, TLGen_Chat chat) {
         if (message.video_processing_pending) return false;
         if (chat == null && message.peer_id.channel_id != 0) {
             chat = MessagesController.getInstance(currentAccount).getChat(message.peer_id.channel_id);
@@ -12053,14 +12281,14 @@ public class MessageObject {
         return false;
     }
 
-    public static boolean canEditMessage(int currentAccount, TLRPC.Message message, TLRPC.Chat chat, boolean scheduled) {
+    public static boolean canEditMessage(int currentAccount, TLRPC.Message message, TLGen_Chat chat, boolean scheduled) {
         if (scheduled && message.date < ConnectionsManager.getInstance(currentAccount).getCurrentTime() - 60) {
             return false;
         }
         if (chat != null && (chat.left || chat.kicked) && (!chat.megagroup || !chat.has_link)) {
             return false;
         }
-        if (message == null || message.peer_id == null || message.action != null && !(message.action instanceof TLRPC.TL_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0) {
+        if (message == null || message.peer_id == null || message.action != null && !(message.action instanceof TLGen_MessageAction_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0) {
             return false;
         }
         final TLRPC.MessageMedia media = getMedia(message);
@@ -12070,7 +12298,7 @@ public class MessageObject {
         if (message.paid_suggested_post_stars || message.paid_suggested_post_ton) {
             return false;
         }
-        if (message.from_id instanceof TLRPC.TL_peerUser && message.from_id.user_id == message.peer_id.user_id && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId() && !isLiveLocationMessage(message) && !(media instanceof TLRPC.TL_messageMediaContact)) {
+        if (message.from_id instanceof TLGen_Peer_peerUser && message.from_id.user_id == message.peer_id.user_id && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId() && !isLiveLocationMessage(message) && !(media instanceof TLRPC.TL_messageMediaContact)) {
             return true;
         }
         if (chat == null && message.peer_id.channel_id != 0) {
@@ -12101,7 +12329,7 @@ public class MessageObject {
             return false;
         }
         if (message.peer_id.channel_id == 0) {
-            return (message.out || message.from_id instanceof TLRPC.TL_peerUser && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) && (
+            return (message.out || message.from_id instanceof TLGen_Peer_peerUser && message.from_id.user_id == UserConfig.getInstance(currentAccount).getClientUserId()) && (
                     message.rich_message != null ||
                     media instanceof TLRPC.TL_messageMediaPhoto ||
                     media instanceof TLRPC.TL_messageMediaDocument && !isStickerMessage(message) && !isAnimatedStickerMessage(message) ||
@@ -12127,18 +12355,18 @@ public class MessageObject {
         return false;
     }
 
-    public boolean canDeleteMessage(boolean inScheduleMode, TLRPC.Chat chat) {
+    public boolean canDeleteMessage(boolean inScheduleMode, TLGen_Chat chat) {
         return (
             isStory() && messageOwner != null && messageOwner.dialog_id == UserConfig.getInstance(currentAccount).getClientUserId() ||
             eventId == 0 && sponsoredId == null && canDeleteMessage(currentAccount, inScheduleMode, messageOwner, chat) || isEphemeral()
         );
     }
 
-    public static boolean canDeleteMessage(int currentAccount, boolean inScheduleMode, TLRPC.Message message, TLRPC.Chat chat) {
+    public static boolean canDeleteMessage(int currentAccount, boolean inScheduleMode, TLRPC.Message message, TLGen_Chat chat) {
         if (message == null) {
             return false;
         }
-        if (ChatObject.isChannelAndNotMegaGroup(chat) && message.action instanceof TLRPC.TL_messageActionChatJoinedByRequest) {
+        if (ChatObject.isChannelAndNotMegaGroup(chat) && message.action instanceof TLGen_MessageAction_messageActionChatJoinedByRequest) {
             return false;
         }
         if (message.id < 0) {
@@ -12161,18 +12389,18 @@ public class MessageObject {
 
     public String getForwardedName() {
         if (messageOwner.fwd_from != null) {
-            if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.channel_id);
+            if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.channel_id);
                 if (chat != null) {
                     return chat.title;
                 }
-            } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChat) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.chat_id);
+            } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChat) {
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(messageOwner.fwd_from.from_id.chat_id);
                 if (chat != null) {
                     return chat.title;
                 }
-            } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageOwner.fwd_from.from_id.user_id);
+            } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser) {
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageOwner.fwd_from.from_id.user_id);
                 if (user != null) {
                     return UserObject.getUserName(user);
                 }
@@ -12240,37 +12468,37 @@ public class MessageObject {
     public long getSenderId() {
         if (messageOwner.fwd_from != null && messageOwner.fwd_from.saved_from_peer != null) {
             if (messageOwner.fwd_from.saved_from_peer.user_id != 0) {
-                if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser) {
+                if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser) {
                     return messageOwner.fwd_from.from_id.user_id;
                 } else {
                     return messageOwner.fwd_from.saved_from_peer.user_id;
                 }
             } else if (messageOwner.fwd_from.saved_from_peer.channel_id != 0) {
-                if (isSavedFromMegagroup() && messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser) {
+                if (isSavedFromMegagroup() && messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser) {
                     return messageOwner.fwd_from.from_id.user_id;
-                } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
+                } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
                     return -messageOwner.fwd_from.from_id.channel_id;
-                } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChat) {
+                } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChat) {
                     return -messageOwner.fwd_from.from_id.chat_id;
                 } else {
                     return -messageOwner.fwd_from.saved_from_peer.channel_id;
                 }
             } else if (messageOwner.fwd_from.saved_from_peer.chat_id != 0) {
-                if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerUser) {
+                if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerUser) {
                     return messageOwner.fwd_from.from_id.user_id;
-                } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
+                } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
                     return -messageOwner.fwd_from.from_id.channel_id;
-                } else if (messageOwner.fwd_from.from_id instanceof TLRPC.TL_peerChat) {
+                } else if (messageOwner.fwd_from.from_id instanceof TLGen_Peer_peerChat) {
                     return -messageOwner.fwd_from.from_id.chat_id;
                 } else {
                     return -messageOwner.fwd_from.saved_from_peer.chat_id;
                 }
             }
-        } else if (messageOwner.from_id instanceof TLRPC.TL_peerUser) {
+        } else if (messageOwner.from_id instanceof TLGen_Peer_peerUser) {
             return messageOwner.from_id.user_id;
-        } else if (messageOwner.from_id instanceof TLRPC.TL_peerChannel) {
+        } else if (messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
             return -messageOwner.from_id.channel_id;
-        } else if (messageOwner.from_id instanceof TLRPC.TL_peerChat) {
+        } else if (messageOwner.from_id instanceof TLGen_Peer_peerChat) {
             return -messageOwner.from_id.chat_id;
         } else if (messageOwner.post) {
             return messageOwner.peer_id.channel_id;
@@ -12315,7 +12543,7 @@ public class MessageObject {
         attachPathExists = false;
         mediaExists = false;
         if (type == TYPE_EXTENDED_MEDIA_PREVIEW) {
-            TLRPC.TL_messageExtendedMediaPreview preview = (TLRPC.TL_messageExtendedMediaPreview) messageOwner.media.extended_media.get(0);
+            TLGen_MessageExtendedMedia_messageExtendedMediaPreview preview = (TLGen_MessageExtendedMedia_messageExtendedMediaPreview) messageOwner.media.extended_media.get(0);
             if (preview.thumb != null) {
                 File file = FileLoader.getInstance(currentAccount).getPathToAttach(preview.thumb, useFileDatabaseQueue);
                 if (!mediaExists) {
@@ -12426,8 +12654,8 @@ public class MessageObject {
             searchForWords.addAll(Arrays.asList(words));
         }
 
-        if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage) {
-            TLRPC.WebPage webPage = getMedia(messageOwner).webpage;
+        if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage) {
+            TLGen_WebPage webPage = getMedia(messageOwner).webpage;
             String title = webPage.title;
             if (title == null) {
                 title = webPage.site_name;
@@ -12529,6 +12757,8 @@ public class MessageObject {
                 CharSequence text = null;
                 if (!TextUtils.isEmpty(caption)) {
                     text = caption;
+                } else if (hasSavedTranscription()) {
+                    text = messageOwner.message; // the transcription is what was searched, not "Voice message"
                 } else {
                     text = messageText;
                 }
@@ -12551,7 +12781,15 @@ public class MessageObject {
                 }
                 if (lastIndex > maxSymbols && cut) {
                     int newStart = Math.max(0, startHighlightedIndex - (int) (maxSymbols * .1f));
-                    charSequence = charSequence.subSequence(newStart, Math.min(lastIndex, startHighlightedIndex - newStart + startHighlightedIndex + (int) (maxSymbols * .9f)));
+                    final int end = Math.min(lastIndex, startHighlightedIndex - newStart + startHighlightedIndex + (int) (maxSymbols * .9f));
+                    if (newStart > 0) { // cut inside the text: from a whole word, after "…"
+                        while (newStart < startHighlightedIndex && !Character.isWhitespace(str.charAt(newStart))) newStart++;
+                        while (newStart < startHighlightedIndex && Character.isWhitespace(str.charAt(newStart))) newStart++;
+                    }
+                    charSequence = charSequence.subSequence(newStart, end);
+                    if (newStart > 0) {
+                        charSequence = new SpannableStringBuilder("\u2026").append(charSequence);
+                    }
                 }
                 messageTrimmedToHighlight = charSequence;
                 messageTrimmedToHighlightCut = cut;
@@ -12617,7 +12855,7 @@ public class MessageObject {
 
     public void addPaidReactions(int amount, boolean chosen, long peer) {
         if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
+            messageOwner.reactions = new TLGen_MessageReactions_messageReactions();
             messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
             messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
         }
@@ -12627,7 +12865,7 @@ public class MessageObject {
     public Long getMyPaidReactionPeer() {
         if (messageOwner == null || messageOwner.reactions == null) return null;
         if (messageOwner.reactions.top_reactors == null) return null;
-        for (TLRPC.MessageReactor reactor : messageOwner.reactions.top_reactors) {
+        for (TLGen_MessageReactor reactor : messageOwner.reactions.top_reactors) {
             if (reactor != null && reactor.my) {
                 if (reactor.anonymous) {
                     return UserObject.ANONYMOUS;
@@ -12639,10 +12877,10 @@ public class MessageObject {
         return null;
     }
 
-    public static Long getMyPaidReactionPeer(TLRPC.MessageReactions reactions) {
+    public static Long getMyPaidReactionPeer(TLGen_MessageReactions reactions) {
         if (reactions == null) return null;
         if (reactions.top_reactors == null) return null;
-        for (TLRPC.MessageReactor reactor : reactions.top_reactors) {
+        for (TLGen_MessageReactor reactor : reactions.top_reactors) {
             if (reactor != null && reactor.my) {
                 if (reactor.anonymous) {
                     return UserObject.ANONYMOUS;
@@ -12657,7 +12895,7 @@ public class MessageObject {
     public void setMyPaidReactionDialogId(long dialogId) {
         if (messageOwner == null || messageOwner.reactions == null) return;
         if (messageOwner.reactions.top_reactors == null) return;
-        for (final TLRPC.MessageReactor reactor : messageOwner.reactions.top_reactors) {
+        for (final TLGen_MessageReactor reactor : messageOwner.reactions.top_reactors) {
             if (reactor != null && reactor.my) {
                 reactor.anonymous = dialogId == UserObject.ANONYMOUS;
                 if (reactor.anonymous) {
@@ -12673,7 +12911,7 @@ public class MessageObject {
 
     public boolean doesPaidReactionExist() {
         if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
+            messageOwner.reactions = new TLGen_MessageReactions_messageReactions();
             messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
             messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
         }
@@ -12687,7 +12925,7 @@ public class MessageObject {
 
     public boolean ensurePaidReactionsExist(boolean chosen) {
         if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
+            messageOwner.reactions = new TLGen_MessageReactions_messageReactions();
             messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
             messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
         }
@@ -12710,7 +12948,7 @@ public class MessageObject {
 
     public static void addPaidReactions(
         int currentAccount,
-        TLRPC.MessageReactions reactions,
+        TLGen_MessageReactions reactions,
         int amount,
         long peer,
         boolean chosen
@@ -12721,7 +12959,7 @@ public class MessageObject {
                 reactionCount = reactions.results.get(i);
             }
         }
-        TLRPC.MessageReactor reactor = null;
+        TLGen_MessageReactor reactor = null;
         for (int i = 0; i < reactions.top_reactors.size(); i++) {
             if (reactions.top_reactors.get(i).my) {
                 reactor = reactions.top_reactors.get(i);
@@ -12741,7 +12979,7 @@ public class MessageObject {
             }
         }
         if (reactor == null && amount > 0) {
-            reactor = new TLRPC.TL_messageReactor();
+            reactor = new TLGen_MessageReactor_messageReactor();
             reactor.my = true;
             reactions.top_reactors.add(reactor);
         }
@@ -12761,7 +12999,7 @@ public class MessageObject {
 
     public boolean selectReaction(ReactionsLayoutInBubble.VisibleReaction visibleReaction, boolean big, boolean fromDoubleTap) {
         if (messageOwner.reactions == null) {
-            messageOwner.reactions = new TLRPC.TL_messageReactions();
+            messageOwner.reactions = new TLGen_MessageReactions_messageReactions();
             messageOwner.reactions.reactions_as_tags = MessageObject.getDialogId(messageOwner) == UserConfig.getInstance(currentAccount).getClientUserId();
             messageOwner.reactions.can_see_list = isFromGroup() || isFromUser();
         }
@@ -12872,7 +13110,7 @@ public class MessageObject {
         newReaction.chosen_order = maxChoosenOrder + 1;
 
         if (messageOwner.reactions.can_see_list || (messageOwner.dialog_id > 0 && maxReactionsCount > 1)) {
-            TLRPC.TL_messagePeerReaction action = new TLRPC.TL_messagePeerReaction();
+            TLGen_MessagePeerReaction action = new TLGen_MessagePeerReaction_messagePeerReaction();
             if (messageOwner.isThreadMessage && messageOwner.fwd_from != null) {
                 action.peer_id = MessagesController.getInstance(currentAccount).getSendAsSelectedPeer(getFromChatId());
             } else {
@@ -12941,15 +13179,15 @@ public class MessageObject {
         return storyItem instanceof StoriesController.BotPreview;
     }
 
-    private TLRPC.WebPage storyMentionWebpage;
-    public TLRPC.WebPage getStoryMentionWebpage() {
+    private TLGen_WebPage storyMentionWebpage;
+    public TLGen_WebPage getStoryMentionWebpage() {
         if (!isStoryMention()) {
             return null;
         }
         if (storyMentionWebpage != null) {
             return storyMentionWebpage;
         }
-        TLRPC.WebPage webpage = new TLRPC.TL_webPage();
+        TLGen_WebPage webpage = new TLGen_WebPage_webPage();
         webpage.type = "telegram_story";
         TLRPC.TL_webPageAttributeStory attr = new TLRPC.TL_webPageAttributeStory();
         attr.id = messageOwner.media.id;
@@ -13023,13 +13261,13 @@ public class MessageObject {
         return channelSpan;
     }
 
-    public static CharSequence peerNameWithIcon(int currentAccount, TLRPC.Peer peer) {
-        return peerNameWithIcon(currentAccount, peer, !(peer instanceof TLRPC.TL_peerUser));
+    public static CharSequence peerNameWithIcon(int currentAccount, TLGen_Peer peer) {
+        return peerNameWithIcon(currentAccount, peer, !(peer instanceof TLGen_Peer_peerUser));
     }
 
-    public static CharSequence peerNameWithIcon(int currentAccount, TLRPC.Peer peer, boolean anotherChat) {
-        if (peer instanceof TLRPC.TL_peerUser) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
+    public static CharSequence peerNameWithIcon(int currentAccount, TLGen_Peer peer, boolean anotherChat) {
+        if (peer instanceof TLGen_Peer_peerUser) {
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
             if (user != null) {
                 if (anotherChat) {
                     return new SpannableStringBuilder(userSpan()).append(" ").append(UserObject.getUserName(user));
@@ -13037,8 +13275,8 @@ public class MessageObject {
                     return UserObject.getUserName(user);
                 }
             }
-        } else if (peer instanceof TLRPC.TL_peerChat) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(peer.chat_id);
+        } else if (peer instanceof TLGen_Peer_peerChat) {
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(peer.chat_id);
             if (chat != null) {
                 if (anotherChat) {
                     return new SpannableStringBuilder(ChatObject.isChannelAndNotMegaGroup(chat) ? channelSpan() : groupSpan()).append(" ").append(chat.title);
@@ -13046,8 +13284,8 @@ public class MessageObject {
                     return chat.title;
                 }
             }
-        } else if (peer instanceof TLRPC.TL_peerChannel) {
-            TLRPC.Chat channel = MessagesController.getInstance(currentAccount).getChat(peer.channel_id);
+        } else if (peer instanceof TLGen_Peer_peerChannel) {
+            TLGen_Chat channel = MessagesController.getInstance(currentAccount).getChat(peer.channel_id);
             if (channel != null) {
                 if (anotherChat) {
                     return new SpannableStringBuilder(ChatObject.isChannelAndNotMegaGroup(channel) ? channelSpan() : groupSpan()).append(" ").append(channel.title);
@@ -13065,12 +13303,12 @@ public class MessageObject {
 
     public static CharSequence peerNameWithIcon(int currentAccount, long did, boolean anotherChat) {
         if (did >= 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             if (user != null) {
                 return AndroidUtilities.removeDiacritics(UserObject.getUserName(user));
             }
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             if (chat != null) {
                 return new SpannableStringBuilder(ChatObject.isChannelAndNotMegaGroup(chat) ? channelSpan() : groupSpan()).append(" ").append(AndroidUtilities.removeDiacritics(chat.title));
             }
@@ -13093,13 +13331,13 @@ public class MessageObject {
         } else if (messageOwner.reply_to.reply_from != null) {
             final boolean anotherChat = messageOwner.reply_to.reply_to_peer_id == null || DialogObject.getPeerDialogId(messageOwner.reply_to.reply_to_peer_id) != getDialogId();
             if (messageOwner.reply_to.reply_from.from_id != null) {
-                if (messageOwner.reply_to.reply_from.from_id instanceof TLRPC.TL_peerUser) {
+                if (messageOwner.reply_to.reply_from.from_id instanceof TLGen_Peer_peerUser) {
                     senderName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_from.from_id, anotherChat);
                 } else {
                     chatName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_from.from_id, anotherChat);
                 }
             } else if (messageOwner.reply_to.reply_from.saved_from_peer != null) {
-                if (messageOwner.reply_to.reply_from.saved_from_peer instanceof TLRPC.TL_peerUser) {
+                if (messageOwner.reply_to.reply_from.saved_from_peer instanceof TLGen_Peer_peerUser) {
                     senderName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_from.saved_from_peer, anotherChat);
                 } else {
                     chatName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_from.saved_from_peer, anotherChat);
@@ -13113,7 +13351,7 @@ public class MessageObject {
             }
         }
         if (messageOwner.reply_to.reply_to_peer_id != null && DialogObject.getPeerDialogId(messageOwner.reply_to.reply_to_peer_id) != getDialogId()) {
-            if (messageOwner.reply_to.reply_to_peer_id instanceof TLRPC.TL_peerUser) {
+            if (messageOwner.reply_to.reply_to_peer_id instanceof TLGen_Peer_peerUser) {
                 senderName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_to_peer_id, true);
             } else {
                 chatName = peerNameWithIcon(currentAccount, messageOwner.reply_to.reply_to_peer_id);
@@ -13141,8 +13379,8 @@ public class MessageObject {
     }
 
     public boolean hasLinkMediaToMakeSmall() {
-        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage;
-        final TLRPC.WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
+        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage;
+        final TLGen_WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
         final String webpageType = webpage != null ? webpage.type : null;
         return hasLinkPreview && !isGiveawayOrGiveawayResults() &&
             webpage != null && (webpage.photo != null || isVideoDocument(webpage.document)) &&
@@ -13162,8 +13400,8 @@ public class MessageObject {
     }
 
     public boolean isLinkMediaSmall() {
-        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage;
-        final TLRPC.WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
+        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLGen_WebPage_webPage;
+        final TLGen_WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
         final String webpageType = webpage != null ? webpage.type : null;
         return !(webpage != null && TextUtils.isEmpty(webpage.description) && TextUtils.isEmpty(webpage.title)) && (
                 "app".equals(webpageType) || "profile".equals(webpageType) ||
@@ -13333,11 +13571,11 @@ public class MessageObject {
             messageOwner.flags |= 1073741824;
             messageOwner.quick_reply_shortcut_id = id;
 //        }
-            TLRPC.TL_inputQuickReplyShortcutId shortcut = new TLRPC.TL_inputQuickReplyShortcutId();
+            TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId shortcut = new TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId();
             shortcut.shortcut_id = id;
             messageOwner.quick_reply_shortcut = shortcut;
         } else if (name != null) {
-            TLRPC.TL_inputQuickReplyShortcut shortcut = new TLRPC.TL_inputQuickReplyShortcut();
+            TLGen_InputQuickReplyShortcut_inputQuickReplyShortcut shortcut = new TLGen_InputQuickReplyShortcut_inputQuickReplyShortcut();
             shortcut.shortcut = name;
             messageOwner.quick_reply_shortcut = shortcut;
         } else {
@@ -13352,8 +13590,8 @@ public class MessageObject {
         if ((message.flags & 1073741824) != 0) {
             return message.quick_reply_shortcut_id;
         }
-        if (message.quick_reply_shortcut instanceof TLRPC.TL_inputQuickReplyShortcutId) {
-            return ((TLRPC.TL_inputQuickReplyShortcutId) message.quick_reply_shortcut).shortcut_id;
+        if (message.quick_reply_shortcut instanceof TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId) {
+            return ((TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId) message.quick_reply_shortcut).shortcut_id;
         }
         return 0;
     }
@@ -13363,8 +13601,8 @@ public class MessageObject {
         if ((message.flags & 1073741824) != 0) {
             return message.quick_reply_shortcut_id;
         }
-        if (message.quick_reply_shortcut instanceof TLRPC.TL_inputQuickReplyShortcutId) {
-            return ((TLRPC.TL_inputQuickReplyShortcutId) message.quick_reply_shortcut).shortcut_id;
+        if (message.quick_reply_shortcut instanceof TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId) {
+            return ((TLGen_InputQuickReplyShortcut_inputQuickReplyShortcutId) message.quick_reply_shortcut).shortcut_id;
         }
         String replyName = getQuickReplyName(message);
         if (replyName != null) {
@@ -13382,8 +13620,8 @@ public class MessageObject {
 
     public static String getQuickReplyName(TLRPC.Message message) {
         if (message == null) return null;
-        if (message.quick_reply_shortcut instanceof TLRPC.TL_inputQuickReplyShortcut) {
-            return ((TLRPC.TL_inputQuickReplyShortcut) message.quick_reply_shortcut).shortcut;
+        if (message.quick_reply_shortcut instanceof TLGen_InputQuickReplyShortcut_inputQuickReplyShortcut) {
+            return ((TLGen_InputQuickReplyShortcut_inputQuickReplyShortcut) message.quick_reply_shortcut).shortcut;
         }
         return null;
     }
@@ -13408,7 +13646,7 @@ public class MessageObject {
         return isQuickReply(messageOwner);
     }
     
-    public TLRPC.TL_availableEffect getEffect() {
+    public TLGen_AvailableEffect getEffect() {
         if (messageOwner == null || (messageOwner.flags2 & 4) == 0)
             return null;
         return MessagesController.getInstance(currentAccount).getEffect(messageOwner.effect);
@@ -13420,7 +13658,7 @@ public class MessageObject {
         return messageOwner.effect;
     }
 
-    public TLRPC.TL_factCheck getFactCheck() {
+    public TLGen_FactCheck getFactCheck() {
         return FactCheckController.getInstance(currentAccount).getFactCheck(this);
     }
 
@@ -13430,7 +13668,7 @@ public class MessageObject {
     public CharSequence getFactCheckText() {
         if (!isFactCheckable())
             return null;
-        TLRPC.TL_factCheck factCheck = getFactCheck();
+        TLGen_FactCheck factCheck = getFactCheck();
         if (factCheck == null || factCheck.text == null)
             return factCheckText = null;
 //        if (factCheckText == null) {
@@ -13501,7 +13739,7 @@ public class MessageObject {
     }
 
     public boolean isStarGiftAction() {
-        return messageOwner != null && (messageOwner.action instanceof TLRPC.TL_messageActionStarGift || messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique);
+        return messageOwner != null && (messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift || messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique);
     }
 
     public boolean mediaExists() {
@@ -13578,9 +13816,9 @@ public class MessageObject {
     }
 
     private CharSequence getActionSuggestionApprovalText(String channelName, String userName) {
-        TLRPC.TL_messageActionSuggestedPostApproval approval = null;
-        if (messageOwner != null && messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval) {
-            approval = (TLRPC.TL_messageActionSuggestedPostApproval) messageOwner.action;
+        TLGen_MessageAction_messageActionSuggestedPostApproval approval = null;
+        if (messageOwner != null && messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval) {
+            approval = (TLGen_MessageAction_messageActionSuggestedPostApproval) messageOwner.action;
         }
         if (approval == null) {
             return null;
@@ -13716,7 +13954,7 @@ public class MessageObject {
         return null;
     }
 
-    public static TLRPC.TodoItem findTodoItem(MessageObject messageObject, int task_id) {
+    public static TLGen_TodoItem findTodoItem(MessageObject messageObject, int task_id) {
         final TLRPC.MessageMedia media = getMedia(messageObject);
         if (!(media instanceof TLRPC.TL_messageMediaToDo)) {
             return null;
@@ -13726,7 +13964,7 @@ public class MessageObject {
             return null;
         }
         for (int i = 0; i < mediaTodo.todo.list.size(); ++i) {
-            TLRPC.TodoItem ti = mediaTodo.todo.list.get(i);
+            TLGen_TodoItem ti = mediaTodo.todo.list.get(i);
             if (ti.id == task_id) {
                 return ti;
             }
@@ -13748,7 +13986,7 @@ public class MessageObject {
 
     public static boolean isCompleted(TLRPC.TL_messageMediaToDo mediaTodo, int taskId) {
         for (int i = 0; i < mediaTodo.completions.size(); ++i) {
-            final TLRPC.TodoCompletion completion = mediaTodo.completions.get(i);
+            final TLGen_TodoCompletion completion = mediaTodo.completions.get(i);
             if (completion.id == taskId) {
                 return true;
             }
@@ -13758,7 +13996,7 @@ public class MessageObject {
 
     public static void toggleTodo(int currentAccount, long dialogId, TLRPC.TL_messageMediaToDo mediaTodo, int taskId, boolean enable, int currentDate) {
         for (int i = 0; i < mediaTodo.completions.size(); ++i) {
-            final TLRPC.TodoCompletion completion = mediaTodo.completions.get(i);
+            final TLGen_TodoCompletion completion = mediaTodo.completions.get(i);
             if (completion.id == taskId) {
                 mediaTodo.completions.remove(i);
                 if (mediaTodo.completions.isEmpty()) {
@@ -13768,7 +14006,7 @@ public class MessageObject {
             }
         }
         if (enable) {
-            final TLRPC.TL_todoCompletion completion = new TLRPC.TL_todoCompletion();
+            final TLGen_TodoCompletion completion = new TLGen_TodoCompletion_todoCompletion();
             completion.id = taskId;
             completion.completed_by = MessagesController.getInstance(currentAccount).getPeer(dialogId);
             completion.date = currentDate;
@@ -13813,8 +14051,8 @@ public class MessageObject {
             return MessageSuggestionParams.of(messageOwner.suggested_post);
         }
 
-        if (messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval) {
-            return MessageSuggestionParams.of((TLRPC.TL_messageActionSuggestedPostApproval) messageOwner.action);
+        if (messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval) {
+            return MessageSuggestionParams.of((TLGen_MessageAction_messageActionSuggestedPostApproval) messageOwner.action);
         }
 
         return null;
@@ -13841,8 +14079,8 @@ public class MessageObject {
             return 0;
         }
 
-        final TLRPC.SuggestedPost oldOffer = oldMessage.suggested_post;
-        final TLRPC.SuggestedPost newOffer = newMessage.suggested_post;
+        final TLGen_SuggestedPost oldOffer = oldMessage.suggested_post;
+        final TLGen_SuggestedPost newOffer = newMessage.suggested_post;
 
         int flags = 0;
         if (!AmountUtils.Amount.equals(oldOffer.price, newOffer.price)) {
@@ -13906,7 +14144,7 @@ public class MessageObject {
             messageTextToTranslate = ChatActivity.getMessageCaption(this, groupedMessages, messageIdToTranslate);
             if (messageTextToTranslate == null && isPoll()) {
                 try {
-                    TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageOwner.media).poll;
+                    TLGen_Poll poll = ((TLRPC.TL_messageMediaPoll) messageOwner.media).poll;
                     StringBuilder pollText = new StringBuilder();
                     pollText = new StringBuilder(poll.question.text).append("\n");
                     for (TLRPC.PollAnswer answer : poll.answers)
@@ -13987,7 +14225,7 @@ public class MessageObject {
         if (media == null || media.todo == null || media.todo.list == null) return 0;
         int total = 0;
         for (int i = 0; i < media.completions.size(); ++i) {
-            final TLRPC.TodoCompletion c = media.completions.get(i);
+            final TLGen_TodoCompletion c = media.completions.get(i);
             boolean found = false;
             for (int j = 0; j < media.todo.list.size(); ++j) {
                 if (media.todo.list.get(j).id == c.id) {

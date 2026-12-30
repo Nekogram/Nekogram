@@ -31,8 +31,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.voip.VoIPHelper;
 import org.telegram.ui.GroupCallSheet;
 import org.telegram.ui.LaunchActivity;
@@ -49,18 +48,18 @@ public class VoIPGroupNotification {
         public final long dialogId;
         public final long call_id;
         public final int msg_id;
-        private final TLRPC.InputGroupCall inputGroupCall;
+        private final TLGen_InputGroupCall inputGroupCall;
         private final boolean video;
-        private final TLRPC.GroupCall groupCall;
-        private final ArrayList<TLRPC.GroupCallParticipant> participants;
+        private final TLGen_GroupCall groupCall;
+        private final ArrayList<TLGen_GroupCallParticipant> participants;
         private boolean destroyed;
 
-        public State(int currentAccount, long dialogId, long call_id, int msg_id, boolean video, TLRPC.GroupCall groupCall, ArrayList<TLRPC.GroupCallParticipant> participants) {
+        public State(int currentAccount, long dialogId, long call_id, int msg_id, boolean video, TLGen_GroupCall groupCall, ArrayList<TLGen_GroupCallParticipant> participants) {
             this.currentAccount = currentAccount;
             this.dialogId = dialogId;
             this.call_id = call_id;
             this.msg_id = msg_id;
-            this.inputGroupCall = new TLRPC.TL_inputGroupCallInviteMessage();
+            this.inputGroupCall = new TLGen_InputGroupCall_inputGroupCallInviteMessage();
             this.inputGroupCall.msg_id = msg_id;
             this.groupCall = groupCall;
             this.participants = participants;
@@ -68,7 +67,7 @@ public class VoIPGroupNotification {
         }
 
         @Override
-        public TLRPC.User getUser() {
+        public TLGen_User getUser() {
             return MessagesController.getInstance(currentAccount).getUser(dialogId);
         }
 
@@ -83,7 +82,7 @@ public class VoIPGroupNotification {
         }
 
         @Override
-        public TL_phone.PhoneCall getPrivateCall() {
+        public TLGen_PhoneCall getPrivateCall() {
             return null;
         }
 
@@ -121,12 +120,12 @@ public class VoIPGroupNotification {
         }
 
         @Override
-        public TLRPC.GroupCall getGroupCall() {
+        public TLGen_GroupCall getGroupCall() {
             return groupCall;
         }
 
         @Override
-        public ArrayList<TLRPC.GroupCallParticipant> getGroupParticipants() {
+        public ArrayList<TLGen_GroupCallParticipant> getGroupParticipants() {
             return participants;
         }
     }
@@ -149,13 +148,13 @@ public class VoIPGroupNotification {
             return;
 
         currentCallId = call_id;
-        final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
-        req.call = new TLRPC.TL_inputGroupCallInviteMessage();
+        final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
+        req.call = new TLGen_InputGroupCall_inputGroupCallInviteMessage();
         req.call.msg_id = msg_id;
         req.limit = 3;
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TL_phone.groupCall) {
-                final TL_phone.groupCall r = (TL_phone.groupCall) res;
+            if (res instanceof TLGen_phone_GroupCall) {
+                final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                 MessagesController.getInstance(account).putUsers(r.users, false);
                 MessagesController.getInstance(account).putChats(r.chats, false);
 
@@ -351,14 +350,14 @@ public class VoIPGroupNotification {
         if (currentState == null || currentState.msg_id != msg_id) {
             return;
         }
-        final TLRPC.GroupCall groupCall = currentState.groupCall;
+        final TLGen_GroupCall groupCall = currentState.groupCall;
         final boolean video = currentState.isCallingVideo();
         currentState = null;
         currentCallId = 0;
         final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(VoIPService.ID_INCOMING_CALL_PRENOTIFICATION);
 
-        final TLRPC.TL_inputGroupCallInviteMessage call = new TLRPC.TL_inputGroupCallInviteMessage();
+        final TLGen_InputGroupCall_inputGroupCallInviteMessage call = new TLGen_InputGroupCall_inputGroupCallInviteMessage();
         call.msg_id = msg_id;
         VoIPHelper.joinConference(LaunchActivity.instance, account, call, video, groupCall);
     }
@@ -373,11 +372,11 @@ public class VoIPGroupNotification {
         nm.cancel(VoIPService.ID_INCOMING_CALL_PRENOTIFICATION);
         VoIPPreNotificationService.stopRinging();
 
-        final TL_phone.declineConferenceCallInvite req = new TL_phone.declineConferenceCallInvite();
+        final TLMethod_phone_declineConferenceCallInvite req = new TLMethod_phone_declineConferenceCallInvite();
         req.msg_id = msg_id;
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.Updates) {
-                MessagesController.getInstance(account).processUpdates((TLRPC.Updates) res, false);
+            if (res instanceof TLGen_Updates) {
+                MessagesController.getInstance(account).processUpdates((TLGen_Updates) res, false);
             }
         });
 

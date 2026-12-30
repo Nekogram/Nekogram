@@ -49,8 +49,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -91,8 +90,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     @SuppressWarnings("FieldCanBeLocal")
     private LinearLayoutManager layoutManager;
 
-    private TL_account.Password currentPassword;
-    public ArrayList<TL_account.Passkey> currentPasskeys;
+    private TLGen_account_Password currentPassword;
+    public ArrayList<TLGen_Passkey> currentPasskeys;
 
     private int privacySectionRow;
     @Keep
@@ -192,7 +191,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         getMessagesController().getBlockedPeers(true);
         currentSync = newSync = getUserConfig().syncContacts;
         currentSuggest = newSuggest = getUserConfig().suggestContacts;
-        TLRPC.GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
+        TLGen_GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
         if (privacySettings != null) {
             archiveChats = privacySettings.archive_and_mute_new_noncontact_peers;
             noncontactsValue = privacySettings.new_noncontact_peers_require_premium;
@@ -256,20 +255,20 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             }
             getUserConfig().suggestContacts = newSuggest;
             save = true;
-            TLRPC.TL_contacts_toggleTopPeers req = new TLRPC.TL_contacts_toggleTopPeers();
+            TLMethod_contacts_toggleTopPeers req = new TLMethod_contacts_toggleTopPeers();
             req.enabled = newSuggest;
             getConnectionsManager().sendRequest(req, (response, error) -> {
 
             });
         }
-        TLRPC.GlobalPrivacySettings globalPrivacySettings = getContactsController().getGlobalPrivacySettings();
+        TLGen_GlobalPrivacySettings globalPrivacySettings = getContactsController().getGlobalPrivacySettings();
         if (globalPrivacySettings != null && globalPrivacySettings.archive_and_mute_new_noncontact_peers != archiveChats) {
             globalPrivacySettings.archive_and_mute_new_noncontact_peers = archiveChats;
             save = true;
-            TL_account.setGlobalPrivacySettings req = new TL_account.setGlobalPrivacySettings();
+            TLMethod_account_setGlobalPrivacySettings req = new TLMethod_account_setGlobalPrivacySettings();
             req.settings = getContactsController().getGlobalPrivacySettings();
             if (req.settings == null) {
-                req.settings = new TLRPC.TL_globalPrivacySettings();
+                req.settings = new TLGen_GlobalPrivacySettings_globalPrivacySettings();
             }
             req.settings.archive_and_mute_new_noncontact_peers = archiveChats;
             getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -401,8 +400,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         progressDialog.setCanCancel(false);
                         progressDialog.show();
 
-                        final TL_account.setAccountTTL req = new TL_account.setAccountTTL();
-                        req.ttl = new TLRPC.TL_accountDaysTTL();
+                        final TLMethod_account_setAccountTTL req = new TLMethod_account_setAccountTTL();
+                        req.ttl = new TLGen_AccountDaysTTL();
                         req.ttl.days = value;
                         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             try {
@@ -410,7 +409,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             } catch (Exception e) {
                                 FileLog.e(e);
                             }
-                            if (response instanceof TLRPC.TL_boolTrue) {
+                            if (TLGen_Bool.boolTrue.is(response)) {
                                 deleteAccountUpdate = true;
                                 getContactsController().setDeleteAccountTTL(req.ttl.days);
                                 listAdapter.notifyDataSetChanged();
@@ -549,7 +548,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     builder.setTitle(getString("SuggestContactsTitle", R.string.SuggestContactsTitle));
                     builder.setMessage(getString("SuggestContactsAlert", R.string.SuggestContactsAlert));
                     builder.setPositiveButton(getString("MuteDisable", R.string.MuteDisable), (dialogInterface, i) -> {
-                        TLRPC.TL_payments_clearSavedInfo req = new TLRPC.TL_payments_clearSavedInfo();
+                        TLMethod_payments_clearSavedInfo req = new TLMethod_payments_clearSavedInfo();
                         req.credentials = clear[1];
                         req.info = clear[0];
                         getUserConfig().tmpPassword = null;
@@ -626,7 +625,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     builder1.setTitle(getString("PrivacyPaymentsClearAlertTitle", R.string.PrivacyPaymentsClearAlertTitle));
                     builder1.setMessage(getString("PrivacyPaymentsClearAlert", R.string.PrivacyPaymentsClearAlert));
                     builder1.setPositiveButton(getString("ClearButton", R.string.ClearButton), (dialogInterface2, i2) -> {
-                        TLRPC.TL_payments_clearSavedInfo req = new TLRPC.TL_payments_clearSavedInfo();
+                        TLMethod_payments_clearSavedInfo req = new TLMethod_payments_clearSavedInfo();
                         req.credentials = clear[1];
                         req.info = clear[0];
                         getUserConfig().tmpPassword = null;
@@ -688,7 +687,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.privacyRulesUpdated) {
-            TLRPC.GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
+            TLGen_GlobalPrivacySettings privacySettings = getContactsController().getGlobalPrivacySettings();
             if (privacySettings != null) {
                 archiveChats = privacySettings.archive_and_mute_new_noncontact_peers;
                 noncontactsValue = privacySettings.new_noncontact_peers_require_premium;
@@ -701,7 +700,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             listAdapter.notifyItemChanged(blockedRow);
         } else if (id == NotificationCenter.didSetOrRemoveTwoStepPassword) {
             if (args.length > 0) {
-                currentPassword = (TL_account.Password) args[0];
+                currentPassword = (TLGen_account_Password) args[0];
                 if (listAdapter != null) {
                     listAdapter.notifyItemChanged(passwordRow);
                 }
@@ -816,7 +815,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         }
     }
 
-    public PrivacySettingsActivity setCurrentPassword(TL_account.Password currentPassword) {
+    public PrivacySettingsActivity setCurrentPassword(TLGen_account_Password currentPassword) {
         this.currentPassword = currentPassword;
         if (currentPassword != null) {
             initPassword();
@@ -856,10 +855,10 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     private void loadPasswordSettings() {
-        TL_account.getPassword req = new TL_account.getPassword();
+        TLMethod_account_getPassword req = new TLMethod_account_getPassword();
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
-                TL_account.Password password = (TL_account.Password) response;
+                TLGen_account_Password password = (TLGen_account_Password) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     currentPassword = password;
                     initPassword();
@@ -869,7 +868,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     private void loadPasskeys() {
-        getConnectionsManager().sendRequestTyped(new TL_account.getPasskeys(), AndroidUtilities::runOnUIThread, (passkeys, error) -> {
+        getConnectionsManager().sendRequestTyped(new TLMethod_account_getPasskeys(), AndroidUtilities::runOnUIThread, (passkeys, error) -> {
             if (passkeys != null) {
                 currentPasskeys = passkeys.passkeys;
                 updateRows();
@@ -878,8 +877,8 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     public static String formatRulesString(AccountInstance accountInstance, int rulesType) {
-        final ArrayList<TLRPC.PrivacyRule> privacyRules = accountInstance.getContactsController().getPrivacyRules(rulesType);
-        final TLRPC.GlobalPrivacySettings global = accountInstance.getContactsController().getGlobalPrivacySettings();
+        final ArrayList<TLGen_PrivacyRule> privacyRules = accountInstance.getContactsController().getPrivacyRules(rulesType);
+        final TLGen_GlobalPrivacySettings global = accountInstance.getContactsController().getGlobalPrivacySettings();
         if (privacyRules == null || privacyRules.size() == 0) {
             if (rulesType == ContactsController.PRIVACY_RULES_TYPE_P2P) {
                 return getString(R.string.P2PNobody);
@@ -893,41 +892,41 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         boolean premium = false;
         Boolean miniapps = null;
         for (int a = 0; a < privacyRules.size(); a++) {
-            TLRPC.PrivacyRule rule = privacyRules.get(a);
-            if (rule instanceof TLRPC.TL_privacyValueAllowChatParticipants) {
-                TLRPC.TL_privacyValueAllowChatParticipants participants = (TLRPC.TL_privacyValueAllowChatParticipants) rule;
+            TLGen_PrivacyRule rule = privacyRules.get(a);
+            if (rule instanceof TLGen_PrivacyRule_privacyValueAllowChatParticipants) {
+                TLGen_PrivacyRule_privacyValueAllowChatParticipants participants = (TLGen_PrivacyRule_privacyValueAllowChatParticipants) rule;
                 for (int b = 0, N = participants.chats.size(); b < N; b++) {
-                    TLRPC.Chat chat = accountInstance.getMessagesController().getChat(participants.chats.get(b));
+                    TLGen_Chat chat = accountInstance.getMessagesController().getChat(participants.chats.get(b));
                     if (chat == null) {
                         continue;
                     }
                     plus += chat.participants_count;
                 }
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowChatParticipants) {
-                TLRPC.TL_privacyValueDisallowChatParticipants participants = (TLRPC.TL_privacyValueDisallowChatParticipants) rule;
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowChatParticipants) {
+                TLGen_PrivacyRule_privacyValueDisallowChatParticipants participants = (TLGen_PrivacyRule_privacyValueDisallowChatParticipants) rule;
                 for (int b = 0, N = participants.chats.size(); b < N; b++) {
-                    TLRPC.Chat chat = accountInstance.getMessagesController().getChat(participants.chats.get(b));
+                    TLGen_Chat chat = accountInstance.getMessagesController().getChat(participants.chats.get(b));
                     if (chat == null) {
                         continue;
                     }
                     minus += chat.participants_count;
                 }
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowUsers) {
-                TLRPC.TL_privacyValueAllowUsers privacyValueAllowUsers = (TLRPC.TL_privacyValueAllowUsers) rule;
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowUsers) {
+                TLGen_PrivacyRule_privacyValueAllowUsers privacyValueAllowUsers = (TLGen_PrivacyRule_privacyValueAllowUsers) rule;
                 plus += privacyValueAllowUsers.users.size();
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowUsers) {
-                TLRPC.TL_privacyValueDisallowUsers privacyValueDisallowUsers = (TLRPC.TL_privacyValueDisallowUsers) rule;
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowUsers) {
+                TLGen_PrivacyRule_privacyValueDisallowUsers privacyValueDisallowUsers = (TLGen_PrivacyRule_privacyValueDisallowUsers) rule;
                 minus += privacyValueDisallowUsers.users.size();
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowPremium) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowPremium) {
                 premium = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowBots) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowBots) {
                 miniapps = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowBots) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowBots) {
                 miniapps = false;
             } else if (type == -1) {
-                if (rule instanceof TLRPC.TL_privacyValueAllowAll) {
+                if (rule instanceof TLGen_PrivacyRule_privacyValueAllowAll) {
                     type = 0;
-                } else if (rule instanceof TLRPC.TL_privacyValueDisallowAll) {
+                } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowAll) {
                     type = 1;
                 } else {
                     type = 2;

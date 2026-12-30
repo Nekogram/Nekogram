@@ -33,6 +33,7 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -118,14 +119,14 @@ public class LinkPreview extends View {
 
         if (withPreview()) {
             final String text = TextUtils.isEmpty(webpage.name) ? fromUrl(webpage.url) : webpage.name;
-            final TLRPC.WebPage preview = this.webpage.webpage;
+            final TLGen_WebPage preview = this.webpage.webpage;
             float maxWidth = this.maxWidth - padx - padx;
 
             h = 0;
             w = 0;
             previewHeight = 0;
 
-            final TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
             final int colorId = UserObject.getColorId(user);
             MessagesController.PeerColors peerColors = MessagesController.getInstance(currentAccount).peerColors;
             MessagesController.PeerColor color = peerColors == null || colorId < 7 ? null : peerColors.getColor(colorId);
@@ -486,7 +487,7 @@ public class LinkPreview extends View {
 
         public String name;
         public String url;
-        public TLRPC.WebPage webpage;
+        public TLGen_WebPage webpage;
 
         public boolean largePhoto;
         public boolean captionAbove = true;
@@ -525,7 +526,7 @@ public class LinkPreview extends View {
             captionAbove = (flags & 16) != 0;
             url = stream.readString(exception);
             if ((flags & 1) != 0) {
-                webpage = TLRPC.WebPage.TLdeserialize(stream, stream.readInt32(exception), exception);
+                webpage = TLGen_WebPage.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if ((flags & 2) != 0) {
                 name = stream.readString(exception);

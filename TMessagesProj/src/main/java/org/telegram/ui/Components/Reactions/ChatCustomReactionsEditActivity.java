@@ -48,7 +48,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -106,7 +106,7 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
     private final HashMap<Long, AnimatedEmojiSpan> selectedEmojisMap = new LinkedHashMap<>();
     private final List<Long> selectedEmojisIds = new ArrayList<>();
     private final HashMap<Long, AnimatedEmojiSpan> initialSelectedEmojis = new LinkedHashMap<>();
-    private final List<TLRPC.TL_availableReaction> allAvailableReactions = new ArrayList<>();
+    private final List<TLGen_AvailableReaction> allAvailableReactions = new ArrayList<>();
     private boolean initialPaid;
     private int initialSelectedType;
 
@@ -114,17 +114,17 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
     private boolean emojiKeyboardVisible = false;
     private boolean allowShowEmojiKeyboard;
     private BoolAnimator emojiKeyboardAnimator;
-    private final TLRPC.ChatFull info;
+    private final TLGen_ChatFull info;
     private final long chatId;
     private int currentReactionsCount, reactionsCount;
-    private TLRPC.Chat currentChat;
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_Chat currentChat;
+    private TLGen_premium_BoostsStatus boostsStatus;
     private int selectedCustomReactions;
     private int selectedType = -1;
     private boolean isPaused;
     private final Runnable checkAfterFastDeleteRunnable = () -> checkMaxCustomReactions(false);
 
-    public ChatCustomReactionsEditActivity(long chatId, TLRPC.ChatFull info) {
+    public ChatCustomReactionsEditActivity(long chatId, TLGen_ChatFull info) {
         super();
         this.chatId = chatId;
         this.info = info;
@@ -324,7 +324,7 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
         addReactionSettingsView(headerCell1, false);
 
         slideView = new SlideIntChooseView(context, resourceProvider);
-        if (info instanceof TLRPC.TL_chatFull ? (info.flags & 1048576) != 0 : (info.flags2 & 8192) != 0) {
+        if (info instanceof TLGen_ChatFull_chatFull ? (info.flags & 1048576) != 0 : (info.flags2 & 8192) != 0) {
             currentReactionsCount = reactionsCount = info.reactions_limit;
         } else {
             currentReactionsCount = reactionsCount = getMessagesController().config.reactionsUniqMax.get();
@@ -466,9 +466,9 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
         updateListViewParams();
 
         int i = 0;
-        if (info.available_reactions instanceof TLRPC.TL_chatReactionsAll) {
+        if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsAll) {
             SpannableStringBuilder editable = new SpannableStringBuilder();
-            for (TLRPC.TL_availableReaction availableReaction : allAvailableReactions) {
+            for (TLGen_AvailableReaction availableReaction : allAvailableReactions) {
                 addReactionToEditText(availableReaction, selectedEmojisMap, selectedEmojisIds, editable, selectAnimatedEmojiDialog, editText.getFontMetricsInt());
                 i++;
                 if (i >= maxReactionsCount) {
@@ -477,13 +477,13 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
             }
             editText.append(editable);
             setCheckedEnableReactionCell(SELECT_TYPE_ALL, paid, false);
-        } else if (info.available_reactions instanceof TLRPC.TL_chatReactionsSome) {
-            TLRPC.TL_chatReactionsSome reactionsSome = (TLRPC.TL_chatReactionsSome) info.available_reactions;
+        } else if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+            TLGen_ChatReactions_chatReactionsSome reactionsSome = (TLGen_ChatReactions_chatReactionsSome) info.available_reactions;
             SpannableStringBuilder editable = new SpannableStringBuilder();
             for (TLRPC.Reaction reaction : reactionsSome.reactions) {
                 if (reaction instanceof TLRPC.TL_reactionEmoji) {
                     TLRPC.TL_reactionEmoji reactionEmoji = ((TLRPC.TL_reactionEmoji) reaction);
-                    TLRPC.TL_availableReaction availableReaction = getMediaDataController().getReactionsMap().get(reactionEmoji.emoticon);
+                    TLGen_AvailableReaction availableReaction = getMediaDataController().getReactionsMap().get(reactionEmoji.emoticon);
                     if (availableReaction == null) {
                         continue;
                     }
@@ -499,11 +499,11 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
             }
             editText.append(editable);
             setCheckedEnableReactionCell(SELECT_TYPE_SOME, paid, false);
-        } else if (info.available_reactions instanceof TLRPC.TL_chatReactionsNone && (info != null && info.paid_media_allowed && info.paid_reactions_available)) {
+        } else if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsNone && (info != null && info.paid_media_allowed && info.paid_reactions_available)) {
             setCheckedEnableReactionCell(SELECT_TYPE_NONE, paid, false);
-        } else if (info.available_reactions instanceof TLRPC.TL_chatReactionsNone) {
+        } else if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsNone) {
             SpannableStringBuilder editable = new SpannableStringBuilder();
-            for (TLRPC.TL_availableReaction availableReaction : allAvailableReactions) {
+            for (TLGen_AvailableReaction availableReaction : allAvailableReactions) {
                 addReactionToEditText(availableReaction, selectedEmojisMap, selectedEmojisIds, editable, selectAnimatedEmojiDialog, editText.getFontMetricsInt());
                 i++;
                 if (i >= maxReactionsCount) {
@@ -752,7 +752,7 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
                     editText.setText("");
                     int i = 0;
                     SpannableStringBuilder editable = new SpannableStringBuilder();
-                    for (TLRPC.TL_availableReaction availableReaction : allAvailableReactions) {
+                    for (TLGen_AvailableReaction availableReaction : allAvailableReactions) {
                         addReactionToEditText(availableReaction, selectedEmojisMap, selectedEmojisIds, editable, selectAnimatedEmojiDialog, editText.getFontMetricsInt());
                         i++;
                         if (i >= maxReactionsCount) {
@@ -879,7 +879,7 @@ public class ChatCustomReactionsEditActivity extends BaseFragment implements Not
             if (documentId == -1) continue;
 
             boolean isReactionEmoji = false;
-            for (TLRPC.TL_availableReaction availableReaction : allAvailableReactions) {
+            for (TLGen_AvailableReaction availableReaction : allAvailableReactions) {
                 if (documentId == availableReaction.activate_animation.id) {
                     TLRPC.TL_reactionEmoji emojiReaction = new TLRPC.TL_reactionEmoji();
                     emojiReaction.emoticon = availableReaction.reaction;

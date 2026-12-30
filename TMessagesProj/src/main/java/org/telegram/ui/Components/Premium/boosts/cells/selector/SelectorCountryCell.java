@@ -19,7 +19,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.CheckBox2;
@@ -30,7 +30,7 @@ import org.telegram.ui.Components.Premium.boosts.cells.BaseCell;
 public class SelectorCountryCell extends BaseCell {
 
     private final CheckBox2 checkBox;
-    private TLRPC.TL_help_country country;
+    private TLGen_help_Country country;
     private TextPaint paint = new TextPaint();
 
     public SelectorCountryCell(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -65,7 +65,7 @@ public class SelectorCountryCell extends BaseCell {
         return 22;
     }
 
-    public void setCountry(TLRPC.TL_help_country country, boolean divider) {
+    public void setCountry(TLGen_help_Country country, boolean divider) {
         this.country = country;
         setCountryInternal();
         setDivider(divider);
@@ -77,7 +77,7 @@ public class SelectorCountryCell extends BaseCell {
         titleTextView.setText(getCountryNameWithFlag(country));
     }
 
-    private CharSequence getCountryNameWithFlag(TLRPC.TL_help_country country) {
+    private CharSequence getCountryNameWithFlag(TLGen_help_Country country) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         // String flag = LocaleController.getLanguageFlag(country.iso2);
 
@@ -101,7 +101,7 @@ public class SelectorCountryCell extends BaseCell {
         return sb;
     }
 
-    public TLRPC.TL_help_country getCountry() {
+    public TLGen_help_Country getCountry() {
         return country;
     }
 

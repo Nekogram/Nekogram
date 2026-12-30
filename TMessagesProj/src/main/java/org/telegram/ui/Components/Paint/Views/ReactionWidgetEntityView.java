@@ -13,7 +13,7 @@ import android.view.ViewGroup;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.Reactions.ReactionImageHolder;
@@ -46,13 +46,13 @@ public class ReactionWidgetEntityView extends EntityView {
 
         crossfadeBackgrounds.set(1f, true);
         progressToNext.set(1f, true);
-        List<TLRPC.TL_availableReaction> availableReactions = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsList();
+        List<TLGen_AvailableReaction> availableReactions = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsList();
         reactionHolder.setVisibleReaction(currentReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(findHeartReaction(availableReactions)));
 
         updatePosition();
     }
 
-    private String findHeartReaction(List<TLRPC.TL_availableReaction> availableReactions) {
+    private String findHeartReaction(List<TLGen_AvailableReaction> availableReactions) {
         for (int i = 0; i < availableReactions.size(); i++) {
             if (availableReactions.get(i).title.equals("Red Heart")) {
                 return availableReactions.get(i).reaction;

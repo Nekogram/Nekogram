@@ -508,6 +508,35 @@ public final class AudioRecordingSession {
         return true;
     }
 
+    /**
+     * Enters preview with an Ogg/Opus file recorded earlier, so it can be trimmed, resumed or
+     * finished like a paused recording. The session takes ownership of the file: cancelling
+     * deletes it, and so do a resume or a trimmed finish once the session ends; detaching or an
+     * untrimmed finish keeps it as the result.
+     */
+    @MainThread
+    public boolean restorePreview(@NonNull File file, long durationMs) {
+        requireMainThread();
+        if (state != State.IDLE || durationMs <= 0L || !file.isFile()) return false;
+        if (!ensureOutputDirectory()) return false;
+        diagnostics.log("restore requested: file=" + file.getName() + ", durationMs=" + durationMs);
+        synchronized (temporaryFiles) {
+            temporaryFiles.add(file);
+        }
+        OutputGeneration generation = new OutputGeneration(nextOutputId++, file);
+        generation.announcedBytes = file.length();
+        synchronized (outputLock) {
+            outputGeneration = generation;
+            outputExecutor.execute(() -> outputListener.onOutputStarted(generation.id, file));
+        }
+        retainedSamples = msToSamples(durationMs);
+        trimStartMs = 0L;
+        trimEndMs = samplesToMs(retainedSamples);
+        setState(State.PAUSING);
+        preparePreview();
+        return true;
+    }
+
     /** Finalizes the active segment and enters recorded-audio preview. */
     @MainThread
     public boolean pauseRecording() {

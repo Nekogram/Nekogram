@@ -4,11 +4,11 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class ChannelBoostUtilities {
     public static String createLink(int currentAccount, long dialogId) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         String username = ChatObject.getPublicUsername(chat);
         if (!TextUtils.isEmpty(username)) {
             return "https://t.me/boost/" + ChatObject.getPublicUsername(chat);

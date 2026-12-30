@@ -46,7 +46,7 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -108,7 +108,7 @@ public class BotLocation {
         if (granted && !appHasPermission()) {
             final Activity activity = getActivity();
             if (activity == null) return;
-            final TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(botId);
+            final TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(botId);
             final AlertDialog.Builder b = new AlertDialog.Builder(getActivity(), null);
             b.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.BotLocationPermissionRequest, UserObject.getUserName(bot), UserObject.getUserName(bot))));
             b.setTopImage(new BotUserLocationDrawable(context, UserConfig.getInstance(currentAccount).getCurrentUser(), bot), Theme.getColor(Theme.key_dialogTopBackground)); b.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
@@ -253,7 +253,7 @@ public class BotLocation {
 
         if (!appHasPermission() || !requested && !granted) {
             final boolean[] sent = new boolean[1];
-            final TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(botId);
+            final TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(botId);
             final AlertDialog.Builder b = new AlertDialog.Builder(activity, null);
             b.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.BotLocationPermissionRequest, UserObject.getUserName(bot), UserObject.getUserName(bot))));
             b.setTopImage(new BotUserLocationDrawable(context, UserConfig.getInstance(currentAccount).getCurrentUser(), bot), Theme.getColor(Theme.key_dialogTopBackground)); b.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
@@ -475,7 +475,7 @@ public class BotLocation {
         private final RectF rect = new RectF();
         private int locationColor;
 
-        public BotUserLocationDrawable(Context context, TLRPC.User user, TLRPC.User bot) {
+        public BotUserLocationDrawable(Context context, TLGen_User user, TLGen_User bot) {
 
             arrowPaint.setColor(0xFFFFFFFF);
             arrowPaint.setStyle(Paint.Style.STROKE);

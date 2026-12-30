@@ -41,8 +41,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
-import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
@@ -53,6 +51,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -154,7 +153,7 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
         }
 
         @Override
-        public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {
+        public void openSet(TLGen_InputStickerSet set, boolean clearsInputField) {
 
         }
 
@@ -492,10 +491,8 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
             }
 
             SparseArray<ArrayList<ImageViewEmoji>> viewsGroupedByLines = new SparseArray<>();
-            ArrayList<DrawingInBackgroundLine> lineDrawables = new ArrayList<>();
-            ArrayList<DrawingInBackgroundLine> lineDrawablesTmp = new ArrayList<>();
             ArrayList<ArrayList<ImageViewEmoji>> unusedArrays = new ArrayList<>();
-            ArrayList<DrawingInBackgroundLine> unusedLineDrawables = new ArrayList<>();
+            EmojiLine emojiLine = new EmojiLine();
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -524,55 +521,22 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
                     }
                 }
 
-                lineDrawablesTmp.clear();
-                lineDrawablesTmp.addAll(lineDrawables);
-                lineDrawables.clear();
-
                 long time = System.currentTimeMillis();
                 for (int i = 0; i < viewsGroupedByLines.size(); i++) {
                     ArrayList<ImageViewEmoji> arrayList = viewsGroupedByLines.valueAt(i);
                     ImageViewEmoji firstView = arrayList.get(0);
-                    int position = firstView.position;
-                    DrawingInBackgroundLine drawable = null;
-                    for (int k = 0; k < lineDrawablesTmp.size(); k++) {
-                        if (lineDrawablesTmp.get(k).position == position) {
-                            drawable = lineDrawablesTmp.get(k);
-                            lineDrawablesTmp.remove(k);
-                            break;
-                        }
-                    }
-                    if (drawable == null) {
-                        if (!unusedLineDrawables.isEmpty()) {
-                            drawable = unusedLineDrawables.remove(unusedLineDrawables.size() - 1);
-                        } else {
-                            drawable = new DrawingInBackgroundLine();
-                        }
-                        drawable.position = position;
-                        drawable.onAttachToWindow();
-                    }
-                    lineDrawables.add(drawable);
-                    drawable.imageViewEmojis = arrayList;
+                    emojiLine.imageViewEmojis = arrayList;
                     canvas.save();
                     canvas.translate(firstView.getLeft(), firstView.getY() + firstView.getPaddingTop());
-                    drawable.startOffset = firstView.getLeft();
+                    emojiLine.startOffset = firstView.getLeft();
                     int w = getMeasuredWidth() - firstView.getLeft() * 2;
                     int h = firstView.getMeasuredHeight() - firstView.getPaddingBottom();
                     if (w > 0 && h > 0) {
-                        drawable.draw(canvas, time, w, h, 1f);
+                        emojiLine.draw(canvas, time, 1f);
                     }
                     canvas.restore();
                 }
-
-                for (int i = 0; i < lineDrawablesTmp.size(); i++) {
-                    if (unusedLineDrawables.size() < 3) {
-                        unusedLineDrawables.add(lineDrawablesTmp.get(i));
-                        lineDrawablesTmp.get(i).imageViewEmojis = null;
-                        lineDrawablesTmp.get(i).reset();
-                    } else {
-                        lineDrawablesTmp.get(i).onDetachFromWindow();
-                    }
-                }
-                lineDrawablesTmp.clear();
+                emojiLine.imageViewEmojis = null;
             }
         };
         gridView.setLayoutManager(stickersLayoutManager = new GridLayoutManager(context, 5) {
@@ -974,76 +938,13 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
         }
     }
 
-    private class DrawingInBackgroundLine extends DrawingInBackgroundThreadDrawable {
-        public int position;
+    private class EmojiLine {
         public int startOffset;
         ArrayList<ImageViewEmoji> imageViewEmojis;
-        ArrayList<ImageViewEmoji> drawInBackgroundViews = new ArrayList<>();
-
-        @Override
-        public void draw(Canvas canvas, long time, int w, int h, float alpha) {
-            if (imageViewEmojis == null) {
-                return;
-            }
-            boolean drawInUi = imageViewEmojis.size() <= 4 || SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW || !LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD);
-            if (!drawInUi) {
-//                boolean animatedExpandIn = animateExpandStartTime > 0 && (SystemClock.elapsedRealtime() - animateExpandStartTime) < animateExpandDuration();
-                for (int i = 0; i < imageViewEmojis.size(); i++) {
-                    ImageViewEmoji img = imageViewEmojis.get(i);
-                    if (img.pressedProgress != 0 || img.backAnimator != null) {
-                        drawInUi = true;
-                        break;
-                    }
-                }
-            }
-            if (drawInUi) {
-                prepareDraw(System.currentTimeMillis());
-                drawInUiThread(canvas, alpha);
-                reset();
-            } else {
-                super.draw(canvas, time, w, h, alpha);
-            }
-        }
-
-        @Override
-        public void prepareDraw(long time) {
-            drawInBackgroundViews.clear();
-            for (int i = 0; i < imageViewEmojis.size(); i++) {
-                ImageViewEmoji imageView = imageViewEmojis.get(i);
-                AnimatedEmojiDrawable drawable = imageView.drawable;
-                if (drawable == null || drawable.getImageReceiver() == null) {
-                    continue;
-                }
-
-                drawable.update(time);
-                imageView.backgroundThreadDrawHolder[threadIndex] = drawable.getImageReceiver().setDrawInBackgroundThread(imageView.backgroundThreadDrawHolder[threadIndex], threadIndex);
-                imageView.backgroundThreadDrawHolder[threadIndex].time = time;
-                imageView.backgroundThreadDrawHolder[threadIndex].overrideAlpha = 1f;
-                drawable.setAlpha(255);
-                int topOffset = (int) (imageView.getHeight() * .03f);
-                AndroidUtilities.rectTmp2.set(imageView.getLeft() + imageView.getPaddingLeft() - startOffset, topOffset, imageView.getRight() - imageView.getPaddingRight() - startOffset, topOffset + imageView.getMeasuredHeight() - imageView.getPaddingTop() - imageView.getPaddingBottom());
-                imageView.backgroundThreadDrawHolder[threadIndex].setBounds(AndroidUtilities.rectTmp2);
-                imageView.drawable = drawable;
-    //                imageView.drawable.setColorFilter(animatedEmojiTextColorFilter);
-                imageView.imageReceiver = drawable.getImageReceiver();
-                drawInBackgroundViews.add(imageView);
-            }
-        }
-
-        @Override
-        public void drawInBackground(Canvas canvas) {
-            for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                ImageViewEmoji imageView = drawInBackgroundViews.get(i);
-                if (imageView.drawable != null) {
-                    imageView.drawable.draw(canvas, imageView.backgroundThreadDrawHolder[threadIndex], false);
-                }
-            }
-        }
 
         private OvershootInterpolator appearScaleInterpolator = new OvershootInterpolator(3f);
 
-        @Override
-        protected void drawInUiThread(Canvas canvas, float alpha) {
+        public void draw(Canvas canvas, long time, float alpha) {
             if (imageViewEmojis != null) {
                 canvas.save();
                 canvas.translate(-startOffset, 0);
@@ -1052,6 +953,9 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
                     AnimatedEmojiDrawable drawable = imageView.drawable;
                     if (drawable == null) {
                         continue;
+                    }
+                    if (drawable.getImageReceiver() != null) {
+                        drawable.update(time);
                     }
 
                     int topOffset = (int) (imageView.getHeight() * .03f);
@@ -1090,18 +994,6 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
                 }
                 canvas.restore();
             }
-        }
-
-        @Override
-        public void onFrameReady() {
-            super.onFrameReady();
-            for (int i = 0; i < drawInBackgroundViews.size(); i++) {
-                ImageViewEmoji imageView = drawInBackgroundViews.get(i);
-                if (imageView.backgroundThreadDrawHolder != null) {
-                    imageView.backgroundThreadDrawHolder[threadIndex].release();
-                }
-            }
-            gridView.invalidate();
         }
     }
 
@@ -1564,8 +1456,6 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
         public TLRPC.Document document;
         public boolean isRecent;
         public AnimatedEmojiDrawable drawable;
-        public ImageReceiver imageReceiver;
-        private ImageReceiver.BackgroundThreadDrawHolder[] backgroundThreadDrawHolder = new ImageReceiver.BackgroundThreadDrawHolder[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
         float pressedProgress;
         ValueAnimator backAnimator;
 
@@ -1797,17 +1687,17 @@ public class StickerMasksAlert extends BottomSheet implements NotificationCenter
                 boolean validEmoji;
                 if (validEmoji = Emoji.isValidEmoji(searchQuery)) {
                     stickersSearchField.progressDrawable.startAnimation();
-                    final TLRPC.TL_messages_getStickers req2 = new TLRPC.TL_messages_getStickers();
+                    final TLMethod_messages_getStickers req2 = new TLMethod_messages_getStickers();
                     req2.emoticon = searchQuery;
                     req2.hash = 0;
                     reqId2 = ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (req2.emoticon.equals(searchQuery)) {
                             stickersSearchField.progressDrawable.stopAnimation();
                             reqId2 = 0;
-                            if (!(response instanceof TLRPC.TL_messages_stickers)) {
+                            if (!(response instanceof TLGen_messages_Stickers_stickers)) {
                                 return;
                             }
-                            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+                            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
                             int oldCount = emojiStickersArray.size();
                             for (int a = 0, size = res.stickers.size(); a < size; a++) {
                                 TLRPC.Document document = res.stickers.get(a);

@@ -22,8 +22,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,7 +39,7 @@ public final class DictationLanguages {
     /** Asks the server once per chat (and account) which languages to detect between there. */
     public static void request(int currentAccount, long dialogId) {
         if (dialogId == 0 || !requested.add(currentAccount + "_" + dialogId)) return;
-        final TLRPC.TL_messages_getTranscriptionLangs req = new TLRPC.TL_messages_getTranscriptionLangs();
+        final TLMethod_messages_getTranscriptionLangs req = new TLMethod_messages_getTranscriptionLangs();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (res instanceof Vector.Strings) {
@@ -86,6 +86,17 @@ public final class DictationLanguages {
         return new ArrayList<>(byLanguage.values());
     }
 
+    /** The user's own languages for the settings' list, most likely first: the account's phone country, the app's
+     *  language, the system's, then the keyboard's. One tag per language. */
+    public static ArrayList<String> preferred(Context context, int currentAccount) {
+        final LinkedHashMap<String, String> byLanguage = new LinkedHashMap<>();
+        addPhoneCountry(byLanguage, currentAccount);
+        addAppLocale(byLanguage);
+        addSystemLocales(byLanguage);
+        if (context != null) addKeyboard(byLanguage, context);
+        return new ArrayList<>(byLanguage.values());
+    }
+
     private static void addFallbacks(LinkedHashMap<String, String> out, int currentAccount) {
         addSystemLocales(out);
         addAppLocale(out);
@@ -121,7 +132,7 @@ public final class DictationLanguages {
     private static void addPhoneCountry(LinkedHashMap<String, String> out, int currentAccount) {
         try {
             if (!UserConfig.isValidAccount(currentAccount)) return;
-            final TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (user == null || TextUtils.isEmpty(user.phone)) return;
             final CallingCodeInfo info = PhoneFormat.getInstance().findCallingCodeInfo(user.phone);
             if (info == null || info.countries == null) return;

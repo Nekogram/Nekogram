@@ -1,0 +1,23 @@
+Subject: Pass the H.264 unpaired field count to the next frame thread
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:24:23 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/dd3c3e3f61638f771a84456f4dfc2784ee00773a
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. It completes the progress report of patch 0055:
+without the count a frame thread kept a stale one, output later field
+pairs as half pictures and wrote the second field into a frame that was
+already returned.
+
+diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
+index ba5f174..983871a 100644
+--- a/libavcodec/h264_slice.c
++++ b/libavcodec/h264_slice.c
+@@ -399,6 +399,7 @@ int ff_h264_update_thread_context(AVCodecContext *dst,
+     h->width_from_caller    = h1->width_from_caller;
+     h->height_from_caller   = h1->height_from_caller;
+     h->first_field          = h1->first_field;
++    h->missing_fields       = h1->missing_fields;
+     h->picture_structure    = h1->picture_structure;
+     h->mb_aff_frame         = h1->mb_aff_frame;
+     h->droppable            = h1->droppable;

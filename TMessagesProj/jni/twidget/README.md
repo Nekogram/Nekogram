@@ -470,10 +470,7 @@ What the engine's platform half does (the renderer's `Backend` in `rust/src/back
   throwaway TON Connect session for the engine: it takes no part in the signature) and goes as
   `widgetQueryTypeSignData`; both with the device's wallet (`userWallet`: the address, the balance, the key and the
   contract's StateInit, TON Connect's `walletStateInit`). The window closed or declined answers `rejected` (4), the
-  wallet's refusal `badRequest` (5). A plain request on a server without the query types yet
-  (`INPUT_METHOD_INVALID` / `INPUT_CONSTRUCTOR_INVALID`) goes again in its earlier form
-  (`TL_messages_getBotWidgetQueryAnswer_layer233`), and the account keeps that form until the app restarts; a wallet
-  query fails there.
+  wallet's refusal `badRequest` (5).
 
 `FilterPush`/`FilterPop` and `Backdrop` (`filter`, `backdrop-filter`) are drawn by the Java painter
 (`WidgetSandboxPainter`): on API 31+ on a hardware canvas through `RenderEffect`; otherwise `filter` goes

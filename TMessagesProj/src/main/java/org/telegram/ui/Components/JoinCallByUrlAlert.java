@@ -22,7 +22,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -66,7 +66,7 @@ public class JoinCallByUrlAlert extends BottomSheet {
         }
     }
 
-    public JoinCallByUrlAlert(final Context context, TLRPC.Chat chat) {
+    public JoinCallByUrlAlert(final Context context, TLGen_Chat chat) {
         super(context, true);
         setApplyBottomPadding(false);
         setApplyTopPadding(false);

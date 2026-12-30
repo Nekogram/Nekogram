@@ -7,7 +7,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 final class ConfigStringImpl extends ConfigEntry implements ConfigString {
     private final String defaultValue;
@@ -28,11 +28,11 @@ final class ConfigStringImpl extends ConfigEntry implements ConfigString {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonString)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonString)) {
             return false;
         }
-        final String newValue = ((TLRPC.TL_jsonString) json).value;
+        final String newValue = ((TLGen_JSONValue_jsonString) json).value;
         if (TextUtils.equals(newValue, value)) {
             return false;
         }

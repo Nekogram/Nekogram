@@ -1,27 +1,30 @@
 #include <jni.h>
 #include <android/bitmap.h>
+#include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <vector>
 #include <unistd.h>
 #include <linux/stat.h>
 #include <asm/fcntl.h>
 #include <fcntl.h>
-#include <libyuv.h>
 #include <tgnet/FileLog.h>
 #include "tgnet/ConnectionsManager.h"
 #include "voip/webrtc/common_video/h264/sps_parser.h"
 #include "voip/webrtc/common_video/h264/h264_common.h"
 #include "c_utils.h"
-#include "gifvideo/sws_context_holder.h"
+#include "videoframe/decode_threads.h"
+#include "videoframe/frame_writer.h"
 #include "gifvideo/video_frame_reader.h"
 #include <cmath>
 
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/eval.h>
-#include <libswscale/swscale.h>
 #include <libavutil/display.h>
+#include <libavutil/pixdesc.h>
 }
 
 #define RGB8888_A(p) ((p & (0xff<<24))      >> 24 )
@@ -47,6 +50,7 @@ struct OffsetIOContext;
 struct VideoInfo;
 static void freeOffsetIO(VideoInfo *info);
 
+// Planes of a YUV 4:2:0 image with 8-bit or 16-bit samples. Strides are in samples.
 typedef struct VideoInfo {
 
     ~VideoInfo() {
@@ -116,7 +120,7 @@ typedef struct VideoInfo {
     bool afterEof = false;
     bool isSingleFrame = false;
 
-    struct SwsContextHolder sws_ctx_holder;
+    videoframe::FrameScratch frameScratch;
 
     AVIOContext *ioContext = nullptr;
     unsigned char *ioBuffer = nullptr;
@@ -155,13 +159,51 @@ static enum AVPixelFormat get_format(AVCodecContext *ctx,
     return pix_fmts[0];
 }
 
+// Largest frame the software decoder may allocate: the 3840 limit of AnimatedFileDrawable, applied to every frame.
+// A stream can switch to a larger size in the middle, after the size reported at open has been checked.
+static constexpr int64_t MAX_FRAME_PIXELS = 3840 * 3840;
+
+// avformat_find_stream_info() decodes frames with codec contexts of its own, so they need the limit too.
+// A stream over the limit still reports the size from its headers.
+static int findStreamInfo(AVFormatContext *fmt_ctx) {
+    // Probing can add streams, options are read only for those that exist now.
+    std::vector<AVDictionary *> options(fmt_ctx->nb_streams, nullptr);
+    for (AVDictionary *&streamOptions : options) {
+        av_dict_set_int(&streamOptions, "max_pixels", MAX_FRAME_PIXELS, 0);
+    }
+    int ret = avformat_find_stream_info(fmt_ctx, options.empty() ? nullptr : options.data());
+    for (AVDictionary *&streamOptions : options) {
+        av_dict_free(&streamOptions);
+    }
+    return ret;
+}
+
+// The best video stream that is not an attached picture. A cover has one frame and no timeline, and its demuxer
+// may be unable to seek on it, so it can't be played as a video.
+static int findVideoStream(AVFormatContext *fmt_ctx) {
+    int best = av_find_best_stream(fmt_ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (best < 0 || !(fmt_ctx->streams[best]->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+        return best;
+    }
+    for (unsigned i = 0; i < fmt_ctx->nb_streams; i++) {
+        if (fmt_ctx->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC) {
+            continue;
+        }
+        int index = av_find_best_stream(fmt_ctx, AVMEDIA_TYPE_VIDEO, (int) i, -1, nullptr, 0);
+        if (index >= 0) {
+            return index;
+        }
+    }
+    return AVERROR_STREAM_NOT_FOUND;
+}
+
 int open_codec_context(int *stream_idx, AVCodecContext **dec_ctx, AVFormatContext *fmt_ctx, enum AVMediaType type) {
     int ret, stream_index;
     AVStream *st;
     const AVCodec *dec = NULL;
     AVDictionary *opts = NULL;
 
-    ret = av_find_best_stream(fmt_ctx, type, -1, -1, NULL, 0);
+    ret = type == AVMEDIA_TYPE_VIDEO ? findVideoStream(fmt_ctx) : av_find_best_stream(fmt_ctx, type, -1, -1, NULL, 0);
     if (ret < 0) {
         LOGE("can't find %s stream in input file", av_get_media_type_string(type));
         return ret;
@@ -184,6 +226,15 @@ int open_codec_context(int *stream_idx, AVCodecContext **dec_ctx, AVFormatContex
         if ((ret = avcodec_parameters_to_context(*dec_ctx, st->codecpar)) < 0) {
             LOGE("Failed to copy %s codec parameters to decoder context", av_get_media_type_string(type));
             return ret;
+        }
+
+        // Before avcodec_open2(): the frame threads copy it from this context.
+        (*dec_ctx)->max_pixels = MAX_FRAME_PIXELS;
+
+        int threads = videoframe::decodeThreads((*dec_ctx)->width, (*dec_ctx)->height);
+        if (threads > 1) {
+            (*dec_ctx)->thread_count = threads;
+            (*dec_ctx)->thread_type = FF_THREAD_FRAME;
         }
 
         av_dict_set(&opts, "refcounted_frames", "1", 0);
@@ -233,66 +284,72 @@ void requestFd(VideoInfo *info) {
     info->fd = open(info->src, O_RDONLY, S_IRUSR);
 }
 
+// buf_size is the space FFmpeg has in buf: never read more, whatever the position or the stream's answer is.
 int readCallback(void *opaque, uint8_t *buf, int buf_size) {
     VideoInfo *info = (VideoInfo *) opaque;
-    if (!info->stopped) {
-        if (info->fd < 0) {
-            requestFd(info);
-        }
-        if (info->fd >= 0) {
-            if (info->last_seek_p + buf_size > info->file_size) {
-                buf_size = (int) (info->file_size - info->last_seek_p);
-            }
-            if (buf_size > 0) {
-                JNIEnv *jniEnv = nullptr;
-
-                JavaVMAttachArgs jvmArgs;
-                jvmArgs.version = JNI_VERSION_1_6;
-
-                bool attached;
-                if (JNI_EDETACHED == javaVm->GetEnv((void **) &jniEnv, JNI_VERSION_1_6)) {
-                    javaVm->AttachCurrentThread(&jniEnv, &jvmArgs);
-                    attached = true;
-                } else {
-                    attached = false;
-                }
-
-                buf_size = jniEnv->CallIntMethod(info->stream, jclass_AnimatedFileDrawableStream_read, (jint) info->last_seek_p, (jint) buf_size);
-                info->last_seek_p += buf_size;
-                if (attached) {
-                    javaVm->DetachCurrentThread();
-                }
-                if (buf_size == 0) {
-                    return AVERROR_EXIT;
-                }
-                int ret = (int) read(info->fd, buf, (size_t) buf_size);
-                if (ret <= 0) {
-                    return AVERROR_EOF;
-                }
-                return ret;
-            }
-        }
+    if (info->stopped) {
+        return AVERROR_EOF;
     }
-    return AVERROR_EOF;
+    if (info->fd < 0) {
+        requestFd(info);
+    }
+    if (info->fd < 0 || buf_size <= 0 || info->last_seek_p >= info->file_size) {
+        return AVERROR_EOF;
+    }
+    const int length = (int) std::min<int64_t>(buf_size, info->file_size - info->last_seek_p);
+
+    JNIEnv *jniEnv = nullptr;
+
+    JavaVMAttachArgs jvmArgs;
+    jvmArgs.version = JNI_VERSION_1_6;
+
+    bool attached;
+    if (JNI_EDETACHED == javaVm->GetEnv((void **) &jniEnv, JNI_VERSION_1_6)) {
+        javaVm->AttachCurrentThread(&jniEnv, &jvmArgs);
+        attached = true;
+    } else {
+        attached = false;
+    }
+
+    const int available = jniEnv->CallIntMethod(info->stream, jclass_AnimatedFileDrawableStream_read, (jint) info->last_seek_p, (jint) length);
+    if (attached) {
+        javaVm->DetachCurrentThread();
+    }
+    if (available <= 0) {
+        return AVERROR_EXIT;
+    }
+    const int ret = (int) read(info->fd, buf, (size_t) std::min(available, length));
+    if (ret <= 0) {
+        return AVERROR_EOF;
+    }
+    info->last_seek_p += ret;
+    return ret;
 }
 
+// avio_seek() passes absolute positions or asks for the size. The offset can come from the file's own tables,
+// so it is checked, and last_seek_p changes only together with the real position of fd.
 int64_t seekCallback(void *opaque, int64_t offset, int whence) {
     VideoInfo *info = (VideoInfo *) opaque;
-    if (!info->stopped) {
-        if (info->fd < 0) {
-            requestFd(info);
-        }
-        if (info->fd >= 0) {
-            if (whence & FFMPEG_AVSEEK_SIZE) {
-                return info->file_size;
-            } else {
-                info->last_seek_p = offset;
-                lseek(info->fd, off_t(offset), SEEK_SET);
-                return offset;
-            }
-        }
+    if (info->stopped) {
+        return AVERROR_EXIT;
     }
-    return 0;
+    if (info->fd < 0) {
+        requestFd(info);
+    }
+    if (info->fd < 0) {
+        return AVERROR(EIO);
+    }
+    if (whence & FFMPEG_AVSEEK_SIZE) {
+        return info->file_size;
+    }
+    if (whence != SEEK_SET || offset < 0 || offset > info->file_size) {
+        return AVERROR(EINVAL);
+    }
+    if (lseek64(info->fd, offset, SEEK_SET) < 0) {
+        return AVERROR(errno);
+    }
+    info->last_seek_p = offset;
+    return offset;
 }
 
 enum PARAM_NUM {
@@ -426,13 +483,13 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_ui_Components_AnimatedFileNa
         }
     }
 
-    if ((ret = avformat_find_stream_info(info->fmt_ctx, NULL)) < 0) {
+    if ((ret = findStreamInfo(info->fmt_ctx)) < 0) {
         LOGE("can't find stream information %s, %s", info->src, av_err2str(ret));
         delete info;
         return;
     }
 
-    if ((ret = av_find_best_stream(info->fmt_ctx, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) >= 0) {
+    if ((ret = findVideoStream(info->fmt_ctx)) >= 0) {
         info->video_stream = info->fmt_ctx->streams[ret];
     }
 
@@ -578,7 +635,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_ui_Components_AnimatedFileN
         }
     }
 
-    if ((ret = avformat_find_stream_info(info->fmt_ctx, NULL)) < 0) {
+    if ((ret = findStreamInfo(info->fmt_ctx)) < 0) {
         LOGE("can't find stream information %s, %s", info->src, av_err2str(ret));
         delete info;
         return 0;
@@ -752,11 +809,8 @@ static inline void writeFrameToBitmap(JNIEnv *env, VideoInfo *info, AVFrame *fra
         wantedHeight = dataArr[1];
         dataArr[3] = (jint) (1000 * frame->best_effort_timestamp * av_q2d(info->video_stream->time_base));
         if (env->GetArrayLength(data) > 6) {
-            bool isOpaque = (
-                frame->format == AV_PIX_FMT_YUV420P  ||
-                frame->format == AV_PIX_FMT_YUVJ420P ||
-                frame->format == AV_PIX_FMT_YUV444P
-            );
+            const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get((AVPixelFormat) frame->format);
+            bool isOpaque = desc != nullptr && !(desc->flags & (AV_PIX_FMT_FLAG_ALPHA | AV_PIX_FMT_FLAG_PAL));
             dataArr[6] = isOpaque ? 1 : 0;
         }
         env->ReleaseIntArrayElements(data, dataArr, 0);
@@ -774,125 +828,8 @@ static inline void writeFrameToBitmap(JNIEnv *env, VideoInfo *info, AVFrame *fra
         return;
     }
 
-    SwsContext* sws_ctx = nullptr;
-    if (frame->format > AV_PIX_FMT_NONE && frame->format < AV_PIX_FMT_NB && frame->format != AV_PIX_FMT_YUVA420P) {
-        sws_ctx = info->sws_ctx_holder.get(
-            frame->width,
-            frame->height,
-            (AVPixelFormat) frame->format,
-            bitmapWidth,
-            bitmapHeight,
-            AV_PIX_FMT_RGBA);
-    } else if (info->video_dec_ctx->pix_fmt > AV_PIX_FMT_NONE && info->video_dec_ctx->pix_fmt < AV_PIX_FMT_NB && frame->format != AV_PIX_FMT_YUVA420P) {
-        sws_ctx = info->sws_ctx_holder.get(
-            info->video_dec_ctx->width,
-            info->video_dec_ctx->height,
-            info->video_dec_ctx->pix_fmt,
-            bitmapWidth,
-            bitmapHeight,
-            AV_PIX_FMT_RGBA);
-    }
-
-    if (sws_ctx != nullptr && ((intptr_t) pixels) % 16 == 0) {
-        uint8_t __attribute__ ((aligned (16))) *dst_data[1];
-        dst_data[0] = (uint8_t *) pixels;
-
-        int32_t dst_stride[1];
-        dst_stride[0] = bitmapStride;
-        sws_scale(sws_ctx,
-            frame->data,
-            frame->linesize,
-            0,
-            frame->height,
-            dst_data,
-            dst_stride
-        );
-    } else if (frame->width == bitmapWidth && frame->height == bitmapHeight) {
-        if (frame->format == AV_PIX_FMT_YUVA420P) {
-            libyuv::I420AlphaToARGBMatrix(
-                frame->data[0], frame->linesize[0],
-                frame->data[2], frame->linesize[2],
-                frame->data[1], frame->linesize[1],
-                frame->data[3], frame->linesize[3],
-                (uint8_t *) pixels,
-                bitmapStride,
-                &libyuv::kYvuI601Constants,
-                bitmapWidth,
-                bitmapHeight,
-                1
-            );
-        } else if (frame->format == AV_PIX_FMT_YUV444P) {
-            libyuv::H444ToARGB(
-                frame->data[0], frame->linesize[0],
-                frame->data[2], frame->linesize[2],
-                frame->data[1], frame->linesize[1],
-                (uint8_t *) pixels,
-                bitmapStride,
-                bitmapWidth,
-                bitmapHeight
-            );
-        } else if (frame->format == AV_PIX_FMT_YUV420P || frame->format == AV_PIX_FMT_YUVJ420P) {
-            if (frame->colorspace == AVColorSpace::AVCOL_SPC_BT709) {
-                libyuv::H420ToARGB(
-                    frame->data[0], frame->linesize[0],
-                    frame->data[2], frame->linesize[2],
-                    frame->data[1], frame->linesize[1],
-                    (uint8_t *) pixels,
-                    bitmapStride,
-                    bitmapWidth,
-                    bitmapHeight
-                );
-            } else {
-                libyuv::I420ToARGB(
-                    frame->data[0], frame->linesize[0],
-                    frame->data[2], frame->linesize[2],
-                    frame->data[1], frame->linesize[1],
-                    (uint8_t *) pixels,
-                    bitmapStride,
-                    bitmapWidth,
-                    bitmapHeight
-                );
-            }
-        } else if (frame->format == AV_PIX_FMT_BGRA) {
-            libyuv::ABGRToARGB(
-                frame->data[0], frame->linesize[0],
-                (uint8_t *) pixels,
-                bitmapStride,
-                bitmapWidth,
-                bitmapHeight
-            );
-        }
-    } else if (sws_ctx != nullptr && ((intptr_t) pixels) % 16 != 0) {
-        // fallback if pixels not aligned
-        int alignedStride = FFALIGN(bitmapWidth * 4, 16);
-        int bufSize = alignedStride * bitmapHeight;
-        uint8_t *alignedBuf = (uint8_t *) av_malloc(bufSize);
-        if (alignedBuf != nullptr) {
-            uint8_t *dst_data[1] = { alignedBuf };
-            int32_t dst_stride[1] = { alignedStride };
-            sws_scale(sws_ctx,
-                      frame->data,
-                      frame->linesize,
-                      0,
-                      frame->height,
-                      dst_data,
-                      dst_stride
-            );
-            if (alignedStride == bitmapStride) {
-                memcpy(pixels, alignedBuf, bufSize);
-            } else {
-                uint8_t *src = alignedBuf;
-                uint8_t *dst = (uint8_t *) pixels;
-                int copyStride = bitmapWidth * 4;
-                for (int i = 0; i < bitmapHeight; i++) {
-                    memcpy(dst, src, copyStride);
-                    src += alignedStride;
-                    dst += bitmapStride;
-                }
-            }
-            av_free(alignedBuf);
-        }
-    }
+    videoframe::writeFrameRgba(info->frameScratch, frame, info->video_dec_ctx, (uint8_t *) pixels, bitmapStride,
+                               bitmapWidth, bitmapHeight);
 
     AndroidBitmap_unlockPixels(env, bitmap);
 }

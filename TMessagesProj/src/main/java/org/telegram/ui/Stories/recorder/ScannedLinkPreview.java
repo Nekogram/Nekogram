@@ -30,7 +30,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -300,11 +300,11 @@ public class ScannedLinkPreview extends View {
 
                 if (TextUtils.isEmpty(referrer)) {
                     TLObject obj = mc.getUserOrChat(first);
-                    if (obj instanceof TLRPC.User) {
-                        whenResolved.run(fromUser(link, (TLRPC.User) obj));
+                    if (obj instanceof TLGen_User) {
+                        whenResolved.run(fromUser(link, (TLGen_User) obj));
                         return null;
-                    } else if (obj instanceof TLRPC.Chat) {
-                        whenResolved.run(fromChat(link, (TLRPC.Chat) obj));
+                    } else if (obj instanceof TLGen_Chat) {
+                        whenResolved.run(fromChat(link, (TLGen_Chat) obj));
                         return null;
                     }
                 }
@@ -314,10 +314,10 @@ public class ScannedLinkPreview extends View {
                         whenResolved.run(null);
                     } else {
                         TLObject obj = mc.getUserOrChat(did);
-                        if (obj instanceof TLRPC.User) {
-                            whenResolved.run(fromUser(link, (TLRPC.User) obj));
-                        } else if (obj instanceof TLRPC.Chat) {
-                            whenResolved.run(fromChat(link, (TLRPC.Chat) obj));
+                        if (obj instanceof TLGen_User) {
+                            whenResolved.run(fromUser(link, (TLGen_User) obj));
+                        } else if (obj instanceof TLGen_Chat) {
+                            whenResolved.run(fromChat(link, (TLGen_Chat) obj));
                         }
                     }
                 });
@@ -328,7 +328,7 @@ public class ScannedLinkPreview extends View {
             return null;
         }
 
-        public static ResolvedLink fromUser(String link, TLRPC.User user) {
+        public static ResolvedLink fromUser(String link, TLGen_User user) {
             if (user == null) return null;
             return new ResolvedLink(link) {
                 @Override
@@ -360,7 +360,7 @@ public class ScannedLinkPreview extends View {
             };
         }
 
-        public static ResolvedLink fromChat(String link, TLRPC.Chat chat) {
+        public static ResolvedLink fromChat(String link, TLGen_Chat chat) {
             if (chat == null) return null;
             return new ResolvedLink(link) {
                 @Override

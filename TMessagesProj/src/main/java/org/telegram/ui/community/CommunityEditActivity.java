@@ -46,7 +46,7 @@ import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_communities;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -132,8 +132,8 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
     private TextView doneItem;
     private View fadeView;
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
 
     public CommunityEditActivity(Bundle args) {
         super(args);
@@ -322,7 +322,7 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
         items.add(UItem.asSpace(5, dp(14)));
         items.add(UItem.asButton(ROW_ID_ADD_CHAT, R.drawable.msg_groups_create, getString(R.string.CommunityMenuAddChat)).accent());
         if (info != null && info.linked_peers != null) {
-            for (TL_communities.CommunityPeer communityPeer : info.linked_peers) {
+            for (TLGen_CommunityPeer communityPeer : info.linked_peers) {
                 final long peerId = DialogObject.getPeerDialogId(communityPeer.peer);
                 items.add(UItem.asProfileCell(getMessagesController().getUserOrChat(peerId)));
             }
@@ -338,7 +338,7 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
                 return;
             }
 
-            TLRPC.Chat chat = getMessagesController().getChat(communityId);
+            TLGen_Chat chat = getMessagesController().getChat(communityId);
             if (chat.photo != null && chat.photo.photo_big != null) {
                 PhotoViewer.getInstance().setParentActivity(CommunityEditActivity.this);
                 if (chat.photo.dc_id != 0) {
@@ -383,12 +383,12 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
             });
         } else if (id == ROW_ID_ADD_CHAT) {
             CommunityUtils.showChatsToAddToCommunity(progressDialog, this, currentAccount, currentChat);
-        } else if (item.object instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) item.object;
+        } else if (item.object instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) item.object;
             final long dialogId = -chat.id;
             presentFragment(ChatActivity.of(dialogId));
-        } else if (item.object instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) item.object;
+        } else if (item.object instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) item.object;
             final long dialogId = user.id;
             presentFragment(ChatActivity.of(dialogId));
         }
@@ -420,14 +420,14 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
         final boolean isBot;
         final boolean canRemoveChatFromCommunity;
 
-        if (item.object instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) item.object;
+        if (item.object instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) item.object;
             dialogId = -chat.id;
             isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
             isBot = false;
             canRemoveChatFromCommunity = ChatObject.canRemoveChatFromCommunity(chat, currentChat);
-        } else if (item.object instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) item.object;
+        } else if (item.object instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) item.object;
             dialogId = user.id;
             isChannel = false;
             isBot = UserObject.isBot(user);
@@ -601,7 +601,7 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
     }
 
     @Override
-    public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
+    public void didUploadPhoto(final TLGen_InputFile photo, final TLGen_InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             avatar = smallSize.location;
             if (photo != null || video != null || emojiMarkup != null) {
@@ -624,7 +624,7 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == communityId) {
                 info = chatFull;
                 listView.adapter.update(true);
@@ -718,7 +718,7 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
             }
 
             TLRPC.FileLocation photoBig = null;
-            TLRPC.Chat chat = getMessagesController().getChat(communityId);
+            TLGen_Chat chat = getMessagesController().getChat(communityId);
             if (chat != null && chat.photo != null && chat.photo.photo_big != null) {
                 photoBig = chat.photo.photo_big;
             }

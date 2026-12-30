@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.function.LongSupplier;
 
@@ -39,11 +39,11 @@ abstract class LongValueEntry extends ConfigEntry {
     }
 
     @Override
-    final boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonNumber)) {
+    final boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonNumber)) {
             return false;
         }
-        final double number = ((TLRPC.TL_jsonNumber) json).value;
+        final double number = ((TLGen_JSONValue_jsonNumber) json).value;
         // Only a whole number that fits: a fraction, NaN or an overflow keeps the last value instead of a truncated one.
         if (number != Math.rint(number) || number < -LONG_LIMIT || number >= LONG_LIMIT) {
             return false;

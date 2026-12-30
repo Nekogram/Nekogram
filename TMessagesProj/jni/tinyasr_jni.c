@@ -7,30 +7,11 @@
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 #include "tinyasr.h"
 #include "opusfile.h"
-
-static uint8_t *read_file(JNIEnv *env, jstring path, size_t *len) {
-    const char *p = (*env)->GetStringUTFChars(env, path, NULL);
-    FILE *f = fopen(p, "rb");
-    (*env)->ReleaseStringUTFChars(env, path, p);
-    if (f == NULL) {
-        return NULL;
-    }
-    fseek(f, 0, SEEK_END);
-    const long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *buf = n > 0 ? (uint8_t *) malloc((size_t) n) : NULL;
-    if (buf != NULL && fread(buf, 1, (size_t) n, f) != (size_t) n) {
-        free(buf);
-        buf = NULL;
-    }
-    fclose(f);
-    *len = (size_t) n;
-    return buf;
-}
 
 static double monotonic(void) {
     struct timespec t;
@@ -42,6 +23,9 @@ static double monotonic(void) {
 
 static cpu_set_t pin_set;
 static int pin_cores, all_cores, threads = 1;
+// the cores beside tinyasr's (see read_cores) for tinylid while tinyasr runs (dictation), and its threads there; 0: none
+static cpu_set_t beside_set;
+static int beside_threads;
 
 /** Once: the cores tinyasr runs on and how many threads it splits its steps over: the big cores only, at most MAX_THREADS
  *  (more is no faster on a phone). Steps wait for their slowest task, so the biggest cluster alone when it has 2 or more
@@ -79,6 +63,17 @@ static void read_cores(void) {
     }
     threads = pin_cores < MAX_THREADS ? pin_cores : MAX_THREADS;
     if (threads < 1) threads = 1;
+    // beside them: the cores of at least half the capacity that tinyasr doesn't take (the performance cores of a
+    // 2 + 6, not little ones: on those 1 thread wherever the scheduler puts it is as fast), 2 or more of them
+    int beside = 0;
+    CPU_ZERO(&beside_set);
+    for (int i = 0; i < n; i++) {
+        if (!CPU_ISSET(i, &pin_set) && cap[i] * 2 >= max) {
+            CPU_SET(i, &beside_set);
+            beside++;
+        }
+    }
+    beside_threads = beside >= 2 ? (beside < MAX_THREADS ? beside : MAX_THREADS) : 0;
 }
 
 static void init_cores(void) {
@@ -94,37 +89,64 @@ JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativePinFast(JNIEnv 
     if (pin_cores > 0 && pin_cores < all_cores) sched_setaffinity(0, sizeof(pin_set), &pin_set);
 }
 
+/** For tinylid_jni.c: how many threads tinylid's parallel predictions use — tinyasr's (the fast cores, at most
+ *  MAX_THREADS). */
+int dictation_threads(void) {
+    init_cores();
+    return threads;
+}
+
+/** For tinylid_jni.c: the calling thread on tinyasr's fast cores for a while (see nativePinFast); its affinity before
+ *  goes to {@code saved}. 0: nothing was changed (uniform CPUs, or the affinity can't be read). */
+int dictation_pin_fast(cpu_set_t *saved) {
+    init_cores();
+    if (pin_cores <= 0 || pin_cores >= all_cores || sched_getaffinity(0, sizeof(*saved), saved) != 0) return 0;
+    return sched_setaffinity(0, sizeof(pin_set), &pin_set) == 0;
+}
+
+/** For tinylid_jni.c: how many threads tinylid uses beside tinyasr (a dictation's languages: tinyasr has the fast cores
+ *  meanwhile), on the cores it doesn't take; 0: none (no such cores: one thread, wherever it runs). */
+int dictation_beside_threads(void) {
+    init_cores();
+    return beside_threads;
+}
+
+/** For tinylid_jni.c: the calling thread on the cores beside tinyasr's for a while; as dictation_pin_fast. */
+int dictation_pin_beside(cpu_set_t *saved) {
+    init_cores();
+    if (beside_threads <= 0 || sched_getaffinity(0, sizeof(*saved), saved) != 0) return 0;
+    return sched_setaffinity(0, sizeof(beside_set), &beside_set) == 0;
+}
+
 /** The recognizer (.tzf) and the VAD (.onnx) files → models, 0 on failure (the reason in the log). paraPath: tinypar's
  *  paragraph model (.tpar, tinyasr 8) bound to them, or null; when it can't be read or bound: 0 too (DictationAsr keeps
  *  a copy with tinypar for voice messages alone, and without it that copy has no use). */
 JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeLoad(JNIEnv *env, jclass clazz, jstring asrPath, jstring vadPath, jstring paraPath) {
-    size_t asr_len = 0, vad_len = 0;
-    uint8_t *asr = read_file(env, asrPath, &asr_len);
-    uint8_t *vad = read_file(env, vadPath, &vad_len);
+    const char *asr = asrPath != NULL ? (*env)->GetStringUTFChars(env, asrPath, NULL) : NULL;
+    const char *vad = vadPath != NULL ? (*env)->GetStringUTFChars(env, vadPath, NULL) : NULL;
     tinyasr_models *m = NULL;
     char err[256] = {0};
     if (asr != NULL && vad != NULL) {
-        m = tinyasr_load(asr, asr_len, vad, vad_len, err, sizeof(err));
+        m = tinyasr_load_file(asr, vad, err, sizeof(err));
         if (m == NULL) {
-            __android_log_print(ANDROID_LOG_ERROR, "Dictation", "tinyasr_load: %s", err);
+            __android_log_print(ANDROID_LOG_ERROR, "Dictation", "tinyasr_load_file: %s", err);
         } else {
             init_cores();
             tinyasr_set_threads(m, (uint32_t) threads); // before any session or file of m runs
             if (paraPath != NULL) {
-                size_t para_len = 0;
-                uint8_t *para = read_file(env, paraPath, &para_len);
-                if (para == NULL || !tinyasr_set_para(m, para, para_len, err, sizeof(err))) {
-                    __android_log_print(ANDROID_LOG_ERROR, "Dictation", "tinyasr_set_para: %s", para == NULL ? "unreadable" : err);
+                const char *para = (*env)->GetStringUTFChars(env, paraPath, NULL);
+                if (para == NULL || !tinyasr_set_para_file(m, para, err, sizeof(err))) {
+                    __android_log_print(ANDROID_LOG_ERROR, "Dictation", "tinyasr_set_para_file: %s", para == NULL ? "unreadable" : err);
                     tinyasr_free(m);
                     m = NULL;
                 }
-                free(para); // copied by the library
+                if (para != NULL) (*env)->ReleaseStringUTFChars(env, paraPath, para);
             }
             __android_log_print(ANDROID_LOG_DEBUG, "Dictation", "tinyasr: %d thread(s), pinned to %d of %d cores", threads, pin_cores, all_cores);
         }
     }
-    free(asr);
-    free(vad);
+    if (asr != NULL) (*env)->ReleaseStringUTFChars(env, asrPath, asr);
+    if (vad != NULL) (*env)->ReleaseStringUTFChars(env, vadPath, vad);
     return (jlong) (intptr_t) m;
 }
 
@@ -185,25 +207,53 @@ JNIEXPORT jstring Java_org_telegram_ui_Dictation_DictationAsr_nativeSessionFinis
     return events != NULL ? (*env)->NewStringUTF(env, events) : NULL;
 }
 
+JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeSessionSetContext(JNIEnv *env, jclass clazz, jlong session, jstring title, jstring description, jstring caption, jfloat score) {
+    if (session == 0) return;
+    const char *t = title != NULL ? (*env)->GetStringUTFChars(env, title, NULL) : NULL;
+    const char *d = description != NULL ? (*env)->GetStringUTFChars(env, description, NULL) : NULL;
+    const char *c = caption != NULL ? (*env)->GetStringUTFChars(env, caption, NULL) : NULL;
+    tinyasr_session_set_context((tinyasr_session *) (intptr_t) session, t, d, c, (float) score);
+    if (t != NULL) (*env)->ReleaseStringUTFChars(env, title, t);
+    if (d != NULL) (*env)->ReleaseStringUTFChars(env, description, d);
+    if (c != NULL) (*env)->ReleaseStringUTFChars(env, caption, c);
+}
+
 JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeSessionFree(JNIEnv *env, jclass clazz, jlong session) {
     tinyasr_session_free((tinyasr_session *) (intptr_t) session);
 }
 
-/** The most samples decoded from one file: 300 MB of floats (DictationAsr.LOCAL_TRANSCRIPTION_MAX_BYTES, ~82 min). */
-#define DECODE_MAX_SAMPLES ((size_t) 300 * 1024 * 1024 / sizeof(float))
+/** Incremental .ogg (Opus) → 16 kHz mono float stream. Reads the compressed file into memory once and uses
+ *  op_open_memory to avoid 32-bit Android ftello/off_t OP_EINVAL (-131) failures, then decodes PCM on demand
+ *  in small chunks so transcription starts after the first few seconds and never allocates a full-file PCM buffer.
+ *  err[0]: op_open_memory error (< 0), or 1=malloc, 5=GetStringUTFChars, 6=fopen/fread; err[1]: errno; err[2]: 0. */
+typedef struct {
+    unsigned char *file_buf;
+    OggOpusFile *of;
+    float acc;
+    int phase;
+    float raw[5760 * 2];
+    int raw_pos;
+    int raw_len;
+    int eof;
+} OpusStream;
 
-/** An .ogg (Opus) file → 16 kHz mono floats (malloc'ed, *n samples), NULL when it can't be read or is too long.
- *  Reads into memory first and uses op_open_memory to avoid 32-bit Android ftello/off_t OP_EINVAL (-131) failures.
- *  err[0]: op_open_memory error (< 0), or 1=malloc, 2=too_long, 3=realloc, 4=NewFloatArray, 6=fopen/fread; err[1]: errno; err[2]: last op_read r. */
-static float *decode_opus(const char *path, size_t *n, int err[3]) {
-    int error = 0;
+JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeDecodeOpen(JNIEnv *env, jclass clazz, jstring oggPath, jintArray errOut) {
+    jint err[3] = {0, 0, 0};
+    const char *path = oggPath != NULL ? (*env)->GetStringUTFChars(env, oggPath, NULL) : NULL;
+    if (path == NULL) {
+        err[0] = 5;
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
+    }
     errno = 0;
     FILE *f = fopen(path, "rb");
     if (f == NULL) {
         err[0] = 6;
         err[1] = errno;
         __android_log_print(ANDROID_LOG_ERROR, "Dictation", "fopen %s failed (errno %d)", path, err[1]);
-        return NULL;
+        (*env)->ReleaseStringUTFChars(env, oggPath, path);
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
     fseek(f, 0, SEEK_END);
     const long file_len = ftell(f);
@@ -212,123 +262,130 @@ static float *decode_opus(const char *path, size_t *n, int err[3]) {
         err[0] = 6;
         err[1] = errno;
         fclose(f);
-        return NULL;
+        (*env)->ReleaseStringUTFChars(env, oggPath, path);
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
     unsigned char *file_buf = (unsigned char *) malloc((size_t) file_len);
     if (file_buf == NULL) {
         err[0] = 1;
         err[1] = errno;
         fclose(f);
-        return NULL;
+        (*env)->ReleaseStringUTFChars(env, oggPath, path);
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
     if (fread(file_buf, 1, (size_t) file_len, f) != (size_t) file_len) {
         err[0] = 6;
         err[1] = errno;
         free(file_buf);
         fclose(f);
-        return NULL;
+        (*env)->ReleaseStringUTFChars(env, oggPath, path);
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
     fclose(f);
+    int error = 0;
     OggOpusFile *of = op_open_memory(file_buf, (size_t) file_len, &error);
     if (of == NULL) {
-        err[0] = error;
+        err[0] = error != 0 ? error : -1;
         err[1] = errno;
-        __android_log_print(ANDROID_LOG_ERROR, "Dictation", "op_open_memory %s (%ld B): %d (errno %d)", path, file_len, error, err[1]);
+        __android_log_print(ANDROID_LOG_ERROR, "Dictation", "op_open_memory %s (%ld B): %d (errno %d)", path, file_len, err[0], err[1]);
         free(file_buf);
-        return NULL;
+        (*env)->ReleaseStringUTFChars(env, oggPath, path);
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
-    size_t cap = 16000 * 10, len = 0;
-    errno = 0;
-    float *out = (float *) malloc(cap * sizeof(float));
-    if (out == NULL) {
+    (*env)->ReleaseStringUTFChars(env, oggPath, path);
+    OpusStream *s = (OpusStream *) calloc(1, sizeof(OpusStream));
+    if (s == NULL) {
         err[0] = 1;
         err[1] = errno;
         op_free(of);
         free(file_buf);
-        return NULL;
+        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+        return 0;
     }
-    float buf[5760 * 2];
-    float acc = 0;
-    int phase = 0;
-    while (out != NULL) {
-        const int r = op_read_float_stereo(of, buf, 5760 * 2);
-        err[2] = r;
-        if (r <= 0) {
-            break;
+    s->file_buf = file_buf;
+    s->of = of;
+    if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
+    return (jlong) (intptr_t) s;
+}
+
+/** Reads up to {@code maxLen} 16 kHz mono floats into {@code dst[offset..]}; returns samples read (0 on EOF, -1 on error). */
+JNIEXPORT jint Java_org_telegram_ui_Dictation_DictationAsr_nativeDecodeRead(JNIEnv *env, jclass clazz, jlong handle, jfloatArray dst, jint offset, jint maxLen) {
+    OpusStream *s = (OpusStream *) (intptr_t) handle;
+    if (s == NULL || dst == NULL || maxLen <= 0) return 0;
+    if (s->eof && s->raw_pos >= s->raw_len) return 0;
+    float *out = (float *) malloc((size_t) maxLen * sizeof(float));
+    if (out == NULL) return -1;
+    int count = 0;
+    while (count < maxLen) {
+        if (s->raw_pos >= s->raw_len) {
+            if (s->eof) break;
+            const int r = op_read_float_stereo(s->of, s->raw, 5760 * 2);
+            if (r <= 0) {
+                s->eof = 1;
+                break;
+            }
+            s->raw_pos = 0;
+            s->raw_len = r;
         }
-        for (int i = 0; i < r; i++) {
+        while (s->raw_pos < s->raw_len && count < maxLen) {
+            const int i = s->raw_pos++;
             // 48 → 16 kHz: the mean of every 3 samples (a box filter before the decimation; speech is far below 8 kHz)
-            acc += (buf[i * 2] + buf[i * 2 + 1]) * .5f;
-            if (++phase == 3) {
-                if (len == DECODE_MAX_SAMPLES) {
-                    err[0] = 2;
-                    free(out);
-                    out = NULL;
-                    break;
-                }
-                if (len == cap) {
-                    cap = cap * 2 > DECODE_MAX_SAMPLES ? DECODE_MAX_SAMPLES : cap * 2;
-                    errno = 0;
-                    float *grown = (float *) realloc(out, cap * sizeof(float));
-                    if (grown == NULL) {
-                        err[0] = 3;
-                        err[1] = errno;
-                        free(out);
-                        out = NULL;
-                        break;
-                    }
-                    out = grown;
-                }
-                out[len++] = acc / 3.0f;
-                acc = 0;
-                phase = 0;
+            s->acc += (s->raw[i * 2] + s->raw[i * 2 + 1]) * .5f;
+            if (++s->phase == 3) {
+                out[count++] = s->acc / 3.0f;
+                s->acc = 0;
+                s->phase = 0;
             }
         }
     }
-    op_free(of);
-    free(file_buf);
-    *n = len;
-    return out;
+    if (count > 0) {
+        (*env)->SetFloatArrayRegion(env, dst, offset, (jsize) count, out);
+    }
+    free(out);
+    return (jint) count;
 }
 
-/** An .ogg (Opus) file → 16 kHz mono floats, null when it can't be read. */
-JNIEXPORT jfloatArray Java_org_telegram_ui_Dictation_DictationAsr_nativeDecode(JNIEnv *env, jclass clazz, jstring oggPath, jintArray errOut) {
-    jint err[3] = {0, 0, 0};
-    const char *p = (*env)->GetStringUTFChars(env, oggPath, NULL);
-    if (p == NULL) {
-        err[0] = 5;
-        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
-        return NULL;
-    }
-    size_t n = 0;
-    float *pcm = decode_opus(p, &n, err);
-    (*env)->ReleaseStringUTFChars(env, oggPath, p);
-    if (pcm == NULL) {
-        if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
-        return NULL;
-    }
-    jfloatArray out = (*env)->NewFloatArray(env, (jsize) n);
-    if (out != NULL) {
-        (*env)->SetFloatArrayRegion(env, out, 0, (jsize) n, pcm);
-    } else {
-        err[0] = 4;
-    }
-    if (errOut != NULL) (*env)->SetIntArrayRegion(env, errOut, 0, 3, err);
-    free(pcm);
-    return out;
+JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeDecodeClose(JNIEnv *env, jclass clazz, jlong handle) {
+    OpusStream *s = (OpusStream *) (intptr_t) handle;
+    if (s == NULL) return;
+    if (s->of != NULL) op_free(s->of);
+    free(s->file_buf);
+    free(s);
 }
 
-JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong models, jfloatArray pcm, jstring langs, jint beam) {
-    const jsize n = (*env)->GetArrayLength(env, pcm);
-    jfloat *samples = (*env)->GetFloatArrayElements(env, pcm, NULL);
-    if (samples == NULL) {
-        return 0;
-    }
+JNIEXPORT jlong Java_org_telegram_ui_Dictation_DictationAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong models, jstring langs, jint beam) {
     const char *l = langs != NULL ? (*env)->GetStringUTFChars(env, langs, NULL) : NULL;
-    tinyasr_file *f = tinyasr_file_new((const tinyasr_models *) (intptr_t) models, samples, (size_t) n, l, (uint32_t) beam);
+    tinyasr_file *f = tinyasr_file_new((const tinyasr_models *) (intptr_t) models, l, (uint32_t) beam);
     if (l != NULL) (*env)->ReleaseStringUTFChars(env, langs, l);
-    (*env)->ReleaseFloatArrayElements(env, pcm, samples, JNI_ABORT);
     return (jlong) (intptr_t) f;
+}
+
+JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeFileSetContext(JNIEnv *env, jclass clazz, jlong file, jstring title, jstring description, jstring caption, jfloat score) {
+    if (file == 0) return;
+    const char *t = title != NULL ? (*env)->GetStringUTFChars(env, title, NULL) : NULL;
+    const char *d = description != NULL ? (*env)->GetStringUTFChars(env, description, NULL) : NULL;
+    const char *c = caption != NULL ? (*env)->GetStringUTFChars(env, caption, NULL) : NULL;
+    tinyasr_file_set_context((tinyasr_file *) (intptr_t) file, t, d, c, (float) score);
+    if (t != NULL) (*env)->ReleaseStringUTFChars(env, title, t);
+    if (d != NULL) (*env)->ReleaseStringUTFChars(env, description, d);
+    if (c != NULL) (*env)->ReleaseStringUTFChars(env, caption, c);
+}
+
+JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeFilePush(JNIEnv *env, jclass clazz, jlong file, jfloatArray pcm, jint offset, jint length) {
+    if (file == 0 || pcm == NULL || length <= 0) return;
+    float *buf = (float *) malloc((size_t) length * sizeof(float));
+    if (buf == NULL) return;
+    (*env)->GetFloatArrayRegion(env, pcm, offset, length, buf);
+    tinyasr_file_push((tinyasr_file *) (intptr_t) file, buf, (size_t) length);
+    free(buf);
+}
+
+JNIEXPORT void Java_org_telegram_ui_Dictation_DictationAsr_nativeFileFinish(JNIEnv *env, jclass clazz, jlong file) {
+    tinyasr_file_finish((tinyasr_file *) (intptr_t) file);
 }
 
 JNIEXPORT jstring Java_org_telegram_ui_Dictation_DictationAsr_nativeFileNext(JNIEnv *env, jclass clazz, jlong file) {

@@ -6,14 +6,14 @@ import android.content.SharedPreferences;
 
 
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 public class AuthTokensHelper {
 
-    public static ArrayList<TLRPC.TL_auth_loggedOut> getSavedLogOutTokens() {
+    public static ArrayList<TLGen_auth_LoggedOut> getSavedLogOutTokens() {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
         int count = preferences.getInt("count", 0);
 
@@ -21,11 +21,11 @@ public class AuthTokensHelper {
             return null;
         }
 
-        ArrayList<TLRPC.TL_auth_loggedOut> tokens = new ArrayList<>();
+        ArrayList<TLGen_auth_LoggedOut> tokens = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             String value = preferences.getString("log_out_token_" + i, "");
             SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
-            TLRPC.TL_auth_loggedOut token = TLRPC.TL_auth_loggedOut.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+            TLGen_auth_LoggedOut token = TLGen_auth_LoggedOut.TLdeserialize(serializedData, serializedData.readInt32(true), true);
             if (token != null) {
                 tokens.add(token);
             }
@@ -34,9 +34,9 @@ public class AuthTokensHelper {
         return tokens;
     }
 
-    public static void saveLogOutTokens(ArrayList<TLRPC.TL_auth_loggedOut> tokens) {
+    public static void saveLogOutTokens(ArrayList<TLGen_auth_LoggedOut> tokens) {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
-        ArrayList<TLRPC.TL_auth_loggedOut> activeTokens = new ArrayList<>();
+        ArrayList<TLGen_auth_LoggedOut> activeTokens = new ArrayList<>();
         preferences.edit().clear().apply();
         int date = (int) (System.currentTimeMillis() / 1000L);
         for (int i = 0; i < Math.min(20, tokens.size()); i++) {
@@ -55,7 +55,7 @@ public class AuthTokensHelper {
         }
     }
 
-    public static ArrayList<TLRPC.TL_auth_authorization> getSavedLogInTokens() {
+    public static ArrayList<TLGen_auth_Authorization_authorization> getSavedLogInTokens() {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens_login", Context.MODE_PRIVATE);
         int count = preferences.getInt("count", 0);
 
@@ -63,14 +63,14 @@ public class AuthTokensHelper {
             return null;
         }
 
-        ArrayList<TLRPC.TL_auth_authorization> tokens = new ArrayList<>();
+        ArrayList<TLGen_auth_Authorization_authorization> tokens = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             String value = preferences.getString("log_in_token_" + i, "");
             try {
                 SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
-                TLRPC.auth_Authorization token = TLRPC.auth_Authorization.TLdeserialize(serializedData, serializedData.readInt32(true), true);
-                if (token instanceof TLRPC.TL_auth_authorization) {
-                    tokens.add((TLRPC.TL_auth_authorization) token);
+                TLGen_auth_Authorization token = TLGen_auth_Authorization.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                if (token instanceof TLGen_auth_Authorization_authorization) {
+                    tokens.add((TLGen_auth_Authorization_authorization) token);
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -80,11 +80,11 @@ public class AuthTokensHelper {
         return tokens;
     }
 
-    public static void saveLogInToken(TLRPC.TL_auth_authorization token) {
+    public static void saveLogInToken(TLGen_auth_Authorization_authorization token) {
         if (BuildVars.DEBUG_VERSION) {
             FileLog.d("saveLogInToken " + new String(token.future_auth_token, StandardCharsets.UTF_8));
         }
-        ArrayList<TLRPC.TL_auth_authorization> tokens = getSavedLogInTokens();
+        ArrayList<TLGen_auth_Authorization_authorization> tokens = getSavedLogInTokens();
         if (tokens == null) {
             tokens = new ArrayList<>();
         }
@@ -92,9 +92,9 @@ public class AuthTokensHelper {
         saveLogInTokens(tokens);
     }
 
-    private static void saveLogInTokens(ArrayList<TLRPC.TL_auth_authorization> tokens) {
+    private static void saveLogInTokens(ArrayList<TLGen_auth_Authorization_authorization> tokens) {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens_login", Context.MODE_PRIVATE);
-        ArrayList<TLRPC.TL_auth_authorization> activeTokens = new ArrayList<>();
+        ArrayList<TLGen_auth_Authorization_authorization> activeTokens = new ArrayList<>();
         preferences.edit().clear().apply();
         for (int i = 0; i < Math.min(20, tokens.size()); i++) {
             activeTokens.add(tokens.get(i));
@@ -112,7 +112,7 @@ public class AuthTokensHelper {
         }
     }
 
-    public static void addLogOutToken(TLRPC.TL_auth_loggedOut response) {
+    public static void addLogOutToken(TLGen_auth_LoggedOut response) {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
         int count = preferences.getInt("count", 0);
         SerializedData data = new SerializedData(response.getObjectSize());

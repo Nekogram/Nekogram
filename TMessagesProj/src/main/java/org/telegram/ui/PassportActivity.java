@@ -95,7 +95,7 @@ import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -210,15 +210,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     private String currentResidence = "";
     private String currentGender;
     private int[] currentExpireDate = new int[3];
-    private TL_account.authorizationForm currentForm;
+    private TLGen_account_AuthorizationForm currentForm;
 
-    private TLRPC.TL_secureRequiredType currentType;
-    private TLRPC.TL_secureRequiredType currentDocumentsType;
-    private ArrayList<TLRPC.TL_secureRequiredType> availableDocumentTypes;
-    private TLRPC.TL_secureValue currentTypeValue;
-    private TLRPC.TL_secureValue currentDocumentsTypeValue;
-    private TL_account.Password currentPassword;
-    private TLRPC.TL_auth_sentCode currentPhoneVerification;
+    private TLGen_SecureRequiredType_secureRequiredType currentType;
+    private TLGen_SecureRequiredType_secureRequiredType currentDocumentsType;
+    private ArrayList<TLGen_SecureRequiredType_secureRequiredType> availableDocumentTypes;
+    private TLGen_SecureValue currentTypeValue;
+    private TLGen_SecureValue currentDocumentsTypeValue;
+    private TLGen_account_Password currentPassword;
+    private TLGen_auth_SentCode_sentCode currentPhoneVerification;
 
     private ActionBarMenuItem doneItem;
     private AnimatorSet doneItemAnimation;
@@ -323,9 +323,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     private SecureDocument reverseDocument;
     private HashMap<SecureDocument, SecureDocumentCell> documentsCells = new HashMap<>();
     private HashMap<String, SecureDocument> uploadingDocuments = new HashMap<>();
-    private HashMap<TLRPC.TL_secureRequiredType, HashMap<String, String>> typesValues = new HashMap<>();
-    private HashMap<TLRPC.TL_secureRequiredType, TextDetailSecureCell> typesViews = new HashMap<>();
-    private HashMap<TLRPC.TL_secureRequiredType, TLRPC.TL_secureRequiredType> documentsToTypesLink = new HashMap<>();
+    private HashMap<TLGen_SecureRequiredType_secureRequiredType, HashMap<String, String>> typesValues = new HashMap<>();
+    private HashMap<TLGen_SecureRequiredType_secureRequiredType, TextDetailSecureCell> typesViews = new HashMap<>();
+    private HashMap<TLGen_SecureRequiredType_secureRequiredType, TLGen_SecureRequiredType_secureRequiredType> documentsToTypesLink = new HashMap<>();
     private HashMap<String, String> currentValues;
     private HashMap<String, String> currentDocumentValues;
     private HashMap<String, HashMap<String, String>> errorsMap = new HashMap<>();
@@ -341,9 +341,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     private boolean needActivityResult;
 
     private interface PassportActivityDelegate {
-        void saveValue(TLRPC.TL_secureRequiredType type, String text, String json, TLRPC.TL_secureRequiredType documentType, String documentsJson, ArrayList<SecureDocument> documents, SecureDocument selfie, ArrayList<SecureDocument> translationDocuments, SecureDocument front, SecureDocument reverse, Runnable finishRunnable, ErrorRunnable errorRunnable);
-        void deleteValue(TLRPC.TL_secureRequiredType type, TLRPC.TL_secureRequiredType documentType, ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, boolean deleteType, Runnable finishRunnable, ErrorRunnable errorRunnable);
-        SecureDocument saveFile(TLRPC.TL_secureFile secureFile);
+        void saveValue(TLGen_SecureRequiredType_secureRequiredType type, String text, String json, TLGen_SecureRequiredType_secureRequiredType documentType, String documentsJson, ArrayList<SecureDocument> documents, SecureDocument selfie, ArrayList<SecureDocument> translationDocuments, SecureDocument front, SecureDocument reverse, Runnable finishRunnable, ErrorRunnable errorRunnable);
+        void deleteValue(TLGen_SecureRequiredType_secureRequiredType type, TLGen_SecureRequiredType_secureRequiredType documentType, ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentRequiredTypes, boolean deleteType, Runnable finishRunnable, ErrorRunnable errorRunnable);
+        SecureDocument saveFile(TLGen_SecureFile_secureFile secureFile);
     }
 
     private interface ErrorRunnable {
@@ -673,7 +673,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    public PassportActivity(int type, long botId, String scope, String publicKey, String payload, String nonce, String callbackUrl, TL_account.authorizationForm form, TL_account.Password accountPassword) {
+    public PassportActivity(int type, long botId, String scope, String publicKey, String payload, String nonce, String callbackUrl, TLGen_account_AuthorizationForm form, TLGen_account_Password accountPassword) {
         this(type, form, accountPassword, null, null, null, null, null, null);
         currentBotId = botId;
         currentPayload = payload;
@@ -684,34 +684,34 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         if (type == TYPE_REQUEST) {
             if (!form.errors.isEmpty()) {
                 try {
-                    Collections.sort(form.errors, new Comparator<TLRPC.SecureValueError>() {
+                    Collections.sort(form.errors, new Comparator<TLGen_SecureValueError>() {
 
-                        int getErrorValue(TLRPC.SecureValueError error) {
-                            if (error instanceof TLRPC.TL_secureValueError) {
+                        int getErrorValue(TLGen_SecureValueError error) {
+                            if (error instanceof TLGen_SecureValueError_secureValueError) {
                                 return 0;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorFrontSide) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorFrontSide) {
                                 return 1;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorReverseSide) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorReverseSide) {
                                 return 2;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorSelfie) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorSelfie) {
                                 return 3;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorTranslationFile) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorTranslationFile) {
                                 return 4;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorTranslationFiles) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorTranslationFiles) {
                                 return 5;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorFile) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorFile) {
                                 return 6;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorFiles) {
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorFiles) {
                                 return 7;
-                            } else if (error instanceof TLRPC.TL_secureValueErrorData) {
-                                TLRPC.TL_secureValueErrorData errorData = (TLRPC.TL_secureValueErrorData) error;
+                            } else if (error instanceof TLGen_SecureValueError_secureValueErrorData) {
+                                TLGen_SecureValueError_secureValueErrorData errorData = (TLGen_SecureValueError_secureValueErrorData) error;
                                 return getFieldCost(errorData.field);
                             }
                             return 100;
                         }
 
                         @Override
-                        public int compare(TLRPC.SecureValueError e1, TLRPC.SecureValueError e2) {
+                        public int compare(TLGen_SecureValueError e1, TLGen_SecureValueError e2) {
                             int val1 = getErrorValue(e1);
                             int val2 = getErrorValue(e2);
                             if (val1 < val2) {
@@ -723,7 +723,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                     });
                     for (int a = 0, size = form.errors.size(); a < size; a++) {
-                        TLRPC.SecureValueError secureValueError = form.errors.get(a);
+                        TLGen_SecureValueError secureValueError = form.errors.get(a);
                         String key;
                         String description;
                         String target;
@@ -731,57 +731,57 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         String field = null;
                         byte[] file_hash = null;
 
-                        if (secureValueError instanceof TLRPC.TL_secureValueErrorFrontSide) {
-                            TLRPC.TL_secureValueErrorFrontSide secureValueErrorFrontSide = (TLRPC.TL_secureValueErrorFrontSide) secureValueError;
+                        if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorFrontSide) {
+                            TLGen_SecureValueError_secureValueErrorFrontSide secureValueErrorFrontSide = (TLGen_SecureValueError_secureValueErrorFrontSide) secureValueError;
                             key = getNameForType(secureValueErrorFrontSide.type);
                             description = secureValueErrorFrontSide.text;
                             file_hash = secureValueErrorFrontSide.file_hash;
                             target = "front";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorReverseSide) {
-                            TLRPC.TL_secureValueErrorReverseSide secureValueErrorReverseSide = (TLRPC.TL_secureValueErrorReverseSide) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorReverseSide) {
+                            TLGen_SecureValueError_secureValueErrorReverseSide secureValueErrorReverseSide = (TLGen_SecureValueError_secureValueErrorReverseSide) secureValueError;
                             key = getNameForType(secureValueErrorReverseSide.type);
                             description = secureValueErrorReverseSide.text;
                             file_hash = secureValueErrorReverseSide.file_hash;
                             target = "reverse";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorSelfie) {
-                            TLRPC.TL_secureValueErrorSelfie secureValueErrorSelfie = (TLRPC.TL_secureValueErrorSelfie) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorSelfie) {
+                            TLGen_SecureValueError_secureValueErrorSelfie secureValueErrorSelfie = (TLGen_SecureValueError_secureValueErrorSelfie) secureValueError;
                             key = getNameForType(secureValueErrorSelfie.type);
                             description = secureValueErrorSelfie.text;
                             file_hash = secureValueErrorSelfie.file_hash;
                             target = "selfie";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorTranslationFile) {
-                            TLRPC.TL_secureValueErrorTranslationFile secureValueErrorTranslationFile = (TLRPC.TL_secureValueErrorTranslationFile) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorTranslationFile) {
+                            TLGen_SecureValueError_secureValueErrorTranslationFile secureValueErrorTranslationFile = (TLGen_SecureValueError_secureValueErrorTranslationFile) secureValueError;
                             key = getNameForType(secureValueErrorTranslationFile.type);
                             description = secureValueErrorTranslationFile.text;
                             file_hash = secureValueErrorTranslationFile.file_hash;
                             target = "translation";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorTranslationFiles) {
-                            TLRPC.TL_secureValueErrorTranslationFiles secureValueErrorTranslationFiles = (TLRPC.TL_secureValueErrorTranslationFiles) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorTranslationFiles) {
+                            TLGen_SecureValueError_secureValueErrorTranslationFiles secureValueErrorTranslationFiles = (TLGen_SecureValueError_secureValueErrorTranslationFiles) secureValueError;
                             key = getNameForType(secureValueErrorTranslationFiles.type);
                             description = secureValueErrorTranslationFiles.text;
                             target = "translation";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorFile) {
-                            TLRPC.TL_secureValueErrorFile secureValueErrorFile = (TLRPC.TL_secureValueErrorFile) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorFile) {
+                            TLGen_SecureValueError_secureValueErrorFile secureValueErrorFile = (TLGen_SecureValueError_secureValueErrorFile) secureValueError;
                             key = getNameForType(secureValueErrorFile.type);
                             description = secureValueErrorFile.text;
                             file_hash = secureValueErrorFile.file_hash;
                             target = "files";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorFiles) {
-                            TLRPC.TL_secureValueErrorFiles secureValueErrorFiles = (TLRPC.TL_secureValueErrorFiles) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorFiles) {
+                            TLGen_SecureValueError_secureValueErrorFiles secureValueErrorFiles = (TLGen_SecureValueError_secureValueErrorFiles) secureValueError;
                             key = getNameForType(secureValueErrorFiles.type);
                             description = secureValueErrorFiles.text;
                             target = "files";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueError) {
-                            TLRPC.TL_secureValueError secureValueErrorAll = (TLRPC.TL_secureValueError) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueError) {
+                            TLGen_SecureValueError_secureValueError secureValueErrorAll = (TLGen_SecureValueError_secureValueError) secureValueError;
                             key = getNameForType(secureValueErrorAll.type);
                             description = secureValueErrorAll.text;
                             file_hash = secureValueErrorAll.hash;
                             target = "error_all";
-                        } else if (secureValueError instanceof TLRPC.TL_secureValueErrorData) {
-                            TLRPC.TL_secureValueErrorData secureValueErrorData = (TLRPC.TL_secureValueErrorData) secureValueError;
+                        } else if (secureValueError instanceof TLGen_SecureValueError_secureValueErrorData) {
+                            TLGen_SecureValueError_secureValueErrorData secureValueErrorData = (TLGen_SecureValueError_secureValueErrorData) secureValueError;
                             boolean found = false;
                             for (int b = 0; b < form.values.size(); b++) {
-                                TLRPC.TL_secureValue value = form.values.get(b);
+                                TLGen_SecureValue value = form.values.get(b);
                                 if (value.data != null && Arrays.equals(value.data.data_hash, secureValueErrorData.data_hash)) {
                                     found = true;
                                     break;
@@ -851,7 +851,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    public PassportActivity(int type, TL_account.authorizationForm form, TL_account.Password accountPassword, TLRPC.TL_secureRequiredType secureType, TLRPC.TL_secureValue secureValue, TLRPC.TL_secureRequiredType secureDocumentsType, TLRPC.TL_secureValue secureDocumentsValue, HashMap<String, String> values, HashMap<String, String> documentValues) {
+    public PassportActivity(int type, TLGen_account_AuthorizationForm form, TLGen_account_Password accountPassword, TLGen_SecureRequiredType_secureRequiredType secureType, TLGen_SecureValue secureValue, TLGen_SecureRequiredType_secureRequiredType secureDocumentsType, TLGen_SecureValue secureDocumentsValue, HashMap<String, String> values, HashMap<String, String> documentValues) {
         super();
         currentActivityType = type;
         currentForm = form;
@@ -891,11 +891,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             }
             if (!SharedConfig.isPassportConfigLoaded()) {
-                TLRPC.TL_help_getPassportConfig req = new TLRPC.TL_help_getPassportConfig();
+                TLMethod_help_getPassportConfig req = new TLMethod_help_getPassportConfig();
                 req.hash = SharedConfig.passportConfigHash;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response instanceof TLRPC.TL_help_passportConfig) {
-                        TLRPC.TL_help_passportConfig res = (TLRPC.TL_help_passportConfig) response;
+                    if (response instanceof TLGen_help_PassportConfig_passportConfig) {
+                        TLGen_help_PassportConfig_passportConfig res = (TLGen_help_PassportConfig_passportConfig) response;
                         SharedConfig.setPassportConfig(res.countries_langs.data, res.hash);
                     } else {
                         SharedConfig.getCountryLangs();
@@ -1222,9 +1222,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                 return;
                             }
                         } else if (currentActivityType == TYPE_EMAIL_VERIFICATION) {
-                            TL_account.verifyEmail req = new TL_account.verifyEmail();
-                            req.purpose = new TLRPC.TL_emailVerifyPurposePassport();
-                            TLRPC.TL_emailVerificationCode code = new TLRPC.TL_emailVerificationCode();
+                            TLMethod_account_verifyEmail req = new TLMethod_account_verifyEmail();
+                            req.purpose = new TLGen_EmailVerifyPurpose_emailVerifyPurposePassport();
+                            TLGen_EmailVerification_emailVerificationCode code = new TLGen_EmailVerification_emailVerificationCode();
                             code.code = inputFields[FIELD_EMAIL].getText().toString();
                             req.verification = code;
                             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1417,10 +1417,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private void loadPasswordInfo() {
-        TL_account.getPassword req = new TL_account.getPassword();
+        TLMethod_account_getPassword req = new TLMethod_account_getPassword();
         int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
-                currentPassword = (TL_account.Password) response;
+                currentPassword = (TLGen_account_Password) response;
                 if (!TwoStepVerificationActivity.canHandleCurrentPassword(currentPassword, false)) {
                     AlertsCreator.showUpdateAppAlert(getParentActivity(), LocaleController.getString(R.string.UpdateAppAlert), true);
                     return;
@@ -1505,10 +1505,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private void createPasswordInterface(Context context) {
-        TLRPC.User botUser = null;
+        TLGen_User botUser = null;
         if (currentForm != null) {
             for (int a = 0; a < currentForm.users.size(); a++) {
-                TLRPC.User user = currentForm.users.get(a);
+                TLGen_User user = currentForm.users.get(a);
                 if (user.id == currentBotId) {
                     botUser = user;
                     break;
@@ -1638,11 +1638,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         passwordForgotButton.setOnClickListener(v -> {
             if (currentPassword.has_recovery) {
                 needShowProgress();
-                TLRPC.TL_auth_requestPasswordRecovery req = new TLRPC.TL_auth_requestPasswordRecovery();
+                TLMethod_auth_requestPasswordRecovery req = new TLMethod_auth_requestPasswordRecovery();
                 int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     needHideProgress();
                     if (error == null) {
-                        final TLRPC.TL_auth_passwordRecovery res = (TLRPC.TL_auth_passwordRecovery) response;
+                        final TLGen_auth_PasswordRecovery res = (TLGen_auth_PasswordRecovery) response;
                         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                         builder.setMessage(LocaleController.formatString("RestoreEmailSent", R.string.RestoreEmailSent, res.email_pattern));
                         builder.setTitle(LocaleController.getString(R.string.RestoreEmailSentTitle));
@@ -1702,14 +1702,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
 
         Utilities.globalQueue.postRunnable(() -> {
-            TL_account.getPasswordSettings req = new TL_account.getPasswordSettings();
+            TLMethod_account_getPasswordSettings req = new TLMethod_account_getPasswordSettings();
 
             final byte[] x_bytes;
             if (saved) {
                 x_bytes = savedPasswordHash;
-            } else if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+            } else if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
                 byte[] passwordBytes = AndroidUtilities.getStringBytes(textPassword);
-                TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+                TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                 x_bytes = SRPHelper.getX(passwordBytes, algo);
             } else {
                 x_bytes = null;
@@ -1748,23 +1748,23 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
 
                 private void resetSecret() {
-                    TL_account.updatePasswordSettings req2 = new TL_account.updatePasswordSettings();
-                    if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                        TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+                    TLMethod_account_updatePasswordSettings req2 = new TLMethod_account_updatePasswordSettings();
+                    if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                        TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                         req2.password = SRPHelper.startCheck(x_bytes, currentPassword.srp_id, currentPassword.srp_B, algo);
                     }
-                    req2.new_settings = new TL_account.passwordInputSettings();
-                    req2.new_settings.new_secure_settings = new TLRPC.TL_secureSecretSettings();
+                    req2.new_settings = new TLGen_account_PasswordInputSettings();
+                    req2.new_settings.new_secure_settings = new TLGen_SecureSecretSettings();
                     req2.new_settings.new_secure_settings.secure_secret = new byte[0];
-                    req2.new_settings.new_secure_settings.secure_algo = new TLRPC.TL_securePasswordKdfAlgoUnknown();
+                    req2.new_settings.new_secure_settings.secure_algo = new TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoUnknown();
                     req2.new_settings.new_secure_settings.secure_secret_id = 0;
                     req2.new_settings.flags |= 4;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                            TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                            TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                             ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                                 if (error2 == null) {
-                                    currentPassword = (TL_account.Password) response2;
+                                    currentPassword = (TLGen_account_Password) response2;
                                     TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                                     resetSecret();
                                 }
@@ -1779,17 +1779,17 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     Utilities.globalQueue.postRunnable(() -> {
                         Utilities.random.setSeed(currentPassword.secure_random);
 
-                        TL_account.updatePasswordSettings req1 = new TL_account.updatePasswordSettings();
-                        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+                        TLMethod_account_updatePasswordSettings req1 = new TLMethod_account_updatePasswordSettings();
+                        if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                            TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                             req1.password = SRPHelper.startCheck(x_bytes, currentPassword.srp_id, currentPassword.srp_B, algo);
                         }
-                        req1.new_settings = new TL_account.passwordInputSettings();
+                        req1.new_settings = new TLGen_account_PasswordInputSettings();
 
                         secureSecret = getRandomSecret();
                         secureSecretId = Utilities.bytesToLong(Utilities.computeSHA256(secureSecret));
-                        if (currentPassword.new_secure_algo instanceof TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
-                            TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 newAlgo = (TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) currentPassword.new_secure_algo;
+                        if (currentPassword.new_secure_algo instanceof TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
+                            TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 newAlgo = (TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) currentPassword.new_secure_algo;
 
                             saltedPassword = Utilities.computePBKDF2(AndroidUtilities.getStringBytes(textPassword), newAlgo.salt);
                             byte[] key = new byte[32];
@@ -1799,7 +1799,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
                             Utilities.aesCbcEncryptionByteArraySafe(secureSecret, key, iv, 0, secureSecret.length, 0, 1);
 
-                            req1.new_settings.new_secure_settings = new TLRPC.TL_secureSecretSettings();
+                            req1.new_settings.new_secure_settings = new TLGen_SecureSecretSettings();
                             req1.new_settings.new_secure_settings.secure_algo = newAlgo;
                             req1.new_settings.new_secure_settings.secure_secret = secureSecret;
                             req1.new_settings.new_secure_settings.secure_secret_id = secureSecretId;
@@ -1807,10 +1807,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                                TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                                TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                                 ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                                     if (error2 == null) {
-                                        currentPassword = (TL_account.Password) response2;
+                                        currentPassword = (TLGen_account_Password) response2;
                                         TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                                         generateNewSecret();
                                     }
@@ -1818,7 +1818,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                 return;
                             }
                             if (currentForm == null) {
-                                currentForm = new TL_account.authorizationForm();
+                                currentForm = new TLGen_account_AuthorizationForm();
                             }
                             openRequestInterface();
                         }));
@@ -1828,10 +1828,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 @Override
                 public void run(final TLObject response, final TLRPC.TL_error error) {
                     if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                        TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                        TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                         ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error2 == null) {
-                                currentPassword = (TL_account.Password) response2;
+                                currentPassword = (TLGen_account_Password) response2;
                                 TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                                 onPasswordDone(saved);
                             }
@@ -1840,28 +1840,28 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     }
                     if (error == null) {
                         Utilities.globalQueue.postRunnable(() -> {
-                            TL_account.passwordSettings settings = (TL_account.passwordSettings) response;
+                            TLGen_account_PasswordSettings settings = (TLGen_account_PasswordSettings) response;
                             byte[] secure_salt;
                             if (settings.secure_settings != null) {
                                 secureSecret = settings.secure_settings.secure_secret;
                                 secureSecretId = settings.secure_settings.secure_secret_id;
-                                if (settings.secure_settings.secure_algo instanceof TLRPC.TL_securePasswordKdfAlgoSHA512) {
-                                    TLRPC.TL_securePasswordKdfAlgoSHA512 algo = (TLRPC.TL_securePasswordKdfAlgoSHA512) settings.secure_settings.secure_algo;
+                                if (settings.secure_settings.secure_algo instanceof TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoSHA512) {
+                                    TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoSHA512 algo = (TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoSHA512) settings.secure_settings.secure_algo;
                                     secure_salt = algo.salt;
                                     saltedPassword = Utilities.computeSHA512(secure_salt, AndroidUtilities.getStringBytes(textPassword), secure_salt);
-                                } else if (settings.secure_settings.secure_algo instanceof TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
-                                    TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 algo = (TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) settings.secure_settings.secure_algo;
+                                } else if (settings.secure_settings.secure_algo instanceof TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
+                                    TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 algo = (TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) settings.secure_settings.secure_algo;
                                     secure_salt = algo.salt;
                                     saltedPassword = Utilities.computePBKDF2(AndroidUtilities.getStringBytes(textPassword), algo.salt);
-                                } else if (settings.secure_settings.secure_algo instanceof TLRPC.TL_securePasswordKdfAlgoUnknown) {
+                                } else if (settings.secure_settings.secure_algo instanceof TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoUnknown) {
                                     AndroidUtilities.runOnUIThread(() -> AlertsCreator.showUpdateAppAlert(getParentActivity(), LocaleController.getString(R.string.UpdateAppAlert), true));
                                     return;
                                 } else {
                                     secure_salt = new byte[0];
                                 }
                             } else {
-                                if (currentPassword.new_secure_algo instanceof TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
-                                    TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 algo = (TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) currentPassword.new_secure_algo;
+                                if (currentPassword.new_secure_algo instanceof TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) {
+                                    TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000 algo = (TLGen_SecurePasswordKdfAlgo_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000) currentPassword.new_secure_algo;
                                     secure_salt = algo.salt;
                                     saltedPassword = Utilities.computePBKDF2(AndroidUtilities.getStringBytes(textPassword), algo.salt);
                                 } else {
@@ -1893,11 +1893,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                 } else if (currentBotId == 0) {
-                                    TL_account.getAllSecureValues req12 = new TL_account.getAllSecureValues();
+                                    TLMethod_account_getAllSecureValues req12 = new TLMethod_account_getAllSecureValues();
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req12, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
                                         if (response1 instanceof Vector) {
-                                            currentForm = new TL_account.authorizationForm();
-                                            Vector<TLRPC.TL_secureValue> vector = (Vector<TLRPC.TL_secureValue>) response1;
+                                            currentForm = new TLGen_account_AuthorizationForm();
+                                            Vector<TLGen_SecureValue> vector = (Vector<TLGen_SecureValue>) response1;
                                             for (int a = 0, size = vector.objects.size(); a < size; a++) {
                                                 currentForm.values.add(vector.objects.get(a));
                                             }
@@ -1948,8 +1948,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             };
 
-            if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+            if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                 req.password = SRPHelper.startCheck(x_bytes, currentPassword.srp_id, currentPassword.srp_B, algo);
                 if (req.password == null) {
                     TLRPC.TL_error error = new TLRPC.TL_error();
@@ -1967,26 +1967,26 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         });
     }
 
-    private boolean isPersonalDocument(TLRPC.SecureValueType type) {
-        return type instanceof TLRPC.TL_secureValueTypeDriverLicense ||
-                type instanceof TLRPC.TL_secureValueTypePassport ||
-                type instanceof TLRPC.TL_secureValueTypeInternalPassport ||
-                type instanceof TLRPC.TL_secureValueTypeIdentityCard;
+    private boolean isPersonalDocument(TLGen_SecureValueType type) {
+        return type == TLGen_SecureValueType.secureValueTypeDriverLicense ||
+                type == TLGen_SecureValueType.secureValueTypePassport ||
+                type == TLGen_SecureValueType.secureValueTypeInternalPassport ||
+                type == TLGen_SecureValueType.secureValueTypeIdentityCard;
     }
 
-    private boolean isAddressDocument(TLRPC.SecureValueType type) {
-        return type instanceof TLRPC.TL_secureValueTypeUtilityBill ||
-                type instanceof TLRPC.TL_secureValueTypeBankStatement ||
-                type instanceof TLRPC.TL_secureValueTypePassportRegistration ||
-                type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration ||
-                type instanceof TLRPC.TL_secureValueTypeRentalAgreement;
+    private boolean isAddressDocument(TLGen_SecureValueType type) {
+        return type == TLGen_SecureValueType.secureValueTypeUtilityBill ||
+                type == TLGen_SecureValueType.secureValueTypeBankStatement ||
+                type == TLGen_SecureValueType.secureValueTypePassportRegistration ||
+                type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration ||
+                type == TLGen_SecureValueType.secureValueTypeRentalAgreement;
     }
 
     private void createRequestInterface(Context context) {
-        TLRPC.User botUser = null;
+        TLGen_User botUser = null;
         if (currentForm != null) {
             for (int a = 0; a < currentForm.users.size(); a++) {
-                TLRPC.User user = currentForm.users.get(a);
+                TLGen_User user = currentForm.users.get(a);
                 if (user.id == currentBotId) {
                     botUser = user;
                     break;
@@ -2026,54 +2026,54 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         if (currentForm != null) {
             int size = currentForm.required_types.size();
-            ArrayList<TLRPC.TL_secureRequiredType> personalDocuments = new ArrayList<>();
-            ArrayList<TLRPC.TL_secureRequiredType> addressDocuments = new ArrayList<>();
+            ArrayList<TLGen_SecureRequiredType_secureRequiredType> personalDocuments = new ArrayList<>();
+            ArrayList<TLGen_SecureRequiredType_secureRequiredType> addressDocuments = new ArrayList<>();
             int personalCount = 0;
             int addressCount = 0;
             boolean hasPersonalInfo = false;
             boolean hasAddressInfo = false;
             for (int a = 0; a < size; a++) {
-                TLRPC.SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
-                if (secureRequiredType instanceof TLRPC.TL_secureRequiredType) {
-                    TLRPC.TL_secureRequiredType requiredType = (TLRPC.TL_secureRequiredType) secureRequiredType;
+                TLGen_SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
+                if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredType) {
+                    TLGen_SecureRequiredType_secureRequiredType requiredType = (TLGen_SecureRequiredType_secureRequiredType) secureRequiredType;
                     if (isPersonalDocument(requiredType.type)) {
                         personalDocuments.add(requiredType);
                         personalCount++;
                     } else if (isAddressDocument(requiredType.type)) {
                         addressDocuments.add(requiredType);
                         addressCount++;
-                    } else if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                    } else if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                         hasPersonalInfo = true;
-                    } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                    } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                         hasAddressInfo = true;
                     }
-                } else if (secureRequiredType instanceof TLRPC.TL_secureRequiredTypeOneOf) {
-                    TLRPC.TL_secureRequiredTypeOneOf requiredTypeOneOf = (TLRPC.TL_secureRequiredTypeOneOf) secureRequiredType;
+                } else if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredTypeOneOf) {
+                    TLGen_SecureRequiredType_secureRequiredTypeOneOf requiredTypeOneOf = (TLGen_SecureRequiredType_secureRequiredTypeOneOf) secureRequiredType;
                     if (requiredTypeOneOf.types.isEmpty()) {
                         continue;
                     }
-                    TLRPC.SecureRequiredType innerType = requiredTypeOneOf.types.get(0);
-                    if (!(innerType instanceof TLRPC.TL_secureRequiredType)) {
+                    TLGen_SecureRequiredType innerType = requiredTypeOneOf.types.get(0);
+                    if (!(innerType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                         continue;
                     }
-                    TLRPC.TL_secureRequiredType requiredType = (TLRPC.TL_secureRequiredType) innerType;
+                    TLGen_SecureRequiredType_secureRequiredType requiredType = (TLGen_SecureRequiredType_secureRequiredType) innerType;
 
                     if (isPersonalDocument(requiredType.type)) {
                         for (int b = 0, size2 = requiredTypeOneOf.types.size(); b < size2; b++) {
                             innerType = requiredTypeOneOf.types.get(b);
-                            if (!(innerType instanceof TLRPC.TL_secureRequiredType)) {
+                            if (!(innerType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                                 continue;
                             }
-                            personalDocuments.add((TLRPC.TL_secureRequiredType) innerType);
+                            personalDocuments.add((TLGen_SecureRequiredType_secureRequiredType) innerType);
                         }
                         personalCount++;
                     } else if (isAddressDocument(requiredType.type)) {
                         for (int b = 0, size2 = requiredTypeOneOf.types.size(); b < size2; b++) {
                             innerType = requiredTypeOneOf.types.get(b);
-                            if (!(innerType instanceof TLRPC.TL_secureRequiredType)) {
+                            if (!(innerType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                                 continue;
                             }
-                            addressDocuments.add((TLRPC.TL_secureRequiredType) innerType);
+                            addressDocuments.add((TLGen_SecureRequiredType_secureRequiredType) innerType);
                         }
                         addressCount++;
                     }
@@ -2082,23 +2082,23 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             boolean separatePersonal = !hasPersonalInfo || personalCount > 1;
             boolean separateAddress = !hasAddressInfo || addressCount > 1;
             for (int a = 0; a < size; a++) {
-                TLRPC.SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
-                ArrayList<TLRPC.TL_secureRequiredType> documentTypes;
-                TLRPC.TL_secureRequiredType requiredType;
+                TLGen_SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
+                ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentTypes;
+                TLGen_SecureRequiredType_secureRequiredType requiredType;
                 boolean documentOnly;
-                if (secureRequiredType instanceof TLRPC.TL_secureRequiredType) {
-                    requiredType = (TLRPC.TL_secureRequiredType) secureRequiredType;
-                    if (requiredType.type instanceof TLRPC.TL_secureValueTypePhone || requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
+                if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredType) {
+                    requiredType = (TLGen_SecureRequiredType_secureRequiredType) secureRequiredType;
+                    if (requiredType.type == TLGen_SecureValueType.secureValueTypePhone || requiredType.type == TLGen_SecureValueType.secureValueTypeEmail) {
                         documentTypes = null;
                         documentOnly = false;
-                    } else if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                    } else if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                         if (separatePersonal) {
                             documentTypes = null;
                         } else {
                             documentTypes = personalDocuments;
                         }
                         documentOnly = false;
-                    } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                    } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                         if (separateAddress) {
                             documentTypes = null;
                         } else {
@@ -2108,44 +2108,44 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     } else if (separatePersonal && isPersonalDocument(requiredType.type)) {
                         documentTypes = new ArrayList<>();
                         documentTypes.add(requiredType);
-                        requiredType = new TLRPC.TL_secureRequiredType();
-                        requiredType.type = new TLRPC.TL_secureValueTypePersonalDetails();
+                        requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                        requiredType.type = TLGen_SecureValueType.secureValueTypePersonalDetails;
                         documentOnly = true;
                     } else if (separateAddress && isAddressDocument(requiredType.type)) {
                         documentTypes = new ArrayList<>();
                         documentTypes.add(requiredType);
-                        requiredType = new TLRPC.TL_secureRequiredType();
-                        requiredType.type = new TLRPC.TL_secureValueTypeAddress();
+                        requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                        requiredType.type = TLGen_SecureValueType.secureValueTypeAddress;
                         documentOnly = true;
                     } else {
                         continue;
                     }
-                } else if (secureRequiredType instanceof TLRPC.TL_secureRequiredTypeOneOf) {
-                    TLRPC.TL_secureRequiredTypeOneOf requiredTypeOneOf = (TLRPC.TL_secureRequiredTypeOneOf) secureRequiredType;
+                } else if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredTypeOneOf) {
+                    TLGen_SecureRequiredType_secureRequiredTypeOneOf requiredTypeOneOf = (TLGen_SecureRequiredType_secureRequiredTypeOneOf) secureRequiredType;
                     if (requiredTypeOneOf.types.isEmpty()) {
                         continue;
                     }
-                    TLRPC.SecureRequiredType innerType = requiredTypeOneOf.types.get(0);
-                    if (!(innerType instanceof TLRPC.TL_secureRequiredType)) {
+                    TLGen_SecureRequiredType innerType = requiredTypeOneOf.types.get(0);
+                    if (!(innerType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                         continue;
                     }
-                    requiredType = (TLRPC.TL_secureRequiredType) innerType;
+                    requiredType = (TLGen_SecureRequiredType_secureRequiredType) innerType;
 
                     if (separatePersonal && isPersonalDocument(requiredType.type) || separateAddress && isAddressDocument(requiredType.type)) {
                         documentTypes = new ArrayList<>();
                         for (int b = 0, size2 = requiredTypeOneOf.types.size(); b < size2; b++) {
                             innerType = requiredTypeOneOf.types.get(b);
-                            if (!(innerType instanceof TLRPC.TL_secureRequiredType)) {
+                            if (!(innerType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                                 continue;
                             }
-                            documentTypes.add((TLRPC.TL_secureRequiredType) innerType);
+                            documentTypes.add((TLGen_SecureRequiredType_secureRequiredType) innerType);
                         }
                         if (isPersonalDocument(requiredType.type)) {
-                            requiredType = new TLRPC.TL_secureRequiredType();
-                            requiredType.type = new TLRPC.TL_secureValueTypePersonalDetails();
+                            requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                            requiredType.type = TLGen_SecureValueType.secureValueTypePersonalDetails;
                         } else {
-                            requiredType = new TLRPC.TL_secureRequiredType();
-                            requiredType.type = new TLRPC.TL_secureValueTypeAddress();
+                            requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                            requiredType.type = TLGen_SecureValueType.secureValueTypeAddress;
                         }
 
                         documentOnly = true;
@@ -2189,11 +2189,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         bottomLayout.setOnClickListener(view -> {
 
             class ValueToSend {
-                TLRPC.TL_secureValue value;
+                TLGen_SecureValue value;
                 boolean selfie_required;
                 boolean translation_required;
 
-                public ValueToSend(TLRPC.TL_secureValue v, boolean s, boolean t) {
+                public ValueToSend(TLGen_SecureValue v, boolean s, boolean t) {
                     value = v;
                     selfie_required = s;
                     translation_required = t;
@@ -2203,28 +2203,28 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             ArrayList<ValueToSend> valuesToSend = new ArrayList<>();
             for (int a = 0, size = currentForm.required_types.size(); a < size; a++) {
 
-                TLRPC.TL_secureRequiredType requiredType;
+                TLGen_SecureRequiredType_secureRequiredType requiredType;
 
-                TLRPC.SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
-                if (secureRequiredType instanceof TLRPC.TL_secureRequiredType) {
-                    requiredType = (TLRPC.TL_secureRequiredType) secureRequiredType;
-                } else if (secureRequiredType instanceof TLRPC.TL_secureRequiredTypeOneOf) {
-                    TLRPC.TL_secureRequiredTypeOneOf requiredTypeOneOf = (TLRPC.TL_secureRequiredTypeOneOf) secureRequiredType;
+                TLGen_SecureRequiredType secureRequiredType = currentForm.required_types.get(a);
+                if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredType) {
+                    requiredType = (TLGen_SecureRequiredType_secureRequiredType) secureRequiredType;
+                } else if (secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredTypeOneOf) {
+                    TLGen_SecureRequiredType_secureRequiredTypeOneOf requiredTypeOneOf = (TLGen_SecureRequiredType_secureRequiredTypeOneOf) secureRequiredType;
                     if (requiredTypeOneOf.types.isEmpty()) {
                         continue;
                     }
                     secureRequiredType = requiredTypeOneOf.types.get(0);
-                    if (!(secureRequiredType instanceof TLRPC.TL_secureRequiredType)) {
+                    if (!(secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                         continue;
                     }
-                    requiredType = (TLRPC.TL_secureRequiredType) secureRequiredType;
+                    requiredType = (TLGen_SecureRequiredType_secureRequiredType) secureRequiredType;
 
                     for (int b = 0, size2 = requiredTypeOneOf.types.size(); b < size2; b++) {
                         secureRequiredType = requiredTypeOneOf.types.get(b);
-                        if (!(secureRequiredType instanceof TLRPC.TL_secureRequiredType)) {
+                        if (!(secureRequiredType instanceof TLGen_SecureRequiredType_secureRequiredType)) {
                             continue;
                         }
-                        TLRPC.TL_secureRequiredType innerType = (TLRPC.TL_secureRequiredType) secureRequiredType;
+                        TLGen_SecureRequiredType_secureRequiredType innerType = (TLGen_SecureRequiredType_secureRequiredType) secureRequiredType;
                         if (getValueByType(innerType, true) != null) {
                             requiredType = innerType;
                             break;
@@ -2234,7 +2234,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     continue;
                 }
 
-                TLRPC.TL_secureValue value = getValueByType(requiredType, true);
+                TLGen_SecureValue value = getValueByType(requiredType, true);
                 if (value == null) {
                     Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
                     if (v != null) {
@@ -2256,22 +2256,22 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 valuesToSend.add(new ValueToSend(value, requiredType.selfie_required, requiredType.translation_required));
             }
             showEditDoneProgress(false, true);
-            TL_account.acceptAuthorization req = new TL_account.acceptAuthorization();
+            TLMethod_account_acceptAuthorization req = new TLMethod_account_acceptAuthorization();
             req.bot_id = currentBotId;
             req.scope = currentScope;
             req.public_key = currentPublicKey;
             JSONObject jsonObject = new JSONObject();
             for (int a = 0, size = valuesToSend.size(); a < size; a++) {
                 ValueToSend valueToSend = valuesToSend.get(a);
-                TLRPC.TL_secureValue secureValue = valueToSend.value;
+                TLGen_SecureValue secureValue = valueToSend.value;
 
                 JSONObject data = new JSONObject();
 
                 if (secureValue.plain_data != null) {
-                    if (secureValue.plain_data instanceof TLRPC.TL_securePlainEmail) {
-                        TLRPC.TL_securePlainEmail securePlainEmail = (TLRPC.TL_securePlainEmail) secureValue.plain_data;
-                    } else if (secureValue.plain_data instanceof TLRPC.TL_securePlainPhone) {
-                        TLRPC.TL_securePlainPhone securePlainPhone = (TLRPC.TL_securePlainPhone) secureValue.plain_data;
+                    if (secureValue.plain_data instanceof TLGen_SecurePlainData_securePlainEmail) {
+                        TLGen_SecurePlainData_securePlainEmail securePlainEmail = (TLGen_SecurePlainData_securePlainEmail) secureValue.plain_data;
+                    } else if (secureValue.plain_data instanceof TLGen_SecurePlainData_securePlainPhone) {
+                        TLGen_SecurePlainData_securePlainPhone securePlainPhone = (TLGen_SecurePlainData_securePlainPhone) secureValue.plain_data;
                     }
                 } else {
                     try {
@@ -2287,7 +2287,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         if (!secureValue.files.isEmpty()) {
                             JSONArray files = new JSONArray();
                             for (int b = 0, size2 = secureValue.files.size(); b < size2; b++) {
-                                TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.files.get(b);
+                                TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) secureValue.files.get(b);
                                 byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
 
                                 JSONObject file = new JSONObject();
@@ -2297,8 +2297,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             }
                             result.put("files", files);
                         }
-                        if (secureValue.front_side instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.front_side;
+                        if (secureValue.front_side instanceof TLGen_SecureFile_secureFile) {
+                            TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) secureValue.front_side;
                             byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
 
                             JSONObject front = new JSONObject();
@@ -2306,8 +2306,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             front.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
                             result.put("front_side", front);
                         }
-                        if (secureValue.reverse_side instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.reverse_side;
+                        if (secureValue.reverse_side instanceof TLGen_SecureFile_secureFile) {
+                            TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) secureValue.reverse_side;
                             byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
 
                             JSONObject reverse = new JSONObject();
@@ -2315,8 +2315,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             reverse.put("secret", Base64.encodeToString(decryptedSecret, Base64.NO_WRAP));
                             result.put("reverse_side", reverse);
                         }
-                        if (valueToSend.selfie_required && secureValue.selfie instanceof TLRPC.TL_secureFile) {
-                            TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.selfie;
+                        if (valueToSend.selfie_required && secureValue.selfie instanceof TLGen_SecureFile_secureFile) {
+                            TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) secureValue.selfie;
                             byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
 
                             JSONObject selfie = new JSONObject();
@@ -2327,7 +2327,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         if (valueToSend.translation_required && !secureValue.translation.isEmpty()) {
                             JSONArray translation = new JSONArray();
                             for (int b = 0, size2 = secureValue.translation.size(); b < size2; b++) {
-                                TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) secureValue.translation.get(b);
+                                TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) secureValue.translation.get(b);
                                 byte[] decryptedSecret = decryptValueSecret(secureFile.secret, secureFile.file_hash);
 
                                 JSONObject file = new JSONObject();
@@ -2343,7 +2343,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     }
                 }
 
-                TLRPC.TL_secureValueHash hash = new TLRPC.TL_secureValueHash();
+                TLGen_SecureValueHash hash = new TLGen_SecureValueHash();
                 hash.type = secureValue.type;
                 hash.hash = secureValue.hash;
                 req.value_hashes.add(hash);
@@ -2372,7 +2372,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
             EncryptionResult encryptionResult = encryptData(AndroidUtilities.getStringBytes(json));
 
-            req.credentials = new TLRPC.TL_secureCredentialsEncrypted();
+            req.credentials = new TLGen_SecureCredentialsEncrypted();
             req.credentials.hash = encryptionResult.fileHash;
             req.credentials.data = encryptionResult.encryptedData;
             try {
@@ -2455,7 +2455,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             builder.setTitle(LocaleController.getString(R.string.TelegramPassportDeleteTitle));
             builder.setMessage(LocaleController.getString(R.string.TelegramPassportDeleteAlert));
             builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> {
-                TL_account.deleteSecureValue req = new TL_account.deleteSecureValue();
+                TLMethod_account_deleteSecureValue req = new TLMethod_account_deleteSecureValue();
                 for (int a = 0; a < currentForm.values.size(); a++) {
                     req.types.add(currentForm.values.get(a).type);
                 }
@@ -2532,31 +2532,31 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         emptyTextView3.setOnClickListener(v -> openAddDocumentAlert());
 
         for (int a = 0, size = currentForm.values.size(); a < size; a++) {
-            TLRPC.TL_secureValue value = currentForm.values.get(a);
-            TLRPC.TL_secureRequiredType requiredType;
-            ArrayList<TLRPC.TL_secureRequiredType> documentTypes;
+            TLGen_SecureValue value = currentForm.values.get(a);
+            TLGen_SecureRequiredType_secureRequiredType requiredType;
+            ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentTypes;
             boolean documentOnly;
             if (isPersonalDocument(value.type)) {
                 documentTypes = new ArrayList<>();
-                requiredType = new TLRPC.TL_secureRequiredType();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
                 requiredType.type = value.type;
                 requiredType.selfie_required = true;
                 requiredType.translation_required = true;
                 documentTypes.add(requiredType);
-                requiredType = new TLRPC.TL_secureRequiredType();
-                requiredType.type = new TLRPC.TL_secureValueTypePersonalDetails();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                requiredType.type = TLGen_SecureValueType.secureValueTypePersonalDetails;
                 documentOnly = true;
             } else if (isAddressDocument(value.type)) {
                 documentTypes = new ArrayList<>();
-                requiredType = new TLRPC.TL_secureRequiredType();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
                 requiredType.type = value.type;
                 requiredType.translation_required = true;
                 documentTypes.add(requiredType);
-                requiredType = new TLRPC.TL_secureRequiredType();
-                requiredType.type = new TLRPC.TL_secureValueTypeAddress();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                requiredType.type = TLGen_SecureValueType.secureValueTypeAddress;
                 documentOnly = true;
             } else {
-                requiredType = new TLRPC.TL_secureRequiredType();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
                 requiredType.type = value.type;
                 documentTypes = null;
                 documentOnly = false;
@@ -2567,9 +2567,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         updateManageVisibility();
     }
 
-    private boolean hasNotValueForType(Class<? extends TLRPC.SecureValueType> type) {
+    private boolean hasNotValueForType(TLGen_SecureValueType type) {
         for (int a = 0, count = currentForm.values.size(); a < count; a++) {
-            if (currentForm.values.get(a).type.getClass() == type) {
+            if (currentForm.values.get(a).type == type) {
                 return false;
             }
         }
@@ -2577,76 +2577,76 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean hasUnfilledValues() {
-        return hasNotValueForType(TLRPC.TL_secureValueTypePhone.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeEmail.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypePersonalDetails.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypePassport.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeInternalPassport.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeIdentityCard.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeDriverLicense.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeAddress.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeUtilityBill.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypePassportRegistration.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeTemporaryRegistration.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeBankStatement.class) ||
-                hasNotValueForType(TLRPC.TL_secureValueTypeRentalAgreement.class);
+        return hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement);
     }
 
     private void openAddDocumentAlert() {
         ArrayList<CharSequence> values = new ArrayList<>();
-        final ArrayList<Class<? extends TLRPC.SecureValueType>> types = new ArrayList<>();
+        final ArrayList<TLGen_SecureValueType> types = new ArrayList<>();
 
-        if (hasNotValueForType(TLRPC.TL_secureValueTypePhone.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPhone));
-            types.add(TLRPC.TL_secureValueTypePhone.class);
+            types.add(TLGen_SecureValueType.secureValueTypePhone);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeEmail.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentEmail));
-            types.add(TLRPC.TL_secureValueTypeEmail.class);
+            types.add(TLGen_SecureValueType.secureValueTypeEmail);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypePersonalDetails.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentIdentity));
-            types.add(TLRPC.TL_secureValueTypePersonalDetails.class);
+            types.add(TLGen_SecureValueType.secureValueTypePersonalDetails);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypePassport.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPassport));
-            types.add(TLRPC.TL_secureValueTypePassport.class);
+            types.add(TLGen_SecureValueType.secureValueTypePassport);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeInternalPassport.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentInternalPassport));
-            types.add(TLRPC.TL_secureValueTypeInternalPassport.class);
+            types.add(TLGen_SecureValueType.secureValueTypeInternalPassport);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypePassportRegistration.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPassportRegistration));
-            types.add(TLRPC.TL_secureValueTypePassportRegistration.class);
+            types.add(TLGen_SecureValueType.secureValueTypePassportRegistration);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeTemporaryRegistration.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentTemporaryRegistration));
-            types.add(TLRPC.TL_secureValueTypeTemporaryRegistration.class);
+            types.add(TLGen_SecureValueType.secureValueTypeTemporaryRegistration);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeIdentityCard.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentIdentityCard));
-            types.add(TLRPC.TL_secureValueTypeIdentityCard.class);
+            types.add(TLGen_SecureValueType.secureValueTypeIdentityCard);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeDriverLicense.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentDriverLicence));
-            types.add(TLRPC.TL_secureValueTypeDriverLicense.class);
+            types.add(TLGen_SecureValueType.secureValueTypeDriverLicense);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeAddress.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentAddress));
-            types.add(TLRPC.TL_secureValueTypeAddress.class);
+            types.add(TLGen_SecureValueType.secureValueTypeAddress);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeUtilityBill.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentUtilityBill));
-            types.add(TLRPC.TL_secureValueTypeUtilityBill.class);
+            types.add(TLGen_SecureValueType.secureValueTypeUtilityBill);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeBankStatement.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentBankStatement));
-            types.add(TLRPC.TL_secureValueTypeBankStatement.class);
+            types.add(TLGen_SecureValueType.secureValueTypeBankStatement);
         }
-        if (hasNotValueForType(TLRPC.TL_secureValueTypeRentalAgreement.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentRentalAgreement));
-            types.add(TLRPC.TL_secureValueTypeRentalAgreement.class);
+            types.add(TLGen_SecureValueType.secureValueTypeRentalAgreement);
         }
 
         if (getParentActivity() == null || values.isEmpty()) {
@@ -2655,25 +2655,20 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
         builder.setTitle(LocaleController.getString(R.string.PassportNoDocumentsAdd));
         builder.setItems(values.toArray(new CharSequence[0]), (dialog, which) -> {
-            TLRPC.TL_secureRequiredType requiredType = null;
-            TLRPC.TL_secureRequiredType documentRequiredType = null;
-            try {
-                requiredType = new TLRPC.TL_secureRequiredType();
-                requiredType.type = types.get(which).newInstance();
-            } catch (Exception ignore) {
-
-            }
+            TLGen_SecureRequiredType_secureRequiredType requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+            TLGen_SecureRequiredType_secureRequiredType documentRequiredType = null;
+            requiredType.type = types.get(which);
 
             if (isPersonalDocument(requiredType.type)) {
                 documentRequiredType = requiredType;
                 documentRequiredType.selfie_required = true;
                 documentRequiredType.translation_required = true;
-                requiredType = new TLRPC.TL_secureRequiredType();
-                requiredType.type = new TLRPC.TL_secureValueTypePersonalDetails();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                requiredType.type = TLGen_SecureValueType.secureValueTypePersonalDetails;
             } else if (isAddressDocument(requiredType.type)) {
                 documentRequiredType = requiredType;
-                requiredType = new TLRPC.TL_secureRequiredType();
-                requiredType.type = new TLRPC.TL_secureValueTypeAddress();
+                requiredType = new TLGen_SecureRequiredType_secureRequiredType();
+                requiredType.type = TLGen_SecureValueType.secureValueTypeAddress;
             }
 
             openTypeActivity(requiredType, documentRequiredType, new ArrayList<>(), documentRequiredType != null);
@@ -2761,8 +2756,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             inputFields[a].setInputType(EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
             inputFields[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
             inputFields[a].setHint(LocaleController.getString(R.string.PaymentShippingEmailPlaceholder));
-            if (currentTypeValue != null && currentTypeValue.plain_data instanceof TLRPC.TL_securePlainEmail) {
-                TLRPC.TL_securePlainEmail securePlainEmail = (TLRPC.TL_securePlainEmail) currentTypeValue.plain_data;
+            if (currentTypeValue != null && currentTypeValue.plain_data instanceof TLGen_SecurePlainData_securePlainEmail) {
+                TLGen_SecurePlainData_securePlainEmail securePlainEmail = (TLGen_SecurePlainData_securePlainEmail) currentTypeValue.plain_data;
                 if (!TextUtils.isEmpty(securePlainEmail.email)) {
                     inputFields[a].setText(securePlainEmail.email);
                 }
@@ -3154,15 +3149,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         checkTopErrorCell(true);
 
         if (currentDocumentsType != null) {
-            if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+            if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                 actionBar.setTitle(LocaleController.getString(R.string.ActionBotDocumentRentalAgreement));
-            } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+            } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                 actionBar.setTitle(LocaleController.getString(R.string.ActionBotDocumentBankStatement));
-            } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+            } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                 actionBar.setTitle(LocaleController.getString(R.string.ActionBotDocumentUtilityBill));
-            } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+            } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                 actionBar.setTitle(LocaleController.getString(R.string.ActionBotDocumentPassportRegistration));
-            } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+            } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                 actionBar.setTitle(LocaleController.getString(R.string.ActionBotDocumentTemporaryRegistration));
             }
 
@@ -3189,15 +3184,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             if (currentBotId != 0) {
                 noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddAddressUploadInfo);
             } else {
-                if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                     noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddAgreementInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                     noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddBillInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                     noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddPassportRegistrationInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                     noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddTemporaryRegistrationInfo);
-                } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                     noAllDocumentsErrorText = LocaleController.getString(R.string.PassportAddBankInfo);
                 } else {
                     noAllDocumentsErrorText = "";
@@ -3243,15 +3238,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 if (currentBotId != 0) {
                     noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
                 } else {
-                    if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                    if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationAgreementInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationBillInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationPassportRegistrationInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationTemporaryRegistrationInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationBankInfo);
                     } else {
                         noAllTranslationErrorText = "";
@@ -3547,9 +3542,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         builder.setTitle(LocaleController.getString(R.string.AppName));
-        if (documentOnly && currentDocumentsType == null && currentType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+        if (documentOnly && currentDocumentsType == null && currentType.type == TLGen_SecureValueType.secureValueTypeAddress) {
             builder.setMessage(LocaleController.getString(R.string.PassportDeleteAddressAlert));
-        } else if (documentOnly && currentDocumentsType == null && currentType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+        } else if (documentOnly && currentDocumentsType == null && currentType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             builder.setMessage(LocaleController.getString(R.string.PassportDeletePersonalAlert));
         } else {
             builder.setMessage(LocaleController.getString(R.string.PassportDeleteDocumentAlert));
@@ -3559,9 +3554,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             FrameLayout frameLayout = new FrameLayout(getParentActivity());
             CheckBoxCell cell = new CheckBoxCell(getParentActivity(), 1);
             ThemeBind.selectorBackground(cell, Theme.getSelectorDrawable(false), null, ThemeBind.of(Theme.key_listSelector));
-            if (currentType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+            if (currentType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                 cell.setText(LocaleController.getString(R.string.PassportDeleteDocumentAddress), "", true, false);
-            } else if (currentType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+            } else if (currentType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                 cell.setText(LocaleController.getString(R.string.PassportDeleteDocumentPersonal), "", true, false);
             }
             cell.setPadding(LocaleController.isRTL ? AndroidUtilities.dp(16) : AndroidUtilities.dp(8), 0, LocaleController.isRTL ? AndroidUtilities.dp(8) : AndroidUtilities.dp(16), 0);
@@ -3671,7 +3666,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     }
                 }
             }
-            if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard || currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+            if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeIdentityCard || currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                 if (uploadReverseCell != null) {
                     if (reverseDocument == null) {
                         onFieldError(uploadReverseCell);
@@ -3730,7 +3725,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
                 if (!errorsValues.isEmpty()) {
                     String key;
-                    if (currentType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                    if (currentType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                         if (i == 0) {
                             switch (a) {
                                 case FIELD_NAME:
@@ -3780,7 +3775,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                     break;
                             }
                         }
-                    } else if (currentType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                    } else if (currentType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                         switch (a) {
                             case FIELD_STREET1:
                                 key = "street_line1";
@@ -3975,13 +3970,13 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 if (currentBotId != 0) {
                     noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddTranslationUploadInfo);
                 } else {
-                    if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport) {
+                    if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassport) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddPassportInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddInternalPassportInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddIdentityCardInfo);
-                    } else if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                    } else if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                         noAllTranslationErrorText = LocaleController.getString(R.string.PassportAddDriverLicenceInfo);
                     } else {
                         noAllTranslationErrorText = "";
@@ -4572,14 +4567,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         if ((currentBotId != 0 || currentDocumentsType == null) && currentTypeValue != null && !documentOnly || currentDocumentsTypeValue != null) {
             if (currentDocumentsTypeValue != null) {
                 addDocumentViews(currentDocumentsTypeValue.files);
-                if (currentDocumentsTypeValue.front_side instanceof TLRPC.TL_secureFile) {
-                    addDocumentViewInternal((TLRPC.TL_secureFile) currentDocumentsTypeValue.front_side, UPLOADING_TYPE_FRONT);
+                if (currentDocumentsTypeValue.front_side instanceof TLGen_SecureFile_secureFile) {
+                    addDocumentViewInternal((TLGen_SecureFile_secureFile) currentDocumentsTypeValue.front_side, UPLOADING_TYPE_FRONT);
                 }
-                if (currentDocumentsTypeValue.reverse_side instanceof TLRPC.TL_secureFile) {
-                    addDocumentViewInternal((TLRPC.TL_secureFile) currentDocumentsTypeValue.reverse_side, UPLOADING_TYPE_REVERSE);
+                if (currentDocumentsTypeValue.reverse_side instanceof TLGen_SecureFile_secureFile) {
+                    addDocumentViewInternal((TLGen_SecureFile_secureFile) currentDocumentsTypeValue.reverse_side, UPLOADING_TYPE_REVERSE);
                 }
-                if (currentDocumentsTypeValue.selfie instanceof TLRPC.TL_secureFile) {
-                    addDocumentViewInternal((TLRPC.TL_secureFile) currentDocumentsTypeValue.selfie, UPLOADING_TYPE_SELFIE);
+                if (currentDocumentsTypeValue.selfie instanceof TLGen_SecureFile_secureFile) {
+                    addDocumentViewInternal((TLGen_SecureFile_secureFile) currentDocumentsTypeValue.selfie, UPLOADING_TYPE_SELFIE);
                 }
                 addTranslationDocumentViews(currentDocumentsTypeValue.translation);
             }
@@ -4650,9 +4645,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
             boolean divider = currentDocumentsType != null && (
                     currentDocumentsType.selfie_required ||
-                            currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard ||
-                            currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense);
-            if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport || currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                            currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeIdentityCard ||
+                            currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeDriverLicense);
+            if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassport || currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                 uploadFrontCell.setTextAndValue(LocaleController.getString(R.string.PassportMainPage), LocaleController.getString(R.string.PassportMainPageInfo), divider);
             } else {
                 uploadFrontCell.setTextAndValue(LocaleController.getString(R.string.PassportFrontSide), LocaleController.getString(R.string.PassportFrontSideInfo), divider);
@@ -4662,7 +4657,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             if (uploadReverseCell == null) {
                 return;
             }
-            if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard || currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+            if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeIdentityCard || currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                 reverseLayout.setVisibility(View.VISIBLE);
                 uploadReverseCell.setVisibility(reverseDocument != null ? View.GONE : View.VISIBLE);
             } else {
@@ -4708,28 +4703,28 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void addDocumentViewInternal(TLRPC.TL_secureFile f, int uploadingType) {
+    private void addDocumentViewInternal(TLGen_SecureFile_secureFile f, int uploadingType) {
         SecureDocumentKey secureDocumentKey = getSecureDocumentKey(f.secret, f.file_hash);
         SecureDocument secureDocument = new SecureDocument(secureDocumentKey, f, null, null, null);
         addDocumentView(secureDocument, uploadingType);
     }
 
-    private void addDocumentViews(ArrayList<TLRPC.SecureFile> files) {
+    private void addDocumentViews(ArrayList<TLGen_SecureFile> files) {
         documents.clear();
         for (int a = 0, size = files.size(); a < size; a++) {
-            TLRPC.SecureFile secureFile = files.get(a);
-            if (secureFile instanceof TLRPC.TL_secureFile) {
-                addDocumentViewInternal((TLRPC.TL_secureFile) secureFile, UPLOADING_TYPE_DOCUMENTS);
+            TLGen_SecureFile secureFile = files.get(a);
+            if (secureFile instanceof TLGen_SecureFile_secureFile) {
+                addDocumentViewInternal((TLGen_SecureFile_secureFile) secureFile, UPLOADING_TYPE_DOCUMENTS);
             }
         }
     }
 
-    private void addTranslationDocumentViews(ArrayList<TLRPC.SecureFile> files) {
+    private void addTranslationDocumentViews(ArrayList<TLGen_SecureFile> files) {
         translationDocuments.clear();
         for (int a = 0, size = files.size(); a < size; a++) {
-            TLRPC.SecureFile secureFile = files.get(a);
-            if (secureFile instanceof TLRPC.TL_secureFile) {
-                addDocumentViewInternal((TLRPC.TL_secureFile) secureFile, UPLOADING_TYPE_TRANSLATION);
+            TLGen_SecureFile secureFile = files.get(a);
+            if (secureFile instanceof TLGen_SecureFile_secureFile) {
+                addDocumentViewInternal((TLGen_SecureFile_secureFile) secureFile, UPLOADING_TYPE_TRANSLATION);
             }
         }
     }
@@ -4843,7 +4838,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             translationLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             key = "translation" + hash;
         } else if (type == UPLOADING_TYPE_FRONT) {
-            if (currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport || currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+            if (currentDocumentsType.type == TLGen_SecureValueType.secureValueTypePassport || currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                 text = LocaleController.getString(R.string.PassportMainPage);
             } else {
                 text = LocaleController.getString(R.string.PassportFrontSide);
@@ -4952,38 +4947,38 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         });
     }
 
-    private String getNameForType(TLRPC.SecureValueType type) {
-        if (type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+    private String getNameForType(TLGen_SecureValueType type) {
+        if (type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             return "personal_details";
-        } else if (type instanceof TLRPC.TL_secureValueTypePassport) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePassport) {
             return "passport";
-        } else if (type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
             return "internal_passport";
-        } else if (type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
             return "driver_license";
-        } else if (type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
             return "identity_card";
-        } else if (type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
             return "utility_bill";
-        } else if (type instanceof TLRPC.TL_secureValueTypeAddress) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeAddress) {
             return "address";
-        } else if (type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeBankStatement) {
             return "bank_statement";
-        } else if (type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
             return "rental_agreement";
-        } else if (type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
             return "temporary_registration";
-        } else if (type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
             return "passport_registration";
-        } else if (type instanceof TLRPC.TL_secureValueTypeEmail) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeEmail) {
             return "email";
-        } else if (type instanceof TLRPC.TL_secureValueTypePhone) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePhone) {
             return "phone";
         }
         return "";
     }
 
-    private TextDetailSecureCell getViewByType(TLRPC.TL_secureRequiredType requiredType) {
+    private TextDetailSecureCell getViewByType(TLGen_SecureRequiredType_secureRequiredType requiredType) {
         TextDetailSecureCell view = typesViews.get(requiredType);
         if (view == null) {
             requiredType = documentsToTypesLink.get(requiredType);
@@ -4994,38 +4989,38 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         return view;
     }
 
-    private String getTextForType(TLRPC.SecureValueType type) {
-        if (type instanceof TLRPC.TL_secureValueTypePassport) {
+    private String getTextForType(TLGen_SecureValueType type) {
+        if (type == TLGen_SecureValueType.secureValueTypePassport) {
             return LocaleController.getString(R.string.ActionBotDocumentPassport);
-        } else if (type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
             return LocaleController.getString(R.string.ActionBotDocumentDriverLicence);
-        } else if (type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
             return LocaleController.getString(R.string.ActionBotDocumentIdentityCard);
-        } else if (type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
             return LocaleController.getString(R.string.ActionBotDocumentUtilityBill);
-        } else if (type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeBankStatement) {
             return LocaleController.getString(R.string.ActionBotDocumentBankStatement);
-        } else if (type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
             return LocaleController.getString(R.string.ActionBotDocumentRentalAgreement);
-        } else if (type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
             return LocaleController.getString(R.string.ActionBotDocumentInternalPassport);
-        } else if (type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
             return LocaleController.getString(R.string.ActionBotDocumentPassportRegistration);
-        } else if (type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
             return LocaleController.getString(R.string.ActionBotDocumentTemporaryRegistration);
-        } else if (type instanceof TLRPC.TL_secureValueTypePhone) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePhone) {
             return LocaleController.getString(R.string.ActionBotDocumentPhone);
-        } else if (type instanceof TLRPC.TL_secureValueTypeEmail) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeEmail) {
             return LocaleController.getString(R.string.ActionBotDocumentEmail);
         }
         return "";
     }
 
-    private void setTypeValue(TLRPC.TL_secureRequiredType requiredType, String text, String json, TLRPC.TL_secureRequiredType documentRequiredType, String documentsJson, boolean documentOnly, int availableDocumentTypesCount) {
+    private void setTypeValue(TLGen_SecureRequiredType_secureRequiredType requiredType, String text, String json, TLGen_SecureRequiredType_secureRequiredType documentRequiredType, String documentsJson, boolean documentOnly, int availableDocumentTypesCount) {
         TextDetailSecureCell view = typesViews.get(requiredType);
         if (view == null) {
             if (currentActivityType == TYPE_MANAGE) {
-                ArrayList<TLRPC.TL_secureRequiredType> documentTypes = new ArrayList<>();
+                ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentTypes = new ArrayList<>();
                 if (documentRequiredType != null) {
                     documentTypes.add(documentRequiredType);
                 }
@@ -5041,8 +5036,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
         HashMap<String, String> values = typesValues.get(requiredType);
         HashMap<String, String> documentValues = documentRequiredType != null ? typesValues.get(documentRequiredType) : null;
-        TLRPC.TL_secureValue requiredTypeValue = getValueByType(requiredType, true);
-        TLRPC.TL_secureValue documentRequiredTypeValue = getValueByType(documentRequiredType, true);
+        TLGen_SecureValue requiredTypeValue = getValueByType(requiredType, true);
+        TLGen_SecureValue documentRequiredTypeValue = getValueByType(documentRequiredType, true);
 
         if (json != null && languageMap == null) {
             languageMap = new HashMap<>();
@@ -5063,9 +5058,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
         String value = null;
         if (text != null) {
-            if (requiredType.type instanceof TLRPC.TL_secureValueTypePhone) {
+            if (requiredType.type == TLGen_SecureValueType.secureValueTypePhone) {
                 value = PhoneFormat.getInstance().format("+" + text);
-            } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
+            } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeEmail) {
                 value = text;
             }
         } else {
@@ -5087,7 +5082,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 values.clear();
                 String[] keys = null;
                 String[] documentKeys = null;
-                if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                     if (currentActivityType == TYPE_REQUEST && !documentOnly || currentActivityType == TYPE_MANAGE && documentRequiredType == null) {
                         keys = new String[]{
                                 "first_name",
@@ -5108,7 +5103,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                 "expiry_date"
                         };
                     }
-                } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                     if (currentActivityType == TYPE_REQUEST && !documentOnly || currentActivityType == TYPE_MANAGE && documentRequiredType == null) {
                         keys = new String[]{
                                 "street_line1",
@@ -5223,7 +5218,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
             isError = true;
         } else {
-            if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+            if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                 if (TextUtils.isEmpty(value)) {
                     if (documentRequiredType == null) {
                         value = LocaleController.getString(R.string.PassportPersonalDetailsInfo);
@@ -5232,13 +5227,13 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             value = LocaleController.getString(R.string.PassportDocuments);
                         } else {
                             if (availableDocumentTypesCount == 1) {
-                                if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypePassport) {
+                                if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypePassport) {
                                     value = LocaleController.getString(R.string.PassportIdentityPassport);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                                     value = LocaleController.getString(R.string.PassportIdentityInternalPassport);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                                     value = LocaleController.getString(R.string.PassportIdentityDriverLicence);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
                                     value = LocaleController.getString(R.string.PassportIdentityID);
                                 }
                             } else {
@@ -5247,7 +5242,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                     }
                 }
-            } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+            } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                 if (TextUtils.isEmpty(value)) {
                     if (documentRequiredType == null) {
                         value = LocaleController.getString(R.string.PassportAddressNoUploadInfo);
@@ -5256,15 +5251,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                             value = LocaleController.getString(R.string.PassportDocuments);
                         } else {
                             if (availableDocumentTypesCount == 1) {
-                                if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                                if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                                     value = LocaleController.getString(R.string.PassportAddAgreementInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                                     value = LocaleController.getString(R.string.PassportAddBillInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                                     value = LocaleController.getString(R.string.PassportAddPassportRegistrationInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                                     value = LocaleController.getString(R.string.PassportAddTemporaryRegistrationInfo);
-                                } else if (documentRequiredType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                                } else if (documentRequiredType.type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                                     value = LocaleController.getString(R.string.PassportAddBankInfo);
                                 }
                             } else {
@@ -5273,11 +5268,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                     }
                 }
-            } else if (requiredType.type instanceof TLRPC.TL_secureValueTypePhone) {
+            } else if (requiredType.type == TLGen_SecureValueType.secureValueTypePhone) {
                 if (TextUtils.isEmpty(value)) {
                     value = LocaleController.getString(R.string.PassportPhoneInfo);
                 }
-            } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
+            } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeEmail) {
                 if (TextUtils.isEmpty(value)) {
                     value = LocaleController.getString(R.string.PassportEmailInfo);
                 }
@@ -5408,16 +5403,16 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         return stringBuilder.toString();
     }
 
-    private TLRPC.TL_secureValue getValueByType(TLRPC.TL_secureRequiredType requiredType, boolean check) {
+    private TLGen_SecureValue getValueByType(TLGen_SecureRequiredType_secureRequiredType requiredType, boolean check) {
         if (requiredType == null) {
             return null;
         }
         for (int a = 0, size = currentForm.values.size(); a < size; a++) {
-            TLRPC.TL_secureValue secureValue = currentForm.values.get(a);
-            if (requiredType.type.getClass() == secureValue.type.getClass()) {
+            TLGen_SecureValue secureValue = currentForm.values.get(a);
+            if (requiredType.type == secureValue.type) {
                 if (check) {
                     if (requiredType.selfie_required) {
-                        if (!(secureValue.selfie instanceof TLRPC.TL_secureFile)) {
+                        if (!(secureValue.selfie instanceof TLGen_SecureFile_secureFile)) {
                             return null;
                         }
                     }
@@ -5432,18 +5427,18 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         }
                     }
                     if (isPersonalDocument(requiredType.type)) {
-                        if (!(secureValue.front_side instanceof TLRPC.TL_secureFile)) {
+                        if (!(secureValue.front_side instanceof TLGen_SecureFile_secureFile)) {
                             return null;
                         }
                     }
-                    if (requiredType.type instanceof TLRPC.TL_secureValueTypeDriverLicense || requiredType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
-                        if (!(secureValue.reverse_side instanceof TLRPC.TL_secureFile)) {
+                    if (requiredType.type == TLGen_SecureValueType.secureValueTypeDriverLicense || requiredType.type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
+                        if (!(secureValue.reverse_side instanceof TLGen_SecureFile_secureFile)) {
                             return null;
                         }
                     }
-                    if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails || requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                    if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails || requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                         String[] keys;
-                        if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                        if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                             if (requiredType.native_names) {
                                 keys = new String[]{
                                         "first_name_native",
@@ -5491,32 +5486,32 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         return null;
     }
 
-    private void openTypeActivity(TLRPC.TL_secureRequiredType requiredType, TLRPC.TL_secureRequiredType documentRequiredType, ArrayList<TLRPC.TL_secureRequiredType> availableDocumentTypes, boolean documentOnly) {
+    private void openTypeActivity(TLGen_SecureRequiredType_secureRequiredType requiredType, TLGen_SecureRequiredType_secureRequiredType documentRequiredType, ArrayList<TLGen_SecureRequiredType_secureRequiredType> availableDocumentTypes, boolean documentOnly) {
         int activityType = -1;
         final int availableDocumentTypesCount = availableDocumentTypes != null ? availableDocumentTypes.size() : 0;
-        TLRPC.SecureValueType type = requiredType.type;
-        TLRPC.SecureValueType documentType = documentRequiredType != null ? documentRequiredType.type : null;
-        if (type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+        TLGen_SecureValueType type = requiredType.type;
+        TLGen_SecureValueType documentType = documentRequiredType != null ? documentRequiredType.type : null;
+        if (type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             activityType = TYPE_IDENTITY;
-        } else if (type instanceof TLRPC.TL_secureValueTypeAddress) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeAddress) {
             activityType = TYPE_ADDRESS;
-        } else if (type instanceof TLRPC.TL_secureValueTypePhone) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePhone) {
             activityType = TYPE_PHONE;
-        } else if (type instanceof TLRPC.TL_secureValueTypeEmail) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeEmail) {
             activityType = TYPE_EMAIL;
         }
         if (activityType != -1) {
             HashMap<String, String> errors = !documentOnly ? errorsMap.get(getNameForType(type)) : null;
             HashMap<String, String> documentsErrors = errorsMap.get(getNameForType(documentType));
-            TLRPC.TL_secureValue value = getValueByType(requiredType, false);
-            TLRPC.TL_secureValue documentsValue = getValueByType(documentRequiredType, false);
+            TLGen_SecureValue value = getValueByType(requiredType, false);
+            TLGen_SecureValue documentsValue = getValueByType(documentRequiredType, false);
 
             final PassportActivity activity = new PassportActivity(activityType, currentForm, currentPassword, requiredType, value, documentRequiredType, documentsValue, typesValues.get(requiredType), documentRequiredType != null ? typesValues.get(documentRequiredType) : null);
             activity.delegate = new PassportActivityDelegate() {
 
-                private TLRPC.InputSecureFile getInputSecureFile(SecureDocument document) {
+                private TLGen_InputSecureFile getInputSecureFile(SecureDocument document) {
                     if (document.inputFile != null) {
-                        TLRPC.TL_inputSecureFileUploaded inputSecureFileUploaded = new TLRPC.TL_inputSecureFileUploaded();
+                        TLGen_InputSecureFile_inputSecureFileUploaded inputSecureFileUploaded = new TLGen_InputSecureFile_inputSecureFileUploaded();
                         inputSecureFileUploaded.id = document.inputFile.id;
                         inputSecureFileUploaded.parts = document.inputFile.parts;
                         inputSecureFileUploaded.md5_checksum = document.inputFile.md5_checksum;
@@ -5524,14 +5519,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         inputSecureFileUploaded.secret = document.fileSecret;
                         return inputSecureFileUploaded;
                     } else {
-                        TLRPC.TL_inputSecureFile inputSecureFile = new TLRPC.TL_inputSecureFile();
+                        TLGen_InputSecureFile_inputSecureFile inputSecureFile = new TLGen_InputSecureFile_inputSecureFile();
                         inputSecureFile.id = document.secureFile.id;
                         inputSecureFile.access_hash = document.secureFile.access_hash;
                         return inputSecureFile;
                     }
                 }
 
-                private void renameFile(SecureDocument oldDocument, TLRPC.TL_secureFile newSecureFile) {
+                private void renameFile(SecureDocument oldDocument, TLGen_SecureFile_secureFile newSecureFile) {
                     File oldFile = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(oldDocument);
                     String oldKey = oldDocument.secureFile.dc_id + "_" + oldDocument.secureFile.id;
                     File newFile = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(newSecureFile);
@@ -5541,33 +5536,33 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
 
                 @Override
-                public void saveValue(final TLRPC.TL_secureRequiredType requiredType, final String text, final String json, final TLRPC.TL_secureRequiredType documentRequiredType, final String documentsJson, final ArrayList<SecureDocument> documents, final SecureDocument selfie, final ArrayList<SecureDocument> translationDocuments, final SecureDocument front, final SecureDocument reverse, final Runnable finishRunnable, final ErrorRunnable errorRunnable) {
-                    TLRPC.TL_inputSecureValue inputSecureValue = null;
+                public void saveValue(final TLGen_SecureRequiredType_secureRequiredType requiredType, final String text, final String json, final TLGen_SecureRequiredType_secureRequiredType documentRequiredType, final String documentsJson, final ArrayList<SecureDocument> documents, final SecureDocument selfie, final ArrayList<SecureDocument> translationDocuments, final SecureDocument front, final SecureDocument reverse, final Runnable finishRunnable, final ErrorRunnable errorRunnable) {
+                    TLGen_InputSecureValue inputSecureValue = null;
 
                     if (!TextUtils.isEmpty(json)) {
-                        inputSecureValue = new TLRPC.TL_inputSecureValue();
+                        inputSecureValue = new TLGen_InputSecureValue();
                         inputSecureValue.type = requiredType.type;
                         inputSecureValue.flags |= 1;
 
                         EncryptionResult result = encryptData(AndroidUtilities.getStringBytes(json));
-                        inputSecureValue.data = new TLRPC.TL_secureData();
+                        inputSecureValue.data = new TLGen_SecureData();
                         inputSecureValue.data.data = result.encryptedData;
                         inputSecureValue.data.data_hash = result.fileHash;
                         inputSecureValue.data.secret = result.fileSecret;
                     } else if (!TextUtils.isEmpty(text)) {
-                        TLRPC.SecurePlainData plainData;
-                        if (type instanceof TLRPC.TL_secureValueTypeEmail) {
-                            TLRPC.TL_securePlainEmail securePlainEmail = new TLRPC.TL_securePlainEmail();
+                        TLGen_SecurePlainData plainData;
+                        if (type == TLGen_SecureValueType.secureValueTypeEmail) {
+                            TLGen_SecurePlainData_securePlainEmail securePlainEmail = new TLGen_SecurePlainData_securePlainEmail();
                             securePlainEmail.email = text;
                             plainData = securePlainEmail;
-                        } else if (type instanceof TLRPC.TL_secureValueTypePhone) {
-                            TLRPC.TL_securePlainPhone securePlainPhone = new TLRPC.TL_securePlainPhone();
+                        } else if (type == TLGen_SecureValueType.secureValueTypePhone) {
+                            TLGen_SecurePlainData_securePlainPhone securePlainPhone = new TLGen_SecurePlainData_securePlainPhone();
                             securePlainPhone.phone = text;
                             plainData = securePlainPhone;
                         } else {
                             return;
                         }
-                        inputSecureValue = new TLRPC.TL_inputSecureValue();
+                        inputSecureValue = new TLGen_InputSecureValue();
                         inputSecureValue.type = requiredType.type;
                         inputSecureValue.flags |= 32;
 
@@ -5581,16 +5576,16 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         return;
                     }
 
-                    TLRPC.TL_inputSecureValue fileInputSecureValue;
+                    TLGen_InputSecureValue fileInputSecureValue;
                     if (documentRequiredType != null) {
-                        fileInputSecureValue = new TLRPC.TL_inputSecureValue();
+                        fileInputSecureValue = new TLGen_InputSecureValue();
                         fileInputSecureValue.type = documentRequiredType.type;
 
                         if (!TextUtils.isEmpty(documentsJson)) {
                             fileInputSecureValue.flags |= 1;
 
                             EncryptionResult result = encryptData(AndroidUtilities.getStringBytes(documentsJson));
-                            fileInputSecureValue.data = new TLRPC.TL_secureData();
+                            fileInputSecureValue.data = new TLGen_SecureData();
                             fileInputSecureValue.data.data = result.encryptedData;
                             fileInputSecureValue.data.data_hash = result.fileHash;
                             fileInputSecureValue.data.secret = result.fileSecret;
@@ -5630,14 +5625,14 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     }
 
                     final PassportActivityDelegate currentDelegate = this;
-                    final TLRPC.TL_inputSecureValue finalFileInputSecureValue = fileInputSecureValue;
+                    final TLGen_InputSecureValue finalFileInputSecureValue = fileInputSecureValue;
 
-                    final TL_account.saveSecureValue req = new TL_account.saveSecureValue();
+                    final TLMethod_account_saveSecureValue req = new TLMethod_account_saveSecureValue();
                     req.value = inputSecureValue;
                     req.secure_secret_id = secureSecretId;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, new RequestDelegate() {
 
-                        private void onResult(final TLRPC.TL_error error, final TLRPC.TL_secureValue newValue, final TLRPC.TL_secureValue newPendingValue) {
+                        private void onResult(final TLRPC.TL_error error, final TLGen_SecureValue newValue, final TLGen_SecureValue newPendingValue) {
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (error != null) {
                                     if (errorRunnable != null) {
@@ -5666,9 +5661,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                             SecureDocument document = documents.get(a);
                                             if (document.inputFile != null) {
                                                 for (int b = 0, size2 = newValue.files.size(); b < size2; b++) {
-                                                    TLRPC.SecureFile file = newValue.files.get(b);
-                                                    if (file instanceof TLRPC.TL_secureFile) {
-                                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) file;
+                                                    TLGen_SecureFile file = newValue.files.get(b);
+                                                    if (file instanceof TLGen_SecureFile_secureFile) {
+                                                        TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) file;
                                                         if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
                                                             renameFile(document, secureFile);
                                                             break;
@@ -5678,20 +5673,20 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                             }
                                         }
                                     }
-                                    if (selfie != null && selfie.inputFile != null && newValue.selfie instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.selfie;
+                                    if (selfie != null && selfie.inputFile != null && newValue.selfie instanceof TLGen_SecureFile_secureFile) {
+                                        TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) newValue.selfie;
                                         if (Utilities.arraysEquals(selfie.fileSecret, 0, secureFile.secret, 0)) {
                                             renameFile(selfie, secureFile);
                                         }
                                     }
-                                    if (front != null && front.inputFile != null && newValue.front_side instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.front_side;
+                                    if (front != null && front.inputFile != null && newValue.front_side instanceof TLGen_SecureFile_secureFile) {
+                                        TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) newValue.front_side;
                                         if (Utilities.arraysEquals(front.fileSecret, 0, secureFile.secret, 0)) {
                                             renameFile(front, secureFile);
                                         }
                                     }
-                                    if (reverse != null && reverse.inputFile != null && newValue.reverse_side instanceof TLRPC.TL_secureFile) {
-                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) newValue.reverse_side;
+                                    if (reverse != null && reverse.inputFile != null && newValue.reverse_side instanceof TLGen_SecureFile_secureFile) {
+                                        TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) newValue.reverse_side;
                                         if (Utilities.arraysEquals(reverse.fileSecret, 0, secureFile.secret, 0)) {
                                             renameFile(reverse, secureFile);
                                         }
@@ -5701,9 +5696,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                             SecureDocument document = translationDocuments.get(a);
                                             if (document.inputFile != null) {
                                                 for (int b = 0, size2 = newValue.translation.size(); b < size2; b++) {
-                                                    TLRPC.SecureFile file = newValue.translation.get(b);
-                                                    if (file instanceof TLRPC.TL_secureFile) {
-                                                        TLRPC.TL_secureFile secureFile = (TLRPC.TL_secureFile) file;
+                                                    TLGen_SecureFile file = newValue.translation.get(b);
+                                                    if (file instanceof TLGen_SecureFile_secureFile) {
+                                                        TLGen_SecureFile_secureFile secureFile = (TLGen_SecureFile_secureFile) file;
                                                         if (Utilities.arraysEquals(document.fileSecret, 0, secureFile.secret, 0)) {
                                                             renameFile(document, secureFile);
                                                             break;
@@ -5726,12 +5721,12 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         public void run(final TLObject response, final TLRPC.TL_error error) {
                             if (error != null) {
                                 if (error.text.equals("EMAIL_VERIFICATION_NEEDED")) {
-                                    TL_account.sendVerifyEmailCode req = new TL_account.sendVerifyEmailCode();
-                                    req.purpose = new TLRPC.TL_emailVerifyPurposePassport();
+                                    TLMethod_account_sendVerifyEmailCode req = new TLMethod_account_sendVerifyEmailCode();
+                                    req.purpose = new TLGen_EmailVerifyPurpose_emailVerifyPurposePassport();
                                     req.email = text;
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
                                         if (response1 != null) {
-                                            TL_account.sentEmailCode res = (TL_account.sentEmailCode) response1;
+                                            TLGen_account_SentEmailCode res = (TLGen_account_SentEmailCode) response1;
                                             HashMap<String, String> values = new HashMap<>();
                                             values.put("email", text);
                                             values.put("pattern", res.email_pattern);
@@ -5756,27 +5751,27 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                 }
                             }
                             if (error == null && finalFileInputSecureValue != null) {
-                                final TLRPC.TL_secureValue pendingValue = (TLRPC.TL_secureValue) response;
-                                final TL_account.saveSecureValue req = new TL_account.saveSecureValue();
+                                final TLGen_SecureValue pendingValue = (TLGen_SecureValue) response;
+                                final TLMethod_account_saveSecureValue req = new TLMethod_account_saveSecureValue();
                                 req.value = finalFileInputSecureValue;
                                 req.secure_secret_id = secureSecretId;
-                                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response12, error12) -> onResult(error12, (TLRPC.TL_secureValue) response12, pendingValue));
+                                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response12, error12) -> onResult(error12, (TLGen_SecureValue) response12, pendingValue));
                             } else {
-                                onResult(error, (TLRPC.TL_secureValue) response, null);
+                                onResult(error, (TLGen_SecureValue) response, null);
                             }
                         }
                     });
                 }
 
                 @Override
-                public SecureDocument saveFile(TLRPC.TL_secureFile secureFile) {
+                public SecureDocument saveFile(TLGen_SecureFile_secureFile secureFile) {
                     String path = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + secureFile.dc_id + "_" + secureFile.id + ".jpg";
                     EncryptionResult result = createSecureDocument(path);
                     return new SecureDocument(result.secureDocumentKey, secureFile, path, result.fileHash, result.fileSecret);
                 }
 
                 @Override
-                public void deleteValue(TLRPC.TL_secureRequiredType requiredType, TLRPC.TL_secureRequiredType documentRequiredType, ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, boolean deleteType, Runnable finishRunnable, ErrorRunnable errorRunnable) {
+                public void deleteValue(TLGen_SecureRequiredType_secureRequiredType requiredType, TLGen_SecureRequiredType_secureRequiredType documentRequiredType, ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentRequiredTypes, boolean deleteType, Runnable finishRunnable, ErrorRunnable errorRunnable) {
                     deleteValueInternal(requiredType, documentRequiredType, documentRequiredTypes, deleteType, finishRunnable, errorRunnable, documentOnly);
                 }
             };
@@ -5795,24 +5790,24 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private TLRPC.TL_secureValue removeValue(TLRPC.TL_secureRequiredType requiredType) {
+    private TLGen_SecureValue removeValue(TLGen_SecureRequiredType_secureRequiredType requiredType) {
         if (requiredType == null) {
             return null;
         }
         for (int a = 0, size = currentForm.values.size(); a < size; a++) {
-            TLRPC.TL_secureValue secureValue = currentForm.values.get(a);
-            if (requiredType.type.getClass() == secureValue.type.getClass()) {
+            TLGen_SecureValue secureValue = currentForm.values.get(a);
+            if (requiredType.type == secureValue.type) {
                 return currentForm.values.remove(a);
             }
         }
         return null;
     }
 
-    private void deleteValueInternal(final TLRPC.TL_secureRequiredType requiredType, final TLRPC.TL_secureRequiredType documentRequiredType, final ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, final boolean deleteType, final Runnable finishRunnable, final ErrorRunnable errorRunnable, boolean documentOnly) {
+    private void deleteValueInternal(final TLGen_SecureRequiredType_secureRequiredType requiredType, final TLGen_SecureRequiredType_secureRequiredType documentRequiredType, final ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentRequiredTypes, final boolean deleteType, final Runnable finishRunnable, final ErrorRunnable errorRunnable, boolean documentOnly) {
         if (requiredType == null) {
             return;
         }
-        TL_account.deleteSecureValue req = new TL_account.deleteSecureValue();
+        TLMethod_account_deleteSecureValue req = new TLMethod_account_deleteSecureValue();
         if (documentOnly && documentRequiredType != null) {
             req.types.add(documentRequiredType.type);
         } else {
@@ -5855,11 +5850,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 } else {
 
                     String documentJson = null;
-                    TLRPC.TL_secureRequiredType documentsType = documentRequiredType;
+                    TLGen_SecureRequiredType_secureRequiredType documentsType = documentRequiredType;
                     if (documentsType != null && documentRequiredTypes != null && documentRequiredTypes.size() > 1) {
                         for (int a = 0, count = documentRequiredTypes.size(); a < count; a++) {
-                            TLRPC.TL_secureRequiredType documentType = documentRequiredTypes.get(a);
-                            TLRPC.TL_secureValue documentValue = getValueByType(documentType, false);
+                            TLGen_SecureRequiredType_secureRequiredType documentType = documentRequiredTypes.get(a);
+                            TLGen_SecureValue documentValue = getValueByType(documentType, false);
                             if (documentValue != null) {
                                 if (documentValue.data != null) {
                                     documentJson = decryptData(documentValue.data.data, decryptValueSecret(documentValue.data.secret, documentValue.data.data_hash), documentValue.data.data_hash);
@@ -5877,7 +5872,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                         setTypeValue(requiredType, null, null, documentsType, documentJson, documentOnly, documentRequiredTypes != null ? documentRequiredTypes.size() : 0);
                     } else {
                         String json = null;
-                        TLRPC.TL_secureValue value = getValueByType(requiredType, false);
+                        TLGen_SecureValue value = getValueByType(requiredType, false);
                         if (value != null && value.data != null) {
                             json = decryptData(value.data.data, decryptValueSecret(value.data.secret, value.data.data_hash), value.data.data_hash);
                         }
@@ -5891,11 +5886,11 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }));
     }
 
-    private TextDetailSecureCell addField(Context context, final TLRPC.TL_secureRequiredType requiredType, final ArrayList<TLRPC.TL_secureRequiredType> documentRequiredTypes, boolean documentOnly, boolean last) {
+    private TextDetailSecureCell addField(Context context, final TLGen_SecureRequiredType_secureRequiredType requiredType, final ArrayList<TLGen_SecureRequiredType_secureRequiredType> documentRequiredTypes, boolean documentOnly, boolean last) {
         final int availableDocumentTypesCount = documentRequiredTypes != null ? documentRequiredTypes.size() : 0;
         TextDetailSecureCell view = new TextDetailSecureCell(context);
         ThemeBind.selectorBackground(view, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
-        if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+        if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             String text;
             if (documentRequiredTypes == null || documentRequiredTypes.isEmpty()) {
                 text = LocaleController.getString(R.string.PassportPersonalDetails);
@@ -5907,7 +5902,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 text = LocaleController.getString(R.string.PassportIdentityDocument);
             }
             view.setTextAndValue(text, "", !last);
-        } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+        } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
             String text;
             if (documentRequiredTypes == null || documentRequiredTypes.isEmpty()) {
                 text = LocaleController.getString(R.string.PassportAddress);
@@ -5919,9 +5914,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 text = LocaleController.getString(R.string.PassportResidentialAddress);
             }
             view.setTextAndValue(text, "", !last);
-        } else if (requiredType.type instanceof TLRPC.TL_secureValueTypePhone) {
+        } else if (requiredType.type == TLGen_SecureValueType.secureValueTypePhone) {
             view.setTextAndValue(LocaleController.getString(R.string.PassportPhone), "", !last);
-        } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
+        } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeEmail) {
             view.setTextAndValue(LocaleController.getString(R.string.PassportEmail), "", !last);
         }
         if (currentActivityType == TYPE_MANAGE) {
@@ -5930,47 +5925,47 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             linearLayout2.addView(view, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
         view.setOnClickListener(v -> {
-            TLRPC.TL_secureRequiredType documentsType = null;
+            TLGen_SecureRequiredType_secureRequiredType documentsType = null;
             if (documentRequiredTypes != null) {
                 for (int a = 0, count = documentRequiredTypes.size(); a < count; a++) {
-                    TLRPC.TL_secureRequiredType documentType = documentRequiredTypes.get(a);
+                    TLGen_SecureRequiredType_secureRequiredType documentType = documentRequiredTypes.get(a);
                     if (getValueByType(documentType, false) != null || count == 1) {
                         documentsType = documentType;
                         break;
                     }
                 }
             }
-            if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails || requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+            if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails || requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                 if (documentsType == null && documentRequiredTypes != null && !documentRequiredTypes.isEmpty()) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                     builder.setPositiveButton(LocaleController.getString(R.string.Cancel), null);
 
-                    if (requiredType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+                    if (requiredType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
                         builder.setTitle(LocaleController.getString(R.string.PassportIdentityDocument));
-                    } else if (requiredType.type instanceof TLRPC.TL_secureValueTypeAddress) {
+                    } else if (requiredType.type == TLGen_SecureValueType.secureValueTypeAddress) {
                         builder.setTitle(LocaleController.getString(R.string.PassportAddress));
                     }
 
                     ArrayList<String> strings = new ArrayList<>();
                     for (int a = 0, count = documentRequiredTypes.size(); a < count; a++) {
-                        TLRPC.TL_secureRequiredType documentType = documentRequiredTypes.get(a);
-                        if (documentType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                        TLGen_SecureRequiredType_secureRequiredType documentType = documentRequiredTypes.get(a);
+                        if (documentType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                             strings.add(LocaleController.getString(R.string.PassportAddLicence));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypePassport) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypePassport) {
                             strings.add(LocaleController.getString(R.string.PassportAddPassport));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                             strings.add(LocaleController.getString(R.string.PassportAddInternalPassport));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
                             strings.add(LocaleController.getString(R.string.PassportAddCard));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
                             strings.add(LocaleController.getString(R.string.PassportAddBill));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeBankStatement) {
                             strings.add(LocaleController.getString(R.string.PassportAddBank));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
                             strings.add(LocaleController.getString(R.string.PassportAddAgreement));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
                             strings.add(LocaleController.getString(R.string.PassportAddTemporaryRegistration));
-                        } else if (documentType.type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+                        } else if (documentType.type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
                             strings.add(LocaleController.getString(R.string.PassportAddPassportRegistration));
                         }
                     }
@@ -5981,8 +5976,8 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             } else {
                 boolean phoneField;
-                if ((phoneField = (requiredType.type instanceof TLRPC.TL_secureValueTypePhone)) || requiredType.type instanceof TLRPC.TL_secureValueTypeEmail) {
-                    final TLRPC.TL_secureValue value = getValueByType(requiredType, false);
+                if ((phoneField = (requiredType.type == TLGen_SecureValueType.secureValueTypePhone)) || requiredType.type == TLGen_SecureValueType.secureValueTypeEmail) {
+                    final TLGen_SecureValue value = getValueByType(requiredType, false);
                     if (value != null) {
                         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                         builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
@@ -6006,25 +6001,25 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         String documentJson = null;
         typesValues.put(requiredType, new HashMap<>());
 
-        TLRPC.TL_secureValue value = getValueByType(requiredType, false);
+        TLGen_SecureValue value = getValueByType(requiredType, false);
         if (value != null) {
-            if (value.plain_data instanceof TLRPC.TL_securePlainEmail) {
-                text = ((TLRPC.TL_securePlainEmail) value.plain_data).email;
-            } else if (value.plain_data instanceof TLRPC.TL_securePlainPhone) {
-                text = ((TLRPC.TL_securePlainPhone) value.plain_data).phone;
+            if (value.plain_data instanceof TLGen_SecurePlainData_securePlainEmail) {
+                text = ((TLGen_SecurePlainData_securePlainEmail) value.plain_data).email;
+            } else if (value.plain_data instanceof TLGen_SecurePlainData_securePlainPhone) {
+                text = ((TLGen_SecurePlainData_securePlainPhone) value.plain_data).phone;
             } else if (value.data != null) {
                 json = decryptData(value.data.data, decryptValueSecret(value.data.secret, value.data.data_hash), value.data.data_hash);
             }
         }
-        TLRPC.TL_secureRequiredType documentsType = null;
+        TLGen_SecureRequiredType_secureRequiredType documentsType = null;
         if (documentRequiredTypes != null && !documentRequiredTypes.isEmpty()) {
             boolean found = false;
             for (int a = 0, count = documentRequiredTypes.size(); a < count; a++) {
-                TLRPC.TL_secureRequiredType documentType = documentRequiredTypes.get(a);
+                TLGen_SecureRequiredType_secureRequiredType documentType = documentRequiredTypes.get(a);
                 typesValues.put(documentType, new HashMap<>());
                 documentsToTypesLink.put(documentType, requiredType);
                 if (!found) {
-                    TLRPC.TL_secureValue documentValue = getValueByType(documentType, false);
+                    TLGen_SecureValue documentValue = getValueByType(documentType, false);
                     if (documentValue != null) {
                         if (documentValue.data != null) {
                             documentJson = decryptData(documentValue.data.data, decryptValueSecret(documentValue.data.secret, documentValue.data.data_hash), documentValue.data.data_hash);
@@ -6303,9 +6298,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 }
             }
         }
-        final TL_account.sendVerifyPhoneCode req = new TL_account.sendVerifyPhoneCode();
+        final TLMethod_account_sendVerifyPhoneCode req = new TLMethod_account_sendVerifyPhoneCode();
         req.phone_number = phone;
-        req.settings = new TLRPC.TL_codeSettings();
+        req.settings = new TLGen_CodeSettings();
         req.settings.allow_flashcall = simcardAvailable && allowCall;
         req.settings.allow_app_hash = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
@@ -6342,7 +6337,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 activity.saltedPassword = saltedPassword;
                 activity.secureSecret = secureSecret;
                 activity.delegate = delegate;
-                activity.currentPhoneVerification = (TLRPC.TL_auth_sentCode) response;
+                activity.currentPhoneVerification = (TLGen_auth_SentCode_sentCode) response;
                 presentFragment(activity, true);
             } else {
                 AlertsCreator.processError(currentAccount, error, PassportActivity.this, req, phone);
@@ -6506,7 +6501,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             final String location = (String) args[0];
             SecureDocument document = uploadingDocuments.get(location);
             if (document != null) {
-                document.inputFile = (TLRPC.TL_inputFile) args[1];
+                document.inputFile = (TLGen_InputFile_inputFile) args[1];
                 uploadingDocuments.remove(location);
                 if (uploadingDocuments.isEmpty()) {
                     if (doneItem != null) {
@@ -6544,9 +6539,9 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                     inputFields[FIELD_PASSWORD].setText((String) args[7]);
                 }
                 if (args[6] == null) {
-                    currentPassword = new TL_account.TL_password();
-                    currentPassword.current_algo = (TLRPC.PasswordKdfAlgo) args[1];
-                    currentPassword.new_secure_algo = (TLRPC.SecurePasswordKdfAlgo) args[2];
+                    currentPassword = new TLGen_account_Password_password();
+                    currentPassword.current_algo = (TLGen_PasswordKdfAlgo) args[1];
+                    currentPassword.new_secure_algo = (TLGen_SecurePasswordKdfAlgo) args[2];
                     currentPassword.secure_random = (byte[]) args[3];
                     currentPassword.has_recovery = !TextUtils.isEmpty((String) args[4]);
                     currentPassword.hint = (String) args[5];
@@ -6788,28 +6783,28 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private void fillNextCodeParams(Bundle params, TLRPC.TL_auth_sentCode res, boolean animated) {
+    private void fillNextCodeParams(Bundle params, TLGen_auth_SentCode_sentCode res, boolean animated) {
         params.putString("phoneHash", res.phone_code_hash);
-        if (res.next_type instanceof TLRPC.TL_auth_codeTypeCall) {
+        if (res.next_type == TLGen_auth_CodeType.codeTypeCall) {
             params.putInt("nextType", 4);
-        } else if (res.next_type instanceof TLRPC.TL_auth_codeTypeFlashCall) {
+        } else if (res.next_type == TLGen_auth_CodeType.codeTypeFlashCall) {
             params.putInt("nextType", 3);
-        } else if (res.next_type instanceof TLRPC.TL_auth_codeTypeSms) {
+        } else if (res.next_type == TLGen_auth_CodeType.codeTypeSms) {
             params.putInt("nextType", 2);
         }
         if (res.timeout == 0) {
             res.timeout = 60;
         }
         params.putInt("timeout", res.timeout * 1000);
-        if (res.type instanceof TLRPC.TL_auth_sentCodeTypeCall) {
+        if (res.type instanceof TLGen_auth_SentCodeType_sentCodeTypeCall) {
             params.putInt("type", 4);
             params.putInt("length", res.type.length);
             setPage(2, animated, params);
-        } else if (res.type instanceof TLRPC.TL_auth_sentCodeTypeFlashCall) {
+        } else if (res.type instanceof TLGen_auth_SentCodeType_sentCodeTypeFlashCall) {
             params.putInt("type", 3);
             params.putString("pattern", res.type.pattern);
             setPage(1, animated, params);
-        } else if (res.type instanceof TLRPC.TL_auth_sentCodeTypeSms) {
+        } else if (res.type instanceof TLGen_auth_SentCodeType_sentCodeTypeSms) {
             params.putInt("type", 2);
             params.putInt("length", res.type.length);
             setPage(0, animated, params);
@@ -7009,7 +7004,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         final boolean needRecoginze;
         if (uploadingFileType == UPLOADING_TYPE_SELFIE || uploadingFileType == UPLOADING_TYPE_TRANSLATION) {
             needRecoginze = false;
-        } else if (currentType.type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+        } else if (currentType.type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             boolean allFieldsAreEmpty = true;
             for (int a = 0; a < inputFields.length; a++) {
                 if (a == FIELD_CITIZENSHIP || a == FIELD_EXPIRE || a == FIELD_GENDER || a == FIELD_RESIDENCE) {
@@ -7037,7 +7032,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 if (size == null) {
                     continue;
                 }
-                TLRPC.TL_secureFile secureFile = new TLRPC.TL_secureFile();
+                TLGen_SecureFile_secureFile secureFile = new TLGen_SecureFile_secureFile();
                 secureFile.dc_id = (int) size.location.volume_id;
                 secureFile.id = size.location.local_id;
                 secureFile.date = (int) (System.currentTimeMillis() / 1000);
@@ -7088,15 +7083,15 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
                 if (needRecoginze && !didRecognizeSuccessfully) {
                     try {
-                        final MrzRecognizer.Result result = MrzRecognizer.recognize(bitmap, currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense);
+                        final MrzRecognizer.Result result = MrzRecognizer.recognize(bitmap, currentDocumentsType.type == TLGen_SecureValueType.secureValueTypeDriverLicense);
                         if (result != null) {
                             didRecognizeSuccessfully = true;
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (result.type == MrzRecognizer.Result.TYPE_ID) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeIdentityCard)) {
+                                    if (currentDocumentsType.type != TLGen_SecureValueType.secureValueTypeIdentityCard) {
                                         for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+                                            TLGen_SecureRequiredType_secureRequiredType requiredType = availableDocumentTypes.get(a1);
+                                            if (requiredType.type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
                                                 currentDocumentsType = requiredType;
                                                 updateInterfaceStringsForDocumentType();
                                                 break;
@@ -7104,10 +7099,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                 } else if (result.type == MrzRecognizer.Result.TYPE_PASSPORT) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypePassport)) {
+                                    if (currentDocumentsType.type != TLGen_SecureValueType.secureValueTypePassport) {
                                         for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypePassport) {
+                                            TLGen_SecureRequiredType_secureRequiredType requiredType = availableDocumentTypes.get(a1);
+                                            if (requiredType.type == TLGen_SecureValueType.secureValueTypePassport) {
                                                 currentDocumentsType = requiredType;
                                                 updateInterfaceStringsForDocumentType();
                                                 break;
@@ -7115,10 +7110,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                 } else if (result.type == MrzRecognizer.Result.TYPE_INTERNAL_PASSPORT) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeInternalPassport)) {
+                                    if (currentDocumentsType.type != TLGen_SecureValueType.secureValueTypeInternalPassport) {
                                         for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+                                            TLGen_SecureRequiredType_secureRequiredType requiredType = availableDocumentTypes.get(a1);
+                                            if (requiredType.type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
                                                 currentDocumentsType = requiredType;
                                                 updateInterfaceStringsForDocumentType();
                                                 break;
@@ -7126,10 +7121,10 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                 } else if (result.type == MrzRecognizer.Result.TYPE_DRIVER_LICENSE) {
-                                    if (!(currentDocumentsType.type instanceof TLRPC.TL_secureValueTypeDriverLicense)) {
+                                    if (currentDocumentsType.type != TLGen_SecureValueType.secureValueTypeDriverLicense) {
                                         for (int a1 = 0, count1 = availableDocumentTypes.size(); a1 < count1; a1++) {
-                                            TLRPC.TL_secureRequiredType requiredType = availableDocumentTypes.get(a1);
-                                            if (requiredType.type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+                                            TLGen_SecureRequiredType_secureRequiredType requiredType = availableDocumentTypes.get(a1);
+                                            if (requiredType.type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
                                                 currentDocumentsType = requiredType;
                                                 updateInterfaceStringsForDocumentType();
                                                 break;
@@ -7471,13 +7466,13 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             nextPressed = true;
             needShowProgress();
 
-            final TLRPC.TL_auth_resendCode req = new TLRPC.TL_auth_resendCode();
+            final TLMethod_auth_resendCode req = new TLMethod_auth_resendCode();
             req.phone_number = phone;
             req.phone_code_hash = phoneHash;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 nextPressed = false;
                 if (error == null) {
-                    fillNextCodeParams(params, (TLRPC.TL_auth_sentCode) response, true);
+                    fillNextCodeParams(params, (TLGen_auth_SentCode_sentCode) response, true);
                 } else {
                     AlertDialog dialog = (AlertDialog) AlertsCreator.processError(currentAccount, error, PassportActivity.this, req);
                     if (dialog != null && error.text.contains("PHONE_CODE_EXPIRED")) {
@@ -7759,7 +7754,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                                         timeText.setText(LocaleController.getString(R.string.SendingSms));
                                     }
                                     createCodeTimer();
-                                    TLRPC.TL_auth_resendCode req = new TLRPC.TL_auth_resendCode();
+                                    TLMethod_auth_resendCode req = new TLMethod_auth_resendCode();
                                     req.phone_number = phone;
                                     req.phone_code_hash = phoneHash;
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
@@ -7827,7 +7822,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             }
             waitingForEvent = false;
             showEditDoneProgress(true, true);
-            final TL_account.verifyPhone req = new TL_account.verifyPhone();
+            final TLMethod_account_verifyPhone req = new TLMethod_account_verifyPhone();
             req.phone_number = phone;
             req.phone_code = code;
             req.phone_code_hash = phoneHash;
@@ -7885,7 +7880,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
                 return false;
             }
 
-            TLRPC.TL_auth_cancelCode req = new TLRPC.TL_auth_cancelCode();
+            TLMethod_auth_cancelCode req = new TLMethod_auth_cancelCode();
             req.phone_number = phone;
             req.phone_code_hash = phoneHash;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {

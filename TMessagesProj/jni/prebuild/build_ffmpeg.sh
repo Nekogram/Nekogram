@@ -51,8 +51,10 @@ BUILD_ROOT="${FFMPEG_BUILD_ROOT:-$SCRIPT_DIR/build/ffmpeg}"
 WORK_DIR="$BUILD_ROOT/work"
 INSTALL_DIR="$BUILD_ROOT/install"
 
-ENABLE_SMALL="${ENABLE_SMALL:-1}"
-FFMPEG_OPTFLAGS="${FFMPEG_OPTFLAGS:-}"
+# --enable-small compiles FFmpeg with -Oz and CONFIG_SMALL (generic h264 macroblock and loop-filter paths), which costs
+# 15-40% of software decode speed; -O2 is as fast as -O3 at a smaller size.
+ENABLE_SMALL="${ENABLE_SMALL:-0}"
+FFMPEG_OPTFLAGS="${FFMPEG_OPTFLAGS:--O2}"
 FFMPEG_LIBVPX_VP8="${FFMPEG_LIBVPX_VP8:-1}"
 FFMPEG_PARSERS="${FFMPEG_PARSERS:-1}"
 

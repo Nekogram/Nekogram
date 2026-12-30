@@ -10,7 +10,8 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_toncenter;
+import org.telegram.tlgen.*;
+import org.telegram.utils.json.SafeJson;
 
 import java.util.Locale;
 
@@ -24,14 +25,14 @@ final class GramWalletDns {
     }
 
     static int resolve(int account, String domain, Utilities.Callback<String> callback) {
-        final TL_toncenter.performApiRequest request = new TL_toncenter.performApiRequest();
+        final TLMethod_toncenter_performApiRequest request = new TLMethod_toncenter_performApiRequest();
         request.endpoint = "/api/v3/dns/records";
         request.query = "domain=" + Uri.encode(domain) + "&limit=2";
         return ConnectionsManager.getInstance(account).sendRequestTyped(request, AndroidUtilities::runOnUIThread, (response, error) -> {
             String address = null;
             if (error == null && response != null && response.response != null) {
                 try {
-                    address = parseWalletAddress(domain, new JSONObject(response.response.data));
+                    address = parseWalletAddress(domain, SafeJson.parseObject(response.response.data));
                 } catch (JSONException e) {
                     FileLog.e(e);
                 }

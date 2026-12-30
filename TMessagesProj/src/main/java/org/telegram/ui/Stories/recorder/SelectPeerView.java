@@ -18,7 +18,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -61,19 +61,19 @@ public class SelectPeerView extends FrameLayout {
         set(null);
     }
 
-    public void set(TLRPC.InputPeer peer) {
+    public void set(TLGen_InputPeer peer) {
         final long did = peer == null ?
             UserConfig.getInstance(currentAccount).getClientUserId() :
             DialogObject.getPeerDialogId(peer);
 
         if (did >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             avatarDrawable.setInfo(user);
             imageView.setForUserOrChat(user, avatarDrawable);
 
             titleView.setText(UserObject.getUserName(user));
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             avatarDrawable.setInfo(chat);
             imageView.setForUserOrChat(chat, avatarDrawable);
 

@@ -24,7 +24,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -47,7 +47,7 @@ public class PermanentLinkBottomSheet extends BottomSheet {
     private final long chatId;
     private BaseFragment fragment;
 
-    public PermanentLinkBottomSheet(Context context, boolean needFocus, BaseFragment fragment, TLRPC.ChatFull info, long chatId, boolean isChannel) {
+    public PermanentLinkBottomSheet(Context context, boolean needFocus, BaseFragment fragment, TLGen_ChatFull info, long chatId, boolean isChannel) {
         super(context, needFocus);
         this.chatId = chatId;
 
@@ -126,7 +126,7 @@ public class PermanentLinkBottomSheet extends BottomSheet {
 
         setCustomView(scrollView);
 
-        TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(chatId);
         if (chat != null && ChatObject.isPublic(chat)) {
             linkActionView.setLink("https://t.me/" + ChatObject.getPublicUsername(chat));
             manage.setVisibility(View.GONE);
@@ -140,21 +140,21 @@ public class PermanentLinkBottomSheet extends BottomSheet {
     }
 
     boolean linkGenerating;
-    TLRPC.TL_chatInviteExported invite;
+    TLGen_ExportedChatInvite invite;
 
     private void generateLink(boolean showDialog) {
         if (linkGenerating) {
             return;
         }
         linkGenerating = true;
-        TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+        TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
         req.legacy_revoke_permanent = true;
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(-chatId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                invite = (TLRPC.TL_chatInviteExported) response;
+                invite = (TLGen_ExportedChatInvite) response;
 
-                TLRPC.ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(chatId);
+                TLGen_ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(chatId);
                 if (chatInfo != null) {
                     chatInfo.exported_invite = invite;
                 }

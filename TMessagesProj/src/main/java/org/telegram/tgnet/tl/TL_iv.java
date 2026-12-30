@@ -4,104 +4,16 @@ import android.graphics.Bitmap;
 
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
-import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
 
 public class TL_iv {
-
-    public static abstract class Page extends TLObject {
-
-        public int flags;
-        public boolean part;
-        public boolean rtl;
-        public String url;
-        public ArrayList<PageBlock> blocks = new ArrayList<>();
-        public ArrayList<TLRPC.Photo> photos = new ArrayList<>();
-        public ArrayList<TLRPC.Document> documents = new ArrayList<>();
-        public boolean v2;
-        public int views;
-        public boolean web; //custom
-        public File local; //custom
-
-        private static Page fromConstructor(int constructor) {
-            switch (constructor) {
-                case TL_page.constructor: return new TL_page();
-                case TL_page_layer110.constructor: return new TL_page_layer110();
-                case TL_page_layer88.constructor: return new TL_page_layer88();
-                case TL_pagePart_layer82.constructor: return new TL_pagePart_layer82();
-                case TL_pagePart_layer67.constructor: return new TL_pagePart_layer67();
-                case TL_pageFull_layer82.constructor: return new TL_pageFull_layer82();
-                case TL_pageFull_layer67.constructor: return new TL_pageFull_layer67();
-            }
-            return null;
-        }
-
-        public static Page TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            return TLdeserialize(Page.class, fromConstructor(constructor), stream, constructor, exception);
-        }
-    }
-    public static class TL_page extends Page {
-        public static final int constructor = 0x98657f0d;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            part = hasFlag(flags, FLAG_0);
-            rtl = hasFlag(flags, FLAG_1);
-            v2 = hasFlag(flags, FLAG_2);
-            url = stream.readString(exception);
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            photos = Vector.deserialize(stream, TLRPC.Photo::TLdeserialize, exception);
-            documents = Vector.deserialize(stream, TLRPC.Document::TLdeserialize, exception);
-            if (hasFlag(flags, FLAG_3)) {
-                views = stream.readInt32(exception);
-            }
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, part);
-            flags = setFlag(flags, FLAG_1, rtl);
-            flags = setFlag(flags, FLAG_2, v2);
-            stream.writeInt32(flags);
-            stream.writeString(url);
-            Vector.serialize(stream, blocks);
-            Vector.serialize(stream, photos);
-            Vector.serialize(stream, documents);
-            if (hasFlag(flags, FLAG_3)) {
-                stream.writeInt32(views);
-            }
-        }
-    }
-    public static class TL_page_layer110 extends TL_page {
-        public static final int constructor = 0xae891bec;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            part = hasFlag(flags, FLAG_0);
-            rtl = hasFlag(flags, FLAG_1);
-            url = stream.readString(exception);
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            photos = Vector.deserialize(stream, TLRPC.Photo::TLdeserialize, exception);
-            documents = Vector.deserialize(stream, TLRPC.Document::TLdeserialize, exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, part);
-            flags = setFlag(flags, FLAG_1, rtl);
-            stream.writeInt32(flags);
-            stream.writeString(url);
-            Vector.serialize(stream, blocks);
-            Vector.serialize(stream, photos);
-            Vector.serialize(stream, documents);
-        }
-    }
-    public static class TL_page_layer88 extends TL_page {
+    public static class TL_page_layer88 extends TLGen_Page_page {
         public static final int constructor = 0xf199a0a8;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -125,7 +37,7 @@ public class TL_iv {
             Vector.serialize(stream, documents);
         }
     }
-    public static class TL_pagePart_layer82 extends TL_page {
+    public static class TL_pagePart_layer82 extends TLGen_Page_page {
         public static final int constructor = 0x8e3f9ebe;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -159,7 +71,7 @@ public class TL_iv {
             Vector.serialize(stream, documents);
         }
     }
-    public static class TL_pageFull_layer82 extends TL_page {
+    public static class TL_pageFull_layer82 extends TLGen_Page_page {
         public static final int constructor = 0x556ec7aa;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -175,7 +87,7 @@ public class TL_iv {
             Vector.serialize(stream, documents);
         }
     }
-    public static class TL_pageFull_layer67 extends TL_page {
+    public static class TL_pageFull_layer67 extends TLGen_Page_page {
         public static final int constructor = 0xd7a19d69;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -189,104 +101,6 @@ public class TL_iv {
             Vector.serialize(stream, blocks);
             Vector.serialize(stream, photos);
             Vector.serialize(stream, documents);
-        }
-    }
-
-    public static class RichMessage extends TLObject {
-        public static final int constructor = 0xbaf39d8b;
-
-        public int flags;
-        public boolean rtl;
-        public boolean part;
-        public ArrayList<PageBlock> blocks = new ArrayList<>();
-        public ArrayList<TLRPC.Photo> photos = new ArrayList<>();
-        public ArrayList<TLRPC.Document> documents = new ArrayList<>();
-
-        public static RichMessage TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            RichMessage result = null;
-            switch (constructor) {
-                case RichMessage.constructor:
-                    result = new RichMessage();
-                    break;
-            }
-            return TLdeserialize(RichMessage.class, result, stream, constructor, exception);
-        }
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            rtl = hasFlag(flags, FLAG_0);
-            part = hasFlag(flags, FLAG_1);
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            photos = Vector.deserialize(stream, TLRPC.Photo::TLdeserialize, exception);
-            documents = Vector.deserialize(stream, TLRPC.Document::TLdeserialize, exception);
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, rtl);
-            flags = setFlag(flags, FLAG_1, part);
-            stream.writeInt32(flags);
-            Vector.serialize(stream, blocks);
-            Vector.serialize(stream, photos);
-            Vector.serialize(stream, documents);
-        }
-    }
-    public static class TL_inputRichMessage extends TLObject {
-        public static final int constructor = 0xe4c449fc;
-
-        public int flags;
-        public boolean rtl;
-        public boolean noautolink;
-        public ArrayList<PageBlock> blocks = new ArrayList<>();
-        public ArrayList<TLRPC.InputPhoto> photos = new ArrayList<>();
-        public ArrayList<TLRPC.InputDocument> documents = new ArrayList<>();
-        public ArrayList<TLRPC.InputUser> users = new ArrayList<>();
-
-        public static TL_inputRichMessage TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            TL_inputRichMessage result = null;
-            switch (constructor) {
-                case TL_inputRichMessage.constructor:
-                    result = new TL_inputRichMessage();
-                    break;
-            }
-            return TLdeserialize(TL_inputRichMessage.class, result, stream, constructor, exception);
-        }
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            rtl = hasFlag(flags, FLAG_0);
-            noautolink = hasFlag(flags, FLAG_1);
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            if (hasFlag(flags, FLAG_2)) {
-                photos = Vector.deserialize(stream, TLRPC.InputPhoto::TLdeserialize, exception);
-            }
-            if (hasFlag(flags, FLAG_3)) {
-                documents = Vector.deserialize(stream, TLRPC.InputDocument::TLdeserialize, exception);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                users = Vector.deserialize(stream, TLRPC.InputUser::TLdeserialize, exception);
-            }
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, rtl);
-            flags = setFlag(flags, FLAG_1, noautolink);
-            stream.writeInt32(flags);
-            Vector.serialize(stream, blocks);
-            if (hasFlag(flags, FLAG_2)) {
-                Vector.serialize(stream, photos);
-            }
-            if (hasFlag(flags, FLAG_3)) {
-                Vector.serialize(stream, documents);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                Vector.serialize(stream, users);
-            }
         }
     }
 
@@ -796,14 +610,14 @@ public class TL_iv {
 
         public int flags;
         public TL_keyboard.InlineButtonType type;
-        public TL_keyboard.RichButtonStyle style;
+        public TLGen_RichButtonStyle style;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             type = TL_keyboard.InlineButtonType.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_0)) {
-                style = TL_keyboard.RichButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_RichButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -849,7 +663,7 @@ public class TL_iv {
     public static abstract class PageBlock extends TLObject {
 
         public RichText text;
-        public PageCaption caption;
+        public TLGen_PageCaption caption;
 
         public boolean first; //custom
         public boolean bottom; //custom
@@ -967,7 +781,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             document_id = stream.readInt64(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1125,10 +939,10 @@ public class TL_iv {
         public static final int constructor = 0xe4e88011;
 
         public boolean ordered;
-        public ArrayList<PageListItem> items = new ArrayList<>();
+        public ArrayList<TLGen_PageListItem> items = new ArrayList<>();
 
         public void readParams(InputSerializedData stream, boolean exception) {
-            items = Vector.deserialize(stream, PageListItem::TLdeserialize, exception);
+            items = Vector.deserialize(stream, TLGen_PageListItem::TLdeserialize, exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1143,7 +957,7 @@ public class TL_iv {
             ordered = stream.readBool(exception);
             final ArrayList<RichText> richTexts = Vector.deserialize(stream, RichText::TLdeserialize, exception);
             for (RichText richText : richTexts) {
-                TL_pageListItemText item = new TL_pageListItemText();
+                TLGen_PageListItem_pageListItemText item = new TLGen_PageListItem_pageListItemText();
                 item.text = richText;
                 items.add(item);
             }
@@ -1153,9 +967,9 @@ public class TL_iv {
             stream.writeInt32(constructor);
             stream.writeBool(ordered);
             ArrayList<RichText> richTexts = new ArrayList<>(items.size());
-            for (PageListItem item : items) {
-                if (item instanceof TL_pageListItemText) {
-                    richTexts.add(((TL_pageListItemText) item).text);
+            for (TLGen_PageListItem item : items) {
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    richTexts.add(((TLGen_PageListItem_pageListItemText) item).text);
                 }
             }
             Vector.serialize(stream, richTexts);
@@ -1330,7 +1144,7 @@ public class TL_iv {
             flags = stream.readInt32(exception);
             spoiler = hasFlag(flags, FLAG_1);
             photo_id = stream.readInt64(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_0)) {
                 url = stream.readString(exception);
             }
@@ -1358,7 +1172,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             photo_id = stream.readInt64(exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1384,7 +1198,7 @@ public class TL_iv {
             loop = hasFlag(flags, FLAG_1);
             spoiler = hasFlag(flags, FLAG_2);
             video_id = stream.readInt64(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1405,7 +1219,7 @@ public class TL_iv {
             autoplay = hasFlag(flags, FLAG_0);
             loop = hasFlag(flags, FLAG_1);
             video_id = stream.readInt64(exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1464,7 +1278,7 @@ public class TL_iv {
             if (hasFlag(flags, FLAG_5)) {
                 h = stream.readInt32(exception);
             }
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1508,7 +1322,7 @@ public class TL_iv {
             }
             w = stream.readInt32(exception);
             h = stream.readInt32(exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1547,7 +1361,7 @@ public class TL_iv {
             }
             w = stream.readInt32(exception);
             h = stream.readInt32(exception);
-            this.caption = new PageCaption();
+            this.caption = new TLGen_PageCaption();
             this.caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             this.caption.credit = new textEmpty();
         }
@@ -1585,7 +1399,7 @@ public class TL_iv {
             author = stream.readString(exception);
             date = stream.readInt32(exception);
             blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1609,7 +1423,7 @@ public class TL_iv {
             author = stream.readString(exception);
             date = stream.readInt32(exception);
             blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1632,7 +1446,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             items = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1646,7 +1460,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             items = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1664,7 +1478,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             items = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1678,7 +1492,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             items = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1692,10 +1506,10 @@ public class TL_iv {
     public static class pageBlockChannel extends PageBlock {
         public static final int constructor = 0xef1751b5;
 
-        public TLRPC.Chat channel;
+        public TLGen_Chat channel;
 
         public void readParams(InputSerializedData stream, boolean exception) {
-            channel = TLRPC.Chat.TLdeserialize(stream, stream.readInt32(exception), exception);
+            channel = TLGen_Chat.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1710,7 +1524,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             audio_id = stream.readInt64(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1724,7 +1538,7 @@ public class TL_iv {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             audio_id = stream.readInt64(exception);
-            caption = new PageCaption();
+            caption = new TLGen_PageCaption();
             caption.text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             caption.credit = new textEmpty();
         }
@@ -1755,7 +1569,7 @@ public class TL_iv {
         public boolean striped;
         public boolean compact;
         public RichText title;
-        public ArrayList<pageTableRow> rows = new ArrayList<>();
+        public ArrayList<TLGen_PageTableRow> rows = new ArrayList<>();
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
@@ -1763,7 +1577,7 @@ public class TL_iv {
             striped = hasFlag(flags, FLAG_1);
             compact = hasFlag(flags, FLAG_2);
             title = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-            rows = Vector.deserialize(stream, pageTableRow::TLdeserialize, exception);
+            rows = Vector.deserialize(stream, TLGen_PageTableRow::TLdeserialize, exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1776,93 +1590,19 @@ public class TL_iv {
             Vector.serialize(stream, rows);
         }
     }
-    public static class pageTableRow extends TLObject {
-        public static final int constructor = 0xe0c0c5e5;
-
-        public ArrayList<pageTableCell> cells = new ArrayList<>();
-
-        public static pageTableRow TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final pageTableRow result = pageTableRow.constructor != constructor ? null : new pageTableRow();
-            return TLdeserialize(pageTableRow.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            cells = Vector.deserialize(stream, pageTableCell::TLdeserialize, exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            Vector.serialize(stream, cells);
-        }
-    }
-    public static class pageTableCell extends TLObject {
-        public static final int constructor = 0x34566b6a;
-
-        public int flags;
-        public boolean header;
-        public boolean align_center;
-        public boolean align_right;
-        public boolean valign_middle;
-        public boolean valign_bottom;
-        public RichText text;
-        public int colspan;
-        public int rowspan;
-
-        public static pageTableCell TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final pageTableCell result = pageTableCell.constructor != constructor ? null : new pageTableCell();
-            return TLdeserialize(pageTableCell.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            header = hasFlag(flags, FLAG_0);
-            align_center = hasFlag(flags, FLAG_3);
-            align_right = hasFlag(flags, FLAG_4);
-            valign_middle = hasFlag(flags, FLAG_5);
-            valign_bottom = hasFlag(flags, FLAG_6);
-            if (hasFlag(flags, FLAG_7)) {
-                text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-            }
-            if (hasFlag(flags, FLAG_1)) {
-                colspan = stream.readInt32(exception);
-            }
-            if (hasFlag(flags, FLAG_2)) {
-                rowspan = stream.readInt32(exception);
-            }
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, header);
-            flags = setFlag(flags, FLAG_3, align_center);
-            flags = setFlag(flags, FLAG_4, align_right);
-            flags = setFlag(flags, FLAG_5, valign_middle);
-            flags = setFlag(flags, FLAG_6, valign_bottom);
-            stream.writeInt32(flags);
-            if (hasFlag(flags, FLAG_7)) {
-                text.serializeToStream(stream);
-            }
-            if (hasFlag(flags, FLAG_1)) {
-                stream.writeInt32(colspan);
-            }
-            if (hasFlag(flags, FLAG_2)) {
-                stream.writeInt32(rowspan);
-            }
-        }
-    }
     public static class pageBlockOrderedList extends PageBlock {
         public static final int constructor = 0x1fd6f6c1;
 
         public int flags;
         public boolean reversed;
-        public ArrayList<PageListOrderedItem> items = new ArrayList<>();
+        public ArrayList<TLGen_PageListOrderedItem> items = new ArrayList<>();
         public int start;
         public String type;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             reversed = hasFlag(flags, FLAG_2);
-            items = Vector.deserialize(stream, PageListOrderedItem::TLdeserialize, exception);
+            items = Vector.deserialize(stream, TLGen_PageListOrderedItem::TLdeserialize, exception);
             if (hasFlag(flags, FLAG_0)) {
                 start = stream.readInt32(exception);
             }
@@ -1888,7 +1628,7 @@ public class TL_iv {
         public static final int constructor = 0x9A8AE1E1;
 
         public void readParams(InputSerializedData stream, boolean exception) {
-            items = Vector.deserialize(stream, PageListOrderedItem::TLdeserialize, exception);
+            items = Vector.deserialize(stream, TLGen_PageListOrderedItem::TLdeserialize, exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1923,11 +1663,11 @@ public class TL_iv {
         public static final int constructor = 0x16115a96;
 
         public RichText title;
-        public ArrayList<pageRelatedArticle> articles = new ArrayList<>();
+        public ArrayList<TLGen_PageRelatedArticle> articles = new ArrayList<>();
 
         public void readParams(InputSerializedData stream, boolean exception) {
             title = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-            articles = Vector.deserialize(stream, pageRelatedArticle::TLdeserialize, exception);
+            articles = Vector.deserialize(stream, TLGen_PageRelatedArticle::TLdeserialize, exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1936,80 +1676,20 @@ public class TL_iv {
             Vector.serialize(stream, articles);
         }
     }
-    public static class pageRelatedArticle extends TLObject {
-        public static final int constructor = 0xb390dc08;
-
-        public int flags;
-        public String url;
-        public long webpage_id;
-        public String title;
-        public String description;
-        public long photo_id;
-        public String author;
-        public int published_date;
-
-        public static pageRelatedArticle TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final pageRelatedArticle result = pageRelatedArticle.constructor != constructor ? null : new pageRelatedArticle();
-            return TLdeserialize(pageRelatedArticle.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            url = stream.readString(exception);
-            webpage_id = stream.readInt64(exception);
-            if (hasFlag(flags, FLAG_0)) {
-                title = stream.readString(exception);
-            }
-            if (hasFlag(flags, FLAG_1)) {
-                description = stream.readString(exception);
-            }
-            if (hasFlag(flags, FLAG_2)) {
-                photo_id = stream.readInt64(exception);
-            }
-            if (hasFlag(flags, FLAG_3)) {
-                author = stream.readString(exception);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                published_date = stream.readInt32(exception);
-            }
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            stream.writeInt32(flags);
-            stream.writeString(url);
-            stream.writeInt64(webpage_id);
-            if (hasFlag(flags, FLAG_0)) {
-                stream.writeString(title);
-            }
-            if (hasFlag(flags, FLAG_1)) {
-                stream.writeString(description);
-            }
-            if (hasFlag(flags, FLAG_2)) {
-                stream.writeInt64(photo_id);
-            }
-            if (hasFlag(flags, FLAG_3)) {
-                stream.writeString(author);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                stream.writeInt32(published_date);
-            }
-        }
-    }
     public static class pageBlockMap extends PageBlock {
         public static final int constructor = 0xa44f3ef6;
 
-        public TLRPC.GeoPoint geo;
+        public TLGen_GeoPoint geo;
         public int zoom;
         public int w;
         public int h;
 
         public void readParams(InputSerializedData stream, boolean exception) {
-            geo = TLRPC.GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+            geo = TLGen_GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
             zoom = stream.readInt32(exception);
             w = stream.readInt32(exception);
             h = stream.readInt32(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -2124,18 +1804,18 @@ public class TL_iv {
     public static class inputPageBlockMap extends PageBlock {
         public static final int constructor = 0x574b617f;
 
-        public TLRPC.InputGeoPoint geo;
+        public TLGen_InputGeoPoint geo;
         public int zoom;
         public int w;
         public int h;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            geo = TLRPC.InputGeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+            geo = TLGen_InputGeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
             zoom = stream.readInt32(exception);
             w = stream.readInt32(exception);
             h = stream.readInt32(exception);
-            caption = PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
+            caption = TLGen_PageCaption.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         @Override
@@ -2148,68 +1828,7 @@ public class TL_iv {
             caption.serializeToStream(stream);
         }
     }
-
-    public static abstract class PageListOrderedItem extends TLObject {
-
-        public int flags;
-        public boolean checkbox;
-        public boolean checked;
-        public String num;
-        public int value;
-        public String type;
-
-        public static PageListOrderedItem TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            PageListOrderedItem result = null;
-            switch (constructor) {
-                case TL_pageListOrderedItemText.constructor: result = new TL_pageListOrderedItemText(); break;
-                case TL_pageListOrderedItemText_layer226.constructor: result = new TL_pageListOrderedItemText_layer226(); break;
-                case TL_pageListOrderedItemBlocks.constructor: result = new TL_pageListOrderedItemBlocks(); break;
-                case TL_pageListOrderedItemBlocks_layer226.constructor: result = new TL_pageListOrderedItemBlocks_layer226(); break;
-            }
-            return TLdeserialize(PageListOrderedItem.class, result, stream, constructor, exception);
-        }
-    }
-    public static class TL_pageListOrderedItemText extends PageListOrderedItem {
-        public static final int constructor = 0x15031189;
-
-        public RichText text;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            checkbox = hasFlag(flags, FLAG_0);
-            checked = hasFlag(flags, FLAG_1);
-            if (hasFlag(flags, FLAG_2)) {
-                num = stream.readString(exception);
-            }
-            text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-            if (hasFlag(flags, FLAG_3)) {
-                value = stream.readInt32(exception);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                type = stream.readString(exception);
-            }
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, checkbox);
-            flags = setFlag(flags, FLAG_1, checked);
-            flags = setFlag(flags, FLAG_2, num != null);
-            flags = setFlag(flags, FLAG_4, type != null);
-            stream.writeInt32(flags);
-            if (hasFlag(flags, FLAG_2)) {
-                stream.writeString(num);
-            }
-            text.serializeToStream(stream);
-            if (hasFlag(flags, FLAG_3)) {
-                stream.writeInt32(value);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                stream.writeString(type);
-            }
-        }
-    }
-    public static class TL_pageListOrderedItemText_layer226 extends TL_pageListOrderedItemText {
+    public static class TL_pageListOrderedItemText_layer226 extends TLGen_PageListOrderedItem_pageListOrderedItemText {
         public static final int constructor = 0x5e068047;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -2223,47 +1842,7 @@ public class TL_iv {
             text.serializeToStream(stream);
         }
     }
-    public static class TL_pageListOrderedItemBlocks extends PageListOrderedItem {
-        public static final int constructor = 0x8FF2D5F0;
-
-        public ArrayList<PageBlock> blocks = new ArrayList<>();
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            checkbox = hasFlag(flags, FLAG_0);
-            checked = hasFlag(flags, FLAG_1);
-            if (hasFlag(flags, FLAG_2)) {
-                num = stream.readString(exception);
-            }
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-            if (hasFlag(flags, FLAG_3)) {
-                value = stream.readInt32(exception);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                type = stream.readString(exception);
-            }
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, checkbox);
-            flags = setFlag(flags, FLAG_1, checked);
-            flags = setFlag(flags, FLAG_2, num != null);
-            flags = setFlag(flags, FLAG_4, type != null);
-            stream.writeInt32(flags);
-            if (hasFlag(flags, FLAG_2)) {
-                stream.writeString(num);
-            }
-            Vector.serialize(stream, blocks);
-            if (hasFlag(flags, FLAG_3)) {
-                stream.writeInt32(value);
-            }
-            if (hasFlag(flags, FLAG_4)) {
-                stream.writeString(type);
-            }
-        }
-    }
-    public static class TL_pageListOrderedItemBlocks_layer226 extends TL_pageListOrderedItemBlocks {
+    public static class TL_pageListOrderedItemBlocks_layer226 extends TLGen_PageListOrderedItem_pageListOrderedItemBlocks {
         public static final int constructor = 0x98dd8936;
 
         public void readParams(InputSerializedData stream, boolean exception) {
@@ -2275,130 +1854,6 @@ public class TL_iv {
             stream.writeInt32(constructor);
             stream.writeString(num);
             Vector.serialize(stream, blocks);
-        }
-    }
-
-    public static abstract class PageListItem extends TLObject {
-
-        public int flags;
-        public boolean checkbox;
-        public boolean checked;
-
-        public static PageListItem TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            PageListItem result = null;
-            switch (constructor) {
-                case TL_pageListItemText.constructor: result = new TL_pageListItemText(); break;
-                case TL_pageListItemText_layer226.constructor: result = new TL_pageListItemText_layer226(); break;
-                case TL_pageListItemBlocks.constructor: result = new TL_pageListItemBlocks(); break;
-                case TL_pageListItemBlocks_226.constructor: result = new TL_pageListItemBlocks_226(); break;
-            }
-            return TLdeserialize(PageListItem.class, result, stream, constructor, exception);
-        }
-    }
-    public static class TL_pageListItemText extends PageListItem {
-        public static final int constructor = 0x2f58683c;
-
-        public RichText text;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            checkbox = hasFlag(flags, FLAG_0);
-            checked = hasFlag(flags, FLAG_1);
-            text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, checkbox);
-            flags = setFlag(flags, FLAG_1, checked);
-            stream.writeInt32(flags);
-            text.serializeToStream(stream);
-        }
-    }
-    public static class TL_pageListItemText_layer226 extends TL_pageListItemText {
-        public static final int constructor = 0xb92fb6cd;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            text.serializeToStream(stream);
-        }
-    }
-    public static class TL_pageListItemBlocks extends PageListItem {
-        public static final int constructor = 0x63ca67aa;
-
-        public ArrayList<PageBlock> blocks = new ArrayList<>();
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            checkbox = hasFlag(flags, FLAG_0);
-            checked = hasFlag(flags, FLAG_1);
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, checkbox);
-            flags = setFlag(flags, FLAG_1, checked);
-            stream.writeInt32(flags);
-            Vector.serialize(stream, blocks);
-        }
-    }
-    public static class TL_pageListItemBlocks_226 extends TL_pageListItemBlocks {
-        public static final int constructor = 0x25e073fc;
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            blocks = Vector.deserialize(stream, PageBlock::TLdeserialize, exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            Vector.serialize(stream, blocks);
-        }
-    }
-
-    public static class PageCaption extends TLObject {
-        public static final int constructor = 0x6f747657;
-
-        public RichText text;
-        public RichText credit;
-
-        public static PageCaption TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final PageCaption result = PageCaption.constructor != constructor ? null : new PageCaption();
-            return TLdeserialize(PageCaption.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            text = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-            credit = RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            text.serializeToStream(stream);
-            credit.serializeToStream(stream);
-        }
-    }
-
-    public static class getRichMessage extends TLMethod<TLRPC.messages_Messages> {
-        public static final int constructor = 0x501569cf;
-
-        public TLRPC.InputPeer peer;
-        public int id;
-
-        @Override
-        public TLRPC.messages_Messages deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
-            return TLRPC.messages_Messages.TLdeserialize(stream, constructor, exception);
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            peer.serializeToStream(stream);
-            stream.writeInt32(id);
         }
     }
 }

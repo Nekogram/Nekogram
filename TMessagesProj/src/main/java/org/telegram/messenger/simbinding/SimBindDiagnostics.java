@@ -12,7 +12,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,9 +55,9 @@ final class SimBindDiagnostics {
 
     private static final class Entry {
         final long storedAt;
-        final TL_account.inputSimBindDiagnosticEvent event;
+        final TLGen_InputSimBindDiagnosticEvent event;
 
-        Entry(long storedAt, TL_account.inputSimBindDiagnosticEvent event) {
+        Entry(long storedAt, TLGen_InputSimBindDiagnosticEvent event) {
             this.storedAt = storedAt;
             this.event = event;
         }
@@ -73,7 +73,7 @@ final class SimBindDiagnostics {
     /** A significant event is queued: the whole queue goes at the next chance (kept until an upload succeeds). */
     private boolean flushRequested;
     /** The login event waits for the new account's app config. */
-    private TL_account.inputSimBindDiagnosticEvent pendingLogin;
+    private TLGen_InputSimBindDiagnosticEvent pendingLogin;
 
     SimBindDiagnostics(int account) {
         this.account = account;
@@ -88,7 +88,7 @@ final class SimBindDiagnostics {
         return String.format(Locale.US, "%016x", Utilities.random.nextLong());
     }
 
-    void add(TL_account.inputSimBindDiagnosticEvent event) {
+    void add(TLGen_InputSimBindDiagnosticEvent event) {
         if (loggingOut || !isEnabled()) {
             return;
         }
@@ -102,7 +102,7 @@ final class SimBindDiagnostics {
     }
 
     /** The values in the config may still be the previous account's: the event waits for the next fetch. */
-    void setPendingLogin(TL_account.inputSimBindDiagnosticEvent event) {
+    void setPendingLogin(TLGen_InputSimBindDiagnosticEvent event) {
         pendingLogin = event;
     }
 
@@ -138,7 +138,7 @@ final class SimBindDiagnostics {
      * Explicit logout: the logout event and one upload attempt while the session is still valid, then
      * {@code proceed} (auth.logOut) after the answer or the deadline, whichever is first.
      */
-    void beforeLogout(boolean enabled, TL_account.inputSimBindDiagnosticEvent event, Runnable proceed) {
+    void beforeLogout(boolean enabled, TLGen_InputSimBindDiagnosticEvent event, Runnable proceed) {
         if (!enabled) {
             clearQueue();
             proceed.run();
@@ -195,7 +195,7 @@ final class SimBindDiagnostics {
             final int count = data.readInt32(true);
             for (int i = 0; i < count; i++) {
                 final long storedAt = data.readInt64(true);
-                final TL_account.inputSimBindDiagnosticEvent event = TL_account.inputSimBindDiagnosticEvent.TLdeserialize(data, data.readInt32(true), true);
+                final TLGen_InputSimBindDiagnosticEvent event = TLGen_InputSimBindDiagnosticEvent.TLdeserialize(data, data.readInt32(true), true);
                 if (event != null) {
                     queue.add(new Entry(storedAt, event));
                 }
@@ -227,7 +227,7 @@ final class SimBindDiagnostics {
         data.cleanup();
     }
 
-    private void enqueue(TL_account.inputSimBindDiagnosticEvent event) {
+    private void enqueue(TLGen_InputSimBindDiagnosticEvent event) {
         ensureLoaded();
         dropExpired();
         queue.add(new Entry(System.currentTimeMillis(), event));
@@ -285,7 +285,7 @@ final class SimBindDiagnostics {
         if (queue.isEmpty()) {
             return false;
         }
-        final TL_account.reportSimBindDiagnostics req = new TL_account.reportSimBindDiagnostics();
+        final TLMethod_account_reportSimBindDiagnostics req = new TLMethod_account_reportSimBindDiagnostics();
         final HashSet<String> offered = new HashSet<>();
         for (int i = 0; i < queue.size() && i < MAX_EVENTS; i++) {
             req.events.add(queue.get(i).event);
@@ -297,10 +297,10 @@ final class SimBindDiagnostics {
             uploading = false;
             final int now = ConnectionsManager.getInstance(account).getCurrentTime();
             boolean drop = false;
-            if (response instanceof TLRPC.Updates) {
+            if (response instanceof TLGen_Updates) {
                 drop = true;
                 retryAt = 0;
-                MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
+                MessagesController.getInstance(account).processUpdates((TLGen_Updates) response, false);
             } else if (error != null) {
                 log("upload error " + error.text);
                 if (error.text != null && error.text.startsWith("FLOOD_WAIT_")) {
@@ -335,18 +335,22 @@ final class SimBindDiagnostics {
 
     // endregion
 
-    /** last_server_outcome for a server error: its code only, never a description; null when it isn't a code. */
+    private static final String[] OUTCOME_CODES = { "AUTH_KEY_UNREGISTERED", "SESSION_REVOKED", "USER_DEACTIVATED", "BAD_REQUEST", "UNAUTHORIZED", "INTERNAL" };
+
+    /**
+     * last_server_outcome for a server error: "error:" and the code when the server keeps it (SIM_BIND_*, PHONE_CODE_*,
+     * FLOOD_WAIT_ with its seconds and a few generic codes), "other" for anything else; null without an error text.
+     */
     static String outcomeOf(TLRPC.TL_error error) {
         if (error == null || error.text == null) {
             return null;
         }
-        if (error.text.startsWith("FLOOD_WAIT_")) {
-            return "error:FLOOD_WAIT_X";
+        final String code = error.text;
+        boolean kept = code.matches("FLOOD_WAIT_[0-9]{1,9}") || code.matches("(SIM_BIND|PHONE_CODE)_[A-Z0-9_]{1,25}");
+        for (int i = 0; !kept && i < OUTCOME_CODES.length; i++) {
+            kept = OUTCOME_CODES[i].equals(code);
         }
-        if (!error.text.matches("[A-Z][A-Z0-9_]{0,33}")) {
-            return null;
-        }
-        return "error:" + error.text;
+        return kept ? "error:" + code : "other";
     }
 
     private void log(String s) {

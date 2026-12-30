@@ -2,7 +2,6 @@ package org.telegram.ui.web;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
@@ -12,22 +11,16 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
-import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.NumberTextView;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.StickerEmptyView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -35,7 +28,6 @@ import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.HashSet;
 import java.util.TimeZone;
 
 public class HistoryFragment extends UniversalFragment {
@@ -54,24 +46,8 @@ public class HistoryFragment extends UniversalFragment {
 
     private String query;
 
-    private NumberTextView selectedCount;
-    public HashSet<Integer> selected = new HashSet<>();
-
     private ActionBarMenuItem searchItem;
     private StickerEmptyView emptyView;
-
-    public boolean isSelected(MessageObject msg) {
-        return msg != null && selected.contains(msg.getId());
-    }
-
-    public void setSelected(MessageObject msg, boolean select) {
-        if (msg == null) return;
-        if (select) {
-            selected.add(msg.getId());
-        } else {
-            selected.remove(msg.getId());
-        }
-    }
 
     public HistoryFragment(Runnable closeToTabs, Utilities.Callback<BrowserHistory.Entry> whenClicked) {
         super();
@@ -80,46 +56,28 @@ public class HistoryFragment extends UniversalFragment {
     }
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
     public View createView(Context context) {
+        setHasOwnBackground(true);
         fragmentView = super.createView(context);
+        ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray, getResourceProvider());
+        listView.setSections();
 
-        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite, getResourceProvider());
-        actionBar.setActionModeColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        ThemeBind.actionBarTitleColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-        ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_actionBarActionModeDefaultSelector, getResourceProvider(), false);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider(), false);
-        ThemeBind.actionBarItemsColor(actionBar, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider(), true);
-        actionBar.setCastShadows(true);
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    if (actionBar.isActionModeShowed()) {
-                        actionBar.hideActionMode();
-                        selected.clear();
-                        AndroidUtilities.forEachViews(listView, child -> {
-                            if (child instanceof AddressBarList.BookmarkView) {
-                                ((AddressBarList.BookmarkView) child).setChecked(false);
-                            }
-                        });
-                    } else {
-                        finishFragment();
-                    }
-                }
-            }
-        });
-
-        final ActionBarMenu actionMode = actionBar.createActionMode();
-
-        selectedCount = new NumberTextView(actionMode.getContext());
-        selectedCount.setTextSize(18);
-        selectedCount.setTypeface(AndroidUtilities.bold());
-        selectedCount.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-        selectedCount.setOnTouchListener((v, event) -> true);
-        actionMode.addView(selectedCount, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 65, 0, 0, 0));
-
-        searchItem = actionBar.createMenu().addItem(0, R.drawable.outline_header_search, getResourceProvider()).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+        searchItem = simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, getResourceProvider()).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
             @Override
             public void onSearchExpand() {}
 
@@ -197,10 +155,6 @@ public class HistoryFragment extends UniversalFragment {
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
         searchItem.setContentDescription(getString(R.string.Search));
-        EditTextBoldCursor editText = searchItem.getSearchField();
-        ThemeBind.textColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-        ThemeBind.hintTextColor(editText, Theme.key_player_time, getResourceProvider());
-        ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
 
         emptyView = new StickerEmptyView(context, null, StickerEmptyView.STICKER_TYPE_SEARCH);
         emptyView.title.setText(getString(TextUtils.isEmpty(query) ? R.string.WebNoHistory : R.string.WebNoSearchedHistory));
@@ -241,8 +195,11 @@ public class HistoryFragment extends UniversalFragment {
                     calendar.setTimeInMillis(entry.time);
                     int dateKey = calendar.get(Calendar.YEAR) * 1_00_00 + calendar.get(Calendar.MONTH) * 1_00 + calendar.get(Calendar.DAY_OF_MONTH);
                     if (lastDateKey != dateKey) {
+                        if (lastDateKey != 0) {
+                            items.add(UItem.asShadow(null));
+                        }
                         lastDateKey = dateKey;
-                        items.add(UItem.asGraySection(LocaleController.formatDateChat(entry.time / 1000L)));
+                        items.add(UItem.asHeader(LocaleController.formatDateChat(entry.time / 1000L)));
                     }
                     items.add(AddressBarList.BookmarkView.Factory.as(entry, query));
                 }
@@ -253,8 +210,11 @@ public class HistoryFragment extends UniversalFragment {
                 calendar.setTimeInMillis(entry.time);
                 int dateKey = calendar.get(Calendar.YEAR) * 1_00_00 + calendar.get(Calendar.MONTH) * 1_00 + calendar.get(Calendar.DAY_OF_MONTH);
                 if (lastDateKey != dateKey) {
+                    if (lastDateKey != 0) {
+                        items.add(UItem.asShadow(null));
+                    }
                     lastDateKey = dateKey;
-                    items.add(UItem.asGraySection(LocaleController.formatDateChat(entry.time / 1000L)));
+                    items.add(UItem.asHeader(LocaleController.formatDateChat(entry.time / 1000L)));
                 }
                 items.add(AddressBarList.BookmarkView.Factory.as(entry, query));
             }
@@ -282,45 +242,14 @@ public class HistoryFragment extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.instanceOf(AddressBarList.BookmarkView.Factory.class)) {
-            if (actionBar.isActionModeShowed()) {
-                clickSelect(item, view);
-            } else {
-                finishFragment();
-                whenClicked.run((BrowserHistory.Entry) item.object2);
-            }
+            finishFragment();
+            whenClicked.run((BrowserHistory.Entry) item.object2);
         }
-    }
-
-    public void clickSelect(UItem item, View view) {
-//        AddressBarList.BookmarkView cell = (AddressBarList.BookmarkView) view;
-//        MessageObject msg = (MessageObject) item.object2;
-//        if (isSelected(msg)) {
-//            setSelected(msg, false);
-//            cell.setChecked(false);
-//        } else {
-//            setSelected(msg, true);
-//            cell.setChecked(true);
-//        }
-//        selectedCount.setNumber(selected.size(), true);
-//        if (selected.isEmpty()) {
-//            actionBar.hideActionMode();
-//        } else {
-//            actionBar.showActionMode();
-//        }
     }
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
-//        if (item.instanceOf(AddressBarList.BookmarkView.Factory.class)) {
-//            clickSelect(item, view);
-//            return true;
-//        }
         return false;
-    }
-
-    @Override
-    public boolean isLightStatusBar() {
-        return AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite)) > .721f;
     }
 
     private void updateWithOffset() {
@@ -337,29 +266,6 @@ public class HistoryFragment extends UniversalFragment {
             listView.layoutManager.scrollToPositionWithOffset(position, offset);
         } else {
             listView.layoutManager.scrollToPositionWithOffset(0, 0);
-        }
-    }
-
-
-    @Override
-    public void onThemeColorsChanged() {
-        try {
-            super.onThemeColorsChanged();
-            if (actionBar != null) {
-                actionBar.setActionModeColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-        try {
-            if (selectedCount != null) {
-                selectedCount.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
-            }
-            if (searchItem != null && searchItem.getSearchField() != null) {
-                searchItem.getSearchField().setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
         }
     }
 }

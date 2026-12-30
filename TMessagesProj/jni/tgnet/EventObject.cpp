@@ -9,8 +9,6 @@
 #include <unistd.h>
 #include <sys/eventfd.h>
 #include "EventObject.h"
-#include "Connection.h"
-#include "Timer.h"
 
 EventObject::EventObject(void *object, EventObjectType type) {
     eventObject = object;
@@ -19,16 +17,6 @@ EventObject::EventObject(void *object, EventObjectType type) {
 
 void EventObject::onEvent(uint32_t events) {
     switch (eventType) {
-        case EventObjectTypeConnection: {
-            Connection *connection = (Connection *) eventObject;
-            connection->onEvent(events);
-            break;
-        }
-        case EventObjectTypeTimer: {
-            Timer *timer = (Timer *) eventObject;
-            timer->onEvent();
-            break;
-        }
         case EventObjectTypePipe: {
             int *pipe = (int *) eventObject;
             char ch;

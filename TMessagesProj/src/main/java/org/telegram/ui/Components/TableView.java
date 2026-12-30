@@ -42,6 +42,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.TextViewWithLoading;
@@ -77,6 +78,29 @@ public class TableView extends TableLayout implements Theme.Colorable {
 
     public void clear() {
         removeAllViews();
+    }
+
+    private float maxTitleWidth;
+
+    /** Longer titles wrap at this part of the table's width, but never inside a word; 0 for no limit. */
+    public TableView setMaxTitleWidth(float maxTitleWidth) {
+        this.maxTitleWidth = maxTitleWidth;
+        requestLayout();
+        return this;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (maxTitleWidth > 0) {
+            final int width = (int) (MeasureSpec.getSize(widthMeasureSpec) * maxTitleWidth);
+            for (int i = 0; i < getChildCount(); ++i) {
+                final View title = getChildAt(i) instanceof TableRow ? ((TableRow) getChildAt(i)).getChildAt(0) : null;
+                if (title instanceof TableRowTitle) {
+                    ((TableRowTitle) title).limitWidth(width);
+                }
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     public TableRow addRow(CharSequence title, View content) {
@@ -205,11 +229,11 @@ public class TableView extends TableLayout implements Theme.Colorable {
             iconDrawable.setIconSize(dp(16), dp(16));
             avatarSpan.setImageDrawable(iconDrawable);
         } else if (did >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             username = UserObject.getUserName(user);
             avatarSpan.setUser(user);
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             username = chat == null ? "" : chat.title;
             avatarSpan.setChat(chat);
         }
@@ -260,11 +284,11 @@ public class TableView extends TableLayout implements Theme.Colorable {
             boolean isPremium;
             TLRPC.EmojiStatus emoji_status;
             if (did > 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                 emoji_status = user != null ? user.emoji_status : null;
                 isPremium = user != null && user.premium;
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                 emoji_status = chat != null ? chat.emoji_status : null;
                 isPremium = false;
             }
@@ -325,13 +349,13 @@ public class TableView extends TableLayout implements Theme.Colorable {
             avatarSpan.setImageDrawable(iconDrawable);
         } else if (did >= 0) {
             unknown = false;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             deleted = user == null;
             username = UserObject.getUserName(user);
             avatarSpan.setUser(user);
         } else {
             unknown = false;
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             deleted = chat == null;
             username = chat == null ? "" : chat.title;
             avatarSpan.setChat(chat);
@@ -514,6 +538,17 @@ public class TableView extends TableLayout implements Theme.Colorable {
             setTypeface(AndroidUtilities.bold());
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             setText(title);
+        }
+
+        private void limitWidth(int width) {
+            float word = 0;
+            for (String part : getText().toString().split("\\s+")) {
+                word = Math.max(word, getPaint().measureText(part));
+            }
+            width = Math.max(width, (int) Math.ceil(word) + getPaddingLeft() + getPaddingRight());
+            if (getMaxWidth() != width) {
+                setMaxWidth(width);
+            }
         }
 
         private boolean first, last;

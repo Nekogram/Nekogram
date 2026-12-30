@@ -14,7 +14,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
 @SuppressLint("ViewConstructor")
@@ -42,7 +42,7 @@ public class VoIpCoverView extends View {
     private final Rect bgRect = new Rect();
     private final boolean allowAnimations;
 
-    public VoIpCoverView(Context context, TLRPC.User callingUser, VoIPBackgroundProvider backgroundProvider) {
+    public VoIpCoverView(Context context, TLGen_User callingUser, VoIPBackgroundProvider backgroundProvider) {
         super(context);
         this.allowAnimations = LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS);
         this.backgroundProvider = backgroundProvider;

@@ -29,7 +29,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -63,7 +63,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
     private TextView buttonTextView;
     private Adapter adapter;
     private SearchAdapter searchAdapter;
-    private ArrayList<TLRPC.Chat> inactiveChats = new ArrayList<>();
+    private ArrayList<TLGen_Chat> inactiveChats = new ArrayList<>();
     private ArrayList<String> inactiveChatsSignatures = new ArrayList<>();
     private FrameLayout buttonLayout;
     private EmptyTextProgressView emptyView;
@@ -94,7 +94,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
 
     RecyclerListView.OnItemClickListener onItemClickListener = (view, position) -> {
         if (view instanceof GroupCreateUserCell) {
-            TLRPC.Chat chat = (TLRPC.Chat) ((GroupCreateUserCell) view).getObject();
+            TLGen_Chat chat = (TLGen_Chat) ((GroupCreateUserCell) view).getObject();
             if (selectedIds.contains(chat.id)) {
                 selectedIds.remove(chat.id);
                 ((GroupCreateUserCell) view).setChecked(false, true);
@@ -261,15 +261,15 @@ public class TooManyCommunitiesActivity extends BaseFragment {
             if (selectedIds.isEmpty()) {
                 return;
             }
-            TLRPC.User currentUser = getMessagesController().getUser(getUserConfig().getClientUserId());
-            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            TLGen_User currentUser = getMessagesController().getUser(getUserConfig().getClientUserId());
+            ArrayList<TLGen_Chat> chats = new ArrayList<>();
             for (int i = 0; i < inactiveChats.size(); i++) {
                 if (selectedIds.contains(inactiveChats.get(i).id)) {
                     chats.add(inactiveChats.get(i));
                 }
             }
             for (int i = 0; i < chats.size(); i++) {
-                TLRPC.Chat chat = chats.get(i);
+                TLGen_Chat chat = chats.get(i);
                 getMessagesController().putChat(chat, false);
                 getMessagesController().deleteParticipantFromChat(chat.id, currentUser);
             }
@@ -337,13 +337,13 @@ public class TooManyCommunitiesActivity extends BaseFragment {
         adapter.notifyDataSetChanged();
         enterProgress = 0f;
         AndroidUtilities.runOnUIThread(showProgressRunnable, 500);
-        TLRPC.TL_channels_getInactiveChannels inactiveChannelsRequest = new TLRPC.TL_channels_getInactiveChannels();
+        TLMethod_channels_getInactiveChannels inactiveChannelsRequest = new TLMethod_channels_getInactiveChannels();
         getConnectionsManager().sendRequest(inactiveChannelsRequest, ((response, error) -> {
             if (error == null) {
-                final TLRPC.TL_messages_inactiveChats chats = (TLRPC.TL_messages_inactiveChats) response;
+                final TLGen_messages_InactiveChats chats = (TLGen_messages_InactiveChats) response;
                 final ArrayList<String> signatures = new ArrayList<>();
                 for (int i = 0; i < chats.chats.size(); i++) {
-                    TLRPC.Chat chat = chats.chats.get(i);
+                    TLGen_Chat chat = chats.chats.get(i);
                     int currentDate = getConnectionsManager().getCurrentTime();
                     int date = chats.dates.get(i);
                     int daysDif = (currentDate - date) / 86400;
@@ -502,7 +502,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
             }
             if (getItemViewType(position) == 4) {
                 GroupCreateUserCell cell = (GroupCreateUserCell) holder.itemView;
-                TLRPC.Chat chat = inactiveChats.get(position - inactiveChatsStartRow);
+                TLGen_Chat chat = inactiveChats.get(position - inactiveChatsStartRow);
                 String signature = inactiveChatsSignatures.get(position - inactiveChatsStartRow);
                 cell.setObject(chat, chat.title, signature, position != inactiveChatsEndRow - 1);
                 cell.setChecked(selectedIds.contains(chat.id), false);
@@ -539,7 +539,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
 
     class SearchAdapter extends RecyclerListView.SelectionAdapter {
 
-        ArrayList<TLRPC.Chat> searchResults = new ArrayList<>();
+        ArrayList<TLGen_Chat> searchResults = new ArrayList<>();
         ArrayList<String> searchResultsSignatures = new ArrayList<>();
         private Runnable searchRunnable;
         private int lastSearchId;
@@ -557,7 +557,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            TLRPC.Chat chat = searchResults.get(position);
+            TLGen_Chat chat = searchResults.get(position);
             String signature = searchResultsSignatures.get(position);
             GroupCreateUserCell cell = ((GroupCreateUserCell) holder.itemView);
             cell.setObject(chat, chat.title, signature, position != searchResults.size() - 1);
@@ -602,11 +602,11 @@ public class TooManyCommunitiesActivity extends BaseFragment {
                     search[1] = search2;
                 }
 
-                ArrayList<TLRPC.Chat> resultArray = new ArrayList<>();
+                ArrayList<TLGen_Chat> resultArray = new ArrayList<>();
                 ArrayList<String> resultArraySignatures = new ArrayList<>();
 
                 for (int a = 0; a < inactiveChats.size(); a++) {
-                    TLRPC.Chat chat = inactiveChats.get(a);
+                    TLGen_Chat chat = inactiveChats.get(a);
                     boolean found = false;
                     for (int i = 0; i < 2; i++) {
                         String name = i == 0 ? chat.title : ChatObject.getPublicUsername(chat);
@@ -632,7 +632,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
             });
         }
 
-        private void updateSearchResults(ArrayList<TLRPC.Chat> chats, ArrayList<String> signatures, int searchId) {
+        private void updateSearchResults(ArrayList<TLGen_Chat> chats, ArrayList<String> signatures, int searchId) {
             AndroidUtilities.runOnUIThread(() -> {
                 if (searchId != lastSearchId) {
                     return;

@@ -30,7 +30,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -248,7 +248,7 @@ public class WearAuthSheet {
         final AvatarDrawable accountAvatarDrawable = new AvatarDrawable();
 
         final int[] selectedAccount = new int[] { UserConfig.selectedAccount };
-        final TLRPC.User self = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
+        final TLGen_User self = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
         accountAvatarDrawable.setInfo(self);
         accountImageView.setForUserOrChat(self, accountAvatarDrawable);
 
@@ -295,7 +295,7 @@ public class WearAuthSheet {
         accountSelectorLayout.setOnClickListener(v -> {
             ItemOptions i = ItemOptions.makeOptions(sheet.container, sheet.getResourcesProvider(), accountSelectorInnerLayout);
             for (int account : accountNumbers) {
-                final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
                 if (user == null) continue;
                 i.addAccount(account, selectedAccount[0] == account, () -> {
                     selectedAccount[0] = account;
@@ -404,13 +404,13 @@ public class WearAuthSheet {
             }
 
             button.setLoading(true);
-            final TLRPC.TL_messages_requestUrlAuth req = new TLRPC.TL_messages_requestUrlAuth();
+            final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
             req.flags |= TLObject.FLAG_2;
             req.url = "https://web.telegram.org/";
             ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
                 button.setLoading(false);
-                if (res instanceof TLRPC.TL_urlAuthResultAccepted) {
-                    final Uri uri = Uri.parse(((TLRPC.TL_urlAuthResultAccepted) res).url);
+                if (res instanceof TLGen_UrlAuthResult_urlAuthResultAccepted) {
+                    final Uri uri = Uri.parse(((TLGen_UrlAuthResult_urlAuthResultAccepted) res).url);
                     final Uri query = Uri.parse("?" + uri.getFragment());
                     final String tgWebAuthToken = query.getQueryParameter("tgWebAuthToken");
                     if (tgWebAuthToken == null) {

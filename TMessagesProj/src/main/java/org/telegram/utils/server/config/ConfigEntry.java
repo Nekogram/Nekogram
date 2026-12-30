@@ -4,7 +4,7 @@ import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collection;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,7 +47,7 @@ abstract class ConfigEntry implements Config {
     }
 
     /** The key came with this value: true when it changed the value and was put into the editor. A value of a wrong type is ignored. */
-    abstract boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue value);
+    abstract boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue value);
 
     /** The key didn't come in this config: true when that changed the value. */
     abstract boolean applyAbsent(@NonNull SharedPreferences.Editor editor);

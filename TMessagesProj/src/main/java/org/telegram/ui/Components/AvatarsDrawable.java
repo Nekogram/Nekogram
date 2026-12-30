@@ -30,6 +30,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.GroupCallUserCell;
 import org.telegram.ui.Stories.StoriesGradientTools;
@@ -254,7 +255,7 @@ public class AvatarsDrawable {
         private long lastUpdateTime;
         private long lastSpeakTime;
         private ImageReceiver imageReceiver;
-        TLRPC.GroupCallParticipant participant;
+        TLGen_GroupCallParticipant participant;
 
         private long id;
         private TLObject object;
@@ -306,12 +307,12 @@ public class AvatarsDrawable {
             invalidate();
             return;
         }
-        TLRPC.User currentUser = null;
-        TLRPC.Chat currentChat = null;
+        TLGen_User currentUser = null;
+        TLGen_Chat currentChat = null;
         animatingStates[index].lastSpeakTime = -1;
         animatingStates[index].object = object;
-        if (object instanceof TLRPC.GroupCallParticipant) {
-            TLRPC.GroupCallParticipant participant = (TLRPC.GroupCallParticipant) object;
+        if (object instanceof TLGen_GroupCallParticipant) {
+            TLGen_GroupCallParticipant participant = (TLGen_GroupCallParticipant) object;
             animatingStates[index].participant = participant;
             long id = MessageObject.getPeerId(participant.peer);
             if (DialogObject.isUserDialog(id)) {
@@ -335,8 +336,8 @@ public class AvatarsDrawable {
                 animatingStates[index].lastSpeakTime = participant.active_date;
             }
             animatingStates[index].id = id;
-        } else if (object instanceof TLRPC.User) {
-            currentUser = (TLRPC.User) object;
+        } else if (object instanceof TLGen_User) {
+            currentUser = (TLGen_User) object;
             if (currentUser.self && showSavedMessages) {
                 animatingStates[index].avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
                 animatingStates[index].avatarDrawable.setScaleSize(0.6f);
@@ -346,8 +347,8 @@ public class AvatarsDrawable {
                 animatingStates[index].avatarDrawable.setInfo(account, currentUser);
             }
             animatingStates[index].id = currentUser.id;
-        } else if (object instanceof TLRPC.Chat) {
-            currentChat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            currentChat = (TLGen_Chat) object;
             animatingStates[index].avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_NORMAL);
             animatingStates[index].avatarDrawable.setScaleSize(1f);
             animatingStates[index].avatarDrawable.setInfo(account, currentChat);

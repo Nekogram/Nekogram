@@ -49,6 +49,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.AlertDialogDecor;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -602,12 +603,12 @@ public class SearchTagsList extends FrameLayout implements NotificationCenter.No
         items.clear();
 
         final MessagesController ms = MessagesController.getInstance(currentAccount);
-        TLRPC.TL_messages_savedReactionsTags savedReactionsTags = ms.getSavedReactionTags(topicId);
+        TLGen_messages_SavedReactionTags_savedReactionTags savedReactionsTags = ms.getSavedReactionTags(topicId);
         boolean hasChosen = false;
 
         if (savedReactionsTags != null) {
             for (int i = 0; i < savedReactionsTags.tags.size(); ++i) {
-                TLRPC.TL_savedReactionTag tag = savedReactionsTags.tags.get(i);
+                TLGen_SavedReactionTag tag = savedReactionsTags.tags.get(i);
                 ReactionsLayoutInBubble.VisibleReaction r = ReactionsLayoutInBubble.VisibleReaction.fromTL(tag.reaction);
                 if (!hashes.contains(r.hash)) {
                     if (topicId != 0 && tag.count <= 0)

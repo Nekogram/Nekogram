@@ -60,6 +60,8 @@ public class ButtonSpan extends ReplacementSpan {
     }
 
     public Integer forcedColor;
+    public float backgroundAlpha = .15f;
+    public int leadingGap;
 
     public int getSize() {
         return (int) (this.text.getCurrentWidth() + dp(14));
@@ -70,18 +72,19 @@ public class ButtonSpan extends ReplacementSpan {
         if (fm != null) {
             paint.getFontMetricsInt(fm);
         }
-        return getSize();
+        return getSize() + leadingGap;
     }
 
     @Override
     public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {
         final float h = dpf2(17), cy = (top + bottom) / 2f;
+        x += leadingGap;
         AndroidUtilities.rectTmp.set(x, cy - h / 2f, x + getSize(), cy + h / 2f);
         final float s = bounce == null ? 1f : bounce.getScale(.025f);
         canvas.save();
         canvas.scale(s, s, AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY());
         final int color = forcedColor != null ? forcedColor : Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
-        backgroundPaint.setColor(Theme.multAlpha(color, .15f));
+        backgroundPaint.setColor(Theme.multAlpha(color, backgroundAlpha));
         canvas.drawRoundRect(AndroidUtilities.rectTmp, h / 2, h / 2, backgroundPaint);
         this.text.draw(canvas, x + dp(7), (top + bottom) / 2f, color, 1f);
         canvas.restore();

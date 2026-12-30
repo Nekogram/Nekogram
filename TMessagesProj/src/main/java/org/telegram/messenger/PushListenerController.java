@@ -1,5 +1,6 @@
 package org.telegram.messenger;
 
+import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.os.SystemClock;
@@ -22,7 +23,7 @@ import org.telegram.messenger.voip.VoIPGroupNotification;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -67,19 +68,19 @@ public class PushListenerController {
                     final int currentAccount = a;
                     if (sendStat) {
                         String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : "hcm";
-                        TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
-                        TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
+                        TLMethod_help_saveAppLog req = new TLMethod_help_saveAppLog();
+                        TLGen_InputAppEvent event = new TLGen_InputAppEvent();
                         event.time = SharedConfig.pushStringGetTimeStart;
                         event.type = tag + "_token_request";
                         event.peer = 0;
-                        event.data = new TLRPC.TL_jsonNull();
+                        event.data = new TLGen_JSONValue_jsonNull();
                         req.events.add(event);
 
-                        event = new TLRPC.TL_inputAppEvent();
+                        event = new TLGen_InputAppEvent();
                         event.time = SharedConfig.pushStringGetTimeEnd;
                         event.type = tag + "_token_response";
                         event.peer = SharedConfig.pushStringGetTimeEnd - SharedConfig.pushStringGetTimeStart;
-                        event.data = new TLRPC.TL_jsonNull();
+                        event.data = new TLGen_JSONValue_jsonNull();
                         req.events.add(event);
 
                         sendStat = false;
@@ -224,6 +225,15 @@ public class PushListenerController {
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d(tag + " " + loc_key);
                     }
+                    if ("VERIFICATION".equals(loc_key) && custom.optInt("sim_bind", 0) == 1) {
+                        // a system signal, not a notification: the SIM check window of the primary session is over
+                        SimBindController.getInstance(currentAccount).onVerificationPush();
+                        // the report has to leave now, from a process whose network sleeps in the background
+                        ConnectionsManager.onInternalPushReceived(currentAccount);
+                        ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+                        countDownLatch.countDown();
+                        return;
+                    }
                     switch (loc_key) {
                         case "MESSAGE_WALLET_TONCONNECT_REQUEST":
                         case "MESSAGE_WALLET_TONCONNECT_REQUEST_DAPP": {
@@ -252,14 +262,14 @@ public class PushListenerController {
                             return;
                         }
                         case "MESSAGE_ANNOUNCEMENT": {
-                            TL_update.TL_updateServiceNotification update = new TL_update.TL_updateServiceNotification();
+                            TLGen_Update_updateServiceNotification update = new TLGen_Update_updateServiceNotification();
                             update.popup = false;
                             update.flags = 2;
                             update.inbox_date = (int) (time / 1000);
                             update.message = json.getString("message");
                             update.type = "announcement";
                             update.media = new TLRPC.TL_messageMediaEmpty();
-                            final TLRPC.TL_updates updates = new TLRPC.TL_updates();
+                            final TLGen_Updates_updates updates = new TLGen_Updates_updates();
                             updates.updates.add(update);
                             Utilities.stageQueue.postRunnable(() -> MessagesController.getInstance(accountFinal).processUpdates(updates, false));
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
@@ -306,7 +316,7 @@ public class PushListenerController {
                             messageOwner.message = messageText;
                             messageOwner.date = (int) (time / 1000);
                             messageOwner.dialog_id = dialogId;
-                            messageOwner.peer_id = new TLRPC.TL_peerUser();
+                            messageOwner.peer_id = new TLGen_Peer_peerUser();
                             messageOwner.peer_id.user_id = dialogId;
                             messageOwner.flags |= 256;
                             messageOwner.from_id = messageOwner.peer_id;
@@ -320,6 +330,15 @@ public class PushListenerController {
                             NotificationsController.getInstance(currentAccount).processNewMessages(arrayList, true, true, countDownLatch);
                             return;
                         }
+                    }
+
+                    if (SimBindController.isFrozen(currentAccount)) {
+                        // a session waiting for its SIM confirmation shows no content
+                        if (BuildVars.LOGS_ENABLED) {
+                            FileLog.d(tag + " skipped: sim bind frozen");
+                        }
+                        countDownLatch.countDown();
+                        return;
                     }
 
                     long channel_id;
@@ -384,23 +403,23 @@ public class PushListenerController {
                             }
                         } else if ("READ_HISTORY".equals(loc_key)) {
                             int max_id = custom.getInt("max_id");
-                            final ArrayList<TLRPC.Update> updates = new ArrayList<>();
+                            final ArrayList<TLGen_Update> updates = new ArrayList<>();
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d(tag + " received read notification max_id = " + max_id + " for dialogId = " + dialogId);
                             }
                             if (channel_id != 0) {
-                                TL_update.TL_updateReadChannelInbox update = new TL_update.TL_updateReadChannelInbox();
+                                TLGen_Update_updateReadChannelInbox update = new TLGen_Update_updateReadChannelInbox();
                                 update.channel_id = channel_id;
                                 update.max_id = max_id;
                                 update.still_unread_count = 0;
                                 updates.add(update);
                             } else {
-                                TL_update.TL_updateReadHistoryInbox update = new TL_update.TL_updateReadHistoryInbox();
+                                TLGen_Update_updateReadHistoryInbox update = new TLGen_Update_updateReadHistoryInbox();
                                 if (user_id != 0) {
-                                    update.peer = new TLRPC.TL_peerUser();
+                                    update.peer = new TLGen_Peer_peerUser();
                                     update.peer.user_id = user_id;
                                 } else {
-                                    update.peer = new TLRPC.TL_peerChat();
+                                    update.peer = new TLGen_Peer_peerChat();
                                     update.peer.chat_id = chat_id;
                                 }
                                 update.max_id = max_id;
@@ -1454,31 +1473,31 @@ public class PushListenerController {
                                     messageOwner.message = message1 != null ? message1 : messageText;
                                     messageOwner.date = (int) (time / 1000);
                                     if (pinned) {
-                                        messageOwner.action = new TLRPC.TL_messageActionPinMessage();
+                                        messageOwner.action = new TLGen_MessageAction_messageActionPinMessage();
                                     }
                                     if (supergroup) {
                                         messageOwner.flags |= 0x80000000;
                                     }
                                     messageOwner.dialog_id = dialogId;
                                     if (channel_id != 0) {
-                                        messageOwner.peer_id = new TLRPC.TL_peerChannel();
+                                        messageOwner.peer_id = new TLGen_Peer_peerChannel();
                                         messageOwner.peer_id.channel_id = channel_id;
                                     } else if (chat_id != 0) {
-                                        messageOwner.peer_id = new TLRPC.TL_peerChat();
+                                        messageOwner.peer_id = new TLGen_Peer_peerChat();
                                         messageOwner.peer_id.chat_id = chat_id;
                                     } else {
-                                        messageOwner.peer_id = new TLRPC.TL_peerUser();
+                                        messageOwner.peer_id = new TLGen_Peer_peerUser();
                                         messageOwner.peer_id.user_id = user_id;
                                     }
                                     messageOwner.flags |= 256;
                                     if (chat_from_group_id != 0) {
-                                        messageOwner.from_id = new TLRPC.TL_peerChat();
+                                        messageOwner.from_id = new TLGen_Peer_peerChat();
                                         messageOwner.from_id.chat_id = chat_id;
                                     } else if (chat_from_broadcast_id != 0) {
-                                        messageOwner.from_id = new TLRPC.TL_peerChannel();
+                                        messageOwner.from_id = new TLGen_Peer_peerChannel();
                                         messageOwner.from_id.channel_id = chat_from_broadcast_id;
                                     } else if (chat_from_id != 0) {
-                                        messageOwner.from_id = new TLRPC.TL_peerUser();
+                                        messageOwner.from_id = new TLGen_Peer_peerUser();
                                         messageOwner.from_id.user_id = chat_from_id;
                                     } else {
                                         messageOwner.from_id = messageOwner.peer_id;

@@ -406,6 +406,7 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
                 messageView.getTransitionParams().lastDrawingBackgroundRect.set(messageView.getBackgroundDrawableLeft(), messageView.getBackgroundDrawableTop(), messageView.getBackgroundDrawableRight(), messageView.getBackgroundDrawableBottom());
                 chatActivityEnterView.setTextTransitionIsRunning(false);
                 chatActivityEnterView.getEditField().setAlpha(1f);
+                chatActivityEnterView.onTextTransitionEnd();
                 chatActivity.getReplyNameTextView().setAlpha(1f);
                 chatActivity.getReplyObjectTextView().setAlpha(1f);
                 AnimatedEmojiSpan.release(null, animatedEmojiStack);

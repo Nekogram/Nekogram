@@ -15,7 +15,6 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -38,6 +37,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -65,7 +65,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     private final Theme.ResourcesProvider resourcesProvider;
     boolean wasDraw;
 
-    public ChatGreetingsView(Context context, TLRPC.User user, int currentAccount, TLRPC.Document sticker, Theme.ResourcesProvider resourcesProvider) {
+    public ChatGreetingsView(Context context, TLGen_User user, int currentAccount, TLRPC.Document sticker, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         setOrientation(VERTICAL);
         this.currentAccount = currentAccount;
@@ -457,32 +457,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
         );
     }
 
-    private float viewTop;
-    private float viewTranslationX;
-    private int backgroundHeight;
-    private boolean visiblePartSet;
-
-    public void setVisiblePart(float visibleTop, int parentH) {
-        visiblePartSet = true;
-        backgroundHeight = parentH;
-        viewTop = visibleTop;
-        viewTranslationX = 0;
-    }
-
-    private boolean disableBackground;
-
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (!disableBackground) {
-            if (resourcesProvider != null) {
-                resourcesProvider.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, viewTranslationX, viewTop + dp(4));
-            } else {
-                Theme.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, viewTranslationX, viewTop + dp(4));
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(16), dp(16), Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider));
-            }
-        }
         if (!wasDraw) {
             wasDraw = true;
             setSticker(preloadedGreetingsSticker);
@@ -516,12 +492,6 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                 setSticker(preloadedGreetingsSticker);
             }
         }
-    }
-
-    @Override
-    public void setBackground(Drawable background) {
-        super.setBackground(background);
-        disableBackground = true;
     }
 
     private int getThemedColor(int key) {
@@ -560,7 +530,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
         descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         String username = "";
         if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             username = UserObject.getFirstName(user);
         }
         descriptionView.setText(AndroidUtilities.replaceTags(formatString(premiumLocked ? R.string.PremiumMessageTextLocked : R.string.PremiumMessageText, username, username)));

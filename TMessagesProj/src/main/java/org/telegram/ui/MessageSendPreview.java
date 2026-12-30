@@ -53,6 +53,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -1416,7 +1417,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     }
                     onEffectChange(effectId);
                     if (!premiumLocked) {
-                        TLRPC.TL_availableEffect effect = effectId == 0 ? null : MessagesController.getInstance(currentAccount).getEffect(effectId);
+                        TLGen_AvailableEffect effect = effectId == 0 ? null : MessagesController.getInstance(currentAccount).getEffect(effectId);
                         if (effectDrawable != null) {
                             if (effectId == 0 || effect == null) {
                                 effectDrawable.set((Drawable) null, true);
@@ -1491,7 +1492,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             messageObject.messageOwner.effect = effectId;
         }
         if (effectSelector != null) {
-            TLRPC.TL_availableEffect effect = MessagesController.getInstance(currentAccount).getEffect(effectId);
+            TLGen_AvailableEffect effect = MessagesController.getInstance(currentAccount).getEffect(effectId);
             if (effect != null) {
                 effectSelector.setSelectedReactionAnimated(ReactionsLayoutInBubble.VisibleReaction.fromTL(effect));
             }

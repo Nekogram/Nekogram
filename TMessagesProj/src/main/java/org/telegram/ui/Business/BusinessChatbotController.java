@@ -6,7 +6,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -38,22 +38,22 @@ public class BusinessChatbotController {
     }
 
     private long lastTime;
-    private TL_account.connectedBots value;
-    private ArrayList<Utilities.Callback<TL_account.connectedBots>> callbacks = new ArrayList<>();
+    private TLGen_account_ConnectedBots value;
+    private ArrayList<Utilities.Callback<TLGen_account_ConnectedBots>> callbacks = new ArrayList<>();
     private boolean loading, loaded;
 
-    public TL_account.connectedBots getValue() {
+    public TLGen_account_ConnectedBots getValue() {
         return value;
     }
 
-    public void load(Utilities.Callback<TL_account.connectedBots> callback) {
+    public void load(Utilities.Callback<TLGen_account_ConnectedBots> callback) {
         if (callback != null) callbacks.add(callback);
         if (loading) return;
         if (System.currentTimeMillis() - lastTime > 1000 * 60 || !loaded) {
             loading = true;
-            ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_account.getConnectedBots(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_account_getConnectedBots(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 loading = false;
-                value = res instanceof TL_account.connectedBots ? (TL_account.connectedBots) res : null;
+                value = res instanceof TLGen_account_ConnectedBots ? (TLGen_account_ConnectedBots) res : null;
                 if (value != null) {
                     MessagesController.getInstance(currentAccount).putUsers(value.users, false);
                 }

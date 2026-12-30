@@ -26,7 +26,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.utils.DrawableUtils;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -103,12 +103,12 @@ public class CommunityLinkView2 extends FrameLayout implements Theme.Colorable {
         subtitleView.setText(text);
     }
 
-    public void setChat(int currentAccount, TLRPC.Chat chat) {
+    public void setChat(int currentAccount, TLGen_Chat chat) {
         if (chat == null) {
             return;
         }
 
-        TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+        TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
         setTitle(DialogObject.getShortName(chat));
         setSubtitle(formatPluralString("CommunityWithChats", chatFull != null ? chatFull.linked_peers.size() : 0));
         avatarView.setForUserOrChat(chat, new AvatarDrawable(chat));

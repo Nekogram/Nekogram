@@ -1,0 +1,87 @@
+// The gifts' light, in dp. mode 0, the night club: over the header's background, under the drops and the photo; it
+// dims the background by club·(0.5 − 0.14·bass) (the alpha), each drop throws a pool of its colour 2.6 times its radius
+// wide, and on the beat the drops' mixed colour flashes behind the avatar. Premultiplied: the light adds, the alpha
+// darkens what is under it. mode 1, the drops' light on the avatar's rim: a drop nearby lights an arc of the edge on its
+// side in its colour, a thin band at the edge and a soft wash inside; pure light, drawn additively.
+
+const int MAX_DROPS = 16;
+
+uniform float mode;
+// The avatar's centre, its radius, the club.
+uniform float4 avatar;
+// The beat, the bass.
+uniform float2 music;
+// The flash's colour without gifts.
+uniform float3 fallback;
+// Seven numbers a drop: x, y, radius, r, g, b, and the club's glow or the rim's strength.
+uniform float drops[112];
+uniform float dropCount;
+
+half4 club(float2 p) {
+    float clubAmount = avatar.w;
+    float dim = clubAmount * (0.5 - 0.14 * music.y);
+    float3 light = float3(0.0);
+    float3 mixed = float3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < MAX_DROPS; i++) {
+        if (float(i) >= dropCount) {
+            break;
+        }
+        float rr = drops[i * 7 + 2];
+        if (rr < 0.5) {
+            continue;
+        }
+        float3 tint = float3(drops[i * 7 + 3], drops[i * 7 + 4], drops[i * 7 + 5]);
+        mixed += tint;
+        total += 1.0;
+        float reach = rr * 2.6;
+        float2 d = p - float2(drops[i * 7], drops[i * 7 + 1]);
+        float far = dot(d, d);
+        if (far > 9.0 * reach * reach) {
+            continue;
+        }
+        light += tint * exp(-far / (reach * reach)) * (0.1 + 0.32 * drops[i * 7 + 6]);
+    }
+    mixed = total > 0.0 ? mixed / total : fallback;
+    float r = distance(p, avatar.xy) / max(avatar.z, 1.0);
+    if (music.x > 0.001 && r < 8.0) {
+        light += mixed * exp(-r * r * 0.2) * 0.22 * music.x;
+    }
+    return half4(half3(light * clubAmount), half(dim));
+}
+
+half4 rim(float2 p) {
+    float2 v = p - avatar.xy;
+    float radius = avatar.z;
+    float sd = length(v) - radius;
+    float band = exp(-pow((sd + 0.9) / 1.1, 2.0));
+    float inner = exp(-max(-sd, 0.0) / 14.0) * (1.0 - smoothstep(-0.6, 0.2, sd));
+    if (band < 0.004 && inner < 0.004) {
+        return half4(0.0);
+    }
+    float2 n = v / max(length(v), 1e-3);
+    float3 light = float3(0.0);
+    float3 wash = float3(0.0);
+    for (int i = 0; i < MAX_DROPS; i++) {
+        if (float(i) >= dropCount) {
+            break;
+        }
+        float3 tint = float3(drops[i * 7 + 3], drops[i * 7 + 4], drops[i * 7 + 5]);
+        float r = drops[i * 7 + 2];
+        // the arc a drop takes up of the avatar's sky, seen from its middle
+        float2 to = float2(drops[i * 7], drops[i * 7 + 1]) - avatar.xy;
+        float far = max(length(to), 1.0);
+        float gap = max(far - radius - r, 0.0);
+        float near = exp(-gap / 24.0) * drops[i * 7 + 6];
+        float halfAngle = asin(clamp(r / far, 0.0, 1.0)) + 0.5;
+        float facing = dot(n, to / far);
+        light += tint * smoothstep(cos(halfAngle), 1.0, facing) * near;
+        wash += tint * smoothstep(cos(halfAngle + 0.4), 1.0, facing) * near;
+    }
+    float3 c = clamp(light, 0.0, 1.0) * band * 1.8 + clamp(wash, 0.0, 1.0) * inner * 0.4;
+    return half4(half3(c), half(clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0)));
+}
+
+half4 main(float2 p) {
+    return mode < 0.5 ? club(p) : rim(p);
+}

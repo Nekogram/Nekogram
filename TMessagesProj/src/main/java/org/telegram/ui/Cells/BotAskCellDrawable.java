@@ -23,7 +23,9 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Text;
 
@@ -42,6 +44,7 @@ public class BotAskCellDrawable extends Drawable {
 
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
 
     private final Text title;
     private final Text text;
@@ -51,9 +54,10 @@ public class BotAskCellDrawable extends Drawable {
 
     private Paint dPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    public BotAskCellDrawable(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+    public BotAskCellDrawable(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, ServiceFill serviceFill) {
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = serviceFill;
 
         title = new Text(LocaleController.getString(R.string.BotForumAskForStartNewChatTitle), 14, AndroidUtilities.bold());
         title.align(Layout.Alignment.ALIGN_CENTER);
@@ -72,7 +76,7 @@ public class BotAskCellDrawable extends Drawable {
 
     public void set(long dialogId) {
         final int maxWidth = (int) (AndroidUtilities.displaySize.x * .95f);
-        final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+        final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
 
         text.multiline(1);
         text.setMaxWidth(9999);
@@ -127,11 +131,7 @@ public class BotAskCellDrawable extends Drawable {
             groupsArrow.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         }
 
-        Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-        canvas.drawRoundRect(tmpRect, dp(16), dp(16), backgroundPaint);
-        if (hasGradientService()) {
-            canvas.drawRoundRect(tmpRect, dp(16), dp(16), Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider));
-        }
+        canvas.drawRoundRect(tmpRect, dp(16), dp(16), serviceFill.getPaint(ServiceType.ACTION, 1f));
 
         canvas.save();
 
@@ -160,10 +160,6 @@ public class BotAskCellDrawable extends Drawable {
         groupsArrow.draw(canvas);
 
         canvas.restore();
-    }
-
-    private boolean hasGradientService() {
-        return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
     }
 
     @Override

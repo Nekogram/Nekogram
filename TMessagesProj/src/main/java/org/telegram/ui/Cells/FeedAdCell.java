@@ -30,6 +30,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.ItemOptions;
@@ -147,7 +148,7 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         this.ad = ad;
         this.style = style;
         if (!same) {
-            TLRPC.TL_sponsoredMessage message = ad.message;
+            TLGen_SponsoredMessage message = ad.message;
             AvatarDrawable placeholder = new AvatarDrawable();
             placeholder.setInfo(ad.id, ad.name, null);
             // The ad's photo is its avatar; its media (a photo, or a video's poster) is the picture.

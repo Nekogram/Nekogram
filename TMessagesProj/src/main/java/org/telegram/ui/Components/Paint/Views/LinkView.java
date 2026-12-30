@@ -11,7 +11,7 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RectOld;
 
@@ -23,7 +23,7 @@ public class LinkView extends EntityView {
     private boolean hasColor;
 
     public LinkPreview.WebPagePreview link;
-    public TL_stories.MediaArea mediaArea;
+    public TLGen_MediaArea mediaArea;
 
     @Override
     protected float getStickyPaddingLeft() {
@@ -45,7 +45,7 @@ public class LinkView extends EntityView {
         return marker.pady;
     }
 
-    public LinkView(Context context, PointF position, int currentAccount, LinkPreview.WebPagePreview link, TL_stories.MediaArea mediaArea, float density, int maxWidth, int type) {
+    public LinkView(Context context, PointF position, int currentAccount, LinkPreview.WebPagePreview link, TLGen_MediaArea mediaArea, float density, int maxWidth, int type) {
         super(context, position);
 
         marker = new LinkPreview(context, density);
@@ -60,7 +60,7 @@ public class LinkView extends EntityView {
         updatePosition();
     }
 
-    public void setLink(int currentAccount, LinkPreview.WebPagePreview link, TL_stories.MediaArea area) {
+    public void setLink(int currentAccount, LinkPreview.WebPagePreview link, TLGen_MediaArea area) {
         this.link = link;
         this.mediaArea = area;
         marker.set(currentAccount, link);

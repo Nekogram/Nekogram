@@ -114,10 +114,10 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -149,6 +149,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 import org.telegram.ui.Stars.StarsIntroActivity;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -261,7 +262,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
     private float shiftDp = -4.5f;
 
-    private TL_account.Password currentPassword;
+    private TLGen_account_Password currentPassword;
     private boolean waitingForEmail;
     private int emailCodeLength = 6;
     private Runnable shortPollRunnable;
@@ -275,7 +276,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
     private String providerApiKey;
     private boolean initGooglePay;
 
-    private TLRPC.User botUser;
+    private TLGen_User botUser;
 
     private boolean ignoreOnTextChange;
     private boolean ignoreOnPhoneChange;
@@ -288,25 +289,25 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
     private LinearLayout tipLayout;
 
-    private ArrayList<TLRPC.TL_labeledPrice> prices;
+    private ArrayList<TLGen_LabeledPrice> prices;
 
     private int currentStep;
     private boolean passwordOk;
     private String paymentJson;
     private String cardName;
-    private TLRPC.TL_paymentSavedCredentialsCard savedCredentialsCard;
+    private TLGen_PaymentSavedCredentials savedCredentialsCard;
     private boolean webviewLoading;
     private CountrySelectActivity.Country country;
     private String countryName;
     private String totalPriceDecimal;
-    private TLRPC.PaymentForm paymentForm;
-    private TLRPC.PaymentReceipt paymentReceipt;
-    private TLRPC.TL_payments_validatedRequestedInfo requestedInfo;
-    private TLRPC.TL_paymentFormMethod paymentFormMethod;
-    private TLRPC.TL_shippingOption shippingOption;
+    private TLGen_payments_PaymentForm paymentForm;
+    private TLGen_payments_PaymentReceipt paymentReceipt;
+    private TLGen_payments_ValidatedRequestedInfo requestedInfo;
+    private TLGen_PaymentFormMethod paymentFormMethod;
+    private TLGen_ShippingOption shippingOption;
     private Long tipAmount;
-    private TLRPC.TL_payments_validateRequestedInfo validateRequest;
-    private TLRPC.TL_inputPaymentCredentialsGooglePay googlePayCredentials;
+    private TLMethod_payments_validateRequestedInfo validateRequest;
+    private TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePayCredentials;
     private String googlePayPublicKey;
     private String googlePayCountryCode;
     private JSONObject googlePayParameters;
@@ -330,7 +331,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
     private PaymentFormCallback paymentFormCallback;
     private InvoiceStatus invoiceStatus;
     private boolean paymentStatusSent;
-    private TLRPC.InputInvoice invoiceInput;
+    private TLGen_InputInvoice invoiceInput;
 
     private final static int done_button = 1;
 
@@ -348,11 +349,11 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
     }
 
     private interface PaymentFormActivityDelegate {
-        default boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLRPC.TL_inputPaymentCredentialsGooglePay googlePay, TLRPC.TL_paymentSavedCredentialsCard credentialsCard) {
+        default boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePay, TLGen_PaymentSavedCredentials credentialsCard) {
             return false;
         }
 
-        default void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+        default void didSelectNewAddress(TLMethod_payments_validateRequestedInfo validateRequested) {
 
         }
 
@@ -360,7 +361,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
         }
 
-        default void currentPasswordUpdated(TL_account.Password password) {
+        default void currentPasswordUpdated(TLGen_account_Password password) {
 
         }
     }
@@ -375,7 +376,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 }
                 if (eventName.equals("payment_form_submit")) {
                     try {
-                        JSONObject jsonObject = new JSONObject(eventData);
+                        JSONObject jsonObject = SafeJson.parseObject(eventData);
                         JSONObject response = jsonObject.getJSONObject("credentials");
                         paymentJson = response.toString();
                         cardName = jsonObject.getString("title");
@@ -402,9 +403,9 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    public PaymentFormActivity(TLRPC.PaymentReceipt receipt) {
+    public PaymentFormActivity(TLGen_payments_PaymentReceipt receipt) {
         currentStep = STEP_RECEIPT;
-        paymentForm = new TLRPC.PaymentForm();
+        paymentForm = new TLGen_payments_PaymentForm_paymentForm();
         paymentReceipt = receipt;
         paymentForm.bot_id = receipt.bot_id;
         paymentForm.invoice = receipt.invoice;
@@ -422,14 +423,14 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
         currentItemName = receipt.title;
         if (receipt.info != null) {
-            validateRequest = new TLRPC.TL_payments_validateRequestedInfo();
+            validateRequest = new TLMethod_payments_validateRequestedInfo();
 
             if (messageObject != null) {
-                TLRPC.TL_inputInvoiceMessage inputInvoice = new TLRPC.TL_inputInvoiceMessage();
+                TLGen_InputInvoice_inputInvoiceMessage inputInvoice = new TLGen_InputInvoice_inputInvoiceMessage();
                 inputInvoice.peer = getMessagesController().getInputPeer(receipt.bot_id);
                 validateRequest.invoice = inputInvoice;
             } else {
-                TLRPC.TL_inputInvoiceSlug inputInvoice = new TLRPC.TL_inputInvoiceSlug();
+                TLGen_InputInvoice_inputInvoiceSlug inputInvoice = new TLGen_InputInvoice_inputInvoiceSlug();
                 inputInvoice.slug = invoiceSlug;
                 validateRequest.invoice = inputInvoice;
             }
@@ -438,43 +439,43 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         cardName = receipt.credentials_title;
     }
 
-    public PaymentFormActivity(TLRPC.PaymentForm form, String invoiceSlug, BaseFragment parentFragment) {
+    public PaymentFormActivity(TLGen_payments_PaymentForm form, String invoiceSlug, BaseFragment parentFragment) {
         this(form, null, invoiceSlug, parentFragment);
     }
 
-    public PaymentFormActivity(TLRPC.PaymentForm form, TLRPC.InputInvoice premiumGiftCode, BaseFragment parentFragment) {
+    public PaymentFormActivity(TLGen_payments_PaymentForm form, TLGen_InputInvoice premiumGiftCode, BaseFragment parentFragment) {
         this(premiumGiftCode, form, null, null, STEP_CHECKOUT, null, null, null, null, null, null, false, null, parentFragment, false);
         isCheckoutPreview = true;
     }
 
-    public PaymentFormActivity(TLRPC.PaymentForm form, TLRPC.InputInvoice premiumGiftCode, boolean isSmsFee, BaseFragment parentFragment) {
+    public PaymentFormActivity(TLGen_payments_PaymentForm form, TLGen_InputInvoice premiumGiftCode, boolean isSmsFee, BaseFragment parentFragment) {
         this(premiumGiftCode, form, null, null, STEP_CHECKOUT, null, null, null, null, null, null, false, null, parentFragment, isSmsFee);
         isCheckoutPreview = isSmsFee;
     }
 
-    public PaymentFormActivity(TLRPC.PaymentForm form, MessageObject message, BaseFragment parentFragment) {
+    public PaymentFormActivity(TLGen_payments_PaymentForm form, MessageObject message, BaseFragment parentFragment) {
         this(form, message, null, parentFragment);
     }
 
-    public PaymentFormActivity(TLRPC.PaymentForm form, MessageObject message, String invoiceSlug, BaseFragment parentFragment) {
+    public PaymentFormActivity(TLGen_payments_PaymentForm form, MessageObject message, String invoiceSlug, BaseFragment parentFragment) {
         isCheckoutPreview = true;
         init(null, form, message, invoiceSlug, STEP_CHECKOUT, null, null, null, null, null, null, false, null, parentFragment, false);
     }
 
     private PaymentFormActivity(
-        TLRPC.InputInvoice premiumGiftCode,
-        TLRPC.PaymentForm form,
+        TLGen_InputInvoice premiumGiftCode,
+        TLGen_payments_PaymentForm form,
         MessageObject message,
         String invoiceSlug,
         int step,
-        TLRPC.TL_payments_validatedRequestedInfo validatedRequestedInfo,
-        TLRPC.TL_shippingOption shipping,
+        TLGen_payments_ValidatedRequestedInfo validatedRequestedInfo,
+        TLGen_ShippingOption shipping,
         Long tips,
         String tokenJson,
         String card,
-        TLRPC.TL_payments_validateRequestedInfo request,
+        TLMethod_payments_validateRequestedInfo request,
         boolean saveCard,
-        TLRPC.TL_inputPaymentCredentialsGooglePay googlePay,
+        TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePay,
         BaseFragment parent,
         boolean allowUnregistered
     ) {
@@ -485,7 +486,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         paymentFormCallback = callback;
     }
 
-    private void setCurrentPassword(TL_account.Password password) {
+    private void setCurrentPassword(TLGen_account_Password password) {
         if (password != null && password.has_password) {
             if (getParentActivity() == null) {
                 return;
@@ -512,19 +513,19 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
     }
 
     private void init(
-        TLRPC.InputInvoice premiumGiftCode,
-        TLRPC.PaymentForm form,
+        TLGen_InputInvoice premiumGiftCode,
+        TLGen_payments_PaymentForm form,
         MessageObject message,
         String slug,
         int step,
-        TLRPC.TL_payments_validatedRequestedInfo validatedRequestedInfo,
-        TLRPC.TL_shippingOption shipping,
+        TLGen_payments_ValidatedRequestedInfo validatedRequestedInfo,
+        TLGen_ShippingOption shipping,
         Long tips,
         String tokenJson,
         String card,
-        TLRPC.TL_payments_validateRequestedInfo request,
+        TLMethod_payments_validateRequestedInfo request,
         boolean saveCard,
-        TLRPC.TL_inputPaymentCredentialsGooglePay googlePay,
+        TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePay,
         BaseFragment parent,
         boolean allowUnregistered
     ) {
@@ -1062,9 +1063,9 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 });
                 if (a == FIELD_PHONE) {
                     if (paymentForm.invoice.email_to_provider || paymentForm.invoice.phone_to_provider) {
-                        TLRPC.User providerUser = null;
+                        TLGen_User providerUser = null;
                         for (int b = 0; b < paymentForm.users.size(); b++) {
-                            TLRPC.User user = paymentForm.users.get(b);
+                            TLGen_User user = paymentForm.users.get(b);
                             if (user.id == paymentForm.provider_id) {
                                 providerUser = user;
                             }
@@ -1175,7 +1176,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         } else if (currentStep == STEP_PAYMENT_INFO) {
             if (paymentForm.native_params != null) {
                 try {
-                    JSONObject jsonObject = new JSONObject(paymentForm.native_params.data);
+                    JSONObject jsonObject = SafeJson.parseObject(paymentForm.native_params.data);
                     String googlePayKey = jsonObject.optString("google_pay_public_key");
                     if (!TextUtils.isEmpty(googlePayKey)) {
                         googlePayPublicKey = googlePayKey;
@@ -1314,7 +1315,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             } else {
                 if (paymentForm.native_params != null) {
                     try {
-                        JSONObject jsonObject = new JSONObject(paymentForm.native_params.data);
+                        JSONObject jsonObject = SafeJson.parseObject(paymentForm.native_params.data);
                         try {
                             need_card_country = jsonObject.getBoolean("need_country");
                         } catch (Exception e) {
@@ -1786,7 +1787,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             int count = requestedInfo.shipping_options == null ? 0 : requestedInfo.shipping_options.size();
             radioCells = new RadioCell[count];
             for (int a = 0; a < count; a++) {
-                TLRPC.TL_shippingOption shippingOption = requestedInfo.shipping_options.get(a);
+                TLGen_ShippingOption shippingOption = requestedInfo.shipping_options.get(a);
                 radioCells[a] = new RadioCell(context);
                 radioCells[a].setTag(a);
                 ThemeBind.selectorBackground(radioCells[a], Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
@@ -1917,7 +1918,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             totalPrice = new String[1];
 
             for (int a = 0; a < prices.size(); a++) {
-                TLRPC.TL_labeledPrice price = prices.get(a);
+                TLGen_LabeledPrice price = prices.get(a);
 
                 TextPriceCell priceCell = new TextPriceCell(context);
                 ThemeBind.backgroundColor(priceCell, Theme.key_windowBackgroundWhite, getResourceProvider());
@@ -2239,9 +2240,9 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 });
             }
 
-            TLRPC.User providerUser = null;
+            TLGen_User providerUser = null;
             for (int a = 0; a < paymentForm.users.size(); a++) {
-                TLRPC.User user = paymentForm.users.get(a);
+                TLGen_User user = paymentForm.users.get(a);
                 if (user.id == paymentForm.provider_id) {
                     providerUser = user;
                 }
@@ -2258,7 +2259,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             detailSettingsCell[1].setVisibility(providerUser != null ? cardInfoVisibility : View.GONE);
 
             if (validateRequest != null || isCheckoutPreview && paymentForm != null && paymentForm.saved_info != null) {
-                TLRPC.TL_paymentRequestedInfo info = validateRequest != null ? validateRequest.info : paymentForm.saved_info;
+                TLGen_PaymentRequestedInfo info = validateRequest != null ? validateRequest.info : paymentForm.saved_info;
 
                 detailSettingsCell[2] = new TextDetailSettingsCell(context);
                 detailSettingsCell[2].setVisibility(View.GONE);
@@ -2273,7 +2274,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             activity.setCustomAnyResultReceiver(customAnyResultReceiver);
                             activity.setDelegate(new PaymentFormActivityDelegate() {
                                 @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+                                public void didSelectNewAddress(TLMethod_payments_validateRequestedInfo validateRequested) {
                                     validateRequest = validateRequested;
                                     setAddressFields(validateRequest.info);
                                 }
@@ -2298,7 +2299,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             activity.setCustomAnyResultReceiver(customAnyResultReceiver);
                             activity.setDelegate(new PaymentFormActivityDelegate() {
                                 @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+                                public void didSelectNewAddress(TLMethod_payments_validateRequestedInfo validateRequested) {
                                     validateRequest = validateRequested;
                                     setAddressFields(validateRequest.info);
                                 }
@@ -2323,7 +2324,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             activity.setCustomAnyResultReceiver(customAnyResultReceiver);
                             activity.setDelegate(new PaymentFormActivityDelegate() {
                                 @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+                                public void didSelectNewAddress(TLMethod_payments_validateRequestedInfo validateRequested) {
                                     validateRequest = validateRequested;
                                     setAddressFields(validateRequest.info);
                                 }
@@ -2348,7 +2349,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             activity.setCustomAnyResultReceiver(customAnyResultReceiver);
                             activity.setDelegate(new PaymentFormActivityDelegate() {
                                 @Override
-                                public void didSelectNewAddress(TLRPC.TL_payments_validateRequestedInfo validateRequested) {
+                                public void didSelectNewAddress(TLMethod_payments_validateRequestedInfo validateRequested) {
                                     validateRequest = validateRequested;
                                     setAddressFields(validateRequest.info);
                                 }
@@ -2371,7 +2372,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
             if (currentStep == STEP_CHECKOUT) {
                 recurrentAccepted = !isCheckoutPreview;
-                if (invoiceInput instanceof TLRPC.TL_inputInvoiceStars) {
+                if (invoiceInput instanceof TLGen_InputInvoice_inputInvoiceStars) {
                     recurrentAccepted = true;
                 }
                 bottomLayout = new BottomFrameLayout(context, paymentForm);
@@ -2676,7 +2677,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             settingsCell[1].setText(LocaleController.getString(R.string.ResendCode), true);
             linearLayout2.addView(settingsCell[1], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             settingsCell[1].setOnClickListener(v -> {
-                TL_account.resendPasswordEmail req = new TL_account.resendPasswordEmail();
+                TLMethod_account_resendPasswordEmail req = new TLMethod_account_resendPasswordEmail();
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 
                 }, (allowUnregistered ? ConnectionsManager.RequestFlagWithoutLogin : 0));
@@ -2825,15 +2826,15 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             titles.add(cardName);
             icons.add(R.drawable.msg_payment_card);
         }
-        List<TLRPC.TL_paymentSavedCredentialsCard> savedCredentialsCards = new ArrayList<>();
-        for (TLRPC.TL_paymentSavedCredentialsCard credentialsCard : paymentForm.saved_credentials) {
+        List<TLGen_PaymentSavedCredentials> savedCredentialsCards = new ArrayList<>();
+        for (TLGen_PaymentSavedCredentials credentialsCard : paymentForm.saved_credentials) {
             if (savedCredentialsCard == null || !Objects.equals(credentialsCard.id, savedCredentialsCard.id)) {
                 titles.add(credentialsCard.title);
                 icons.add(R.drawable.msg_payment_card);
                 savedCredentialsCards.add(credentialsCard);
             }
         }
-        for (TLRPC.TL_paymentFormMethod method : paymentForm.additional_methods) {
+        for (TLGen_PaymentFormMethod method : paymentForm.additional_methods) {
             titles.add(method.title);
             icons.add(R.drawable.msg_payment_provider);
         }
@@ -2847,7 +2848,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         builder.setItems(titles.toArray(new CharSequence[0]), iconsIntArr, (dialog, which) -> {
             PaymentFormActivityDelegate delegate = new PaymentFormActivityDelegate() {
                 @Override
-                public boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLRPC.TL_inputPaymentCredentialsGooglePay googlePay, TLRPC.TL_paymentSavedCredentialsCard credentialsCard) {
+                public boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePay, TLGen_PaymentSavedCredentials credentialsCard) {
                     savedCredentialsCard = credentialsCard;
                     paymentJson = tokenJson;
                     saveCardInfo = saveCard;
@@ -2878,7 +2879,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             }
 
             if (which < titles.size() - 1) {
-                TLRPC.TL_paymentFormMethod method = paymentForm.additional_methods.get(which - savedCredentialsCards.size() - offset);
+                TLGen_PaymentFormMethod method = paymentForm.additional_methods.get(which - savedCredentialsCards.size() - offset);
 
                 PaymentFormActivity activity = new PaymentFormActivity(invoiceInput, paymentForm, messageObject, invoiceSlug, STEP_PAYMENT_INFO, requestedInfo, shippingOption, tipAmount, null, cardName, validateRequest, saveCardInfo, null, parentFragment, allowUnregistered);
                 activity.setCustomResultReceiver(customResultReceiver);
@@ -2897,11 +2898,11 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         showDialog(builder.create());
     }
 
-    private void setPaymentMethod(TLRPC.TL_paymentFormMethod method) {
+    private void setPaymentMethod(TLGen_PaymentFormMethod method) {
         paymentFormMethod = method;
     }
 
-    private void setAddressFields(TLRPC.TL_paymentRequestedInfo info) {
+    private void setAddressFields(TLGen_PaymentRequestedInfo info) {
         if (info.shipping_address != null) {
             String address = String.format("%s %s, %s, %s, %s, %s", info.shipping_address.street_line1, info.shipping_address.street_line2, info.shipping_address.city, info.shipping_address.state, info.shipping_address.country_iso2, info.shipping_address.post_code);
             detailSettingsCell[2].setTextAndValueAndIcon(address, LocaleController.getString(R.string.PaymentShippingAddress), R.drawable.msg_payment_address, true);
@@ -2993,7 +2994,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 paymentDataRequest.put("allowedPaymentMethods", new JSONArray().put(cardPaymentMethod));
 
                 JSONObject transactionInfo = new JSONObject();
-                ArrayList<TLRPC.TL_labeledPrice> arrayList = new ArrayList<>(paymentForm.invoice.prices);
+                ArrayList<TLGen_LabeledPrice> arrayList = new ArrayList<>(paymentForm.invoice.prices);
                 if (shippingOption != null) {
                     arrayList.addAll(shippingOption.prices);
                 }
@@ -3110,11 +3111,11 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             return;
         }
         loadingPasswordInfo = true;
-        TL_account.getPassword req = new TL_account.getPassword();
+        TLMethod_account_getPassword req = new TLMethod_account_getPassword();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             loadingPasswordInfo = false;
             if (error == null) {
-                currentPassword = (TL_account.Password) response;
+                currentPassword = (TLGen_account_Password) response;
                 if (!TwoStepVerificationActivity.canHandleCurrentPassword(currentPassword, false)) {
                     AlertsCreator.showUpdateAppAlert(getParentActivity(), LocaleController.getString(R.string.UpdateAppAlert), true);
                     return;
@@ -3237,7 +3238,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 });
     }
 
-    private String getTotalPriceString(ArrayList<TLRPC.TL_labeledPrice> prices) {
+    private String getTotalPriceString(ArrayList<TLGen_LabeledPrice> prices) {
         long amount = 0;
         for (int a = 0; a < prices.size(); a++) {
             amount += prices.get(a).amount;
@@ -3248,7 +3249,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         return LocaleController.getInstance().formatCurrencyString(amount, paymentForm.invoice.currency);
     }
 
-    private String getTotalPriceDecimalString(ArrayList<TLRPC.TL_labeledPrice> prices) {
+    private String getTotalPriceDecimalString(ArrayList<TLGen_LabeledPrice> prices) {
         long amount = 0;
         for (int a = 0; a < prices.size(); a++) {
             amount += prices.get(a).amount;
@@ -3409,8 +3410,8 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         final String token = tokenizationData.getString("token");
 
                         if (googlePayPublicKey != null || googlePayParameters != null) {
-                            googlePayCredentials = new TLRPC.TL_inputPaymentCredentialsGooglePay();
-                            googlePayCredentials.payment_token = new TLRPC.TL_dataJSON();
+                            googlePayCredentials = new TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay();
+                            googlePayCredentials.payment_token = new TLGen_DataJSON();
                             googlePayCredentials.payment_token.data = tokenizationData.toString();
                             String descriptions = paymentMethodData.optString("description");
                             if (!TextUtils.isEmpty(descriptions)) {
@@ -3519,7 +3520,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     passwordFragment.setCurrentPassword(currentPassword);
                     passwordFragment.setDelegate(new PaymentFormActivityDelegate() {
                         @Override
-                        public boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLRPC.TL_inputPaymentCredentialsGooglePay googlePay, TLRPC.TL_paymentSavedCredentialsCard credentialsCard) {
+                        public boolean didSelectNewCard(String tokenJson, String card, boolean saveCard, TLGen_InputPaymentCredentials_inputPaymentCredentialsGooglePay googlePay, TLGen_PaymentSavedCredentials credentialsCard) {
                             if (delegate != null) {
                                 delegate.didSelectNewCard(tokenJson, card, saveCard, googlePay, credentialsCard);
                             }
@@ -3535,7 +3536,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         }
 
                         @Override
-                        public void currentPasswordUpdated(TL_account.Password password) {
+                        public void currentPasswordUpdated(TLGen_account_Password password) {
                             currentPassword = password;
                         }
                     });
@@ -3731,7 +3732,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 return;
             }
             showEditDoneProgress(true, true);
-            TL_account.confirmPasswordEmail req = new TL_account.confirmPasswordEmail();
+            TLMethod_account_confirmPasswordEmail req = new TLMethod_account_confirmPasswordEmail();
             req.code = code;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 showEditDoneProgress(true, false);
@@ -3763,17 +3764,17 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                 }
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
         } else {
-            final TL_account.updatePasswordSettings req = new TL_account.updatePasswordSettings();
+            final TLMethod_account_updatePasswordSettings req = new TLMethod_account_updatePasswordSettings();
             final String email;
             final String firstPassword;
             if (clear) {
                 doneItem.setVisibility(View.VISIBLE);
                 email = null;
                 firstPassword = null;
-                req.new_settings = new TL_account.passwordInputSettings();
+                req.new_settings = new TLGen_account_PasswordInputSettings();
                 req.new_settings.flags = 2;
                 req.new_settings.email = "";
-                req.password = new TLRPC.TL_inputCheckPasswordEmpty();
+                req.password = new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
             } else {
                 firstPassword = inputFields[FIELD_ENTERPASSWORD].getText().toString();
                 if (TextUtils.isEmpty(firstPassword)) {
@@ -3802,8 +3803,8 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     return;
                 }
 
-                req.password = new TLRPC.TL_inputCheckPasswordEmpty();
-                req.new_settings = new TL_account.passwordInputSettings();
+                req.password = new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
+                req.new_settings = new TLGen_account_PasswordInputSettings();
                 req.new_settings.flags |= 1;
                 req.new_settings.hint = "";
                 req.new_settings.new_algo = currentPassword.new_algo;
@@ -3815,10 +3816,10 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             Utilities.globalQueue.postRunnable(() -> {
                 RequestDelegate requestDelegate = (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (error != null && "SRP_ID_INVALID".equals(error.text)) {
-                        TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                        TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                         ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error2 == null) {
-                                currentPassword = (TL_account.Password) response2;
+                                currentPassword = (TLGen_account_Password) response2;
                                 TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                                 sendSavePassword(clear);
                             }
@@ -3832,7 +3833,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         delegate.currentPasswordUpdated(currentPassword);
                         finishFragment();
                     } else {
-                        if (error == null && response instanceof TLRPC.TL_boolTrue) {
+                        if (error == null && TLGen_Bool.boolTrue.is(response)) {
                             if (getParentActivity() == null) {
                                 return;
                             }
@@ -3875,8 +3876,8 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                 if (!clear) {
                     byte[] newPasswordBytes = AndroidUtilities.getStringBytes(firstPassword);
-                    if (currentPassword.new_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                        TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.new_algo;
+                    if (currentPassword.new_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                        TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.new_algo;
                         req.new_settings.new_password_hash = SRPHelper.getVBytes(newPasswordBytes, algo);
                         if (req.new_settings.new_password_hash == null) {
                             TLRPC.TL_error error = new TLRPC.TL_error();
@@ -3998,7 +3999,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             String overrideSmartGlocalConnectionUrl = null;
                             if (paymentForm.native_params != null) {
                                 try {
-                                    JSONObject jsonObject2 = new JSONObject(paymentForm.native_params.data);
+                                    JSONObject jsonObject2 = SafeJson.parseObject(paymentForm.native_params.data);
                                     overrideSmartGlocalConnectionUrl = jsonObject2.getString("tokenize_url");
                                     if (overrideSmartGlocalConnectionUrl != null && !(
                                         overrideSmartGlocalConnectionUrl.startsWith("https://") &&
@@ -4032,7 +4033,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             int code = conn.getResponseCode();
                             if (code >= 200 && code < 300) {
                                 JSONObject result = new JSONObject();
-                                JSONObject jsonObject1 = new JSONObject(getResponseBody(conn.getInputStream()));
+                                JSONObject jsonObject1 = SafeJson.parseObject(getResponseBody(conn.getInputStream()));
                                 String token = jsonObject1.getJSONObject("data").getString("token");
                                 result.put("token", token);
                                 result.put("type", "card");
@@ -4088,27 +4089,27 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             return;
         }
         showEditDoneProgress(true, true);
-        validateRequest = new TLRPC.TL_payments_validateRequestedInfo();
+        validateRequest = new TLMethod_payments_validateRequestedInfo();
         if (invoiceInput != null) {
             validateRequest.invoice = invoiceInput;
         } else if (messageObject != null) {
-            TLRPC.TL_inputInvoiceMessage inputInvoice = new TLRPC.TL_inputInvoiceMessage();
+            TLGen_InputInvoice_inputInvoiceMessage inputInvoice = new TLGen_InputInvoice_inputInvoiceMessage();
             inputInvoice.peer = getMessagesController().getInputPeer(messageObject.messageOwner.peer_id);
             inputInvoice.msg_id = messageObject.getId();
             validateRequest.invoice = inputInvoice;
         } else {
-            TLRPC.TL_inputInvoiceSlug inputInvoice = new TLRPC.TL_inputInvoiceSlug();
+            TLGen_InputInvoice_inputInvoiceSlug inputInvoice = new TLGen_InputInvoice_inputInvoiceSlug();
             inputInvoice.slug = invoiceSlug;
             validateRequest.invoice = inputInvoice;
         }
         validateRequest.save = true;
         validateRequest.info = paymentForm.saved_info;
 
-        TLObject req = validateRequest;
+        TLMethod<?> req = validateRequest;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            if (response instanceof TLRPC.TL_payments_validatedRequestedInfo) {
+            if (response instanceof TLGen_payments_ValidatedRequestedInfo) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    requestedInfo = (TLRPC.TL_payments_validatedRequestedInfo) response;
+                    requestedInfo = (TLGen_payments_ValidatedRequestedInfo) response;
                     callback.run();
                     setDonePressed(false);
                     showEditDoneProgress(true, false);
@@ -4130,21 +4131,21 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             return;
         }
         showEditDoneProgress(true, true);
-        validateRequest = new TLRPC.TL_payments_validateRequestedInfo();
+        validateRequest = new TLMethod_payments_validateRequestedInfo();
         if (invoiceInput != null) {
             validateRequest.invoice = invoiceInput;
         } else if (messageObject != null) {
-            TLRPC.TL_inputInvoiceMessage inputInvoice = new TLRPC.TL_inputInvoiceMessage();
+            TLGen_InputInvoice_inputInvoiceMessage inputInvoice = new TLGen_InputInvoice_inputInvoiceMessage();
             inputInvoice.peer = getMessagesController().getInputPeer(messageObject.messageOwner.peer_id);
             inputInvoice.msg_id = messageObject.getId();
             validateRequest.invoice = inputInvoice;
         } else {
-            TLRPC.TL_inputInvoiceSlug inputInvoice = new TLRPC.TL_inputInvoiceSlug();
+            TLGen_InputInvoice_inputInvoiceSlug inputInvoice = new TLGen_InputInvoice_inputInvoiceSlug();
             inputInvoice.slug = invoiceSlug;
             validateRequest.invoice = inputInvoice;
         }
         validateRequest.save = saveShippingInfo;
-        validateRequest.info = new TLRPC.TL_paymentRequestedInfo();
+        validateRequest.info = new TLGen_PaymentRequestedInfo();
         if (paymentForm.invoice.name_requested) {
             validateRequest.info.name = inputFields[FIELD_NAME].getText().toString();
             validateRequest.info.flags |= 1;
@@ -4158,7 +4159,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             validateRequest.info.flags |= 4;
         }
         if (paymentForm.invoice.shipping_address_requested) {
-            validateRequest.info.shipping_address = new TLRPC.TL_postAddress();
+            validateRequest.info.shipping_address = new TLGen_PostAddress();
             validateRequest.info.shipping_address.street_line1 = inputFields[FIELD_STREET1].getText().toString();
             validateRequest.info.shipping_address.street_line2 = inputFields[FIELD_STREET2].getText().toString();
             validateRequest.info.shipping_address.city = inputFields[FIELD_CITY].getText().toString();
@@ -4169,11 +4170,11 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
         TLObject req = validateRequest;
         ConnectionsManager.getInstance(currentAccount).sendRequest(validateRequest, (response, error) -> {
-            if (response instanceof TLRPC.TL_payments_validatedRequestedInfo) {
+            if (response instanceof TLGen_payments_ValidatedRequestedInfo) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    requestedInfo = (TLRPC.TL_payments_validatedRequestedInfo) response;
+                    requestedInfo = (TLGen_payments_ValidatedRequestedInfo) response;
                     if (paymentForm.saved_info != null && !saveShippingInfo) {
-                        TLRPC.TL_payments_clearSavedInfo req1 = new TLRPC.TL_payments_clearSavedInfo();
+                        TLMethod_payments_clearSavedInfo req1 = new TLMethod_payments_clearSavedInfo();
                         req1.info = true;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (response1, error1) -> {
 
@@ -4226,13 +4227,13 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }, ConnectionsManager.RequestFlagFailOnServerErrors | (allowUnregistered ? ConnectionsManager.RequestFlagWithoutLogin : 0));
     }
 
-    private Utilities.Callback<TLRPC.TL_payments_paymentResult> customResultReceiver;
-    public PaymentFormActivity setCustomResultReceiver(Utilities.Callback<TLRPC.TL_payments_paymentResult> receiver) {
+    private Utilities.Callback<TLGen_payments_PaymentResult_paymentResult> customResultReceiver;
+    public PaymentFormActivity setCustomResultReceiver(Utilities.Callback<TLGen_payments_PaymentResult_paymentResult> receiver) {
         this.customResultReceiver = receiver;
         return this;
     }
-    private Utilities.Callback<TLRPC.payments_PaymentResult> customAnyResultReceiver;
-    public PaymentFormActivity setCustomAnyResultReceiver(Utilities.Callback<TLRPC.payments_PaymentResult> receiver) {
+    private Utilities.Callback<TLGen_payments_PaymentResult> customAnyResultReceiver;
+    public PaymentFormActivity setCustomAnyResultReceiver(Utilities.Callback<TLGen_payments_PaymentResult> receiver) {
         this.customAnyResultReceiver = receiver;
         return this;
     }
@@ -4246,31 +4247,31 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             return;
         }
         showEditDoneProgress(false, true);
-        final TLRPC.TL_payments_sendPaymentForm req = new TLRPC.TL_payments_sendPaymentForm();
+        final TLMethod_payments_sendPaymentForm req = new TLMethod_payments_sendPaymentForm();
         if (invoiceInput != null) {
             req.invoice = invoiceInput;
         } else if (messageObject != null) {
-            final TLRPC.TL_inputInvoiceMessage inputInvoice = new TLRPC.TL_inputInvoiceMessage();
+            final TLGen_InputInvoice_inputInvoiceMessage inputInvoice = new TLGen_InputInvoice_inputInvoiceMessage();
             inputInvoice.peer = getMessagesController().getInputPeer(messageObject.messageOwner.peer_id);
             inputInvoice.msg_id = messageObject.getId();
             req.invoice = inputInvoice;
         } else {
-            final TLRPC.TL_inputInvoiceSlug inputInvoice = new TLRPC.TL_inputInvoiceSlug();
+            final TLGen_InputInvoice_inputInvoiceSlug inputInvoice = new TLGen_InputInvoice_inputInvoiceSlug();
             inputInvoice.slug = invoiceSlug;
             req.invoice = inputInvoice;
         }
 
         req.form_id = paymentForm.form_id;
         if (UserConfig.getInstance(currentAccount).tmpPassword != null && savedCredentialsCard != null) {
-            req.credentials = new TLRPC.TL_inputPaymentCredentialsSaved();
+            req.credentials = new TLGen_InputPaymentCredentials_inputPaymentCredentialsSaved();
             req.credentials.id = savedCredentialsCard.id;
             req.credentials.tmp_password = UserConfig.getInstance(currentAccount).tmpPassword.tmp_password;
         } else if (googlePayCredentials != null) {
             req.credentials = googlePayCredentials;
         } else {
-            req.credentials = new TLRPC.TL_inputPaymentCredentials();
+            req.credentials = new TLGen_InputPaymentCredentials_inputPaymentCredentials();
             req.credentials.save = saveCardInfo;
-            req.credentials.data = new TLRPC.TL_dataJSON();
+            req.credentials.data = new TLGen_DataJSON();
             req.credentials.data.data = paymentJson;
         }
         if (requestedInfo != null && requestedInfo.id != null) {
@@ -4287,21 +4288,21 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (response != null) {
-                if (response instanceof TLRPC.TL_payments_paymentResult) {
+                if (response instanceof TLGen_payments_PaymentResult_paymentResult) {
                     if (this.customResultReceiver != null) {
-                        this.customResultReceiver.run((TLRPC.TL_payments_paymentResult) response);
+                        this.customResultReceiver.run((TLGen_payments_PaymentResult_paymentResult) response);
                         return;
                     }
 
-                    final TLRPC.Updates updates = ((TLRPC.TL_payments_paymentResult) response).updates;
+                    final TLGen_Updates updates = ((TLGen_payments_PaymentResult_paymentResult) response).updates;
                     final TLRPC.Message[] message = new TLRPC.Message[1];
                     for (int a = 0, N = updates.updates.size(); a < N; a++) {
-                        final TLRPC.Update update = updates.updates.get(a);
-                        if (update instanceof TL_update.TL_updateNewMessage) {
-                            message[0] = ((TL_update.TL_updateNewMessage) update).message;
+                        final TLGen_Update update = updates.updates.get(a);
+                        if (update instanceof TLGen_Update_updateNewMessage) {
+                            message[0] = ((TLGen_Update_updateNewMessage) update).message;
                             break;
-                        } else if (update instanceof TL_update.TL_updateNewChannelMessage) {
-                            message[0] = ((TL_update.TL_updateNewChannelMessage) update).message;
+                        } else if (update instanceof TLGen_Update_updateNewChannelMessage) {
+                            message[0] = ((TLGen_Update_updateNewChannelMessage) update).message;
                             break;
                         }
                     }
@@ -4314,9 +4315,9 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                         paymentStatusSent = true;
                         invoiceStatus = InvoiceStatus.PAID;
-                        final boolean isStars = invoiceInput instanceof TLRPC.TL_inputInvoiceStars;
-                        final boolean isStarsGift = isStars && ((TLRPC.TL_inputInvoiceStars) invoiceInput).purpose instanceof TLRPC.TL_inputStorePaymentStarsGift;
-                        final boolean isStarsGiveaway = isStars && ((TLRPC.TL_inputInvoiceStars) invoiceInput).purpose instanceof TLRPC.TL_inputStorePaymentStarsGiveaway;
+                        final boolean isStars = invoiceInput instanceof TLGen_InputInvoice_inputInvoiceStars;
+                        final boolean isStarsGift = isStars && ((TLGen_InputInvoice_inputInvoiceStars) invoiceInput).purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift;
+                        final boolean isStarsGiveaway = isStars && ((TLGen_InputInvoice_inputInvoiceStars) invoiceInput).purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway;
                         if (!isStars && paymentFormCallback != null) {
                             paymentFormCallback.onInvoiceStatusChanged(invoiceStatus);
                         }
@@ -4330,7 +4331,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         if (giftUserId > 0) {
                             giftUser = UserObject.getForcedFirstName(getMessagesController().getUser(giftUserId));
                         } else if (giftUserId < 0) {
-                            TLRPC.Chat chat = getMessagesController().getChat(-giftUserId);
+                            TLGen_Chat chat = getMessagesController().getChat(-giftUserId);
                             giftUser = chat != null ? chat.title : "";
                         }
                         long stars = getStars();
@@ -4368,20 +4369,20 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                         fragment.presentFragment(ChatActivity.of(MessageObject.getDialogId(message[0]), message[0].id));
                                     }
                                 } else {
-                                    TLRPC.TL_payments_getPaymentReceipt req2 = new TLRPC.TL_payments_getPaymentReceipt();
+                                    TLMethod_payments_getPaymentReceipt req2 = new TLMethod_payments_getPaymentReceipt();
                                     req2.msg_id = message[0].id;
                                     req2.peer = MessagesController.getInstance(currentAccount).getInputPeer(message[0].peer_id);
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                        if (response2 instanceof TLRPC.TL_payments_paymentReceiptStars) {
-                                            StarsIntroActivity.showTransactionSheet(getContext(), false, currentAccount, (TLRPC.TL_payments_paymentReceiptStars) response2, getResourceProvider());
-                                        } else if (response2 instanceof TLRPC.PaymentReceipt) {
+                                        if (response2 instanceof TLGen_payments_PaymentReceipt_paymentReceiptStars) {
+                                            StarsIntroActivity.showTransactionSheet(getContext(), false, currentAccount, (TLGen_payments_PaymentReceipt_paymentReceiptStars) response2, getResourceProvider());
+                                        } else if (response2 instanceof TLGen_payments_PaymentReceipt) {
                                             BaseFragment lastFragment3 = LaunchActivity.getLastFragment();
                                             if (lastFragment3 != null) {
                                                 BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
                                                 params.transitionFromLeft = true;
                                                 params.allowNestedScroll = false;
                                                 lastFragment3.showAsSheet(
-                                                    new PaymentFormActivity((TLRPC.PaymentReceipt) response2)
+                                                    new PaymentFormActivity((TLGen_payments_PaymentReceipt) response2)
                                                         .setCustomResultReceiver(customResultReceiver)
                                                         .setCustomAnyResultReceiver(customAnyResultReceiver),
                                                     params
@@ -4394,10 +4395,10 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         }
                         bulletin.show(isStarsGiveaway);
                     });
-                } else if (response instanceof TLRPC.TL_payments_paymentVerificationNeeded) {
+                } else if (response instanceof TLGen_payments_PaymentResult_paymentVerificationNeeded) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (this.customAnyResultReceiver != null) {
-                            this.customAnyResultReceiver.run((TLRPC.TL_payments_paymentVerificationNeeded) response);
+                            this.customAnyResultReceiver.run((TLGen_payments_PaymentResult_paymentVerificationNeeded) response);
                         }
 
                         setDonePressed(false);
@@ -4414,7 +4415,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         INavigationLayout parentLayout = getParentLayout();
                         Activity parentActivity = getParentActivity();
                         getMessagesController().newMessageCallback = message -> {
-                            if (MessageObject.getPeerId(message.peer_id) == botUser.id && message.action instanceof TLRPC.TL_messageActionPaymentSent) {
+                            if (MessageObject.getPeerId(message.peer_id) == botUser.id && message.action instanceof TLGen_MessageAction_messageActionPaymentSent) {
                                 AndroidUtilities.runOnUIThread(() -> {
 
                                     paymentStatusSent = true;
@@ -4422,9 +4423,9 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                                     onCheckoutSuccess(parentLayout, parentActivity);
 
-                                    final boolean isStars = invoiceInput instanceof TLRPC.TL_inputInvoiceStars;
-                                    final boolean isStarsGift = isStars && ((TLRPC.TL_inputInvoiceStars) invoiceInput).purpose instanceof TLRPC.TL_inputStorePaymentStarsGift;
-                                    final boolean isStarsGiveaway = isStars && ((TLRPC.TL_inputInvoiceStars) invoiceInput).purpose instanceof TLRPC.TL_inputStorePaymentStarsGiveaway;
+                                    final boolean isStars = invoiceInput instanceof TLGen_InputInvoice_inputInvoiceStars;
+                                    final boolean isStarsGift = isStars && ((TLGen_InputInvoice_inputInvoiceStars) invoiceInput).purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift;
+                                    final boolean isStarsGiveaway = isStars && ((TLGen_InputInvoice_inputInvoiceStars) invoiceInput).purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway;
                                     if (!isStars && paymentFormCallback != null) {
                                         paymentFormCallback.onInvoiceStatusChanged(invoiceStatus);
                                     }
@@ -4438,7 +4439,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                     if (giftUserId > 0) {
                                         giftUser = UserObject.getForcedFirstName(getMessagesController().getUser(giftUserId));
                                     } else if (giftUserId < 0) {
-                                        TLRPC.Chat chat = getMessagesController().getChat(-giftUserId);
+                                        TLGen_Chat chat = getMessagesController().getChat(-giftUserId);
                                         giftUser = chat != null ? chat.title : "";
                                     }
                                     long stars = getStars();
@@ -4476,20 +4477,20 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                                                     fragment.presentFragment(ChatActivity.of(MessageObject.getDialogId(message), message.id));
                                                 }
                                             } else {
-                                                TLRPC.TL_payments_getPaymentReceipt req2 = new TLRPC.TL_payments_getPaymentReceipt();
+                                                TLMethod_payments_getPaymentReceipt req2 = new TLMethod_payments_getPaymentReceipt();
                                                 req2.msg_id = message.id;
                                                 req2.peer = MessagesController.getInstance(currentAccount).getInputPeer(message.peer_id);
                                                 ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                                    if (response2 instanceof TLRPC.TL_payments_paymentReceiptStars) {
-                                                        StarsIntroActivity.showTransactionSheet(getContext(), false, currentAccount, (TLRPC.TL_payments_paymentReceiptStars) response2, getResourceProvider());
-                                                    } else if (response2 instanceof TLRPC.PaymentReceipt) {
+                                                    if (response2 instanceof TLGen_payments_PaymentReceipt_paymentReceiptStars) {
+                                                        StarsIntroActivity.showTransactionSheet(getContext(), false, currentAccount, (TLGen_payments_PaymentReceipt_paymentReceiptStars) response2, getResourceProvider());
+                                                    } else if (response2 instanceof TLGen_payments_PaymentReceipt) {
                                                         BaseFragment lastFragment3 = LaunchActivity.getLastFragment();
                                                         if (lastFragment3 != null) {
                                                             BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
                                                             params.transitionFromLeft = true;
                                                             params.allowNestedScroll = false;
                                                             lastFragment3.showAsSheet(
-                                                                new PaymentFormActivity((TLRPC.PaymentReceipt) response2)
+                                                                new PaymentFormActivity((TLGen_payments_PaymentReceipt) response2)
                                                                     .setCustomResultReceiver(customResultReceiver)
                                                                     .setCustomAnyResultReceiver(customAnyResultReceiver),
                                                                 params
@@ -4509,7 +4510,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                         if (webView != null) {
                             webView.setVisibility(View.VISIBLE);
-                            webView.loadUrl(webViewUrl = ((TLRPC.TL_payments_paymentVerificationNeeded) response).url);
+                            webView.loadUrl(webViewUrl = ((TLGen_payments_PaymentResult_paymentVerificationNeeded) response).url);
                         }
 
                         paymentStatusSent = true;
@@ -4539,29 +4540,29 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
     }
 
     private long getStars() {
-        if (invoiceInput instanceof TLRPC.TL_inputInvoiceStars) {
-            TLRPC.TL_inputInvoiceStars invoiceInputStars = (TLRPC.TL_inputInvoiceStars) invoiceInput;
-            final TLRPC.InputStorePaymentPurpose purpose = invoiceInputStars.purpose;
-            if (purpose instanceof TLRPC.TL_inputStorePaymentStarsGift) {
-                return ((TLRPC.TL_inputStorePaymentStarsGift) purpose).stars;
-            } else if (purpose instanceof TLRPC.TL_inputStorePaymentStarsTopup) {
-                return ((TLRPC.TL_inputStorePaymentStarsTopup) purpose).stars;
-            } else if (purpose instanceof TLRPC.TL_inputStorePaymentStarsGiveaway) {
-                return ((TLRPC.TL_inputStorePaymentStarsGiveaway) purpose).stars;
+        if (invoiceInput instanceof TLGen_InputInvoice_inputInvoiceStars) {
+            TLGen_InputInvoice_inputInvoiceStars invoiceInputStars = (TLGen_InputInvoice_inputInvoiceStars) invoiceInput;
+            final TLGen_InputStorePaymentPurpose purpose = invoiceInputStars.purpose;
+            if (purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift) {
+                return ((TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift) purpose).stars;
+            } else if (purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsTopup) {
+                return ((TLGen_InputStorePaymentPurpose_inputStorePaymentStarsTopup) purpose).stars;
+            } else if (purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway) {
+                return ((TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway) purpose).stars;
             }
         }
         return 0;
     }
 
     private long getStarsGiftUserId() {
-        if (invoiceInput instanceof TLRPC.TL_inputInvoiceStars) {
-            TLRPC.TL_inputInvoiceStars invoiceInputStars = (TLRPC.TL_inputInvoiceStars) invoiceInput;
-            final TLRPC.InputStorePaymentPurpose purpose = invoiceInputStars.purpose;
-            if (purpose instanceof TLRPC.TL_inputStorePaymentStarsGift) {
-                TLRPC.TL_inputStorePaymentStarsGift p = (TLRPC.TL_inputStorePaymentStarsGift) purpose;
+        if (invoiceInput instanceof TLGen_InputInvoice_inputInvoiceStars) {
+            TLGen_InputInvoice_inputInvoiceStars invoiceInputStars = (TLGen_InputInvoice_inputInvoiceStars) invoiceInput;
+            final TLGen_InputStorePaymentPurpose purpose = invoiceInputStars.purpose;
+            if (purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift) {
+                TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift p = (TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGift) purpose;
                 if (p.user_id != null) return p.user_id.user_id;
-            } else if (purpose instanceof TLRPC.TL_inputStorePaymentStarsGiveaway) {
-                TLRPC.TL_inputStorePaymentStarsGiveaway p = (TLRPC.TL_inputStorePaymentStarsGiveaway) purpose;
+            } else if (purpose instanceof TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway) {
+                TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway p = (TLGen_InputStorePaymentPurpose_inputStorePaymentStarsGiveaway) purpose;
                 if (p.boost_peer != null) return DialogObject.getPeerDialogId(p.boost_peer);
             }
         }
@@ -4616,10 +4617,10 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         final String password = inputFields[FIELD_SAVEDPASSWORD].getText().toString();
         showEditDoneProgress(true, true);
         setDonePressed(true);
-        final TL_account.getPassword req = new TL_account.getPassword();
+        final TLMethod_account_getPassword req = new TLMethod_account_getPassword();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TL_account.Password currentPassword = (TL_account.Password) response;
+                TLGen_account_Password currentPassword = (TLGen_account_Password) response;
                 if (!TwoStepVerificationActivity.canHandleCurrentPassword(currentPassword, false)) {
                     AlertsCreator.showUpdateAppAlert(getParentActivity(), LocaleController.getString(R.string.UpdateAppAlert), true);
                     return;
@@ -4632,14 +4633,14 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
                     Utilities.globalQueue.postRunnable(() -> {
                         final byte[] x_bytes;
-                        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+                        if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                            TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                             x_bytes = SRPHelper.getX(passwordBytes, algo);
                         } else {
                             x_bytes = null;
                         }
 
-                        final TL_account.getTmpPassword req1 = new TL_account.getTmpPassword();
+                        final TLMethod_account_getTmpPassword req1 = new TLMethod_account_getTmpPassword();
                         req1.period = 60 * 30;
 
                         RequestDelegate requestDelegate = (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
@@ -4647,7 +4648,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             setDonePressed(false);
                             if (response1 != null) {
                                 passwordOk = true;
-                                UserConfig.getInstance(currentAccount).tmpPassword = (TL_account.tmpPassword) response1;
+                                UserConfig.getInstance(currentAccount).tmpPassword = (TLGen_account_TmpPassword) response1;
                                 UserConfig.getInstance(currentAccount).saveConfig(false);
                                 goToNextStep();
                             } else {
@@ -4663,8 +4664,8 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                             }
                         });
 
-                        if (currentPassword.current_algo instanceof TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
-                            TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
+                        if (currentPassword.current_algo instanceof TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) {
+                            TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo = (TLGen_PasswordKdfAlgo_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow) currentPassword.current_algo;
                             req1.password = SRPHelper.startCheck(x_bytes, currentPassword.srp_id, currentPassword.srp_B, algo);
                             if (req1.password == null) {
                                 TLRPC.TL_error error2 = new TLRPC.TL_error();
@@ -4907,7 +4908,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         float progress;
         SpringAnimation springAnimation;
 
-        public BottomFrameLayout(@NonNull Context context, TLRPC.PaymentForm paymentForm) {
+        public BottomFrameLayout(@NonNull Context context, TLGen_payments_PaymentForm paymentForm) {
             super(context);
             setWillNotDraw(false);
         }

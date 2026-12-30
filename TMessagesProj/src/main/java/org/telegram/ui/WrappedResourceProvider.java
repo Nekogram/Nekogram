@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable;
 import android.util.SparseIntArray;
 
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ServiceBackground;
 
 public class WrappedResourceProvider implements Theme.ResourcesProvider {
 
@@ -79,12 +80,8 @@ public class WrappedResourceProvider implements Theme.ResourcesProvider {
     }
 
     @Override
-    public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-        if (resourcesProvider == null) {
-            Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
-        } else {
-            resourcesProvider.applyServiceShaderMatrix(w, h, translationX, translationY);
-        }
+    public ServiceBackground getServiceBackground() {
+        return Theme.getServiceBackground(resourcesProvider);
     }
 
     @Override

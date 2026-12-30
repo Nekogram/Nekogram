@@ -8,6 +8,8 @@ import android.text.TextUtils;
 import android.util.Pair;
 import android.util.SparseIntArray;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatThemeController;
@@ -18,6 +20,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.utils.tlutils.TLChatThemeHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.utils.wallpaper.WallpaperBitmapHolder;
 import org.telegram.utils.wallpaper.WallpaperImageStore;
@@ -28,9 +31,11 @@ import org.telegram.utils.wallpaper.WallpaperGiftPatternPosition;
 import org.telegram.tgnet.ResultCallback;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.theme.ITheme;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
 import org.telegram.ui.Components.RLottieDrawable;
+import org.telegram.ui.Stars.StarsController;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -43,9 +48,9 @@ public class EmojiThemes {
     public boolean showAsDefaultStub;
     public boolean showAsRemovedStub;
     public ThemeKey key;
-    public TLRPC.ChatTheme chatTheme;
+    public TLGen_ChatTheme chatTheme;
     public String emoji;
-    public TLRPC.WallPaper wallpaper;
+    public TLGen_WallPaper wallpaper;
     int currentIndex = 0;
     public ArrayList<ThemeItem> items = new ArrayList<>();
     private final int currentAccount;
@@ -70,7 +75,7 @@ public class EmojiThemes {
         this.showAsDefaultStub = isDefault;
         this.emoji = chatThemeObject.emoticon;
         this.key = ThemeKey.of(chatThemeObject);
-        this.chatTheme = TLRPC.ChatTheme.ofEmoticon(chatThemeObject.emoticon);
+        this.chatTheme = TLChatThemeHelper.ofEmoticon(chatThemeObject.emoticon);
         if (!isDefault) {
             ThemeItem lightTheme = new ThemeItem();
             lightTheme.tlTheme = chatThemeObject;
@@ -84,7 +89,7 @@ public class EmojiThemes {
         }
     }
 
-    public EmojiThemes(int currentAccount, TLRPC.TL_chatThemeUniqueGift chatThemeObject) {
+    public EmojiThemes(int currentAccount, TLGen_ChatTheme_chatThemeUniqueGift chatThemeObject) {
         this.currentAccount = currentAccount;
         this.showAsDefaultStub = false;
         this.emoji = chatThemeObject.gift.slug;
@@ -115,7 +120,7 @@ public class EmojiThemes {
         EmojiThemes chatTheme = new EmojiThemes(currentAccount);
         chatTheme.emoji = tl_theme.emoticon;
         chatTheme.key = ThemeKey.of(tl_theme);
-        chatTheme.chatTheme = TLRPC.ChatTheme.ofEmoticon(tl_theme.emoticon);
+        chatTheme.chatTheme = TLChatThemeHelper.ofEmoticon(tl_theme.emoticon);
 
         for (int i = 0; i < tl_theme.settings.size(); i++) {
             ThemeItem theme = new ThemeItem();
@@ -132,7 +137,7 @@ public class EmojiThemes {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = REMOVED_EMOJI;
         themeItem.key = ThemeKey.ofEmoticon(REMOVED_EMOJI);
-        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(REMOVED_EMOJI);
+        themeItem.chatTheme = TLChatThemeHelper.ofEmoticon(REMOVED_EMOJI);
         themeItem.showAsDefaultStub = true;
 
         ThemeItem lightTheme = new ThemeItem();
@@ -151,7 +156,7 @@ public class EmojiThemes {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = REMOVED_EMOJI;
         themeItem.key = ThemeKey.ofEmoticon(REMOVED_EMOJI);
-        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(REMOVED_EMOJI);
+        themeItem.chatTheme = TLChatThemeHelper.ofEmoticon(REMOVED_EMOJI);
         themeItem.showAsRemovedStub = true;
 
         ThemeItem lightTheme = new ThemeItem();
@@ -169,7 +174,7 @@ public class EmojiThemes {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = "\uD83C\uDFA8";
         themeItem.key = ThemeKey.ofEmoticon(themeItem.emoji);
-        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(themeItem.emoji);
+        themeItem.chatTheme = TLChatThemeHelper.ofEmoticon(themeItem.emoji);
 
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
         String lastDayCustomTheme = preferences.getString("lastDayCustomTheme", null);
@@ -237,7 +242,7 @@ public class EmojiThemes {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = "\uD83C\uDFE0";
         themeItem.key = ThemeKey.ofEmoticon(themeItem.emoji);
-        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(themeItem.emoji);
+        themeItem.chatTheme = TLChatThemeHelper.ofEmoticon(themeItem.emoji);
 
         ThemeItem blue = new ThemeItem();
         blue.themeInfo = Theme.getTheme("Blue");
@@ -265,7 +270,7 @@ public class EmojiThemes {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = "\uD83C\uDFE0";
         themeItem.key = ThemeKey.ofEmoticon(themeItem.emoji);
-        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(themeItem.emoji);
+        themeItem.chatTheme = TLChatThemeHelper.ofEmoticon(themeItem.emoji);
 
         ThemeItem blue = new ThemeItem();
         blue.themeInfo = Theme.getTheme("Blue");
@@ -310,7 +315,7 @@ public class EmojiThemes {
         return key;
     }
 
-    public TLRPC.ChatTheme getChatTheme() {
+    public TLGen_ChatTheme getChatTheme() {
         return chatTheme;
     }
 
@@ -323,7 +328,7 @@ public class EmojiThemes {
         return item.getThemeId();
     }
 
-    public TLRPC.WallPaper getWallpaper(int index) {
+    public TLGen_WallPaper getWallpaper(int index) {
         final ThemeItem item = items.get(index);
         final int settingsIndex = item.settingsIndex;
         return item.getThemeWallPaper(settingsIndex);
@@ -436,7 +441,7 @@ public class EmojiThemes {
             int settingsIndex = getSettingsIndex(index);
 
             final ITheme iTheme = getITheme(index);
-            final TLRPC.ThemeSettings settings = iTheme.getThemeSettings(settingsIndex);
+            final TLGen_ThemeSettings settings = iTheme.getThemeSettings(settingsIndex);
 
             TLRPC.TL_theme tlTheme = getTlTheme(index);
             Theme.ThemeInfo baseTheme = Theme.getTheme(Theme.getBaseThemeKey(settings));
@@ -472,6 +477,7 @@ public class EmojiThemes {
             accent.fillAccentColors(currentColorsNoAccent, currentColors);
             if (isGiftTheme() && accent.parentTheme != null && accent.parentTheme.isLight()) {
                 accent.resetAccentColorsForMyMessagesGiftThemeLight(currentColors);
+                currentColors.put(Theme.key_chat_compact_outBackground, compactGiftBubble(accent.accentColor));
             }
         } else {
             currentColors = currentColorsNoAccent;
@@ -497,12 +503,25 @@ public class EmojiThemes {
         return currentColors;
     }
 
+    /** Plain, light: the outgoing bubble is a pale tint of the gift's backdrop. */
+    private int compactGiftBubble(int accentColor) {
+        final TL_stars.TL_starGiftUnique gift = getThemeGift();
+        final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = gift == null ? null : StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
+        final float[] hsl = new float[3];
+        ColorUtils.colorToHSL((backdrop != null ? backdrop.center_color : accentColor) | 0xFF000000, hsl);
+        if (hsl[1] > .06f) {
+            hsl[1] = Utilities.clamp(hsl[1] * 1.6f, .7f, .4f);
+        }
+        hsl[2] = .945f;
+        return ColorUtils.HSLToColor(hsl);
+    }
+
     public Theme.ThemeInfo getThemeInfo(int index) {
         return items.get(index).themeInfo;
     }
 
     public void loadWallpaper(int index, ResultCallback<Pair<Long, WallpaperBitmapHolder>> callback) {
-        final TLRPC.WallPaper wallPaper = getWallpaper(index);
+        final TLGen_WallPaper wallPaper = getWallpaper(index);
         if (wallPaper == null) {
             if (callback != null) {
                 callback.onComplete(null);
@@ -518,7 +537,7 @@ public class EmojiThemes {
         });
     }
 
-    public static void loadWallpaperImage(int currentAccount, long hash, TLRPC.WallPaper wallPaper, Utilities.Callback<WallpaperBitmapHolder> callback) {
+    public static void loadWallpaperImage(int currentAccount, long hash, TLGen_WallPaper wallPaper, Utilities.Callback<WallpaperBitmapHolder> callback) {
         if (wallPaper.pattern) {
             WallpaperMaskLoader.load(currentAccount, wallPaper, holder -> {
                 if (holder != null && callback != null) {
@@ -571,7 +590,7 @@ public class EmojiThemes {
     }
 
     public void loadWallpaperThumb(int index, ResultCallback<Pair<Long, Bitmap>> callback) {
-        final TLRPC.WallPaper wallpaper = getWallpaper(index);
+        final TLGen_WallPaper wallpaper = getWallpaper(index);
         if (wallpaper == null) {
             if (callback != null) {
                 callback.onComplete(null);
@@ -641,7 +660,7 @@ public class EmojiThemes {
 
     /** Whether the full size wallpaper of the light (0) or dark (1) variant is already on disk. */
     public boolean isWallpaperCached(int index) {
-        final TLRPC.WallPaper wallPaper = getWallpaper(index);
+        final TLGen_WallPaper wallPaper = getWallpaper(index);
         if (wallPaper == null || wallPaper.document == null) {
             return true;
         }
@@ -773,7 +792,7 @@ public class EmojiThemes {
 
         public Theme.ThemeInfo themeInfo;
         TLRPC.TL_theme tlTheme;
-        TLRPC.TL_chatThemeUniqueGift tlChatThemeGift;
+        TLGen_ChatTheme_chatThemeUniqueGift tlChatThemeGift;
         int settingsIndex;
         public int accentId = -1;
         public SparseIntArray currentPreviewColors;
@@ -800,8 +819,8 @@ public class EmojiThemes {
         }
 
         @Override
-        public TLRPC.ThemeSettings getThemeSettings(int settingsIndex) {
-            ArrayList<TLRPC.ThemeSettings> settings;
+        public TLGen_ThemeSettings getThemeSettings(int settingsIndex) {
+            ArrayList<TLGen_ThemeSettings> settings;
             if (tlTheme != null) {
                 settings = tlTheme.settings;
             } else if (tlChatThemeGift != null) {
@@ -818,15 +837,15 @@ public class EmojiThemes {
         }
 
         @Override
-        public TLRPC.WallPaper getThemeWallPaper(int settingsIndex) {
-            final TLRPC.ThemeSettings settings = getThemeSettings(settingsIndex);
+        public TLGen_WallPaper getThemeWallPaper(int settingsIndex) {
+            final TLGen_ThemeSettings settings = getThemeSettings(settingsIndex);
             return settings != null ? settings.wallpaper : null;
         }
     }
 
     public TL_stars.TL_starGiftUnique getThemeGift() {
-        if (chatTheme instanceof TLRPC.TL_chatThemeUniqueGift) {
-            TL_stars.StarGift gift = ((TLRPC.TL_chatThemeUniqueGift) chatTheme).gift;
+        if (chatTheme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
+            TL_stars.StarGift gift = ((TLGen_ChatTheme_chatThemeUniqueGift) chatTheme).gift;
             if (gift instanceof TL_stars.TL_starGiftUnique)
             return (TL_stars.TL_starGiftUnique) gift;
         }
@@ -835,19 +854,19 @@ public class EmojiThemes {
     }
 
     public long getBusyByUserId() {
-        if (chatTheme instanceof TLRPC.TL_chatThemeUniqueGift) {
+        if (chatTheme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
             return ChatThemeController.getInstance(currentAccount)
-                .getGiftThemeUser(((TLRPC.TL_chatThemeUniqueGift) chatTheme).gift.slug);
+                .getGiftThemeUser(((TLGen_ChatTheme_chatThemeUniqueGift) chatTheme).gift.slug);
         }
         return 0;
     }
 
     public TLRPC.Document getEmojiAnimatedSticker() {
-        if (chatTheme instanceof TLRPC.TL_chatThemeUniqueGift) {
-            return TlUtils.getGiftDocument(((TLRPC.TL_chatThemeUniqueGift) chatTheme).gift);
-        } else if (chatTheme instanceof TLRPC.TL_chatTheme) {
+        if (chatTheme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
+            return TlUtils.getGiftDocument(((TLGen_ChatTheme_chatThemeUniqueGift) chatTheme).gift);
+        } else if (chatTheme instanceof TLGen_ChatTheme_chatTheme) {
             return MediaDataController.getInstance(currentAccount)
-                    .getEmojiAnimatedSticker(((TLRPC.TL_chatTheme) chatTheme).emoticon);
+                    .getEmojiAnimatedSticker(((TLGen_ChatTheme_chatTheme) chatTheme).emoticon);
         }
         return null;
     }

@@ -1,0 +1,46 @@
+Subject: Bound the MOV fragment index by the size of the input
+
+Not upstream as of master f2cd33c924. update_frag_index() allocates an
+entry of 64 bytes for every stream in every item of the fragment index.
+An sidx atom adds an item per 12 byte reference and an empty moof atom
+adds one per 8 bytes, so a file of 800 KB with a thousand tracks
+allocated 4 GB. A real fragment is at least a hundred bytes, so the
+index is kept to one entry per four bytes of the input, sixteen times
+its size. For a track with a negative id the function returned an error
+code as the index, and mov_read_trun() then counted up from it, a
+billion steps for every run; it returns -1 now, like its other failures.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index 8d4f61d..e9ae454 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -1885,6 +1885,7 @@ static int search_frag_timestamp(AVFormatContext *s, MOVFragmentIndex *frag_inde
+ static int update_frag_index(MOVContext *c, int64_t offset)
+ {
+     int index, i;
++    int64_t size;
+     MOVFragmentIndexItem * item;
+     MOVFragmentStreamInfo * frag_stream_info;
+ 
+@@ -1894,6 +1895,12 @@ static int update_frag_index(MOVContext *c, int64_t offset)
+         c->frag_index.item[index].moof_offset == offset)
+         return index;
+ 
++    // an item has an entry for every stream, a fragment is far larger
++    size = avio_size(c->fc->pb);
++    if (size > 0 &&
++        (c->frag_index.nb_items + 1LL) * c->fc->nb_streams > size / 4)
++        return -1;
++
+     // offset is not yet in frag index.
+     // Insert new item at index (sorted by moof offset)
+     item = av_fast_realloc(c->frag_index.item,
+@@ -1914,7 +1921,7 @@ static int update_frag_index(MOVContext *c, int64_t offset)
+         MOVStreamContext *sc = c->fc->streams[i]->priv_data;
+         if (sc->id < 0) {
+             av_free(frag_stream_info);
+-            return AVERROR_INVALIDDATA;
++            return -1;
+         }
+ 
+         frag_stream_info[i].id = sc->id;

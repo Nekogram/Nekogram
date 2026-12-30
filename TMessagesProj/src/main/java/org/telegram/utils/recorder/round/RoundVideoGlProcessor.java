@@ -1,19 +1,36 @@
 package org.telegram.utils.recorder.round;
 
+import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
 import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
 import android.opengl.EGLExt;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
+import android.opengl.GLES30;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Size;
+import android.view.Choreographer;
 import android.view.Surface;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import org.telegram.tlgen.*;
+import org.telegram.utils.roundvideo.RoundVideoDualLayout;
+import org.telegram.utils.roundvideo.RoundVideoShapes;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 
 final class RoundVideoGlProcessor {
@@ -25,6 +42,24 @@ final class RoundVideoGlProcessor {
     interface ErrorListener {
         void onError(@NonNull Exception error);
     }
+
+    /** A small copy of an encoded frame, delivered on the GL thread. */
+    interface KeyframeListener {
+        void onKeyframe(long presentationTimeUs, @NonNull Bitmap bitmap);
+    }
+
+    private static final long KEYFRAME_INTERVAL_NS = 250_000_000L;
+    private volatile KeyframeListener keyframeListener;
+    private int keyframeSize;
+    private int keyframeTexture;
+    private int keyframeFrameBuffer;
+    private int keyframePixelBuffer;
+    /** The readback without a pixel buffer: GLES30.glReadPixels into a buffer offset needs API 24. */
+    private ByteBuffer keyframeBytes;
+    private boolean keyframesUnavailable;
+    private long lastKeyframeNs = Long.MIN_VALUE;
+    private long pendingKeyframeUs = -1;
+    private int keyframeCount;
 
     private static final int EGL_RECORDABLE_ANDROID = 0x3142;
     private static final boolean ENABLE_BLOCKING_GPU_TIMING = false;
@@ -70,10 +105,10 @@ final class RoundVideoGlProcessor {
     private SurfaceTexture secondaryInputSurfaceTexture;
     private Surface secondaryCameraSurface;
 
-    private android.opengl.EGLDisplay eglDisplay = EGL14.EGL_NO_DISPLAY;
-    private android.opengl.EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
-    private android.opengl.EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
-    private android.opengl.EGLSurface previewEglSurface = EGL14.EGL_NO_SURFACE;
+    private EGLDisplay eglDisplay = EGL14.EGL_NO_DISPLAY;
+    private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
+    private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
+    private EGLSurface previewEglSurface = EGL14.EGL_NO_SURFACE;
 
     private int textureId;
     private int secondaryTextureId;
@@ -86,12 +121,57 @@ final class RoundVideoGlProcessor {
     private final float[] textureMatrix = new float[16];
     private final float[] secondaryTextureMatrix = new float[16];
     private RoundVideoOverlayRenderer overlayRenderer;
+    // dual camera: the other camera as a circle in the frame (shown and encoded), see RoundVideoPipRenderer
+    private RoundVideoPipRenderer pipRenderer;
+    private RoundVideoShapeRenderer shapeRenderer;
+    // a switch the user asked for turns over (screen and file), see RoundVideoTurnRenderer
+    private RoundVideoTurnRenderer turnRenderer;
+    // the turn draws its own outline on screen: the view leaves it unclipped meanwhile, and GL cuts a moment longer
+    private volatile long turnViewUntilNs, turnCutUntilNs;
+    private static final long TURN_VIEW_TAIL_NS = 150_000_000L, TURN_CUT_TAIL_NS = 400_000_000L;
+    private long liveFlipStartNs;
+    private static final long PREVIEW_REVEAL_NS = 420_000_000L;
+    private static final float PREVIEW_REVEAL_RADIUS_PX = 36f;
+    /** -1: on the first preview frame; 0: off; else when it started. */
+    private long previewRevealStartNs;
+    private static final long STARTUP_BLACK_TIMEOUT_NS = 600_000_000L;
+    private static final int STARTUP_BLACK_MAX_CHANNEL = 8;
+    private long firstActiveFrameNs;
+    private int startupBlackFrames;
+    private long switchBlackSinceNs;
+
+    /** A just-opened camera's first frames can be pure black: the recording starts at its first real picture. */
+    private boolean isStartupBlackFrame(int cameraTexture, @NonNull float[] matrix) {
+        final long now = SystemClock.elapsedRealtimeNanos();
+        if (firstActiveFrameNs == 0L) firstActiveFrameNs = now;
+        if (now - firstActiveFrameNs > STARTUP_BLACK_TIMEOUT_NS) return false;
+        final boolean black = overlayRenderer.probeCameraFrameMax(cameraTexture, matrix) <= STARTUP_BLACK_MAX_CHANNEL;
+        if (black) {
+            startupBlackFrames++;
+        } else if (startupBlackFrames > 0) {
+            diagnostics.log("startup black frames skipped: count=" + startupBlackFrames
+                    + ", elapsedMs=" + (now - firstActiveFrameNs) / 1_000_000f);
+        }
+        return black;
+    }
+
+    /** The first live frames on screen come into focus out of the placeholder's blur (not in the file). */
+    void setPreviewReveal(boolean enabled) {
+        previewRevealStartNs = enabled ? -1L : 0L;
+    }
+    private boolean liveFlipOldSecondary;
+    private volatile float[] shapeRadii; // null: the circle
+    private float[] uploadedRadii;
+    private volatile boolean pipOn;
+    private volatile float pipCx, pipCy, pipR, pipAlpha = 1f, pipSwap;
     private int gpuTimingFrame;
     private int outputSizeCheckFrame;
     private long lastFrameTime;
     private long firstCameraTimestamp = -1;
     private long firstPresentationTime;
     private long lastPresentationTime = -1;
+    /** The encoder and the file count in microseconds: a smaller step gives two frames one time. */
+    private static final long MIN_FRAME_STEP_NS = 1_000L;
     private boolean hasCameraFrame;
     private boolean hasNewCameraFrame;
     private boolean newCameraSessionReady;
@@ -109,6 +189,14 @@ final class RoundVideoGlProcessor {
     private long swapTimingMaxNs;
     private long inputFrames;
     private long primaryInputFrames;
+    private boolean switchFlips;
+    private volatile boolean flipArmed;
+
+    /** Only a switch the user asked for flips: the camera applied at the open is a plain cut. */
+    public void armFlip() {
+        flipArmed = true;
+        turnCutUntilNs = SystemClock.elapsedRealtimeNanos() + 3_000_000_000L; // (cut from the tap: the view may let go any time)
+    }
     private long secondaryInputFrames;
     private long preOriginFrames;
     private long submittedFrames;
@@ -196,6 +284,259 @@ final class RoundVideoGlProcessor {
         this.errorListener = errorListener;
     }
 
+    /**
+     * The recording is as wide as the round and {@code frameHeight} tall, which packs both cameras when it is taller
+     * than the round, and writes how it is shown, as {@code state} asks, into {@code log}. Before {@link #start()}.
+     */
+    void setDisplay(int frameHeight, @NonNull RoundVideoDisplayState state, @NonNull RoundVideoDisplayLog log, @NonNull Runnable syncFrameRequest) {
+        outputWidth = outputSize;
+        outputHeight = frameHeight;
+        packable = frameHeight > outputSize;
+        displayState = state;
+        displayLog = log;
+        this.syncFrameRequest = syncFrameRequest;
+    }
+
+    private RoundVideoDisplayState displayState;
+    private RoundVideoDisplayLog displayLog;
+    private Runnable syncFrameRequest;
+    /** The frame has slots: one picture goes into the big one. */
+    private boolean packable;
+    private final ArrayList<TLGen_VideoMessageTrackEvent> displayEvents = new ArrayList<>();
+    private final int[] slotRect = new int[3];
+    private final FloatBuffer[] slotCoordinates = new FloatBuffer[2];
+    private final int[] slotCoordinatesKey = new int[2];
+    private long primaryLastFrameNs, secondaryLastFrameNs;
+    private boolean displayStarted;
+    /** Dual was on when the segment began: the window is already out, so the packing that follows the second
+     *  camera's first frames is a cut, not the window rolling out. */
+    private boolean packOnArrival;
+    /** Both cameras are in the frame, input {@link #cameraA} as the metadata's primary track. */
+    private boolean packed;
+    private int cameraA;
+    private int bigSlotInput;
+    private boolean shownPip, shownSwapped, shownAtCorner;
+    private int shownShape, shownCorner;
+    private float movedX, movedY;
+    private long lastMoveNs, unpackAtNs, swapSettledAtNs;
+
+    private static final long CAMERA_STALL_NS = 500_000_000L;
+    private static final long PIP_SETTLE_NS = RoundVideoTimeline.TRANSITION_MS * 1_000_000L;
+    private static final long SWAP_SETTLE_NS = RoundVideoDualLayout.SWAP_DURATION_MS * 1_000_000L;
+    private static final long MOVE_INTERVAL_NS = 100_000_000L;
+    private static final float MOVE_STEP = 0.01f;
+
+    /** Brings the frame's packing and the metadata to what the UI shows, for the frame at {@code presentationTime}. */
+    private void updateDisplay(long presentationTime) {
+        final RoundVideoDisplayState state = displayState;
+        if (state == null || displayLog == null) {
+            return;
+        }
+        final long now = SystemClock.elapsedRealtimeNanos();
+        final int active = secondaryInputActive ? 1 : 0;
+        final int layoutFlags = state.layout;
+        final boolean stateDual = (layoutFlags & RoundVideoDisplayState.DUAL) != 0;
+        final boolean stateSwapped = (layoutFlags & RoundVideoDisplayState.SWAPPED) != 0;
+        final boolean capable = packable && dualInputEnabled && secondaryTextureId != 0
+                && now - primaryLastFrameNs < CAMERA_STALL_NS && now - secondaryLastFrameNs < CAMERA_STALL_NS;
+        final boolean dual = stateDual && capable;
+        final boolean first = !displayStarted;
+        displayStarted = true;
+        if (first) {
+            packOnArrival = stateDual;
+        }
+        boolean mapChanged = first;
+
+        if (dual) {
+            unpackAtNs = 0;
+            if (!packed) {
+                packed = true;
+                cameraA = active;
+                bigSlotInput = stateSwapped ? 1 - active : active;
+                mapChanged = true;
+            }
+        } else if (packed) {
+            if (!capable || unpackAtNs != 0 && presentationTime >= unpackAtNs) {
+                packed = false;
+                unpackAtNs = 0;
+                mapChanged = true;
+            } else if (unpackAtNs == 0) {
+                unpackAtNs = presentationTime + Math.max(PIP_SETTLE_NS, SWAP_SETTLE_NS) + MOVE_INTERVAL_NS;
+            }
+        }
+        final boolean swapped = packed && (stateSwapped ^ (active != cameraA));
+        final int mainInput = swapped ? 1 - cameraA : cameraA;
+        if (packed && bigSlotInput != mainInput && presentationTime >= swapSettledAtNs) {
+            bigSlotInput = mainInput;
+            mapChanged = true;
+        }
+        if (mapChanged) {
+            emitDisplay(true, trackMap());
+            if (!first && syncFrameRequest != null) {
+                syncFrameRequest.run();
+            }
+        }
+
+        final boolean pip = packed && dual;
+        if (first || pip != shownPip || swapped != shownSwapped) {
+            if (swapped != shownSwapped) {
+                swapSettledAtNs = presentationTime + SWAP_SETTLE_NS;
+            }
+            shownPip = pip;
+            shownSwapped = swapped;
+            final TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataLayout layout = new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataLayout();
+            layout.swapped = swapped;
+            layout.pip = pip;
+            emitDisplay(first || !capable || packOnArrival, layout);
+        }
+        if (!stateDual || packed) {
+            packOnArrival = false;
+        }
+
+        final int shape = state.shape;
+        if (first || shape != shownShape) {
+            shownShape = shape;
+            final TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataShape data = new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataShape();
+            data.shape = shapeOf(shape);
+            emitDisplay(first, data);
+        }
+
+        if (state.dragging && packed) {
+            final float x = state.pipX, y = state.pipY;
+            if (presentationTime - lastMoveNs >= MOVE_INTERVAL_NS && Math.abs(x - movedX) + Math.abs(y - movedY) > MOVE_STEP) {
+                lastMoveNs = presentationTime;
+                movedX = x;
+                movedY = y;
+                shownAtCorner = false;
+                RoundVideoFramePacking.slot(bigSlotInput == mainInput ? RoundVideoFramePacking.BIG : RoundVideoFramePacking.SMALL, outputSize, outputHeight, slotRect);
+                final TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataPipMove move = new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataPipMove();
+                move.x = Math.round(x * slotRect[2] * 10);
+                move.y = Math.round(y * slotRect[2] * 10);
+                emitDisplay(false, move);
+            }
+        } else if (first || !shownAtCorner || state.corner != shownCorner) {
+            shownAtCorner = true;
+            shownCorner = state.corner;
+            movedX = movedY = -1;
+            final TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataPipCorner corner = new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataPipCorner();
+            corner.left = RoundVideoDualLayout.isLeft(shownCorner);
+            corner.bottom = RoundVideoDualLayout.isBottom(shownCorner);
+            emitDisplay(first, corner);
+        }
+    }
+
+    /** A turn or a switch draws one picture into the big slot: the metadata stops describing two cameras at once. */
+    private void unpackWholeFrame() {
+        if (!packed || displayLog == null) {
+            return;
+        }
+        packed = false;
+        unpackAtNs = 0;
+        emitDisplay(true, trackMap());
+        if (shownPip || shownSwapped) {
+            shownPip = false;
+            shownSwapped = false;
+            emitDisplay(true, new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataLayout());
+        }
+        if (syncFrameRequest != null) {
+            syncFrameRequest.run();
+        }
+    }
+
+    private TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataTrackMap trackMap() {
+        final TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataTrackMap map = new TLGen_VideoMessageTrackEventData_videoMessageTrackEventDataTrackMap();
+        if (!packed) {
+            if (!packable) {
+                map.primary = RoundVideoFramePacking.track(0, 0, outputWidth);
+                return map;
+            }
+            RoundVideoFramePacking.slot(RoundVideoFramePacking.BIG, outputSize, outputHeight, slotRect);
+            map.primary = RoundVideoFramePacking.track(slotRect[0], slotRect[1], slotRect[2]);
+            return map;
+        }
+        RoundVideoFramePacking.slot(bigSlotInput == cameraA ? RoundVideoFramePacking.BIG : RoundVideoFramePacking.SMALL, outputSize, outputHeight, slotRect);
+        map.primary = RoundVideoFramePacking.track(slotRect[0], slotRect[1], slotRect[2]);
+        RoundVideoFramePacking.slot(bigSlotInput == cameraA ? RoundVideoFramePacking.SMALL : RoundVideoFramePacking.BIG, outputSize, outputHeight, slotRect);
+        map.secondary = RoundVideoFramePacking.track(slotRect[0], slotRect[1], slotRect[2]);
+        return map;
+    }
+
+    private static TLGen_VideoMessageShape shapeOf(int shape) {
+        switch (shape) {
+            case RoundVideoShapes.HEART:
+                return TLGen_VideoMessageShape.videoMessageShapeHeart;
+            case RoundVideoShapes.HEXAGON:
+                return TLGen_VideoMessageShape.videoMessageShapeHexagon;
+            case RoundVideoShapes.SQUIRCLE:
+                return TLGen_VideoMessageShape.videoMessageShapeSquircle;
+            default:
+                return TLGen_VideoMessageShape.videoMessageShapeCircle;
+        }
+    }
+
+    private void emitDisplay(boolean instant, TLGen_VideoMessageTrackEventData data) {
+        final TLGen_VideoMessageTrackEvent event = new TLGen_VideoMessageTrackEvent();
+        event.instant = instant;
+        event.data = data;
+        displayEvents.add(event);
+    }
+
+    private void flushDisplayEvents(long presentationTime) {
+        final RoundVideoDisplayLog log = displayLog;
+        if (log == null || displayEvents.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < displayEvents.size(); i++) {
+            final TLGen_VideoMessageTrackEvent event = displayEvents.get(i);
+            log.add(presentationTime / 1000L, event.instant, event.data);
+        }
+        displayEvents.clear();
+    }
+
+    private int pictureWidth() {
+        return packable ? outputSize : outputWidth;
+    }
+
+    private int pictureHeight() {
+        return packable ? outputSize : outputHeight;
+    }
+
+    /** Before one picture goes into the big slot (GL's origin) of a packable frame: the rest black. */
+    private void clearAroundPicture() {
+        if (!packable) return;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+    }
+
+    /** Both cameras into their slots of the frame, the gutters black. */
+    private void drawPacked() {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, outputWidth, outputHeight);
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        drawSlot(bigSlotInput, RoundVideoFramePacking.BIG);
+        drawSlot(1 - bigSlotInput, RoundVideoFramePacking.SMALL);
+    }
+
+    private void drawSlot(int input, int slot) {
+        final Size size = input == 1 ? secondaryInputSize : primaryInputSize;
+        final int crop = input == 1 ? secondarySourceCropSize : primarySourceCropSize;
+        final float[] matrix = input == 1 ? secondaryTextureMatrix : textureMatrix;
+        if (size == null || (input == 1 ? secondaryInputFrames : primaryInputFrames) == 0) {
+            return;
+        }
+        final boolean swapAxes = RoundVideoOverlayRenderer.swapsTextureAxes(matrix);
+        final int key = ((size.getWidth() * 31 + size.getHeight()) * 31 + crop) * 31 + displayRotation * 2 + (swapAxes ? 1 : 0);
+        if (slotCoordinates[input] == null || slotCoordinatesKey[input] != key) {
+            slotCoordinates[input] = RoundVideoOverlayRenderer.createCameraTextureBuffer(size, crop, swapAxes, displayRotation);
+            slotCoordinatesKey[input] = key;
+        }
+        RoundVideoFramePacking.slot(slot, outputSize, outputHeight, slotRect);
+        overlayRenderer.renderCameraSlot(input == 1 ? secondaryTextureId : textureId, matrix, slotCoordinates[input],
+                slotRect[0], outputHeight - slotRect[1] - slotRect[2], slotRect[2]);
+    }
+
     @NonNull
     public Surface start() {
         if (started) {
@@ -240,7 +581,20 @@ final class RoundVideoGlProcessor {
             stop();
             throw error;
         }
+        handler.post(this::prewarmPrograms);
         return cameraSurface;
+    }
+
+    /** The shape, PiP and turn programs compiled while the camera opens, not on their first frame. */
+    private void prewarmPrograms() {
+        if (!started) return;
+        try {
+            if (shapeRenderer == null) shapeRenderer = new RoundVideoShapeRenderer();
+            if (dualInputEnabled && pipRenderer == null) pipRenderer = new RoundVideoPipRenderer();
+            if (turnRenderer == null) turnRenderer = new RoundVideoTurnRenderer();
+        } catch (RuntimeException e) {
+            reportError(e);
+        }
     }
 
     public void stop() {
@@ -288,6 +642,303 @@ final class RoundVideoGlProcessor {
         return secondaryCameraSurface;
     }
 
+    /**
+     * The dual PiP, from the UI thread: centre and radius in the frame's units (0…1, y down), opacity, and
+     * the swap's progress (0: the active camera is the main picture, 1: the other one is, the active one in the PiP).
+     */
+    public void setDualPip(boolean on, float cx, float cy, float radius, float alpha, float swap) {
+        pipCx = cx;
+        pipCy = cy;
+        pipR = radius;
+        pipAlpha = alpha;
+        pipSwap = swap;
+        pipOn = on;
+        if (on && (cx != lastPipCx || cy != lastPipCy || radius != lastPipR)) pipAnimUntilMs = SystemClock.uptimeMillis() + 120L;
+        lastPipCx = cx;
+        lastPipCy = cy;
+        lastPipR = radius;
+        final Handler h = handler;
+        if (h != null && on && (swap > 0.001f && swap < 0.999f || pipAnimUntilMs > SystemClock.uptimeMillis()) && !swapTickPosted) {
+            swapTickPosted = true;
+            h.post(swapTick);
+        }
+    }
+
+    // the swap on screen at the display's rate: between camera frames the preview is redrawn from the
+    // cameras' last frames (the swap's geometry moves every display frame; the file keeps the camera's frames)
+    private volatile boolean swapTickPosted;
+    private int lastPreviewTexture;
+    private final float[] lastPreviewMatrix = new float[16];
+    // (paced by the display's vsync on the GL thread's looper: a fixed timer drifts against it, the steps go uneven)
+    private final Choreographer.FrameCallback swapFrame = frameTimeNanos -> {
+        swapVsyncNs = frameTimeNanos;
+        atMidFrame(frameTimeNanos, this::swapTickRun);
+    };
+
+    /** Draws half a frame after the vsync: the view latches the preview on its own vsync, and a frame swapped at
+     *  the same moment races it and can be replaced before it is shown. */
+    private void atMidFrame(long frameTimeNanos, Runnable r) {
+        final Handler h = handler;
+        if (h == null) return;
+        h.postAtTime(() -> {
+            tickVsyncNs = frameTimeNanos;
+            r.run();
+            tickVsyncNs = 0L;
+        }, frameTimeNanos / 1_000_000L + MID_FRAME_MS);
+    }
+
+    private long tickVsyncNs;
+
+    /** A vsync-paced preview frame carries its vsync's time: the view takes it on its next frame, not one later. */
+    private void stampPreview() {
+        final long ts = tickVsyncNs != 0L ? tickVsyncNs : System.nanoTime();
+        EGLExt.eglPresentationTimeANDROID(eglDisplay, previewEglSurface, ts);
+        if (!pipOn) {
+            pipCutFirstNs = 0L;
+            pipCutShown = false;
+        } else if (pipCutFirstNs == 0L) {
+            pipCutFirstNs = ts;
+        }
+    }
+
+    // the first preview frame GL drew with the PiP (and its own cut), and whether the view has shown it
+    private volatile long pipCutFirstNs;
+    private volatile boolean pipCutShown;
+
+    boolean isPipCutShown() {
+        return pipCutShown;
+    }
+
+    private static final long MID_FRAME_MS = 8L;
+    private final Runnable swapTick = () -> {
+        swapVsyncNs = 0L;
+        swapTickRun();
+    };
+    private long swapVsyncNs;
+    private volatile long swapStartUptimeMs;
+    private volatile float swapFrom, swapTo;
+    private int swapTicks;
+    private volatile int swapShown;
+
+    /** The view took a new preview frame (UI thread). */
+    void onPreviewShown(long timestampNs) {
+        final long first = pipCutFirstNs;
+        if (first != 0L && timestampNs >= first) pipCutShown = true;
+        if (!swapTickPosted) return;
+        swapShown++;
+        if (timestampNs != swapShownLastTs) swapShownDistinct++;
+        swapShownLastTs = timestampNs;
+    }
+
+    private volatile int swapShownDistinct;
+    private long swapShownLastTs;
+
+    private long swapRenderNsTotal, swapRenderNsMax;
+    private float lastPipCx, lastPipCy, lastPipR;
+    private volatile long pipAnimUntilMs;
+
+    /** The screen is drawn on vsync from the cameras' last frames: the swap, and the PiP moving (out, back, a drag). */
+    private boolean previewTicking() {
+        return dualSwapping() || pipOn && dualInputEnabled && secondaryTextureId != 0 && SystemClock.uptimeMillis() < pipAnimUntilMs;
+    }
+
+    /** The swap's own clock: from → to over durationMs since startUptimeMs, on the model's ease. The
+     *  GL thread takes its progress from it at each vsync (the UI thread's value lagged behind at half the rate). */
+    public void setDualSwapTimeline(float from, float to, long startUptimeMs) {
+        swapFrom = from;
+        swapTo = to;
+        swapStartUptimeMs = startUptimeMs;
+        final Handler h = handler;
+        if (h != null && !swapTickPosted) {
+            swapTickPosted = true;
+            h.post(swapTick);
+        }
+    }
+
+    /** The swap's progress now (the timeline's while it runs, else the UI's value). */
+    private float swapProgress() {
+        final long start = swapStartUptimeMs;
+        if (start == 0L) return pipSwap;
+        // (the elapsed time in long first: the clock's absolute value in a float steps by 32 ms)
+        final long elapsedUs = swapVsyncNs != 0L && drawingPreview ? swapVsyncNs / 1_000L - start * 1_000L : (SystemClock.uptimeMillis() - start) * 1_000L;
+        final float s = Math.max(0f, Math.min(1f, elapsedUs / 1000f / RoundVideoDualLayout.SWAP_DURATION_MS));
+        if (s >= 1f) return swapTo;
+        return swapFrom + (swapTo - swapFrom) * RoundVideoDualLayout.swapEase(s);
+    }
+
+    private void swapTickRun() {
+        if (!started || !previewTicking() || lastPreviewTexture == 0) {
+            if (swapTicks > 0) {
+                diagnostics.log("swap ticks=" + swapTicks + ", shown=" + swapShown + ", distinct=" + swapShownDistinct + ", renderAvgMs=" + (swapRenderNsTotal / swapTicks) / 1e6f
+                        + ", renderMaxMs=" + swapRenderNsMax / 1e6f);
+            }
+            swapShown = 0;
+            swapShownDistinct = 0;
+            swapTicks = 0;
+            swapRenderNsTotal = swapRenderNsMax = 0L;
+            if (swapStartUptimeMs != 0L && SystemClock.uptimeMillis() - swapStartUptimeMs > RoundVideoDualLayout.SWAP_DURATION_MS) swapStartUptimeMs = 0L;
+            swapTickPosted = false;
+            return;
+        }
+        try {
+            final long t0 = System.nanoTime();
+            renderPreview(lastPreviewTexture, lastPreviewMatrix);
+            final long dt = System.nanoTime() - t0;
+            swapTicks++;
+            swapRenderNsTotal += dt;
+            swapRenderNsMax = Math.max(swapRenderNsMax, dt);
+        } catch (RuntimeException e) {
+            swapTickPosted = false;
+            reportError(e);
+            return;
+        }
+        try {
+            Choreographer.getInstance().postFrameCallback(swapFrame);
+        } catch (RuntimeException e) {
+            if (handler != null) handler.postDelayed(swapTick, 8L);
+            else swapTickPosted = false;
+        }
+    }
+
+    /** The shape's radii (RoundVideoShapes.SAMPLES of them, ≤ 1), or null for the plain circle. The array
+     *  is taken as given (pass a new one per change). */
+    public void setShapeRadii(@Nullable float[] radii) {
+        shapeRadii = radii;
+    }
+
+    /** What the window spends on a frame with the preview in it: the turn gives it frames no faster than that. */
+    public void setWindowFrameCost(long costNs) {
+        windowFrameCostNs = costNs;
+    }
+
+    private volatile long windowFrameCostNs;
+
+    private volatile boolean previewShapeByView;
+
+    /** The switch's turn is on screen (and a moment after): the view must not clip it to the still shape. */
+    boolean isShapeTurning() {
+        return turnActive() && turnFramesOnScreen >= 2 || SystemClock.elapsedRealtimeNanos() < turnViewUntilNs;
+    }
+
+    // (the view lets go of its clip only once the turn's own, cut, frame is on screen)
+    private volatile int turnFramesOnScreen;
+
+    private boolean turnActive() {
+        return switchState != SWITCH_NONE && switchFlips || liveFlipStartNs != 0;
+    }
+
+    private void endTurn(long now) {
+        turnFramesOnScreen = 0;
+        turnViewUntilNs = now + TURN_VIEW_TAIL_NS;
+        turnCutUntilNs = now + TURN_CUT_TAIL_NS;
+    }
+
+    private int shapeRadiiTexture() {
+        final float[] radii = shapeRadii;
+        if (radii == null) return 0;
+        if (shapeRenderer == null) shapeRenderer = new RoundVideoShapeRenderer();
+        if (radii != uploadedRadii) {
+            shapeRenderer.uploadRadii(radii);
+            uploadedRadii = radii;
+        }
+        return shapeRenderer.radiiTextureId();
+    }
+
+    void setPreviewShapeByView(boolean byView) {
+        previewShapeByView = byView;
+    }
+
+    /** Cuts the preview to the shape, unless the view clips it; the swap mid-flight draws its own outlines. */
+    private void cutPreviewShape(int width, int height) {
+        if (swapMidFlight()) return;
+        final boolean turnCut = turnActive() || SystemClock.elapsedRealtimeNanos() < turnCutUntilNs;
+        if (previewShapeByView && !turnCut) return;
+        float[] radii = shapeRadii;
+        // the circle too, when the view isn't clipping it (the PiP reaches past it / around the turn)
+        if (radii == null && (pipOn || turnCut)) radii = RoundVideoShapes.profile(RoundVideoShapes.CIRCLE);
+        if (radii == null) return;
+        if (shapeRenderer == null) shapeRenderer = new RoundVideoShapeRenderer();
+        if (radii != uploadedRadii) {
+            shapeRenderer.uploadRadii(radii);
+            uploadedRadii = radii;
+        }
+        shapeRenderer.cut(width, height);
+    }
+
+    /** Draws the other camera over the main picture into the current target (width × height). */
+    private void drawDualPip(int activeTexture, @NonNull float[] activeMatrix, int width, int height, boolean overShape) {
+        if (!pipOn || !dualInputEnabled || secondaryTextureId == 0) return;
+        final boolean activeIsSecondary = secondaryInputActive;
+        if ((activeIsSecondary ? primaryInputFrames : secondaryInputFrames) == 0) return; // no frame from it yet
+        if (pipRenderer == null) pipRenderer = new RoundVideoPipRenderer();
+        final int otherTexture = activeIsSecondary ? textureId : secondaryTextureId;
+        final float[] otherMatrix = activeIsSecondary ? textureMatrix : secondaryTextureMatrix;
+        final Size otherSize = activeIsSecondary ? primaryInputSize : secondaryInputSize;
+        final int otherCrop = activeIsSecondary ? primarySourceCropSize : secondarySourceCropSize;
+        final Size activeSize = inputSize;
+        final int activeCrop = sourceCropSize;
+        if (otherSize == null || activeSize == null) return;
+        final float k = Math.max(0f, Math.min(1f, swapProgress()));
+        final float alpha = pipAlpha;
+        if (k <= 0.001f || k >= 0.999f) {
+            // at rest: the main picture is the background (under the shape's cut), the PiP on top of the cut, free to
+            // reach past the shape (iOS); swapped, the other camera is the background
+            if (k >= 0.999f) {
+                if (!overShape) {
+                    pipRenderer.draw(otherTexture, otherMatrix, otherSize, otherCrop, displayRotation,
+                            0.5f, 0.5f, 1.5f, 1f, false, width, height);
+                } else {
+                    pipRenderer.draw(activeTexture, activeMatrix, activeSize, activeCrop, displayRotation,
+                            pipCx, pipCy, pipR, alpha, true, width, height);
+                }
+            } else if (overShape) {
+                pipRenderer.draw(otherTexture, otherMatrix, otherSize, otherCrop, displayRotation,
+                        pipCx, pipCy, pipR, alpha, true, width, height);
+            }
+            return;
+        }
+        if (overShape) {
+            return;
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, width, height);
+        GLES20.glClearColor(0f, 0f, 0f, 0f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        final int radiiTexture = shapeRadiiTexture();
+        RoundVideoDualLayout.swap(k, pipCx, pipCy, pipR, crossG, crossS);
+        final float layerFade = RoundVideoDualLayout.swapLayerFade(k);
+        if (layerFade > 0f) {
+            pipRenderer.draw(otherTexture, otherMatrix, otherSize, otherCrop, displayRotation,
+                    crossG[0], crossG[1], crossG[2], alpha, true, width, height, radiiTexture, k);
+        }
+        pipRenderer.draw(activeTexture, activeMatrix, activeSize, activeCrop, displayRotation,
+                crossS[0], crossS[1], crossS[2], 1f, true, width, height, radiiTexture, 1f - k);
+        if (layerFade < 1f) {
+            pipRenderer.draw(otherTexture, otherMatrix, otherSize, otherCrop, displayRotation,
+                    crossG[0], crossG[1], crossG[2], alpha * (1f - layerFade), layerFade <= 0f, width, height, radiiTexture, k);
+        }
+    }
+
+    private final float[] crossG = new float[3], crossS = new float[3];
+
+    /** The swap's picture is drawn whole (its own outlines, no shape cut over it): strictly between its ends. */
+    private boolean swapMidFlight() {
+        if (!pipOn || !dualInputEnabled || secondaryTextureId == 0) return false;
+        final float k = swapProgress();
+        return k > 0.001f && k < 0.999f;
+    }
+
+    /** The dual swap runs (its timeline, or the UI's progress between its ends). */
+    private boolean dualSwapping() {
+        if (!pipOn || !dualInputEnabled || secondaryTextureId == 0) return false;
+        final long start = swapStartUptimeMs;
+        if (start != 0L && SystemClock.uptimeMillis() - start < RoundVideoDualLayout.SWAP_DURATION_MS) return true;
+        final float k = swapProgress();
+        return k > 0.001f && k < 0.999f;
+    }
+
+    private boolean drawingPreview;
+
     public void setSecondaryInputActive(boolean secondary) {
         setSecondaryInputActive(secondary, null);
     }
@@ -300,6 +951,13 @@ final class RoundVideoGlProcessor {
         if (!started || currentHandler == null) return;
         currentHandler.post(() -> {
             if (!dualInputEnabled) return;
+            // both cameras run: the switch is the sticker flip with both faces live (as on iOS)
+            if (!pipOn && secondary != secondaryInputActive && recordingStarted
+                    && flipArmed && primaryInputFrames > 0 && secondaryInputFrames > 0) {
+                flipArmed = false;
+                liveFlipStartNs = SystemClock.elapsedRealtimeNanos();
+                liveFlipOldSecondary = secondaryInputActive;
+            }
             secondaryInputActive = secondary;
             inputSize = secondary ? secondaryInputSize : primaryInputSize;
             sourceCropSize = secondary
@@ -335,6 +993,10 @@ final class RoundVideoGlProcessor {
             switchOldBlurRadiusPx = 0f;
             switchState = SWITCH_BLUR_OLD;
             cameraSwitchStartNs = switchStageStartNs = SystemClock.elapsedRealtimeNanos();
+            // the camera chosen before the open is applied just after it: that switch is a plain blur, not a flip
+            switchFlips = flipArmed;
+            flipArmed = false;
+            turnClockStartNs = turnNewSinceNs = turnFileFrameNs = turnScreenFrameNs = 0L;
             switchFromFacing = from;
             switchToFacing = to;
             configureSwitchTiming(RoundVideoSwitchTimingStore.getAverageMs(from, to));
@@ -515,7 +1177,7 @@ final class RoundVideoGlProcessor {
                 EGL_RECORDABLE_ANDROID, 1,
                 EGL14.EGL_NONE
         };
-        android.opengl.EGLConfig[] configs = new android.opengl.EGLConfig[1];
+        EGLConfig[] configs = new EGLConfig[1];
         int[] configCount = new int[1];
         if (!EGL14.eglChooseConfig(
                 eglDisplay,
@@ -577,6 +1239,7 @@ final class RoundVideoGlProcessor {
         createInputSurface();
         overlayRenderer = new RoundVideoOverlayRenderer(
                 outputSize,
+                Math.min(previewOutputWidth, previewOutputHeight),
                 inputSize,
                 sourceCropSize,
                 compositionEnabled
@@ -668,8 +1331,10 @@ final class RoundVideoGlProcessor {
             long inputCount;
             if (secondary) {
                 inputCount = ++secondaryInputFrames;
+                secondaryLastFrameNs = SystemClock.elapsedRealtimeNanos();
             } else {
                 inputCount = ++primaryInputFrames;
+                primaryLastFrameNs = SystemClock.elapsedRealtimeNanos();
             }
             if (inputCount == 1) {
                 diagnostics.log("first GL input frame: input=" + (secondary ? 1 : 0)
@@ -678,12 +1343,12 @@ final class RoundVideoGlProcessor {
             }
             if (secondary != secondaryInputActive) return;
             if (!recordingStarted) {
-                renderPreviewAndNotify(cameraTexture, matrix);
                 Runnable listener = firstFrameListener;
-                if (!firstFrameReported && listener != null) {
+                if (!firstFrameReported && listener != null && !isStartupBlackFrame(cameraTexture, matrix)) {
                     firstFrameReported = true;
                     listener.run();
                 }
+                renderPreviewAndNotify(cameraTexture, matrix);
                 return;
             }
             if (cameraTimestampRealtime && timestamp < presentationTimeOriginNs) {
@@ -707,10 +1372,25 @@ final class RoundVideoGlProcessor {
                 updateOutputSize();
             }
             lastFrameTime = frameTime;
+            if (liveFlipStartNs != 0) {
+                drawLiveFlip(cameraTexture, matrix, timestamp);
+                return;
+            }
             if (switchState != SWITCH_NONE) {
                 renderPreviewAndNotify(cameraTexture, matrix);
                 if (!newCameraSessionReady) {
                     return;
+                }
+                if (!hasNewCameraFrame) {
+                    // a just-opened camera's first frames can be pure black: the turn keeps the old face
+                    // until a real picture
+                    final long nowNs = SystemClock.elapsedRealtimeNanos();
+                    if (overlayRenderer.probeCameraFrameMax(cameraTexture, matrix) <= STARTUP_BLACK_MAX_CHANNEL) {
+                        if (switchBlackSinceNs == 0L) switchBlackSinceNs = nowNs;
+                        if (nowNs - switchBlackSinceNs < STARTUP_BLACK_TIMEOUT_NS) return;
+                    }
+                    if (switchBlackSinceNs != 0L) diagnostics.log("switch black frames skipped: ms=" + (nowNs - switchBlackSinceNs) / 1_000_000f);
+                    switchBlackSinceNs = 0L;
                 }
                 boolean firstNewFrame = !hasNewCameraFrame;
                 overlayRenderer.captureSwitchFrame(cameraTexture, matrix, true);
@@ -729,7 +1409,7 @@ final class RoundVideoGlProcessor {
                     switchState = SWITCH_CROSSFADE;
                     switchStageStartNs = now;
                 }
-                if (switchState == SWITCH_CROSSFADE || switchState == SWITCH_UNBLUR_NEW) {
+                if ((switchState == SWITCH_CROSSFADE || switchState == SWITCH_UNBLUR_NEW) && !switchFlips) {
                     Handler currentHandler = handler;
                     if (currentHandler != null) {
                         currentHandler.removeCallbacks(switchFrameRunnable);
@@ -740,6 +1420,8 @@ final class RoundVideoGlProcessor {
             }
 
             hasCameraFrame = true;
+            final long presentationTime = getCameraPresentationTime(timestamp);
+            updateDisplay(presentationTime);
             boolean measureGpu = ENABLE_BLOCKING_GPU_TIMING
                     && diagnostics.isEnabled()
                     && gpuTimingFrame++ % GPU_TIMING_SAMPLE_INTERVAL == 0;
@@ -749,13 +1431,18 @@ final class RoundVideoGlProcessor {
                 gpuStartTime = System.nanoTime();
             }
 
-            overlayRenderer.render(
-                    cameraTexture,
-                    matrix,
-                    frameTime,
-                    outputWidth,
-                    outputHeight
-            );
+            if (packed) {
+                drawPacked();
+            } else {
+                clearAroundPicture();
+                overlayRenderer.render(
+                        cameraTexture,
+                        matrix,
+                        frameTime,
+                        pictureWidth(),
+                        pictureHeight()
+                );
+            }
 
             if (measureGpu) {
                 GLES20.glFinish();
@@ -769,7 +1456,6 @@ final class RoundVideoGlProcessor {
                         + ", maxMs=" + gpuTimingMaxNs / 1_000_000f);
             }
 
-            long presentationTime = getCameraPresentationTime(timestamp);
             if (presentationTime < presentationTimeLimitNs) {
                 submitFrame(presentationTime);
             }
@@ -780,7 +1466,7 @@ final class RoundVideoGlProcessor {
     }
 
     private void renderPreviewAndNotify(int cameraTexture, @NonNull float[] matrix) {
-        renderPreview(cameraTexture, matrix);
+        if (switchState == SWITCH_NONE) renderPreview(cameraTexture, matrix);
         Runnable selectedFrameListener = dualSwitchFrameListener;
         if (selectedFrameListener != null) {
             dualSwitchFrameListener = null;
@@ -790,29 +1476,73 @@ final class RoundVideoGlProcessor {
 
     private void renderPreview(int cameraTexture, @NonNull float[] matrix) {
         if (previewEglSurface == EGL14.EGL_NO_SURFACE || overlayRenderer == null) return;
+        if (matrix != lastPreviewMatrix && swapTickPosted && previewTicking()) {
+            // mid-swap the screen is drawn on vsync only (the tick, from the cameras' last frames): a
+            // camera frame just updates them, an extra draw between vsyncs only made the steps uneven
+            lastPreviewTexture = cameraTexture;
+            System.arraycopy(matrix, 0, lastPreviewMatrix, 0, 16);
+            return;
+        }
+        if (matrix != lastPreviewMatrix) {
+            lastPreviewTexture = cameraTexture;
+            System.arraycopy(matrix, 0, lastPreviewMatrix, 0, 16);
+        }
         if (!EGL14.eglMakeCurrent(
                 eglDisplay,
                 previewEglSurface,
                 previewEglSurface,
                 eglContext
         )) {
-            throw new IllegalStateException("Unable to make preview EGL surface current: 0x"
-                    + Integer.toHexString(EGL14.eglGetError()));
+            dropPreview("make current");
+            return;
         }
+        try {
+            drawPreview(cameraTexture, matrix);
+            if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) dropPreview("swap");
+        } finally {
+            makeCurrent();
+        }
+    }
+
+    /** The screen's surface can go away mid-recording; the file does not depend on it, so only the preview stops. */
+    private void dropPreview(@NonNull String step) {
+        diagnostics.log("preview surface lost: step=" + step + ", error=0x" + Integer.toHexString(EGL14.eglGetError()));
+        makeCurrent();
+        EGL14.eglDestroySurface(eglDisplay, previewEglSurface);
+        previewEglSurface = EGL14.EGL_NO_SURFACE;
+    }
+
+    private void drawPreview(int cameraTexture, @NonNull float[] matrix) {
         overlayRenderer.renderPreview(
                 cameraTexture,
                 matrix,
                 previewOutputWidth,
                 previewOutputHeight
         );
-        if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) {
-            throw new IllegalStateException("Unable to swap preview EGL buffers: 0x"
-                    + Integer.toHexString(EGL14.eglGetError()));
+        drawingPreview = true;
+        drawDualPip(cameraTexture, matrix, previewOutputWidth, previewOutputHeight, false); // on screen
+        cutPreviewShape(previewOutputWidth, previewOutputHeight);
+        drawDualPip(cameraTexture, matrix, previewOutputWidth, previewOutputHeight, true);
+        drawingPreview = false;
+        if (previewRevealStartNs > 0L || previewRevealStartNs < 0L && firstFrameReported) {
+            final long now = SystemClock.elapsedRealtimeNanos();
+            if (previewRevealStartNs < 0L) {
+                previewRevealStartNs = now;
+                diagnostics.log("preview reveal started");
+            }
+            final float t = (now - previewRevealStartNs) / (float) PREVIEW_REVEAL_NS;
+            if (t >= 1f) {
+                previewRevealStartNs = 0L;
+            } else {
+                final float sharp = smoothStep(t);
+                overlayRenderer.renderPreviewReveal(cameraTexture, matrix, PREVIEW_REVEAL_RADIUS_PX * (1f - sharp),
+                        clamp01((1f - sharp) * 3f), previewOutputWidth, previewOutputHeight);
+            }
         }
-        makeCurrent();
+        stampPreview();
     }
 
-    private int querySurfaceValue(android.opengl.EGLSurface surface, int attribute) {
+    private int querySurfaceValue(EGLSurface surface, int attribute) {
         if (!EGL14.eglQuerySurface(
                 eglDisplay,
                 surface,
@@ -827,6 +1557,11 @@ final class RoundVideoGlProcessor {
 
     private void drawSwitchFrame() {
         if (!started || switchState == SWITCH_NONE) {
+            return;
+        }
+        unpackWholeFrame();
+        if (switchFlips) {
+            drawStickerFlipFrame();
             return;
         }
         try {
@@ -860,12 +1595,13 @@ final class RoundVideoGlProcessor {
                 }
             }
 
+            clearAroundPicture();
             overlayRenderer.renderSwitch(
                     switchOldBlurRadiusPx,
                     newBlur,
                     mix,
-                    outputWidth,
-                    outputHeight
+                    pictureWidth(),
+                    pictureHeight()
             );
             syntheticFrames++;
             long presentationTime = getRealtimePresentationTime();
@@ -905,6 +1641,158 @@ final class RoundVideoGlProcessor {
         }
     }
 
+    /**
+     * The switch with the sticker flip: the circle turns over from the tap, the frozen old picture on its front,
+     * blurring as it goes; its back is that picture blurred until the other camera's first frame, which then
+     * fades in over it. The screen takes frames as fast as the window draws them, the file at its own rate.
+     */
+    private void drawStickerFlipFrame() {
+        try {
+            final long now = SystemClock.elapsedRealtimeNanos();
+            switchOldBlurRadiusPx = getSwitchOldBlurRadiusPx(now);
+            // the turn starts at the tap: its edge-on middle hides the switch; a late camera leaves the blurred last
+            // frame on the back until its first frame
+            final long frameNs = tickVsyncNs != 0L ? tickVsyncNs : System.nanoTime();
+            final boolean first = turnClockStartNs == 0L;
+            // asked for before the frame is drawn: a long frame is late itself but does not skip the next vsync
+            postTurnVsync();
+            final boolean toScreen = first || frameNs - turnScreenFrameNs >= turnScreenStepNs() - TURN_STEP_SLACK_NS;
+            final boolean toFile = now - turnFileFrameNs >= TURN_FILE_STEP_NS;
+            final float g = first ? 0f : Math.min(1f, Math.max(0f, (frameNs - turnClockStartNs) / (RoundVideoTurnRenderer.DURATION_MS * 1_000_000f)));
+            if (turnRenderer == null) turnRenderer = new RoundVideoTurnRenderer();
+            final int radiiTexture = shapeRadiiTexture();
+            if (hasNewCameraFrame && turnNewSinceNs == 0L) turnNewSinceNs = g < 0.5f ? -1L : now;
+            final float newShown = turnNewSinceNs == 0L ? 0f : turnNewSinceNs < 0L ? 1f
+                    : smoothStep(Math.min(1f, (now - turnNewSinceNs) / (float) TURN_NEW_FADE_NS));
+            // the front goes out of focus as it turns away, whatever the camera's wait
+            final float oldBlur = smoothStep(Math.min(1f, g * 2f));
+            final boolean done = g >= 1f && newShown >= 1f;
+            if (!toScreen && !toFile && !done) return;
+            if ((toScreen || done) && previewEglSurface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(eglDisplay, previewEglSurface, previewEglSurface, eglContext)) {
+                turnScreenFrameNs = frameNs;
+                overlayRenderer.renderTurn(turnRenderer, g, oldBlur, newShown, radiiTexture, previewOutputWidth, previewOutputHeight, false);
+                stampPreview();
+                EGL14.eglSwapBuffers(eglDisplay, previewEglSurface);
+                turnFramesOnScreen++;
+                makeCurrent();
+            }
+            if (done || toFile) {
+                turnFileFrameNs = now;
+                clearAroundPicture();
+                overlayRenderer.renderTurn(turnRenderer, g, oldBlur, newShown, 0, pictureWidth(), pictureHeight(), true);
+                syntheticFrames++;
+                final long presentationTime = getRealtimePresentationTime();
+                if (presentationTime < presentationTimeLimitNs) {
+                    submitFrame(presentationTime);
+                }
+            }
+            if (first) turnClockStartNs = System.nanoTime();
+            if (done) {
+                overlayRenderer.finishCameraSwitch(now);
+                switchState = SWITCH_NONE;
+                endTurn(now);
+                diagnostics.log("shape turn completed: elapsedMs=" + (now - cameraSwitchStartNs) / 1_000_000f);
+            }
+        } catch (RuntimeException e) {
+            switchState = SWITCH_NONE;
+            reportError(e);
+        }
+    }
+
+    // The turn's clock runs on the display's frame times and starts once its first frame is drawn: that frame
+    // pays for the first use of the surfaces, and the turn would open with a jump.
+    private long turnClockStartNs;
+    // the new camera's first frame: 0 none yet, below 0 it was there before the back came into view
+    private long turnNewSinceNs;
+    private static final long TURN_NEW_FADE_NS = 160_000_000L;
+    // the file takes the turn at its own frame rate: a frame per vsync holds the turn back on the encoder
+    private long turnFileFrameNs;
+    private static final long TURN_FILE_STEP_NS = 30_000_000L;
+    // The screen takes the turn no faster than the window draws a frame: frames it cannot keep up with queue up,
+    // come out late and are dropped unevenly.
+    private long turnScreenFrameNs;
+    private static final long TURN_STEP_SLACK_NS = 2_000_000L;
+    private static final long TURN_SCREEN_STEP_MAX_NS = 50_000_000L;
+    private static final float WINDOW_FRAME_COST_MARGIN = 1.25f;
+
+    private long turnScreenStepNs() {
+        return Math.min(TURN_SCREEN_STEP_MAX_NS, (long) (windowFrameCostNs * WINDOW_FRAME_COST_MARGIN));
+    }
+
+    // the turns (the sticker flip, the dual-active live flip) drawn on the display's vsync on this thread's
+    // looper: a fixed timer or the camera's rate drifts against the panel, the steps go uneven
+    private boolean turnVsyncPosted;
+    private final Choreographer.FrameCallback turnVsync = frameTimeNanos -> atMidFrame(frameTimeNanos, this::turnTick);
+
+    private void turnTick() {
+        turnVsyncPosted = false;
+        if (!started) return;
+        if (switchFlips && switchState != SWITCH_NONE) {
+            drawSwitchFrame();
+        } else if (liveFlipStartNs != 0) {
+            drawLiveFlipPreview();
+            postTurnVsync();
+        }
+    }
+
+    private void postTurnVsync() {
+        if (turnVsyncPosted) return;
+        turnVsyncPosted = true;
+        try {
+            Choreographer.getInstance().postFrameCallback(turnVsync);
+        } catch (RuntimeException e) {
+            turnVsyncPosted = false;
+            if (handler != null) handler.postDelayed(switchFrameRunnable, 16L);
+        }
+    }
+
+    private void drawLiveFlipPreview() {
+        if (turnRenderer == null || previewEglSurface == EGL14.EGL_NO_SURFACE) return;
+        final float g = Math.min(1f, (SystemClock.elapsedRealtimeNanos() - liveFlipStartNs) / (RoundVideoTurnRenderer.DURATION_MS * 1_000_000f));
+        if (EGL14.eglMakeCurrent(eglDisplay, previewEglSurface, previewEglSurface, eglContext)) {
+            overlayRenderer.renderTurn(turnRenderer, g, 0f, 1f, shapeRadiiTexture(), previewOutputWidth, previewOutputHeight, false);
+            stampPreview();
+            EGL14.eglSwapBuffers(eglDisplay, previewEglSurface);
+            turnFramesOnScreen++;
+            makeCurrent();
+        }
+    }
+
+    /** One frame of the dual-active switch: old camera on the sheet's front, new on its back, both live. */
+    private void drawLiveFlip(int newTexture, @NonNull float[] newMatrix, long timestamp) {
+        unpackWholeFrame();
+        final long now = SystemClock.elapsedRealtimeNanos();
+        final float g = Math.min(1f, (now - liveFlipStartNs) / (RoundVideoTurnRenderer.DURATION_MS * 1_000_000f));
+        if (turnRenderer == null) turnRenderer = new RoundVideoTurnRenderer();
+        final boolean old2 = liveFlipOldSecondary;
+        final Size oldSize = old2 ? secondaryInputSize : primaryInputSize;
+        final int oldCrop = old2 ? secondarySourceCropSize : primarySourceCropSize;
+        final boolean sameConfig = oldSize != null && oldSize.equals(inputSize) && oldCrop == sourceCropSize;
+        if (!sameConfig && oldSize != null) overlayRenderer.updateInputConfiguration(oldSize, oldCrop);
+        overlayRenderer.captureFlipFace(old2 ? secondaryTextureId : textureId, old2 ? secondaryTextureMatrix : textureMatrix, false);
+        if (!sameConfig && oldSize != null) overlayRenderer.updateInputConfiguration(inputSize, sourceCropSize);
+        overlayRenderer.captureFlipFace(newTexture, newMatrix, true);
+        clearAroundPicture();
+        overlayRenderer.renderTurn(turnRenderer, g, 0f, 1f, 0, pictureWidth(), pictureHeight(), true);
+        final long presentationTime = getCameraPresentationTime(timestamp);
+        if (presentationTime < presentationTimeLimitNs) {
+            submitFrame(presentationTime);
+        }
+        if (!turnVsyncPosted) {
+            drawLiveFlipPreview();
+            postTurnVsync();
+        }
+        final Runnable selectedFrameListener = dualSwitchFrameListener;
+        if (selectedFrameListener != null) {
+            dualSwitchFrameListener = null;
+            selectedFrameListener.run();
+        }
+        if (g >= 1f) {
+            liveFlipStartNs = 0;
+            endTurn(now);
+        }
+    }
+
     private void reportError(@NonNull RuntimeException error) {
         diagnostics.error("GL error", error);
         if (errorListener != null) errorListener.onError(error);
@@ -924,18 +1812,164 @@ final class RoundVideoGlProcessor {
                         + Math.max(0, cameraTimestamp - firstCameraTimestamp);
             }
         }
-        return Math.max(presentationTime, lastPresentationTime + 1);
+        return Math.max(presentationTime, lastPresentationTime + MIN_FRAME_STEP_NS);
     }
 
     private long getRealtimePresentationTime() {
         long presentationTime = presentationTimeOriginNs == 0
                 ? lastPresentationTime + 33_333_333L
                 : Math.max(0, SystemClock.elapsedRealtimeNanos() - presentationTimeOriginNs);
-        return Math.max(presentationTime, lastPresentationTime + 1);
+        return Math.max(presentationTime, lastPresentationTime + MIN_FRAME_STEP_NS);
+    }
+
+    /** Every {@link #KEYFRAME_INTERVAL_NS} of the encoded timeline a size x size copy of the encoded frame is read
+     *  back asynchronously (blit + pixel buffer, collected on the next frame). */
+    void setKeyframeListener(int size, @Nullable KeyframeListener listener) {
+        keyframeSize = size;
+        keyframeListener = listener;
+    }
+
+    private void requestKeyframe(long presentationTime) {
+        if (keyframeListener == null || keyframesUnavailable || keyframeSize <= 0 || pendingKeyframeUs >= 0) return;
+        if (lastKeyframeNs != Long.MIN_VALUE && presentationTime - lastKeyframeNs < KEYFRAME_INTERVAL_NS) return;
+        if (keyframeFrameBuffer == 0 && !createKeyframeTarget()) {
+            keyframesUnavailable = true;
+            return;
+        }
+        lastKeyframeNs = presentationTime;
+        final int s = keyframeSize;
+        final boolean scissor = GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);
+        if (scissor) GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0);
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, keyframeFrameBuffer);
+        if (packable) {
+            RoundVideoFramePacking.slot(RoundVideoFramePacking.BIG, outputSize, outputHeight, slotRect);
+            final int bottom = outputHeight - slotRect[1] - slotRect[2];
+            GLES30.glBlitFramebuffer(slotRect[0], bottom, slotRect[0] + slotRect[2], bottom + slotRect[2], 0, s, s, 0, GLES20.GL_COLOR_BUFFER_BIT, GLES20.GL_LINEAR);
+        } else {
+            GLES30.glBlitFramebuffer(0, 0, outputWidth, outputHeight, 0, s, s, 0, GLES20.GL_COLOR_BUFFER_BIT, GLES20.GL_LINEAR);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, keyframeFrameBuffer);
+        if (keyframePixelBuffer != 0) {
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, keyframePixelBuffer);
+            GLES30.glReadPixels(0, 0, s, s, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, 0);
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+        } else {
+            keyframeBytes.position(0);
+            GLES20.glReadPixels(0, 0, s, s, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, keyframeBytes);
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        if (scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+        if (keyframeCount == 0) {
+            final int error = GLES20.glGetError();
+            if (error != GLES20.GL_NO_ERROR) {
+                diagnostics.log("keyframes unavailable: readback error=0x" + Integer.toHexString(error));
+                keyframesUnavailable = true;
+                return;
+            }
+        }
+        pendingKeyframeUs = presentationTime / 1000L;
+    }
+
+    private void collectKeyframe() {
+        if (pendingKeyframeUs < 0) return;
+        final long presentationTimeUs = pendingKeyframeUs;
+        pendingKeyframeUs = -1;
+        final int s = keyframeSize;
+        final boolean mapped = keyframePixelBuffer != 0;
+        if (mapped) GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, keyframePixelBuffer);
+        try {
+            final ByteBuffer pixels;
+            if (mapped) {
+                pixels = (ByteBuffer) GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, s * s * 4, GLES30.GL_MAP_READ_BIT);
+            } else {
+                pixels = keyframeBytes;
+                pixels.position(0);
+            }
+            final KeyframeListener listener = keyframeListener;
+            if (pixels != null && listener != null) {
+                final Bitmap bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                bitmap.copyPixelsFromBuffer(pixels);
+                bitmap.setHasAlpha(false);
+                keyframeCount++;
+                listener.onKeyframe(presentationTimeUs, bitmap);
+            }
+            if (mapped && pixels != null) GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER);
+        } catch (RuntimeException e) {
+            diagnostics.log("keyframe readback failed: " + e);
+            keyframesUnavailable = true;
+        } finally {
+            if (mapped) GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+        }
+    }
+
+    private boolean createKeyframeTarget() {
+        final String version = GLES20.glGetString(GLES20.GL_VERSION);
+        if (version == null || !version.startsWith("OpenGL ES 3")) {
+            diagnostics.log("keyframes unavailable: " + version);
+            return false;
+        }
+        final int s = keyframeSize;
+        final int[] ids = new int[1];
+        GLES20.glGenTextures(1, ids, 0);
+        keyframeTexture = ids[0];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, keyframeTexture);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, s, s, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
+        GLES20.glGenFramebuffers(1, ids, 0);
+        keyframeFrameBuffer = ids[0];
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, keyframeFrameBuffer);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, keyframeTexture, 0);
+        final int status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        if (Build.VERSION.SDK_INT >= 24) {
+            GLES20.glGenBuffers(1, ids, 0);
+            keyframePixelBuffer = ids[0];
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, keyframePixelBuffer);
+            GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, s * s * 4, null, GLES30.GL_STREAM_READ);
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+        } else {
+            keyframeBytes = ByteBuffer.allocateDirect(s * s * 4).order(ByteOrder.nativeOrder());
+        }
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            diagnostics.log("keyframes unavailable: framebuffer status=0x" + Integer.toHexString(status));
+            releaseKeyframeTarget();
+            return false;
+        }
+        return true;
+    }
+
+    private void releaseKeyframeTarget() {
+        final int[] ids = new int[1];
+        if (keyframePixelBuffer != 0) {
+            ids[0] = keyframePixelBuffer;
+            GLES20.glDeleteBuffers(1, ids, 0);
+            keyframePixelBuffer = 0;
+        }
+        if (keyframeFrameBuffer != 0) {
+            ids[0] = keyframeFrameBuffer;
+            GLES20.glDeleteFramebuffers(1, ids, 0);
+            keyframeFrameBuffer = 0;
+        }
+        if (keyframeTexture != 0) {
+            ids[0] = keyframeTexture;
+            GLES20.glDeleteTextures(1, ids, 0);
+            keyframeTexture = 0;
+        }
     }
 
     private void submitFrame(long presentationTime) {
         lastPresentationTime = presentationTime;
+        try {
+            collectKeyframe();
+            requestKeyframe(presentationTime);
+        } catch (RuntimeException e) {
+            diagnostics.log("keyframe capture failed: " + e);
+            keyframesUnavailable = true;
+            pendingKeyframeUs = -1;
+        }
         EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationTime);
         long swapStartNs = System.nanoTime();
         if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
@@ -944,6 +1978,7 @@ final class RoundVideoGlProcessor {
         }
         long submittedNs = System.nanoTime();
         submittedFrames++;
+        flushDisplayEvents(presentationTime);
         recordSwapTiming(submittedNs - swapStartNs);
         if (frameTimingListener != null) {
             frameTimingListener.onFrameSubmitted(presentationTime / 1000L, submittedNs);
@@ -1062,6 +2097,36 @@ final class RoundVideoGlProcessor {
     }
 
     private void releaseGl() {
+        if (keyframeFrameBuffer != 0) {
+            try {
+                collectKeyframe();
+                releaseKeyframeTarget();
+            } catch (RuntimeException ignore) {
+            }
+            diagnostics.log("keyframes captured: " + keyframeCount);
+        }
+        if (turnRenderer != null) {
+            try {
+                turnRenderer.release();
+            } catch (RuntimeException ignore) {
+            }
+            turnRenderer = null;
+        }
+        if (pipRenderer != null) {
+            try {
+                pipRenderer.release();
+            } catch (RuntimeException ignore) {
+            }
+            pipRenderer = null;
+        }
+        if (shapeRenderer != null) {
+            try {
+                shapeRenderer.release();
+            } catch (RuntimeException ignore) {
+            }
+            shapeRenderer = null;
+            uploadedRadii = null;
+        }
         long elapsedNs = glStartedNs == 0 ? 0 : System.nanoTime() - glStartedNs;
         diagnostics.log("GL summary: inputFrames=" + inputFrames
                 + ", inputFps=" + frameRate(inputFrames, elapsedNs)

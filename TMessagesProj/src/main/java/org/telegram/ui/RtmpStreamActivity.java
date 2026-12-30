@@ -79,7 +79,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.broadcast.RtmpStreamPlayer;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -168,7 +168,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private final LaunchActivity parentActivity;
     private final AccountInstance accountInstance;
     private final ChatObject.Call call;
-    private TLRPC.Chat chat;
+    private TLGen_Chat chat;
     private final Theme.ResourcesProvider resourcesProvider = new DarkThemeResourceProvider();
 
     private final StreamLayout contentView;
@@ -305,12 +305,12 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (instance != null || activity == null || call == null) {
             return;
         }
-        final TLRPC.Chat chat = account.getMessagesController().getChat(call.chatId);
+        final TLGen_Chat chat = account.getMessagesController().getChat(call.chatId);
         instance = new RtmpStreamActivity(activity, account, call, chat);
         instance.show();
     }
 
-    private RtmpStreamActivity(LaunchActivity activity, AccountInstance account, ChatObject.Call call, TLRPC.Chat chat) {
+    private RtmpStreamActivity(LaunchActivity activity, AccountInstance account, ChatObject.Call call, TLGen_Chat chat) {
         super(activity, R.style.TransparentDialog);
         this.parentActivity = activity;
         this.accountInstance = account;
@@ -1686,7 +1686,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     // region Stream
 
     private void updateState() {
-        final TLRPC.Chat newChat = accountInstance.getMessagesController().getChat(call.chatId);
+        final TLGen_Chat newChat = accountInstance.getMessagesController().getChat(call.chatId);
         if (newChat != null) {
             chat = newChat;
         }
@@ -1758,14 +1758,14 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (id == NotificationCenter.groupCallUpdated) {
             final Long callId = (Long) args[1];
             if (call.call.id == callId) {
-                if (call.call instanceof TLRPC.TL_groupCallDiscarded) {
+                if (call.call instanceof TLGen_GroupCall_groupCallDiscarded) {
                     dismiss();
                 } else {
                     updateState();
                 }
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            final TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            final TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == call.chatId) {
                 updateState();
             }
@@ -1966,11 +1966,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         final String username = ChatObject.getPublicUsername(chat);
         if (ChatObject.isPublic(chat)) {
             final String chatLink = TextUtils.isEmpty(username) ? null : controller.linkPrefix + "/" + username;
-            final TL_phone.exportGroupCallInvite req = new TL_phone.exportGroupCallInvite();
+            final TLMethod_phone_exportGroupCallInvite req = new TLMethod_phone_exportGroupCallInvite();
             req.call = call.getInputGroupCall();
             accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TL_phone.exportedGroupCallInvite && !TextUtils.isEmpty(((TL_phone.exportedGroupCallInvite) response).link)) {
-                    openShareAlert(((TL_phone.exportedGroupCallInvite) response).link, false);
+                if (response instanceof TLGen_phone_ExportedGroupCallInvite && !TextUtils.isEmpty(((TLGen_phone_ExportedGroupCallInvite) response).link)) {
+                    openShareAlert(((TLGen_phone_ExportedGroupCallInvite) response).link, false);
                 } else {
                     openShareAlert(chatLink, true);
                 }
@@ -1981,16 +1981,16 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             openShareAlert(controller.linkPrefix + "/" + username, true);
             return;
         }
-        final TLRPC.ChatFull chatFull = controller.getChatFull(chat.id);
+        final TLGen_ChatFull chatFull = controller.getChatFull(chat.id);
         if (chatFull != null && chatFull.exported_invite != null && !TextUtils.isEmpty(chatFull.exported_invite.link)) {
             openShareAlert(chatFull.exported_invite.link, true);
             return;
         }
-        final TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+        final TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
         req.peer = MessagesController.getInputPeer(chat);
         accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_chatInviteExported) {
-                final TLRPC.TL_chatInviteExported invite = (TLRPC.TL_chatInviteExported) response;
+            if (response instanceof TLGen_ExportedChatInvite) {
+                final TLGen_ExportedChatInvite invite = (TLGen_ExportedChatInvite) response;
                 if (chatFull != null) {
                     chatFull.exported_invite = invite;
                 }
@@ -2006,7 +2006,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         final String message = withMessage ? LocaleController.formatString(ChatObject.isChannelOrGiga(chat) ? R.string.VoipChannelInviteText : R.string.VoipGroupInviteText, url) : url;
         shareAlert = new ShareAlert(getContext(), null, null, message, null, false, url, null, false, true) {
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (!showToast) {
                     return;
                 }

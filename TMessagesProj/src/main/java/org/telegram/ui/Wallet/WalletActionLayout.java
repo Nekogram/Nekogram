@@ -12,6 +12,8 @@ import android.graphics.Matrix;
 import android.app.ActivityManager;
 import android.view.ViewGroup;
 import android.animation.ValueAnimator;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
@@ -48,9 +50,9 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.Messages.ActionCardLayout;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -66,7 +68,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Stack;
 
-public class WalletActionLayout {
+public class WalletActionLayout implements ActionCardLayout {
 
     private final View parentView;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -131,7 +133,7 @@ public class WalletActionLayout {
     private boolean waitingForReceive;
     private ValueAnimator receiveAnimator;
     private Runnable onReceiveAnimationEnd;
-    private TLRPC.TL_messageActionGramTransfer action;
+    private TLGen_MessageAction_messageActionGramTransfer action;
     private boolean preparingCommentRevealed;
     private Text amountText;
     private Text addressText;
@@ -154,14 +156,14 @@ public class WalletActionLayout {
     private int cardAccount = -1;
     private long cardUserId;
     private int observingAccount = -1;
-    private TL_stars.starGiftAttributeBackdrop cardBackdrop, cardBackdropFrom;
+    private TLGen_StarGiftAttribute_starGiftAttributeBackdrop cardBackdrop, cardBackdropFrom;
     private final Paint cardBackdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cardBackdropFromPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final AnimatedFloat cardBackdropAnimation;
     private final NotificationCenter.NotificationCenterDelegate userInfoObserver = (id, account, args) -> {
         if (id == NotificationCenter.userInfoDidLoad && account == cardAccount && cardUserId != 0
                 && args.length > 1 && args[0] instanceof Long && (Long) args[0] == cardUserId) {
-            setCardBackdrop(getCardBackdrop((TLRPC.UserFull) args[1]), true);
+            setCardBackdrop(getCardBackdrop((TLGen_UserFull) args[1]), true);
         }
     };
 
@@ -239,7 +241,7 @@ public class WalletActionLayout {
         cardAccount = account;
         cardUserId = userId;
         updateUserInfoObserver();
-        TLRPC.UserFull userFull = null;
+        TLGen_UserFull userFull = null;
         if (userId != 0) {
             final MessagesController controller = MessagesController.getInstance(account);
             userFull = controller.getUserFull(userId);
@@ -262,26 +264,26 @@ public class WalletActionLayout {
         }
     }
 
-    private static TL_stars.starGiftAttributeBackdrop getCardBackdrop(TLRPC.UserFull userFull) {
+    private static TLGen_StarGiftAttribute_starGiftAttributeBackdrop getCardBackdrop(TLGen_UserFull userFull) {
         if (userFull == null || userFull.wallet_card == null || userFull.wallet_card.bg_nft_item == null
                 || userFull.wallet_card.bg_nft_item.gift == null || userFull.wallet_card.bg_nft_item.gift.attributes == null) {
             return null;
         }
-        for (TL_stars.StarGiftAttribute attribute : userFull.wallet_card.bg_nft_item.gift.attributes) {
-            if (attribute instanceof TL_stars.starGiftAttributeBackdrop) {
-                return (TL_stars.starGiftAttributeBackdrop) attribute;
+        for (TLGen_StarGiftAttribute attribute : userFull.wallet_card.bg_nft_item.gift.attributes) {
+            if (attribute instanceof TLGen_StarGiftAttribute_starGiftAttributeBackdrop) {
+                return (TLGen_StarGiftAttribute_starGiftAttributeBackdrop) attribute;
             }
         }
         return null;
     }
 
-    private static boolean sameBackdrop(TL_stars.starGiftAttributeBackdrop a, TL_stars.starGiftAttributeBackdrop b) {
+    private static boolean sameBackdrop(TLGen_StarGiftAttribute_starGiftAttributeBackdrop a, TLGen_StarGiftAttribute_starGiftAttributeBackdrop b) {
         if (a == null || b == null) return a == b;
         return a.center_color == b.center_color && a.edge_color == b.edge_color
             && a.pattern_color == b.pattern_color && a.text_color == b.text_color;
     }
 
-    private void setCardBackdrop(TL_stars.starGiftAttributeBackdrop backdrop, boolean animated) {
+    private void setCardBackdrop(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop, boolean animated) {
         if (sameBackdrop(cardBackdrop, backdrop)) {
             if (!animated && cardBackdropAnimation.get() < 1f) {
                 cardBackdropFrom = null;
@@ -304,7 +306,7 @@ public class WalletActionLayout {
         invalidateCard();
     }
 
-    private static Shader createBackdropShader(TL_stars.starGiftAttributeBackdrop backdrop) {
+    private static Shader createBackdropShader(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop) {
         // The 2D wallet card's backdrop surface, centered on the card.
         final int dark = WalletGiftPalette.surface(0xFF088FEE, backdrop.center_color, backdrop.edge_color);
         final int light = WalletGiftPalette.surface(0xFF16ABF9, backdrop.center_color, backdrop.edge_color);
@@ -333,31 +335,31 @@ public class WalletActionLayout {
         canvas.drawRect(-half, -half, half, half, paint);
     }
 
-    private static int getNameColor(TL_stars.starGiftAttributeBackdrop backdrop) {
+    private static int getNameColor(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop) {
         return backdrop == null ? NAME_COLOR : 0xFF000000 | backdrop.text_color;
     }
 
-    private static int getCardNumberColor(TL_stars.starGiftAttributeBackdrop backdrop) {
+    private static int getCardNumberColor(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop) {
         return backdrop == null ? CARD_NUMBER_COLOR : WalletGiftPalette.cardNumberColor(backdrop.pattern_color, backdrop.edge_color);
     }
 
-    public void set(boolean out, TLRPC.TL_messageActionGramTransfer action) {
+    public void set(boolean out, TLGen_MessageAction_messageActionGramTransfer action) {
         set(out, action, null);
     }
 
-    public void set(boolean out, TLRPC.TL_messageActionGramTransfer action, String peerLink) {
+    public void set(boolean out, TLGen_MessageAction_messageActionGramTransfer action, String peerLink) {
         set(out, action, peerLink, MessageObject.MESSAGE_SEND_STATE_SENT);
     }
 
-    public void set(boolean out, TLRPC.TL_messageActionGramTransfer action, String peerLink, int sendState) {
+    public void set(boolean out, TLGen_MessageAction_messageActionGramTransfer action, String peerLink, int sendState) {
         set(out, action, peerLink, sendState, this.action != action);
     }
 
-    public void set(boolean out, TLRPC.TL_messageActionGramTransfer action, String peerLink, int sendState, boolean messageChanged) {
+    public void set(boolean out, TLGen_MessageAction_messageActionGramTransfer action, String peerLink, int sendState, boolean messageChanged) {
         set(out, action, peerLink, sendState, messageChanged, false);
     }
 
-    public void set(boolean out, TLRPC.TL_messageActionGramTransfer action, String peerLink, int sendState, boolean messageChanged, boolean waitingForReceive) {
+    public void set(boolean out, TLGen_MessageAction_messageActionGramTransfer action, String peerLink, int sendState, boolean messageChanged, boolean waitingForReceive) {
         if (messageChanged) {
             finishReceiveAnimation();
             resetRibbonHighlight();
@@ -489,7 +491,7 @@ public class WalletActionLayout {
             peerLinkText.setText(TextUtils.ellipsize(
                 AndroidUtilities.replaceNewLines(peerLink.toUpperCase(Locale.US)),
                 peerLinkText.paint,
-                getWidth() - dp(24),
+                (int) getWidth() - dp(24),
                 TextUtils.TruncateAt.END
             ));
         }
@@ -517,11 +519,13 @@ public class WalletActionLayout {
         }
     }
 
-    public int getWidth() {
+    @Override
+    public float getWidth() {
         return dp(206);
     }
 
-    public int getHeight() {
+    @Override
+    public float getHeight() {
         if (commentText == null) {
             return dp(140);
         }
@@ -540,10 +544,32 @@ public class WalletActionLayout {
         return dp(4) * landingPress;
     }
 
-    public void applyCardTransform(Canvas canvas, float x, float y) {
+    private void applyCardTransform(Canvas canvas, float x, float y) {
         canvas.translate(0, getCardOffsetY());
         canvas.scale(getCardScaleX(), getCardScaleY(), x + getWidth() / 2.0f, y + dp(70));
     }
+
+    @Override
+    public float getTop(int textBottom) {
+        return textBottom + dp(11);
+    }
+
+    @Override
+    public void drawBackground(@NonNull Canvas canvas, @NonNull RectF rect, @NonNull Paint background, @Nullable Paint dim) {
+        canvas.save();
+        applyCardTransform(canvas, rect.left, rect.top);
+        canvas.drawRoundRect(rect, dp(20), dp(20), background);
+        if (dim != null) {
+            canvas.drawRoundRect(rect, dp(20), dp(20), dim);
+        }
+        canvas.restore();
+    }
+
+    @Override
+    public void attach() {}
+
+    @Override
+    public void detach() {}
 
     private void invalidateCardBackground() {
         // ChatActionCell's gradient background is recorded in its parent's canvas.
@@ -557,7 +583,8 @@ public class WalletActionLayout {
         invalidateCardBackground();
     }
 
-    public void draw(Canvas canvas) {
+    @Override
+    public void draw(@NonNull Canvas canvas) {
         canvas.save();
         final float scaleX = getCardScaleX();
         final float scaleY = getCardScaleY();
@@ -1064,7 +1091,8 @@ public class WalletActionLayout {
         canvas.restore();
     }
 
-    public boolean onTouchEvent(float offsetX, float offsetY, MotionEvent event) {
+    @Override
+    public boolean onTouchEvent(float offsetX, float offsetY, @NonNull MotionEvent event) {
         final float x = event.getX() - offsetX;
         final float y = event.getY() - offsetY;
         if (onDiamondTouch(offsetX, offsetY, event)) return true;

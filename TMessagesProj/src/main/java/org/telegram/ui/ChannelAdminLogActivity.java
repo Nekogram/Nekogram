@@ -59,7 +59,6 @@ import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -105,6 +104,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -118,6 +118,7 @@ import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatLoadingCell;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -135,7 +136,6 @@ import org.telegram.ui.Components.EmbedBottomSheet;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.InviteLinkBottomSheet;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.PhonebookShareAlert;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
@@ -184,7 +184,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private final int recommendedAdditionalSizeY;
 
 
-    protected TLRPC.Chat currentChat;
+    protected TLGen_Chat currentChat;
 
     private ArrayList<ChatMessageCell> chatMessageCellsCache = new ArrayList<>();
 
@@ -261,9 +261,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private int loadsCount;
 
     private ArrayList<TLRPC.ChannelParticipant> admins;
-    private TLRPC.TL_channelAdminLogEventsFilter currentFilter = null;
+    private TLGen_ChannelAdminLogEventsFilter currentFilter = null;
     private String searchQuery = "";
-    private LongSparseArray<TLRPC.User> selectedAdmins;
+    private LongSparseArray<TLGen_User> selectedAdmins;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.chatInfoDidLoad,
@@ -276,7 +276,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker(allowedNotificationsDuringChatListAnimations);
 
     private HashMap<String, Object> invitesCache = new HashMap<>();
-    private HashMap<Long, TLRPC.User> usersMap;
+    private HashMap<Long, TLGen_User> usersMap;
     private boolean linviteLoading;
 
     private PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.EmptyPhotoViewerProvider() {
@@ -335,7 +335,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     };
     private ChatListItemAnimator chatListItemAnimator;
 
-    public ChannelAdminLogActivity(TLRPC.Chat chat) {
+    public ChannelAdminLogActivity(TLGen_Chat chat) {
         glassEngine.setGlassInvalidationListener(this::invalidateMergedVisibleBlurredPositionsAndSourcesImpl);
 
         navbarContentSourceWallpaper = new GlassSourceWrapped();
@@ -452,14 +452,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             return;
         }
         reloadingLastMessages = true;
-        TLRPC.TL_channels_getAdminLog req = new TLRPC.TL_channels_getAdminLog();
+        TLMethod_channels_getAdminLog req = new TLMethod_channels_getAdminLog();
         req.channel = MessagesController.getInputChannel(currentChat);
         req.q = searchQuery;
         req.limit = 10;
         req.max_id = 0;
         req.min_id = 0;
         if (currentFilter != null) {
-            req.flags |= 1;
             req.events_filter = currentFilter;
         }
         if (selectedAdmins != null) {
@@ -470,7 +469,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (response != null) {
-                final TLRPC.TL_channels_adminLogResults res = (TLRPC.TL_channels_adminLogResults) response;
+                final TLGen_channels_AdminLogResults res = (TLGen_channels_AdminLogResults) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     reloadingLastMessages = false;
                     chatListItemAnimator.setShouldAnimateEnterFromBottom(false);
@@ -482,19 +481,19 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     HashMap<String, ArrayList<MessageObject>> messagesByDays = new HashMap<>();
                     boolean added = false;
                     for (int a = 0; a < res.events.size(); a++) {
-                        TLRPC.TL_channelAdminLogEvent event = res.events.get(a);
+                        TLGen_ChannelAdminLogEvent event = res.events.get(a);
                         if (messagesDict.indexOfKey(event.id) >= 0) {
                             continue;
                         }
-                        if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) {
-                            TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) event.action;
+                        if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) {
+                            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) event.action;
                             if (action.prev_participant instanceof TLRPC.TL_channelParticipantCreator && !(action.new_participant instanceof TLRPC.TL_channelParticipantCreator)) {
                                 continue;
                             }
                         }
                         minEventId = Math.min(minEventId, event.id);
                         MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, false);
-                        if (messageObject.contentType < 0 || messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
+                        if (messageObject.contentType == ChatItemType.HIDDEN || messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
                             continue;
                         }
                         if (!messagesDict.containsKey(event.id)) {
@@ -530,7 +529,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             loadsCount = 0;
         }
         loading = true;
-        TLRPC.TL_channels_getAdminLog req = new TLRPC.TL_channels_getAdminLog();
+        TLMethod_channels_getAdminLog req = new TLMethod_channels_getAdminLog();
         req.channel = MessagesController.getInputChannel(currentChat);
         req.q = searchQuery;
         req.limit = 50;
@@ -541,7 +540,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
         req.min_id = 0;
         if (currentFilter != null) {
-            req.flags |= 1;
             req.events_filter = currentFilter;
         }
         if (selectedAdmins != null) {
@@ -554,7 +552,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         updateEmptyPlaceholder();
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
             if (response != null) {
-                final TLRPC.TL_channels_adminLogResults res = (TLRPC.TL_channels_adminLogResults) response;
+                final TLGen_channels_AdminLogResults res = (TLGen_channels_AdminLogResults) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     loadsCount--;
                     chatListItemAnimator.setShouldAnimateEnterFromBottom(false);
@@ -564,12 +562,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     boolean added = false;
                     int oldRowsCount = messages.size();
                     for (int a = 0; a < res.events.size(); a++) {
-                        TLRPC.TL_channelAdminLogEvent event = res.events.get(a);
+                        TLGen_ChannelAdminLogEvent event = res.events.get(a);
                         if (messagesDict.indexOfKey(event.id) >= 0) {
                             continue;
                         }
-                        if (event.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) {
-                            TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin action = (TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin) event.action;
+                        if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) {
+                            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantToggleAdmin) event.action;
                             if (action.prev_participant instanceof TLRPC.TL_channelParticipantCreator && !(action.new_participant instanceof TLRPC.TL_channelParticipantCreator)) {
                                 continue;
                             }
@@ -577,7 +575,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         minEventId = Math.min(minEventId, event.id);
                         added = true;
                         MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, false);
-                        if (messageObject.contentType < 0) {
+                        if (messageObject.contentType == ChatItemType.HIDDEN) {
                             continue;
                         }
                         messagesDict.put(event.id, messageObject);
@@ -587,7 +585,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     ArrayList<MessageObject> missingReplies = new ArrayList<>();
                     for (int i = oldRowsCount; i < messages.size(); ++i) {
                         MessageObject msg = messages.get(i);
-                        if (msg != null && msg.contentType != 0 && msg.getRealId() >= 0) {
+                        if (msg != null && msg.contentType != ChatItemType.MESSAGE && msg.getRealId() >= 0) {
                             realMessagesDict.put(msg.getRealId(), msg);
                         }
                         if (msg == null || msg.messageOwner == null || msg.messageOwner.reply_to == null) {
@@ -599,7 +597,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                             for (int j = 0; j < messages.size(); ++j) {
                                 if (i == j) continue;
                                 MessageObject msg2 = messages.get(j);
-                                if (msg2.contentType != 1 && msg2.getRealId() == replyTo.reply_to_msg_id) {
+                                if (msg2.contentType != ChatItemType.ACTION && msg2.getRealId() == replyTo.reply_to_msg_id) {
                                     replyMessage = msg2;
                                     break;
                                 }
@@ -667,7 +665,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 int index = newFilteredMessages.size();
                 ArrayList<MessageObject> separatedFirstActions = new ArrayList<>();
                 for (int j = currentDeleteGroup.size() - 1; j >= 0; j--) {
-                    if (currentDeleteGroup.get(j).contentType == 1) {
+                    if (currentDeleteGroup.get(j).contentType == ChatItemType.ACTION) {
                         separatedFirstActions.add(currentDeleteGroup.remove(j));
                     } else {
                         break;
@@ -709,7 +707,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         MessageObject messageObject = null;
         for (int i = 0; i < filteredMessages.size(); ++i) {
             MessageObject messageObject1 = filteredMessages.get(i);
-            if (messageObject1 != null && messageObject1.contentType == 1 && messageObject1.actionDeleteGroupEventId == eventId) {
+            if (messageObject1 != null && messageObject1.contentType == ChatItemType.ACTION && messageObject1.actionDeleteGroupEventId == eventId) {
                 messageObject = messageObject1;
                 break;
             }
@@ -725,8 +723,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
             messageObject = new MessageObject(currentAccount, msg, false, false);
         }
-        TLRPC.User user = getMessagesController().getUser(user_id);
-        messageObject.contentType = 1;
+        TLGen_User user = getMessagesController().getUser(user_id);
+        messageObject.contentType = ChatItemType.ACTION;
         if (expandable && messages.size() > 1) {
             messageObject.actionDeleteGroupEventId = eventId;
         } else {
@@ -734,7 +732,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
         String names = TextUtils.join(", ", messages.stream().map(MessageObject::getFromChatId).distinct().map(dialogId -> {
             if (dialogId < 0) {
-                TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+                TLGen_Chat chat = getMessagesController().getChat(-dialogId);
                 if (chat == null) return null;
                 return chat.title;
             } else {
@@ -803,7 +801,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     }
 
     private long messageDeletedBy(MessageObject msg) {
-        if (msg == null || msg.currentEvent == null || !(msg.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage)) {
+        if (msg == null || msg.currentEvent == null || !(msg.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage)) {
             return 0;
         }
         return msg.currentEvent.user_id;
@@ -1004,7 +1002,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
                 if (navbarContentSourceWallpaper.getSource() instanceof GlassSourceBitmap) {
                     ((GlassSourceBitmap) navbarContentSourceWallpaper.getSource())
-                        .setParentSize(widthSize, heightSize, 0);
+                        .setParentSize(widthSize, heightSize);
                 }
 
                 setMeasuredDimension(widthSize, heightSize);
@@ -1147,7 +1145,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         emptyViewContainer.setOnTouchListener((v, event) -> true);
 
         emptyLayoutView = new LinearLayout(context);
-        emptyLayoutView.setBackground(Theme.createServiceDrawable(dp(12), emptyView, contentView));
         emptyLayoutView.setOrientation(LinearLayout.VERTICAL);
 
         emptyImageView = new ImageView(context);
@@ -1163,6 +1160,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthMeasureSpec), dp(220)), MeasureSpec.getMode(widthMeasureSpec)), heightMeasureSpec);
             }
         };
+        emptyLayoutView.setBackground(Theme.createServiceDrawable(dp(12), emptyView, contentView));
         emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         emptyView.setGravity(Gravity.CENTER);
         ThemeBind.textColor(emptyView, Theme.key_chat_serviceText);
@@ -1639,10 +1637,10 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         final ArrayList<Integer> options = new ArrayList<>();
         final ArrayList<Integer> icons = new ArrayList<>();
 
-        if (currentChat != null && message.currentEvent != null && message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite) {
-            TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite action = (TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite) message.currentEvent.action;
+        if (currentChat != null && message.currentEvent != null && message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite) {
+            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite) message.currentEvent.action;
             if (action.invite != null) {
-                TLRPC.ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
+                TLGen_ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
                 InviteLinkBottomSheet sheet = new InviteLinkBottomSheet(getContext(), action.invite, chatFull, null, this, currentChat.id, false, ChatObject.isChannelAndNotMegaGroup(currentChat));
                 sheet.setCanEdit(false);
                 sheet.show();
@@ -1650,7 +1648,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
         }
 
-        if (message.currentEvent != null && (message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage && message.currentEvent.user_id == getMessagesController().telegramAntispamUserId || message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionToggleAntiSpam)) {
+        if (message.currentEvent != null && (message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage && message.currentEvent.user_id == getMessagesController().telegramAntispamUserId || message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionToggleAntiSpam)) {
             if (v instanceof ChatActionCell) {
                 SpannableString arrow = new SpannableString(">");
                 Drawable arrowDrawable = getContext().getResources().getDrawable(R.drawable.attach_arrow_right).mutate();
@@ -1698,31 +1696,31 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
 
         if (type == 1) {
-            if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeStickerSet) {
-                TLRPC.TL_channelAdminLogEventActionChangeStickerSet action = (TLRPC.TL_channelAdminLogEventActionChangeStickerSet) selectedObject.currentEvent.action;
-                TLRPC.InputStickerSet stickerSet = action.new_stickerset;
-                if (stickerSet == null || stickerSet instanceof TLRPC.TL_inputStickerSetEmpty) {
+            if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet) {
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeStickerSet) selectedObject.currentEvent.action;
+                TLGen_InputStickerSet stickerSet = action.new_stickerset;
+                if (stickerSet == null || stickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmpty) {
                     stickerSet = action.prev_stickerset;
                 }
                 if (stickerSet != null) {
                     showDialog(new StickersAlert(getParentActivity(), ChannelAdminLogActivity.this, stickerSet, null, null, false));
                     return true;
                 }
-            } else if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) {
+            } else if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeEmojiStickerSet) {
                 GroupStickersActivity fragment = new GroupStickersActivity(currentChat.id, true);
-                TLRPC.ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
+                TLGen_ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
                 if (chatInfo != null) {
                     fragment.setInfo(chatInfo);
                     presentFragment(fragment);
                 }
-            } else if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeHistoryTTL) {
+            } else if (selectedObject.currentEvent != null && selectedObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeHistoryTTL) {
                 if (ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES)) {
                     ClearHistoryAlert alert = new ClearHistoryAlert(getParentActivity(), null, currentChat, false, null);
                     alert.setDelegate(new ClearHistoryAlert.ClearHistoryAlertDelegate() {
                         @Override
                         public void onAutoDeleteHistory(int ttl, int action) {
                             getMessagesController().setDialogHistoryTTL(-currentChat.id, ttl);
-                            TLRPC.ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
+                            TLGen_ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
                             if (chatInfo != null) {
                                 undoView.showWithAction(-currentChat.id, action, null, chatInfo.ttl_period, null, null);
                             }
@@ -1809,7 +1807,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             options.add(OPTION_SAVE_STICKER);
         } else if (type == 8) {
             long uid = selectedObject.messageOwner.media.user_id;
-            TLRPC.User user = null;
+            TLGen_User user = null;
             if (uid != 0) {
                 user = MessagesController.getInstance(currentAccount).getUser(uid);
             }
@@ -1949,15 +1947,15 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         if (
             ChatObject.canBlockUsers(currentChat) &&
             message.currentEvent != null && (
-                message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage ||
-                message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage ||
-                message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoin ||
-                message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoinByInvite ||
-                message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionParticipantJoinByRequest
+                message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage ||
+                message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage ||
+                message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoin ||
+                message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByInvite ||
+                message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionParticipantJoinByRequest
             ) &&
             message.messageOwner != null && message.messageOwner.from_id != null
         ) {
-            TLRPC.User user = getMessagesController().getUser(selectedObject.messageOwner.from_id.user_id);
+            TLGen_User user = getMessagesController().getUser(selectedObject.messageOwner.from_id.user_id);
             if (user != null && !UserObject.isUserSelf(user)) {
                 callbackSent = true;
                 getMessagesController().getChannelParticipant(currentChat, user, participant -> AndroidUtilities.runOnUIThread(() -> {
@@ -1965,12 +1963,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     if (participant != null) {
 
                         boolean isAdmin = false;
-                        if (participant.peer instanceof TLRPC.TL_peerUser) {
+                        if (participant.peer instanceof TLGen_Peer_peerUser) {
                             if (ChatObject.isChannel(currentChat)) {
                                 TLRPC.ChannelParticipant p = getMessagesController().getAdminInChannel(participant.peer.user_id, currentChat.id);
                                 isAdmin = p != null && (p instanceof TLRPC.TL_channelParticipantCreator || p.admin_rights.manage_call);
                             } else {
-                                TLRPC.ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
+                                TLGen_ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
                                 if (chatFull != null && chatFull.participants != null) {
                                     for (int a = 0, N = chatFull.participants.participants.size(); a < N; a++) {
                                         TLRPC.ChatParticipant chatParticipant = chatFull.participants.participants.get(a);
@@ -2014,12 +2012,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             long fromId = messageObject.getFromChatId();
             if (previousUid != fromId) {
                 if (fromId > 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(fromId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(fromId);
                     if (user != null) {
                         str.append(ContactsController.formatName(user.first_name, user.last_name)).append(":\n");
                     }
                 } else if (fromId < 0) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
                     if (chat != null) {
                         str.append(chat.title).append(":\n");
                     }
@@ -2288,14 +2286,14 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 break;
             }
             case OPTION_REPORT_FALSE_POSITIVE: {
-                TLRPC.TL_channels_reportAntiSpamFalsePositive req = new TLRPC.TL_channels_reportAntiSpamFalsePositive();
+                TLMethod_channels_reportAntiSpamFalsePositive req = new TLMethod_channels_reportAntiSpamFalsePositive();
                 req.channel = getMessagesController().getInputChannel(currentChat.id);
                 req.msg_id = selectedObject.getRealId();
                 getConnectionsManager().sendRequest(req, (res, err) -> {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (res instanceof TLRPC.TL_boolTrue) {
+                        if (TLGen_Bool.boolTrue.is(res)) {
                             BulletinFactory.of(this).createSimpleBulletin(R.raw.msg_antispam, getString(R.string.ChannelAntiSpamFalsePositiveReported)).show();
-                        } else if (res instanceof TLRPC.TL_boolFalse) {
+                        } else if (TLGen_Bool.boolFalse.is(res)) {
                             BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.UnknownError)).show();
                         } else {
                             BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.UnknownError)).show();
@@ -2306,7 +2304,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
             case OPTION_RESTRICT: {
                 if (selectedParticipant != null) {
-                    TLRPC.User user = getMessagesController().getUser(DialogObject.getPeerDialogId(selectedParticipant.peer));
+                    TLGen_User user = getMessagesController().getUser(DialogObject.getPeerDialogId(selectedParticipant.peer));
                     if (selectedParticipant.banned_rights == null) {
                         selectedParticipant.banned_rights = new TLRPC.TL_chatBannedRights();
                     }
@@ -2336,8 +2334,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 getMessagesController().deleteParticipantFromChat(currentChat.id, getMessagesController().getInputPeer(selectedObject.messageOwner.from_id), false, false, () -> {
                     reloadLastMessages();
                 });
-                if (currentChat != null && selectedObject.messageOwner.from_id instanceof TLRPC.TL_peerUser && BulletinFactory.canShowBulletin(this)) {
-                    TLRPC.User user = getMessagesController().getUser(selectedObject.messageOwner.from_id.user_id);
+                if (currentChat != null && selectedObject.messageOwner.from_id instanceof TLGen_Peer_peerUser && BulletinFactory.canShowBulletin(this)) {
+                    TLGen_User user = getMessagesController().getUser(selectedObject.messageOwner.from_id.user_id);
                     if (user != null) {
                         BulletinFactory.createRemoveFromChatBulletin(this, user, currentChat.title).show();
                     }
@@ -2364,12 +2362,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             if (messageObject.isVoice()) {
                 return 2;
             } else if (messageObject.isSticker() || messageObject.isAnimatedSticker()) {
-                TLRPC.InputStickerSet inputStickerSet = messageObject.getInputStickerSet();
-                if (inputStickerSet instanceof TLRPC.TL_inputStickerSetID) {
+                TLGen_InputStickerSet inputStickerSet = messageObject.getInputStickerSet();
+                if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetID) {
                     if (!MediaDataController.getInstance(currentAccount).isStickerPackInstalled(inputStickerSet.id)) {
                         return 7;
                     }
-                } else if (inputStickerSet instanceof TLRPC.TL_inputStickerSetShortName) {
+                } else if (inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetShortName) {
                     if (!MediaDataController.getInstance(currentAccount).isStickerPackInstalled(inputStickerSet.short_name)) {
                         return 7;
                     }
@@ -2413,19 +2411,19 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     }
 
     private void loadAdmins() {
-        TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+        TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
         req.channel = MessagesController.getInputChannel(currentChat);
-        req.filter = new TLRPC.TL_channelParticipantsAdmins();
+        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsAdmins();
         req.offset = 0;
         req.limit = 200;
         int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
+                TLGen_channels_ChannelParticipants_channelParticipants res = (TLGen_channels_ChannelParticipants_channelParticipants) response;
                 getMessagesController().putUsers(res.users, false);
                 getMessagesController().putChats(res.chats, false);
                 admins = res.participants;
                 if (currentChat != null) {
-                    TLRPC.ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
+                    TLGen_ChatFull chatFull = getMessagesController().getChatFull(currentChat.id);
                     if (chatFull != null && chatFull.antispam) {
                         TLRPC.ChannelParticipant antispamParticipant = new TLRPC.ChannelParticipant() {};
                         antispamParticipant.user_id = getMessagesController().telegramAntispamUserId;
@@ -2446,17 +2444,17 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         if (getMessagesController().getUser(userId) != null) {
             return;
         }
-        TLRPC.TL_users_getUsers req = new TLRPC.TL_users_getUsers();
-        TLRPC.TL_inputUser inputUser = new TLRPC.TL_inputUser();
+        TLMethod_users_getUsers req = new TLMethod_users_getUsers();
+        TLGen_InputUser_inputUser inputUser = new TLGen_InputUser_inputUser();
         inputUser.user_id = userId;
         req.id.add(inputUser);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             if (res instanceof Vector) {
                 ArrayList<Object> objects = ((Vector) res).objects;
-                ArrayList<TLRPC.User> users = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
                 for (int i = 0; i < objects.size(); ++i) {
-                    if (objects.get(i) instanceof TLRPC.User) {
-                        users.add((TLRPC.User) objects.get(i));
+                    if (objects.get(i) instanceof TLGen_User) {
+                        users.add((TLGen_User) objects.get(i));
                     }
                 }
                 getMessagesController().putUsers(users, false);
@@ -2739,7 +2737,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
     }
 
-    public void openVCard(TLRPC.User user, String vcard, String first_name, String last_name) {
+    public void openVCard(TLGen_User user, String vcard, String first_name, String last_name) {
         try {
             File f = AndroidUtilities.getSharingDirectory();
             f.mkdirs();
@@ -2775,7 +2773,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         showDialog(builder.create());
     }
 
-    public TLRPC.Chat getCurrentChat() {
+    public TLGen_Chat getCurrentChat() {
         return currentChat;
     }
 
@@ -2881,8 +2879,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            final ChatItemType type = ChatItemType.of(viewType);
             View view;
-            if (viewType == 0) {
+            if (type == ChatItemType.MESSAGE) {
                 if (!chatMessageCellsCache.isEmpty()) {
                     view = chatMessageCellsCache.get(0);
                     chatMessageCellsCache.remove(0);
@@ -2896,8 +2895,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     public boolean shouldShowTopicButton(ChatMessageCell cell) {
                         MessageObject message = cell.getMessageObject();
                         if (message == null || message.currentEvent == null || !(
-                            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage ||
-                            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage
+                            message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage ||
+                            message.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage
                         )) {
                             return false;
                         }
@@ -2955,7 +2954,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     }
 
                     @Override
-                    public void didPressChannelAvatar(ChatMessageCell cell, TLRPC.Chat chat, int postId, float touchX, float touchY, boolean asForward) {
+                    public void didPressChannelAvatar(ChatMessageCell cell, TLGen_Chat chat, int postId, float touchX, float touchY, boolean asForward) {
                         if (chat != null && chat != currentChat) {
                             Bundle args = new Bundle();
                             args.putLong("chat_id", chat.id);
@@ -2974,17 +2973,17 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     }
 
                     @Override
-                    public void didPressUserAvatar(ChatMessageCell cell, TLRPC.User user, float touchX, float touchY, boolean asForward) {
+                    public void didPressUserAvatar(ChatMessageCell cell, TLGen_User user, float touchX, float touchY, boolean asForward) {
                         if (user != null && user.id != UserConfig.getInstance(currentAccount).getClientUserId()) {
                             openProfile(user);
                         }
                     }
 
                     @Override
-                    public boolean didLongPressUserAvatar(ChatMessageCell cell, TLRPC.User user, float touchX, float touchY) {
+                    public boolean didLongPressUserAvatar(ChatMessageCell cell, TLGen_User user, float touchX, float touchY) {
                         if (user != null && user.id != UserConfig.getInstance(currentAccount).getClientUserId()) {
                             final AvatarPreviewer.MenuItem[] menuItems = {AvatarPreviewer.MenuItem.OPEN_PROFILE, AvatarPreviewer.MenuItem.SEND_MESSAGE};
-                            final TLRPC.UserFull userFull = getMessagesController().getUserFull(user.id);
+                            final TLGen_UserFull userFull = getMessagesController().getUserFull(user.id);
                             final AvatarPreviewer.Data data;
                             if (userFull != null) {
                                 data = AvatarPreviewer.Data.of(user, userFull, menuItems);
@@ -3008,7 +3007,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         return false;
                     }
 
-                    private void openProfile(TLRPC.User user) {
+                    private void openProfile(TLGen_User user) {
                         Bundle args = new Bundle();
                         args.putLong("user_id", user.id);
                         addCanBanUser(args, user.id);
@@ -3017,7 +3016,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         presentFragment(fragment);
                     }
 
-                    private void openDialog(ChatMessageCell cell, TLRPC.User user) {
+                    private void openDialog(ChatMessageCell cell, TLGen_User user) {
                         if (user != null) {
                             Bundle args = new Bundle();
                             args.putLong("user_id", user.id);
@@ -3056,12 +3055,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         } else if (url instanceof URLSpanUserMention) {
                             long peerId = Utilities.parseLong(((URLSpanUserMention) url).getURL());
                             if (peerId > 0) {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peerId);
+                                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peerId);
                                 if (user != null) {
                                     MessagesController.getInstance(currentAccount).openChatOrProfileWith(user, null, ChannelAdminLogActivity.this, 0, false);
                                 }
                             } else {
-                                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
+                                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
                                 if (chat != null) {
                                     MessagesController.getInstance(currentAccount).openChatOrProfileWith(null, chat, ChannelAdminLogActivity.this, 0, false);
                                 }
@@ -3127,7 +3126,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         if (reply.getDialogId() == -currentChat.id) {
                             for (int i = 0; i < filteredMessages.size(); ++i) {
                                 MessageObject msg = filteredMessages.get(i);
-                                if (msg != null && msg.contentType != 1 && msg.getRealId() == reply.getRealId()) {
+                                if (msg != null && msg.contentType != ChatItemType.ACTION && msg.getRealId() == reply.getRealId()) {
                                     scrollToMessage(msg, true);
                                     return;
                                 }
@@ -3227,7 +3226,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     @Override
                     public void didPressInstantButton(ChatMessageCell cell, int type) {
                         MessageObject messageObject = cell.getMessageObject();
-                        if (messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage) {
+                        if (messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage) {
                             Bundle args = new Bundle();
                             args.putLong("chat_id", -messageObject.getDialogId());
                             args.putInt("message_id", messageObject.getRealId());
@@ -3266,17 +3265,19 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     }
                 });
                 chatMessageCell.setAllowAssistant(true);
-            } else if (viewType == 1) {
-                view = new ChatActionCell(mContext) {
-                    @Override
-                    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                        super.onInitializeAccessibilityNodeInfo(info);
-                        // if alpha == 0, then visibleToUser == false, so we need to override it
-                        // to keep accessibility working correctly
-                        info.setVisibleToUser(true);
-                    }
-                };
+            } else if (type.isAction()) {
+                view = ChatActionCell.create(mContext, type, false, null);
+                ((ChatActionCell) view).setAlwaysVisibleToUser(true);
                 ((ChatActionCell) view).setDelegate(new ChatActionCell.ChatActionCellDelegate() {
+                    @Override
+                    public void rebindCell(ChatActionCell cell) {
+                        if (chatListView == null || cell.getParent() != chatListView) return;
+                        final int position = chatListView.getChildAdapterPosition(cell);
+                        if (position != RecyclerView.NO_POSITION) {
+                            chatAdapter.notifyItemChanged(position);
+                        }
+                    }
+
                     @Override
                     public void didClickImage(ChatActionCell cell) {
                         MessageObject message = cell.getMessageObject();
@@ -3317,13 +3318,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         }
                     }
 
-                    public void needOpenInviteLink(final TLRPC.TL_chatInviteExported invite) {
+                    public void needOpenInviteLink(final TLGen_ExportedChatInvite invite) {
                         if (linviteLoading) {
                             return;
                         }
                         Object cachedInvite = invitesCache.containsKey(invite.link) ? invitesCache.get(invite.link) : null;
                         if (cachedInvite == null) {
-                            TLRPC.TL_messages_getExportedChatInvite req = new TLRPC.TL_messages_getExportedChatInvite();
+                            TLMethod_messages_getExportedChatInvite req = new TLMethod_messages_getExportedChatInvite();
                             req.peer = getMessagesController().getInputPeer(-currentChat.id);
                             req.link = invite.link;
 
@@ -3338,11 +3339,11 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                             progressDialog.showDelayed(300);
 
                             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
-                                TLRPC.TL_messages_exportedChatInvite resInvite = null;
+                                TLGen_messages_ExportedChatInvite_exportedChatInvite resInvite = null;
                                 if (error == null) {
-                                    resInvite = (TLRPC.TL_messages_exportedChatInvite) response;
+                                    resInvite = (TLGen_messages_ExportedChatInvite_exportedChatInvite) response;
                                     for (int i = 0; i < resInvite.users.size(); i++) {
-                                        TLRPC.User user = resInvite.users.get(i);
+                                        TLGen_User user = resInvite.users.get(i);
                                         if (usersMap == null) {
                                             usersMap = new HashMap<>();
                                         }
@@ -3350,7 +3351,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                     }
                                 }
 
-                                TLRPC.TL_messages_exportedChatInvite finalInvite = resInvite;
+                                TLGen_messages_ExportedChatInvite_exportedChatInvite finalInvite = resInvite;
                                 AndroidUtilities.runOnUIThread(() -> {
                                     linviteLoading = false;
                                     invitesCache.put(invite.link, finalInvite == null ? 0 : finalInvite);
@@ -3366,8 +3367,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                 });
                             });
                             getConnectionsManager().bindRequestToGuid(reqId, classGuid);
-                        } else if (cachedInvite instanceof TLRPC.TL_messages_exportedChatInvite) {
-                            showInviteLinkBottomSheet((TLRPC.TL_messages_exportedChatInvite) cachedInvite, usersMap);
+                        } else if (cachedInvite instanceof TLGen_messages_ExportedChatInvite_exportedChatInvite) {
+                            showInviteLinkBottomSheet((TLGen_messages_ExportedChatInvite_exportedChatInvite) cachedInvite, usersMap);
                         } else {
                             BulletinFactory.of(ChannelAdminLogActivity.this).createSimpleBulletin(R.raw.linkbroken, getString(R.string.LinkHashExpired)).show();
                         }
@@ -3390,9 +3391,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     }
 
                 });
-            } else if (viewType == 2) {
+            } else if (type == ChatItemType.UNREAD) {
                 view = new ChatUnreadCell(mContext, null);
-            } else if (viewType == 10) {
+            } else if (type == ChatItemType.UNSUPPORTED) {
                 ChatMessageUnsupportedCell cell = new ChatMessageUnsupportedCell(mContext, resourceProvider);
                 cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
                     @Override
@@ -3472,9 +3473,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         @Override
         public int getItemViewType(int position) {
             if (position >= messagesStartRow && position < messagesEndRow) {
-                return filteredMessages.get(filteredMessages.size() - (position - messagesStartRow) - 1).contentType;
+                return ChatItemType.of(filteredMessages.get(filteredMessages.size() - (position - messagesStartRow) - 1)).viewType();
             }
-            return 4;
+            return ChatItemType.LOADING.viewType();
         }
 
         @Override
@@ -3607,28 +3608,28 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
     }
 
-    private void showInviteLinkBottomSheet(TLRPC.TL_messages_exportedChatInvite invite, HashMap<Long, TLRPC.User> usersMap) {
-        TLRPC.ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
-        InviteLinkBottomSheet inviteLinkBottomSheet = new InviteLinkBottomSheet(contentView.getContext(), (TLRPC.TL_chatInviteExported) invite.invite, chatInfo, usersMap, ChannelAdminLogActivity.this, chatInfo.id, false, ChatObject.isChannel(currentChat));
+    private void showInviteLinkBottomSheet(TLGen_messages_ExportedChatInvite_exportedChatInvite invite, HashMap<Long, TLGen_User> usersMap) {
+        TLGen_ChatFull chatInfo = getMessagesController().getChatFull(currentChat.id);
+        InviteLinkBottomSheet inviteLinkBottomSheet = new InviteLinkBottomSheet(contentView.getContext(), invite.invite, chatInfo, usersMap, ChannelAdminLogActivity.this, chatInfo.id, false, ChatObject.isChannel(currentChat));
         inviteLinkBottomSheet.setInviteDelegate(new InviteLinkBottomSheet.InviteDelegate() {
 
             @Override
-            public void permanentLinkReplaced(TLRPC.TL_chatInviteExported oldLink, TLRPC.TL_chatInviteExported newLink) {
+            public void permanentLinkReplaced(TLGen_ExportedChatInvite oldLink, TLGen_ExportedChatInvite newLink) {
 
             }
 
             @Override
-            public void linkRevoked(TLRPC.TL_chatInviteExported invite) {
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
+            public void linkRevoked(TLGen_ExportedChatInvite invite) {
+                TLGen_ChannelAdminLogEvent event = new TLGen_ChannelAdminLogEvent();
                 int size = filteredMessages.size();
                 invite.revoked = true;
-                TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke revokeAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteRevoke();
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteRevoke revokeAction = new TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteRevoke();
                 revokeAction.invite = invite;
                 event.action = revokeAction;
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType < 0) {
+                if (messageObject.contentType == ChatItemType.HIDDEN) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3642,17 +3643,17 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
 
             @Override
-            public void onLinkDeleted(TLRPC.TL_chatInviteExported invite) {
+            public void onLinkDeleted(TLGen_ExportedChatInvite invite) {
                 int size = filteredMessages.size();
                 int messagesEndRow = chatAdapter.messagesEndRow;
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
-                TLRPC.TL_channelAdminLogEventActionExportedInviteDelete deleteAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteDelete();
+                TLGen_ChannelAdminLogEvent event = new TLGen_ChannelAdminLogEvent();
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteDelete deleteAction = new TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteDelete();
                 deleteAction.invite = invite;
                 event.action = deleteAction;
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType < 0) {
+                if (messageObject.contentType == ChatItemType.HIDDEN) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3667,16 +3668,16 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
 
             @Override
-            public void onLinkEdited(TLRPC.TL_chatInviteExported invite) {
-                TLRPC.TL_channelAdminLogEvent event = new TLRPC.TL_channelAdminLogEvent();
-                TLRPC.TL_channelAdminLogEventActionExportedInviteEdit editAction = new TLRPC.TL_channelAdminLogEventActionExportedInviteEdit();
+            public void onLinkEdited(TLGen_ExportedChatInvite invite) {
+                TLGen_ChannelAdminLogEvent event = new TLGen_ChannelAdminLogEvent();
+                TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteEdit editAction = new TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionExportedInviteEdit();
                 editAction.new_invite = invite;
                 editAction.prev_invite = invite;
                 event.action = editAction;
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType < 0) {
+                if (messageObject.contentType == ChatItemType.HIDDEN) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3735,7 +3736,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             for (int i = chatLayoutManager.findFirstVisibleItemPosition(); i <= end; i++) {
                 if (i >= chatAdapter.messagesStartRow && i < chatAdapter.messagesEndRow) {
                     MessageObject messageObject = filteredMessages.get(i - chatAdapter.messagesStartRow);
-                    if (messageObject.contentType == 1 || messageObject.getRealId() == 0 || messageObject.isSponsored()) {
+                    if (messageObject.contentType == ChatItemType.ACTION || messageObject.getRealId() == 0 || messageObject.isSponsored()) {
                         continue;
                     }
                     scrollFromIndex = i - chatAdapter.messagesStartRow;

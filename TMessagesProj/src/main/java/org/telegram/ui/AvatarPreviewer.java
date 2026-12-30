@@ -46,6 +46,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -197,7 +198,7 @@ public class AvatarPreviewer {
 
     public static class Data {
 
-        public static Data of(TLRPC.User user, int classGuid, MenuItem... menuItems) {
+        public static Data of(TLGen_User user, int classGuid, MenuItem... menuItems) {
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG);
             final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_SMALL);
             final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
@@ -205,7 +206,7 @@ public class AvatarPreviewer {
             return new Data(imageLocation, thumbImageLocation, null, null, thumbFilter, null, null, thumb, user, menuItems, new UserInfoLoadTask(user, classGuid));
         }
 
-        public static Data of(TLRPC.User user, TLRPC.UserFull userFull, MenuItem... menuItems) {
+        public static Data of(TLGen_User user, TLGen_UserFull userFull, MenuItem... menuItems) {
             ImageLocation imageLocation = ImageLocation.getForUserOrChat(userFull.user, ImageLocation.TYPE_BIG);
             if (imageLocation == null && userFull.profile_photo != null) {
                 imageLocation = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(userFull.profile_photo.sizes, 500), userFull.profile_photo);
@@ -227,7 +228,7 @@ public class AvatarPreviewer {
             return new Data(imageLocation, thumbImageLocation, videoLocation, null, thumbFilter, videoFilter, videoFileName, thumb, userFull.user, menuItems, null);
         }
 
-        public static Data of(TLRPC.Chat chat, int classGuid, MenuItem... menuItems) {
+        public static Data of(TLGen_Chat chat, int classGuid, MenuItem... menuItems) {
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_BIG);
             final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_SMALL);
             final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
@@ -235,7 +236,7 @@ public class AvatarPreviewer {
             return new Data(imageLocation, thumbImageLocation, null, null, thumbFilter, null, null, thumb, chat, menuItems, new ChatInfoLoadTask(chat, classGuid));
         }
 
-        public static Data of(TLRPC.Chat chat, TLRPC.ChatFull chatFull, MenuItem... menuItems) {
+        public static Data of(TLGen_Chat chat, TLGen_ChatFull chatFull, MenuItem... menuItems) {
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_BIG);
             final ImageLocation thumbImageLocation = ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_SMALL);
             final String thumbFilter = thumbImageLocation != null && thumbImageLocation.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
@@ -281,9 +282,9 @@ public class AvatarPreviewer {
         }
     }
 
-    private static class UserInfoLoadTask extends InfoLoadTask<TLRPC.User, TLRPC.UserFull> {
+    private static class UserInfoLoadTask extends InfoLoadTask<TLGen_User, TLGen_UserFull> {
 
-        public UserInfoLoadTask(TLRPC.User argument, int classGuid) {
+        public UserInfoLoadTask(TLGen_User argument, int classGuid) {
             super(argument, classGuid, NotificationCenter.userInfoDidLoad);
         }
 
@@ -296,14 +297,14 @@ public class AvatarPreviewer {
         protected void onReceiveNotification(Object... args) {
             Long uid = (Long) args[0];
             if (uid == argument.id) {
-                onResult((TLRPC.UserFull) args[1]);
+                onResult((TLGen_UserFull) args[1]);
             }
         }
     }
 
-    private static class ChatInfoLoadTask extends InfoLoadTask<TLRPC.Chat, TLRPC.ChatFull> {
+    private static class ChatInfoLoadTask extends InfoLoadTask<TLGen_Chat, TLGen_ChatFull> {
 
-        public ChatInfoLoadTask(TLRPC.Chat argument, int classGuid) {
+        public ChatInfoLoadTask(TLGen_Chat argument, int classGuid) {
             super(argument, classGuid, NotificationCenter.chatInfoDidLoad);
         }
 
@@ -314,7 +315,7 @@ public class AvatarPreviewer {
 
         @Override
         protected void onReceiveNotification(Object... args) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull != null && chatFull.id == argument.id) {
                 onResult(chatFull);
             }
@@ -567,10 +568,10 @@ public class AvatarPreviewer {
                 infoLoadTask = data.infoLoadTask;
                 infoLoadTask.load(result -> {
                     if (!recycled) {
-                        if (result instanceof TLRPC.UserFull) {
-                            setData(Data.of((TLRPC.User) data.infoLoadTask.argument, (TLRPC.UserFull) result, data.menuItems));
-                        } else if (result instanceof TLRPC.ChatFull) {
-                            setData(Data.of((TLRPC.Chat) data.infoLoadTask.argument, (TLRPC.ChatFull) result, data.menuItems));
+                        if (result instanceof TLGen_UserFull) {
+                            setData(Data.of((TLGen_User) data.infoLoadTask.argument, (TLGen_UserFull) result, data.menuItems));
+                        } else if (result instanceof TLGen_ChatFull) {
+                            setData(Data.of((TLGen_Chat) data.infoLoadTask.argument, (TLGen_ChatFull) result, data.menuItems));
                         }
                     }
                 });

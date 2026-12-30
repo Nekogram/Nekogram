@@ -11,6 +11,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Paint.Views.LocationMarker;
 import org.telegram.ui.Components.Reactions.ReactionImageHolder;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
@@ -23,16 +24,16 @@ public class StoryWidgetsImageDecorator extends ImageReceiver.Decorator {
     ArrayList<DrawingObject> drawingObjects;
     public StoryWidgetsImageDecorator(TL_stories.StoryItem storyItem) {
         for (int i = 0; i < storyItem.media_areas.size(); i++) {
-            if (storyItem.media_areas.get(i) instanceof TL_stories.TL_mediaAreaSuggestedReaction) {
+            if (storyItem.media_areas.get(i) instanceof TLGen_MediaArea_mediaAreaSuggestedReaction) {
                 if (drawingObjects == null) {
                     drawingObjects = new ArrayList<>();
                 }
-                drawingObjects.add(new ReactionWidget((TL_stories.TL_mediaAreaSuggestedReaction) storyItem.media_areas.get(i)));
-            } else if (storyItem.media_areas.get(i) instanceof TL_stories.TL_mediaAreaWeather) {
+                drawingObjects.add(new ReactionWidget((TLGen_MediaArea_mediaAreaSuggestedReaction) storyItem.media_areas.get(i)));
+            } else if (storyItem.media_areas.get(i) instanceof TLGen_MediaArea_mediaAreaWeather) {
                 if (drawingObjects == null) {
                     drawingObjects = new ArrayList<>();
                 }
-                drawingObjects.add(new WeatherWidget((TL_stories.TL_mediaAreaWeather) storyItem.media_areas.get(i)));
+                drawingObjects.add(new WeatherWidget((TLGen_MediaArea_mediaAreaWeather) storyItem.media_areas.get(i)));
             }
         }
     }
@@ -95,10 +96,10 @@ public class StoryWidgetsImageDecorator extends ImageReceiver.Decorator {
 
         private final StoryReactionWidgetBackground storyReactionWidgetBackground = new StoryReactionWidgetBackground(null);
 
-        private final TL_stories.TL_mediaAreaSuggestedReaction mediaArea;
+        private final TLGen_MediaArea_mediaAreaSuggestedReaction mediaArea;
         private final ReactionImageHolder imageHolder = new ReactionImageHolder(null);
 
-        public ReactionWidget(TL_stories.TL_mediaAreaSuggestedReaction mediaArea) {
+        public ReactionWidget(TLGen_MediaArea_mediaAreaSuggestedReaction mediaArea) {
             this.mediaArea = mediaArea;
             if (mediaArea.flipped) {
                 storyReactionWidgetBackground.setMirror(true, false);
@@ -162,10 +163,10 @@ public class StoryWidgetsImageDecorator extends ImageReceiver.Decorator {
     public class WeatherWidget extends DrawingObject {
 
         private final LocationMarker marker;
-        private final TL_stories.TL_mediaAreaWeather mediaArea;
+        private final TLGen_MediaArea_mediaAreaWeather mediaArea;
         private View parentView;
 
-        public WeatherWidget(TL_stories.TL_mediaAreaWeather mediaArea) {
+        public WeatherWidget(TLGen_MediaArea_mediaAreaWeather mediaArea) {
             this.mediaArea = mediaArea;
 
             final Weather.State state = new Weather.State();

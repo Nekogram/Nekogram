@@ -27,6 +27,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -119,9 +120,9 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
     }
 
     /** A tap on the header of a forward from `source`, opening it with `args`: open_channel (FeedTelemetry.forwardHeader), sent when that screen opens. */
-    public void feedForwardHeader(MessageObject message, TLRPC.Chat source, android.os.Bundle args) {
-        TLRPC.MessageFwdHeader fwd = message != null && message.getId() > 0 ? message.messageOwner.fwd_from : null;
-        if (fwd == null || !(fwd.from_id instanceof TLRPC.TL_peerChannel) || fwd.from_id.channel_id != source.id) return;
+    public void feedForwardHeader(MessageObject message, TLGen_Chat source, android.os.Bundle args) {
+        TLGen_MessageFwdHeader fwd = message != null && message.getId() > 0 ? message.messageOwner.fwd_from : null;
+        if (fwd == null || !(fwd.from_id instanceof TLGen_Peer_peerChannel) || fwd.from_id.channel_id != source.id) return;
         int account = chat.getCurrentAccount();
         FeedTelemetry.Event event = FeedTelemetry.forwardHeader(surface, message.getDialogId(), message.getId(), source.id, fwd.channel_post,
             FeedReports.now(account), Utilities.random.nextLong());
@@ -143,7 +144,7 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             MessageObject.GroupedMessages part = map.valueAt(i);
             if (!part.messages.isEmpty() && part.messages.get(0).messageOwner.grouped_id == groupId) id = Math.min(id, lowestId(part));
         }
-        TLRPC.Chat from = MessagesController.getInstance(chat.getCurrentAccount()).getChat(-source[0]);
+        TLGen_Chat from = MessagesController.getInstance(chat.getCurrentAccount()).getChat(-source[0]);
         FeedTelemetry.Event event = new FeedTelemetry.Event(source[0], from != null && !from.min ? from.access_hash : 0, id, action, kind, surface,
             chat.feedVisit != null ? chat.feedVisit.of(id, groupId) : null, FeedReports.now(chat.getCurrentAccount()), Utilities.random.nextLong());
         if (!channel) {
@@ -197,8 +198,8 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
 
     /** The channel post a message stands for (FeedTelemetry.source); null: it sends nothing. */
     private long[] source(MessageObject m) {
-        TLRPC.MessageFwdHeader fwd = m.messageOwner.fwd_from;
-        long from = fwd != null && fwd.from_id instanceof TLRPC.TL_peerChannel ? fwd.from_id.channel_id : 0;
+        TLGen_MessageFwdHeader fwd = m.messageOwner.fwd_from;
+        long from = fwd != null && fwd.from_id instanceof TLGen_Peer_peerChannel ? fwd.from_id.channel_id : 0;
         return m.getId() > 0 ? FeedTelemetry.source(channel, dialogId, m.getId(), from, fwd != null ? fwd.channel_post : 0) : null;
     }
 

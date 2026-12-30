@@ -80,7 +80,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     public ActionBarMenuSubItem(Context context, int needCheck, boolean top, boolean bottom, Theme.ResourcesProvider resourcesProvider) {
         super(context);
-        this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+        this.resourcesProvider = resourcesProvider;
 
         this.top = top;
         this.bottom = bottom;

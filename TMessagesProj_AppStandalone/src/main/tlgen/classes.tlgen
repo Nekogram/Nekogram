@@ -1,0 +1,5 @@
+# Types that only the standalone app uses, see "Methods and types of one app" in TMessagesProj/src/main/tlgen/README.md.
+
+constructor smsJob#e6a1eeb8
+constructor smsjobs.eligibleToJoin#dc8b44cf
+constructor smsjobs.status#2aee9191

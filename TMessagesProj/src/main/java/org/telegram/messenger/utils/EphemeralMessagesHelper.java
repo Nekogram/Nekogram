@@ -12,11 +12,10 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_ephemeral;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -24,8 +23,8 @@ import java.util.Collections;
 import java.util.List;
 
 public class EphemeralMessagesHelper extends BaseController {
-    public static TL_ephemeral.EphemeralMessage convertFakeDefaultToEphemeral(TLRPC.Message message, int topicId) {
-        TL_ephemeral.TL_ephemeralMessage ephemeralMessage = new TL_ephemeral.TL_ephemeralMessage();
+    public static TLGen_EphemeralMessage convertFakeDefaultToEphemeral(TLRPC.Message message, int topicId) {
+        TLGen_EphemeralMessage_ephemeralMessage ephemeralMessage = new TLGen_EphemeralMessage_ephemeralMessage();
         ephemeralMessage.out = message.out;
         ephemeralMessage.invert_media = message.invert_media;
         ephemeralMessage.noforwards = message.noforwards;
@@ -39,6 +38,8 @@ public class EphemeralMessagesHelper extends BaseController {
         }
         ephemeralMessage.date = message.date;
         ephemeralMessage.message = message.message;
+        ephemeralMessage.transcribed = message.transcribed;
+        ephemeralMessage.transcription_timestamps = message.transcription_timestamps;
         ephemeralMessage.entities = message.entities;
         ephemeralMessage.media = message.media;
         ephemeralMessage.reply_markup = message.reply_markup;
@@ -49,7 +50,7 @@ public class EphemeralMessagesHelper extends BaseController {
         return ephemeralMessage;
     }
 
-    public static TLRPC.TL_message convertEphemeralToFakeDefault(TL_ephemeral.EphemeralMessage ephemeralMessage) {
+    public static TLRPC.TL_message convertEphemeralToFakeDefault(TLGen_EphemeralMessage ephemeralMessage) {
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.out = ephemeralMessage.out;
         message.id = MessageObject.ephemeralMessageIdPack(ephemeralMessage.id);
@@ -67,6 +68,8 @@ public class EphemeralMessagesHelper extends BaseController {
         }
         message.date = ephemeralMessage.date;
         message.message = ephemeralMessage.message;
+        message.transcribed = ephemeralMessage.transcribed;
+        message.transcription_timestamps = ephemeralMessage.transcription_timestamps;
 
         if (ephemeralMessage.noforwards) {
             message.noforwards = true;
@@ -128,23 +131,23 @@ public class EphemeralMessagesHelper extends BaseController {
 
 
 
-    public boolean beforeSendingFinalRequest(TLObject req, MessageObject msg, Utilities.Callback<TLObject> send) {
+    public boolean beforeSendingFinalRequest(TLMethod<?> req, MessageObject msg, Utilities.Callback<TLMethod<?>> send) {
         return beforeSendingFinalRequest(req, Collections.singletonList(msg), send);
     }
 
-    public boolean beforeSendingFinalRequest(TLObject req, List<MessageObject> messages, Utilities.Callback<TLObject> send) {
+    public boolean beforeSendingFinalRequest(TLMethod<?> req, List<MessageObject> messages, Utilities.Callback<TLMethod<?>> send) {
         if (messages == null || messages.isEmpty()) return true;
-        if (req instanceof TL_ephemeral.TL_sendMessage) {
+        if (req instanceof TLMethod_ephemeral_sendMessage) {
             return true;
         }
 
         if (req instanceof TLRPC.TL_messages_sendMessage) {
             final TLRPC.TL_messages_sendMessage request = (TLRPC.TL_messages_sendMessage) req;
             if (request.ephemeralReceiverBotId != 0) {
-                TL_ephemeral.TL_sendMessage newRequest = new TL_ephemeral.TL_sendMessage();
+                TLMethod_ephemeral_sendMessage newRequest = new TLMethod_ephemeral_sendMessage();
                 newRequest.peer = request.peer;
                 if (request.ephemeralReceiverBotId == -1) {
-                    newRequest.receiver_id = new TLRPC.TL_inputUserEmpty();
+                    newRequest.receiver_id = new TLGen_InputUser_inputUserEmpty();
                     newRequest.welcome = true;
                 } else {
                     newRequest.receiver_id = getMessagesController().getInputUser(request.ephemeralReceiverBotId);
@@ -165,7 +168,7 @@ public class EphemeralMessagesHelper extends BaseController {
             } else {
                 final long dialogId = DialogObject.getPeerDialogId(request.peer);
                 if (dialogId < 0) {
-                    TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+                    TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
                     if (chatFull != null) {
                         final long ephemeralBotId = getEphemeralCommandBotId(request.message, chatFull.bot_info);
                         if (ephemeralBotId != 0) {
@@ -182,10 +185,10 @@ public class EphemeralMessagesHelper extends BaseController {
         if (req instanceof TLRPC.TL_messages_sendMedia) {
             final TLRPC.TL_messages_sendMedia request = (TLRPC.TL_messages_sendMedia) req;
             if (request.ephemeralReceiverBotId != 0) {
-                TL_ephemeral.TL_sendMessage newRequest = new TL_ephemeral.TL_sendMessage();
+                TLMethod_ephemeral_sendMessage newRequest = new TLMethod_ephemeral_sendMessage();
                 newRequest.peer = request.peer;
                 if (request.ephemeralReceiverBotId == -1) {
-                    newRequest.receiver_id = new TLRPC.TL_inputUserEmpty();
+                    newRequest.receiver_id = new TLGen_InputUser_inputUserEmpty();
                     newRequest.welcome = true;
                 } else {
                     newRequest.receiver_id = getMessagesController().getInputUser(request.ephemeralReceiverBotId);
@@ -194,6 +197,10 @@ public class EphemeralMessagesHelper extends BaseController {
                 newRequest.message = request.message;
                 newRequest.entities = request.entities;
                 newRequest.media = request.media;
+                if (request.transcribed && !newRequest.welcome) { // welcome templates don't support transcriptions
+                    newRequest.transcribed = true;
+                    newRequest.transcription_timestamps = request.transcription_timestamps;
+                }
                 newRequest.reply_markup = request.reply_markup;
                 newRequest.rich_message = null;
                 newRequest.random_id = request.random_id;
@@ -205,7 +212,7 @@ public class EphemeralMessagesHelper extends BaseController {
             } else {
                 final long dialogId = DialogObject.getPeerDialogId(request.peer);
                 if (dialogId < 0) {
-                    TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+                    TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
                     if (chatFull != null) {
                         final long ephemeralBotId = getEphemeralCommandBotId(request.message, chatFull.bot_info);
                         if (ephemeralBotId != 0) {
@@ -222,11 +229,11 @@ public class EphemeralMessagesHelper extends BaseController {
         return true;
     }
 
-    private static TLRPC.InputReplyTo applyReplyTo(TLRPC.InputReplyTo oldReplyToX) {
-        if (oldReplyToX instanceof TLRPC.TL_inputReplyToMessage) {
-            final TLRPC.TL_inputReplyToMessage oldReplyTo = (TLRPC.TL_inputReplyToMessage) oldReplyToX;
+    private static TLGen_InputReplyTo applyReplyTo(TLGen_InputReplyTo oldReplyToX) {
+        if (oldReplyToX instanceof TLGen_InputReplyTo_inputReplyToMessage) {
+            final TLGen_InputReplyTo_inputReplyToMessage oldReplyTo = (TLGen_InputReplyTo_inputReplyToMessage) oldReplyToX;
             if (MessageObject.isEphemeralMessageId(oldReplyTo.reply_to_msg_id)) {
-                final TLRPC.TL_inputReplyToEphemeralMessage replyTo = new TLRPC.TL_inputReplyToEphemeralMessage();
+                final TLGen_InputReplyTo_inputReplyToEphemeralMessage replyTo = new TLGen_InputReplyTo_inputReplyToEphemeralMessage();
                 replyTo.id = MessageObject.ephemeralMessageIdUnpack(oldReplyTo.reply_to_msg_id);
                 return replyTo;
             }
@@ -238,13 +245,13 @@ public class EphemeralMessagesHelper extends BaseController {
 
     /* Utils */
 
-    public boolean isEphemeralCommand(String text, LongSparseArray<TL_bots.BotInfo> botInfo) {
+    public boolean isEphemeralCommand(String text, LongSparseArray<TLGen_BotInfo> botInfo) {
         return getEphemeralCommandBotId(text, botInfo) > 0;
     }
 
     public long getEphemeralCommandBotId(String text, long dialogId) {
         if (dialogId < 0) {
-            TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
             if (chatFull != null) {
                 return getEphemeralCommandBotId(text, chatFull.bot_info);
             }
@@ -252,18 +259,18 @@ public class EphemeralMessagesHelper extends BaseController {
         return 0;
     }
 
-    public long getEphemeralCommandBotId(String text, List<TL_bots.BotInfo> botInfo) {
+    public long getEphemeralCommandBotId(String text, List<TLGen_BotInfo> botInfo) {
         if (text == null || botInfo == null || botInfo.isEmpty() || !text.startsWith("/") || text.length() < 2) return 0;
 
-        final LongSparseArray<TL_bots.BotInfo> bots = new LongSparseArray<>(botInfo.size());
-        for (TL_bots.BotInfo bot : botInfo) {
+        final LongSparseArray<TLGen_BotInfo> bots = new LongSparseArray<>(botInfo.size());
+        for (TLGen_BotInfo bot : botInfo) {
             bots.put(bot.user_id, bot);
         }
 
         return getEphemeralCommandBotId(text, bots);
     }
 
-    public long getEphemeralCommandBotId(String text, LongSparseArray<TL_bots.BotInfo> botInfo) {
+    public long getEphemeralCommandBotId(String text, LongSparseArray<TLGen_BotInfo> botInfo) {
         if (text == null || botInfo == null || botInfo.isEmpty() || !text.startsWith("/") || text.length() < 2) return 0;
 
         final String body;
@@ -289,10 +296,10 @@ public class EphemeralMessagesHelper extends BaseController {
 
         if (botUsername != null) {
             for (int i = 0; i < botInfo.size(); i++) {
-                final TL_bots.BotInfo info = botInfo.valueAt(i);
-                final TLRPC.User botUser = getMessagesController().getUser(info.user_id);
+                final TLGen_BotInfo info = botInfo.valueAt(i);
+                final TLGen_User botUser = getMessagesController().getUser(info.user_id);
                 if (!UserObject.hasPublicUsername(botUser, botUsername)) continue;
-                for (TLRPC.BotCommand cmd : info.commands) {
+                for (TLGen_BotCommand cmd : info.commands) {
                     if (cmd.command.equalsIgnoreCase(command)) {
                         return cmd.ephemeral ? info.user_id : 0;
                     }
@@ -302,8 +309,8 @@ public class EphemeralMessagesHelper extends BaseController {
             long foundId = 0;
             boolean foundEphemeral = false;
             for (int i = 0; i < botInfo.size(); i++) {
-                final TL_bots.BotInfo info = botInfo.valueAt(i);
-                for (TLRPC.BotCommand cmd : info.commands) {
+                final TLGen_BotInfo info = botInfo.valueAt(i);
+                for (TLGen_BotCommand cmd : info.commands) {
                     if (cmd.command.equalsIgnoreCase(command)) {
                         if (foundId != 0) return 0;
                         foundId = info.user_id;
@@ -326,12 +333,12 @@ public class EphemeralMessagesHelper extends BaseController {
         public final StructBuilder welcomeMessagesAnchor = new StructBuilder();
 
         public static class StructBuilder extends Struct {
-            public void put(TL_ephemeral.EphemeralMessage ephemeralMessage) {
+            public void put(TLGen_EphemeralMessage ephemeralMessage) {
                 messages.add(ephemeralMessage);
             }
 
-            public void build(int currentAccount, AbstractMap<Long, TLRPC.User> usersDict, AbstractMap<Long, TLRPC.Chat> chatsDict, int editDate) {
-                for (TL_ephemeral.EphemeralMessage ephemeralMessage : messages) {
+            public void build(int currentAccount, AbstractMap<Long, TLGen_User> usersDict, AbstractMap<Long, TLGen_Chat> chatsDict, int editDate) {
+                for (TLGen_EphemeralMessage ephemeralMessage : messages) {
                     final TLRPC.Message convertedMessage = convertEphemeralToFakeDefault(ephemeralMessage);
                     final MessageObject messageObject = new MessageObject(currentAccount, convertedMessage, usersDict, chatsDict, true, true);
                     final long dialogId = MessageObject.getDialogId(convertedMessage);
@@ -341,9 +348,9 @@ public class EphemeralMessagesHelper extends BaseController {
                         convertedMessage.flags |= TLObject.FLAG_15;
                     }
 
-                    TLRPC.TL_messages_messages res = convertedByDialog.get(dialogId);
+                    TLGen_messages_Messages_messages res = convertedByDialog.get(dialogId);
                     if (res == null) {
-                        res = new TLRPC.TL_messages_messages();
+                        res = new TLGen_messages_Messages_messages();
                         convertedByDialog.put(dialogId, res);
                     }
                     res.messages.add(convertedMessage);
@@ -363,18 +370,18 @@ public class EphemeralMessagesHelper extends BaseController {
         }
 
         public static class Struct {
-            public final ArrayList<TL_ephemeral.EphemeralMessage> messages = new ArrayList<>();
-            public final LongSparseArray<TLRPC.TL_messages_messages> convertedByDialog = new LongSparseArray<>();
+            public final ArrayList<TLGen_EphemeralMessage> messages = new ArrayList<>();
+            public final LongSparseArray<TLGen_messages_Messages_messages> convertedByDialog = new LongSparseArray<>();
             public final LongSparseArray<ArrayList<MessageObject>> objectsByDialog = new LongSparseArray<>();
 
-            private void put(TL_ephemeral.EphemeralMessage ephemeralMessage, TLRPC.Message convertedMessage, MessageObject messageObject) {
+            private void put(TLGen_EphemeralMessage ephemeralMessage, TLRPC.Message convertedMessage, MessageObject messageObject) {
                 final long dialogId = MessageObject.getDialogId(convertedMessage);
 
                 messages.add(ephemeralMessage);
 
-                TLRPC.TL_messages_messages res = convertedByDialog.get(dialogId);
+                TLGen_messages_Messages_messages res = convertedByDialog.get(dialogId);
                 if (res == null) {
-                    res = new TLRPC.TL_messages_messages();
+                    res = new TLGen_messages_Messages_messages();
                     convertedByDialog.put(dialogId, res);
                 }
                 res.messages.add(convertedMessage);
@@ -388,8 +395,8 @@ public class EphemeralMessagesHelper extends BaseController {
             }
         }
 
-        public void apply(TL_update.TL_updateNewEphemeralMessage update, int currentAccount, AbstractMap<Long, TLRPC.User> usersDict, AbstractMap<Long, TLRPC.Chat> chatsDict) {
-            final TL_ephemeral.EphemeralMessage ephemeralMessage = update.message;
+        public void apply(TLGen_Update_updateNewEphemeralMessage update, int currentAccount, AbstractMap<Long, TLGen_User> usersDict, AbstractMap<Long, TLGen_Chat> chatsDict) {
+            final TLGen_EphemeralMessage ephemeralMessage = update.message;
             if (ephemeralMessage.anchor_msg_id != 0) {
                 welcomeMessagesAnchor.put(ephemeralMessage);
                 return;
@@ -405,8 +412,8 @@ public class EphemeralMessagesHelper extends BaseController {
             }
         }
 
-        public void apply(TL_update.TL_updateEditEphemeralMessage update, int currentAccount, AbstractMap<Long, TLRPC.User> usersDict, AbstractMap<Long, TLRPC.Chat> chatsDict) {
-            final TL_ephemeral.EphemeralMessage ephemeralMessage = update.message;
+        public void apply(TLGen_Update_updateEditEphemeralMessage update, int currentAccount, AbstractMap<Long, TLGen_User> usersDict, AbstractMap<Long, TLGen_Chat> chatsDict) {
+            final TLGen_EphemeralMessage ephemeralMessage = update.message;
             if (ephemeralMessage.anchor_msg_id != 0) {
                 welcomeMessagesAnchor.put(ephemeralMessage);
                 return;
@@ -424,7 +431,7 @@ public class EphemeralMessagesHelper extends BaseController {
             }
         }
 
-        public void apply(TL_update.TL_updateDeleteEphemeralMessages update) {
+        public void apply(TLGen_Update_updateDeleteEphemeralMessages update) {
             final long dialogId = DialogObject.getPeerDialogId(update.peer);
             final ArrayList<Integer> ids = update.ids;
         }

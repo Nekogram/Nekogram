@@ -291,7 +291,7 @@ public class NewsLanguageMenu {
     }
 
     private static String name(String code) {
-        String n = TranslateAlert2.appLanguageNameCapital(code);
+        String n = TranslateAlert2.languageNameCapital(code);
         return n == null ? code : n;
     }
 

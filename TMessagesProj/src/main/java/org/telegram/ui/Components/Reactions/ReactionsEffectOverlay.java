@@ -26,6 +26,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
@@ -135,15 +136,15 @@ public class ReactionsEffectOverlay {
 
         if (animationType == SHORT_ANIMATION) {
             Random random = new Random();
-            ArrayList<TLRPC.MessagePeerReaction> recentReactions = null;
+            ArrayList<TLGen_MessagePeerReaction> recentReactions = null;
             if (messageObject != null && messageObject.messageOwner.reactions != null) {
                 recentReactions = messageObject.messageOwner.reactions.recent_reactions;
             }
             if (recentReactions != null && chatActivity != null && chatActivity.getDialogId() < 0) {
                 for (int i = 0; i < recentReactions.size(); i++) {
                     if (reaction.equals(recentReactions.get(i).reaction) && recentReactions.get(i).unread) {
-                        TLRPC.User user;
-                        TLRPC.Chat chat;
+                        TLGen_User user;
+                        TLGen_Chat chat;
 
                         AvatarDrawable avatarDrawable = new AvatarDrawable();
                         ImageReceiver imageReceiver = new ImageReceiver();
@@ -616,7 +617,7 @@ public class ReactionsEffectOverlay {
         effectImageView = new AnimationView(context);
         emojiImageView = new AnimationView(context);
         emojiStaticImageView = new AnimationView(context);
-        TLRPC.TL_availableReaction availableReaction = null;
+        TLGen_AvailableReaction availableReaction = null;
         if (visibleReaction.emojicon != null) {
             availableReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reaction.emojicon);
         }

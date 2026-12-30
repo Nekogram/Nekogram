@@ -1,0 +1,78 @@
+Subject: Size the MOV open GOP tables by the sample count
+
+Not upstream as of master f2cd33c924. build_open_gop_key_points() sized
+its two tables by the sums of the ctts and sbgp counts, gigabytes for a
+file of a few hundred bytes, and set their counts before allocating, so
+when an allocation failed the counts stayed with no table and a seek in
+a track that fragments indexed afterwards read through a null pointer.
+The tables are sized by the samples the track has, and a count is set
+once its table exists.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index cbdf538..6087388 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -4875,6 +4875,7 @@ static int build_open_gop_key_points(AVStream *st)
+ {
+     int k;
+     int sample_id = 0;
++    int64_t count = 0;
+     uint32_t cra_index;
+     MOVStreamContext *sc = st->priv_data;
+ 
+@@ -4883,18 +4884,18 @@ static int build_open_gop_key_points(AVStream *st)
+ 
+     /* Build an unrolled index of the samples */
+     sc->sample_offsets_count = 0;
+-    for (uint32_t i = 0; i < sc->ctts_count; i++) {
+-        if (sc->ctts_data[i].count > INT_MAX - sc->sample_offsets_count)
+-            return AVERROR(ENOMEM);
+-        sc->sample_offsets_count += sc->ctts_data[i].count;
+-    }
++    for (uint32_t i = 0; i < sc->ctts_count && count < sc->sample_count; i++)
++        count += sc->ctts_data[i].count;
++    // the tables may count more samples than the track has
++    count = FFMIN(count, sc->sample_count);
+     av_freep(&sc->sample_offsets);
+-    sc->sample_offsets = av_calloc(sc->sample_offsets_count, sizeof(*sc->sample_offsets));
++    sc->sample_offsets = av_calloc(count, sizeof(*sc->sample_offsets));
+     if (!sc->sample_offsets)
+         return AVERROR(ENOMEM);
++    sc->sample_offsets_count = count;
+     k = 0;
+     for (uint32_t i = 0; i < sc->ctts_count; i++)
+-        for (int j = 0; j < sc->ctts_data[i].count; j++)
++        for (unsigned j = 0; j < sc->ctts_data[i].count && k < count; j++)
+              sc->sample_offsets[k++] = sc->ctts_data[i].offset;
+ 
+     /* The following HEVC NAL type reveal the use of open GOP sync points
+@@ -4905,21 +4906,21 @@ static int build_open_gop_key_points(AVStream *st)
+ 
+     /* Build a list of open-GOP key samples */
+     sc->open_key_samples_count = 0;
+-    for (uint32_t i = 0; i < sc->sync_group_count; i++)
+-        if (sc->sync_group[i].index == cra_index) {
+-            if (sc->sync_group[i].count > INT_MAX - sc->open_key_samples_count)
+-                return AVERROR(ENOMEM);
+-            sc->open_key_samples_count += sc->sync_group[i].count;
+-        }
++    count = 0;
++    for (uint32_t i = 0; i < sc->sync_group_count && count < sc->sample_count; i++)
++        if (sc->sync_group[i].index == cra_index)
++            count += sc->sync_group[i].count;
++    count = FFMIN(count, sc->sample_count);
+     av_freep(&sc->open_key_samples);
+-    sc->open_key_samples = av_calloc(sc->open_key_samples_count, sizeof(*sc->open_key_samples));
++    sc->open_key_samples = av_calloc(count, sizeof(*sc->open_key_samples));
+     if (!sc->open_key_samples)
+         return AVERROR(ENOMEM);
++    sc->open_key_samples_count = count;
+     k = 0;
+     for (uint32_t i = 0; i < sc->sync_group_count; i++) {
+         const MOVSbgp *sg = &sc->sync_group[i];
+         if (sg->index == cra_index)
+-            for (uint32_t j = 0; j < sg->count; j++)
++            for (uint32_t j = 0; j < sg->count && k < count; j++)
+                 sc->open_key_samples[k++] = sample_id;
+         if (sg->count > INT_MAX - sample_id)
+             return AVERROR_PATCHWELCOME;

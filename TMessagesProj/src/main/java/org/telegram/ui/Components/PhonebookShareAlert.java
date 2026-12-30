@@ -47,6 +47,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -113,7 +114,7 @@ public class PhonebookShareAlert extends BottomSheet {
 
     private ArrayList<AndroidUtilities.VcardItem> other = new ArrayList<>();
     private ArrayList<AndroidUtilities.VcardItem> phones = new ArrayList<>();
-    private TLRPC.User currentUser;
+    private TLGen_User currentUser;
 
     public class UserCell extends LinearLayout {
 
@@ -261,25 +262,25 @@ public class PhonebookShareAlert extends BottomSheet {
         }
     }
 
-    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLRPC.User user, Uri uri, File file, String firstName, String lastName) {
+    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLGen_User user, Uri uri, File file, String firstName, String lastName) {
         this(parent, contact, user, uri, file, null, firstName, lastName);
     }
 
-    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLRPC.User user, Uri uri, File file, String phone, String firstName, String lastName) {
+    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLGen_User user, Uri uri, File file, String phone, String firstName, String lastName) {
         this(parent, contact, user, uri, file, phone, firstName, lastName, null);
     }
 
-    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLRPC.User user, Uri uri, File file, String firstName, String lastName, Theme.ResourcesProvider resourcesProvider) {
+    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLGen_User user, Uri uri, File file, String firstName, String lastName, Theme.ResourcesProvider resourcesProvider) {
         this(parent, contact, user, uri, file, null, firstName, lastName, resourcesProvider);
     }
 
-    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLRPC.User user, Uri uri, File file, String phone, String firstName, String lastName, Theme.ResourcesProvider resourcesProvider) {
+    public PhonebookShareAlert(BaseFragment parent, ContactsController.Contact contact, TLGen_User user, Uri uri, File file, String phone, String firstName, String lastName, Theme.ResourcesProvider resourcesProvider) {
         super(parent.getParentActivity(), false, resourcesProvider);
 
         String name = ContactsController.formatName(firstName, lastName);
-        ArrayList<TLRPC.User> result = null;
+        ArrayList<TLGen_User> result = null;
         ArrayList<AndroidUtilities.VcardItem> items = new ArrayList<>();
-        ArrayList<TLRPC.RestrictionReason> vcard = null;
+        ArrayList<TLGen_RestrictionReason> vcard = null;
         if (uri != null) {
             result = AndroidUtilities.loadVCardFromStream(uri, currentAccount, false, items, name);
         } else if (file != null) {
@@ -325,7 +326,7 @@ public class PhonebookShareAlert extends BottomSheet {
                 }
             }
             if (!result.isEmpty()) {
-                TLRPC.User u = result.get(0);
+                TLGen_User u = result.get(0);
                 vcard = u.restriction_reason;
                 if (TextUtils.isEmpty(firstName)) {
                     firstName = u.first_name;
@@ -941,7 +942,7 @@ public class PhonebookShareAlert extends BottomSheet {
                         }
                     }
                     currentUser.restriction_reason.clear();
-                    TLRPC.RestrictionReason reason = new TLRPC.RestrictionReason();
+                    TLGen_RestrictionReason reason = new TLGen_RestrictionReason();
                     reason.text = builder.toString();
                     reason.reason = "";
                     reason.platform = "";

@@ -53,8 +53,7 @@ import org.telegram.messenger.SMSJobController;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.web.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.TL_smsjobs;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -387,10 +386,10 @@ public class SMSStatsActivity extends GradientHeaderActivity implements Notifica
                                     .show();
                             return;
                         }
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                             if (err != null) {
                                 BulletinFactory.showError(err);
-                            } else if (res instanceof TLRPC.TL_boolFalse) {
+                            } else if (TLGen_Bool.boolFalse.is(res)) {
                                 BulletinFactory.global().createErrorBulletin(LocaleController.getString(org.telegram.messenger.R.string.UnknownError)).show();
                             } else {
                                 SMSJobController.getInstance(currentAccount).setState(SMSJobController.STATE_JOINED);
@@ -402,12 +401,12 @@ public class SMSStatsActivity extends GradientHeaderActivity implements Notifica
                     }, false);
                 }
             } else if (item.id == BUTTON_TERMS) {
-                TL_smsjobs.TL_smsjobs_status status = SMSJobController.getInstance(currentAccount).currentStatus;
-                TL_smsjobs.TL_smsjobs_eligibleToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
+                TLGen_smsjobs_Status status = SMSJobController.getInstance(currentAccount).currentStatus;
+                TLGen_smsjobs_EligibilityToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
                 if (status != null) {
                     Browser.openUrl(getContext(), status.terms_url);
                 } else if (isEligible != null) {
-                    Browser.openUrl(getContext(), isEligible.terms_of_use);
+                    Browser.openUrl(getContext(), isEligible.terms_url);
                 }
             } else if (item.id == BUTTON_ALLOW_INTERNATIONAL) {
                 if (SMSJobController.getInstance(currentAccount).currentState != SMSJobController.STATE_JOINED) {
@@ -543,8 +542,8 @@ public class SMSStatsActivity extends GradientHeaderActivity implements Notifica
     private void update(boolean animated) {
         final int state = SMSJobController.getInstance(currentAccount).getState();
 
-        TL_smsjobs.TL_smsjobs_status status = SMSJobController.getInstance(currentAccount).currentStatus;
-        TL_smsjobs.TL_smsjobs_eligibleToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
+        TLGen_smsjobs_Status status = SMSJobController.getInstance(currentAccount).currentStatus;
+        TLGen_smsjobs_EligibilityToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
         if (status == null && !askedStatusToLoad) {
             SMSJobController.getInstance(currentAccount).loadStatus(true);
             askedStatusToLoad = true;
@@ -606,10 +605,10 @@ public class SMSStatsActivity extends GradientHeaderActivity implements Notifica
                             .show();
                     return;
                 }
-                ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_smsjobs.TL_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_smsjobs_join(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (err != null) {
                         BulletinFactory.showError(err);
-                    } else if (res instanceof TLRPC.TL_boolFalse) {
+                    } else if (TLGen_Bool.boolFalse.is(res)) {
                         BulletinFactory.global().createErrorBulletin(LocaleController.getString(org.telegram.messenger.R.string.UnknownError)).show();
                     } else {
                         SMSJobController.getInstance(currentAccount).setState(SMSJobController.STATE_JOINED);
@@ -776,8 +775,8 @@ public class SMSStatsActivity extends GradientHeaderActivity implements Notifica
         }
 
         public void update(boolean animated) {
-            TL_smsjobs.TL_smsjobs_status status = SMSJobController.getInstance(currentAccount).currentStatus;
-            TL_smsjobs.TL_smsjobs_eligibleToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
+            TLGen_smsjobs_Status status = SMSJobController.getInstance(currentAccount).currentStatus;
+            TLGen_smsjobs_EligibilityToJoin isEligible = SMSJobController.getInstance(currentAccount).isEligible;
             if (status == null && !askedStatusToLoad) {
                 SMSJobController.getInstance(currentAccount).loadStatus(true);
                 askedStatusToLoad = true;

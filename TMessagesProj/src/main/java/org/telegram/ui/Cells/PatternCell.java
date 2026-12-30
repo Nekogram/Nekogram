@@ -25,6 +25,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.MediaActionDrawable;
@@ -40,7 +41,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     private RectF rect = new RectF();
     private RadialProgress2 radialProgress;
     private boolean wasSelected;
-    private TLRPC.TL_wallPaper currentPattern;
+    private TLGen_WallPaper_wallPaper currentPattern;
     private int currentAccount = UserConfig.selectedAccount;
     private LinearGradient gradientShader;
     private int currentBackgroundColor;
@@ -58,7 +59,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     private int maxWallpaperSize;
 
     public interface PatternCellDelegate {
-        TLRPC.TL_wallPaper getSelectedPattern();
+        TLGen_WallPaper_wallPaper getSelectedPattern();
         int getBackgroundGradientColor1();
         int getBackgroundGradientColor2();
         int getBackgroundGradientColor3();
@@ -93,7 +94,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
         }
     }
 
-    public void setPattern(TLRPC.TL_wallPaper wallPaper) {
+    public void setPattern(TLGen_WallPaper_wallPaper wallPaper) {
         currentPattern = wallPaper;
         if (wallPaper != null) {
             TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(wallPaper.document.thumbs, AndroidUtilities.dp(SIZE));
@@ -111,7 +112,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     }
 
     public void updateSelected(boolean animated) {
-        TLRPC.TL_wallPaper selectedPattern = delegate.getSelectedPattern();
+        TLGen_WallPaper_wallPaper selectedPattern = delegate.getSelectedPattern();
         boolean isSelected = currentPattern == null && selectedPattern == null || selectedPattern != null && currentPattern != null && currentPattern.id == selectedPattern.id;
         if (isSelected) {
             updateButtonState(selectedPattern, false, animated);
@@ -127,12 +128,12 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     }
 
     private void updateButtonState(Object image, boolean ifSame, boolean animated) {
-        if (image instanceof TLRPC.TL_wallPaper || image instanceof MediaController.SearchImage) {
+        if (image instanceof TLGen_WallPaper_wallPaper || image instanceof MediaController.SearchImage) {
             File path;
             int size;
             String fileName;
-            if (image instanceof TLRPC.TL_wallPaper) {
-                TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) image;
+            if (image instanceof TLGen_WallPaper_wallPaper) {
+                TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) image;
                 fileName = FileLoader.getAttachFileName(wallPaper.document);
                 if (TextUtils.isEmpty(fileName)) {
                     return;
@@ -252,7 +253,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
 
     @Override
     public void onFailedDownload(String fileName, boolean canceled) {
-        TLRPC.TL_wallPaper selectedPattern = delegate.getSelectedPattern();
+        TLGen_WallPaper_wallPaper selectedPattern = delegate.getSelectedPattern();
         boolean isSelected = currentPattern == null && selectedPattern == null || selectedPattern != null && currentPattern != null && currentPattern.id == selectedPattern.id;
         if (isSelected) {
             if (canceled) {
@@ -266,7 +267,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     @Override
     public void onSuccessDownload(String fileName) {
         radialProgress.setProgress(1, true);
-        TLRPC.TL_wallPaper selectedPattern = delegate.getSelectedPattern();
+        TLGen_WallPaper_wallPaper selectedPattern = delegate.getSelectedPattern();
         boolean isSelected = currentPattern == null && selectedPattern == null || selectedPattern != null && currentPattern != null && currentPattern.id == selectedPattern.id;
         if (isSelected) {
             updateButtonState(currentPattern, false, true);
@@ -276,7 +277,7 @@ public class PatternCell extends BackupImageView implements DownloadController.F
     @Override
     public void onProgressDownload(String fileName, long downloadedSize, long totalSize) {
         radialProgress.setProgress(Math.min(1f, downloadedSize / (float) totalSize), true);
-        TLRPC.TL_wallPaper selectedPattern = delegate.getSelectedPattern();
+        TLGen_WallPaper_wallPaper selectedPattern = delegate.getSelectedPattern();
         boolean isSelected = currentPattern == null && selectedPattern == null || selectedPattern != null && currentPattern != null && currentPattern.id == selectedPattern.id;
         if (isSelected && radialProgress.getIcon() != MediaActionDrawable.ICON_EMPTY) {
             updateButtonState(currentPattern, false, true);

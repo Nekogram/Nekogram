@@ -30,6 +30,7 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
@@ -82,8 +83,8 @@ public class TelegramMediaSession {
     private boolean chatsLoaded;
     private boolean loadingChats;
     private final ArrayList<Long> dialogs = new ArrayList<>();
-    private final LongSparseArray<TLRPC.User> users = new LongSparseArray<>();
-    private final LongSparseArray<TLRPC.Chat> chats = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_User> users = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_Chat> chats = new LongSparseArray<>();
     private final LongSparseArray<ArrayList<MessageObject>> musicObjects = new LongSparseArray<>();
     private final LongSparseArray<ArrayList<MediaSessionCompat.QueueItem>> musicQueues = new LongSparseArray<>();
     private final LongSparseArray<ArrayList<Runnable>> pendingMusicLoads = new LongSparseArray<>();
@@ -155,10 +156,10 @@ public class TelegramMediaSession {
 
     public ArrayList<Long> getMusicDialogsSortedByVisibleOrder() {
         ArrayList<Long> sorted = new ArrayList<>(dialogs);
-        ArrayList<TLRPC.Dialog> all = MessagesController.getInstance(currentAccount).getAllDialogs();
+        ArrayList<TLGen_Dialog> all = MessagesController.getInstance(currentAccount).getAllDialogs();
         final java.util.HashMap<Long, Integer> rank = new java.util.HashMap<>();
         for (int i = 0; i < all.size(); i++) {
-            TLRPC.Dialog d = all.get(i);
+            TLGen_Dialog d = all.get(i);
             if (d != null) rank.put(d.id, i);
         }
         java.util.Collections.sort(sorted, (a, b) -> {
@@ -219,11 +220,11 @@ public class TelegramMediaSession {
         return dialogs;
     }
 
-    public TLRPC.User getMusicUser(long userId) {
+    public TLGen_User getMusicUser(long userId) {
         return users.get(userId);
     }
 
-    public TLRPC.Chat getMusicChat(long chatId) {
+    public TLGen_Chat getMusicChat(long chatId) {
         return chats.get(chatId);
     }
 
@@ -283,8 +284,8 @@ public class TelegramMediaSession {
         MessagesStorage messagesStorage = MessagesStorage.getInstance(account);
         messagesStorage.getStorageQueue().postRunnable(() -> {
             ArrayList<Long> loadedDialogs = new ArrayList<>();
-            LongSparseArray<TLRPC.User> loadedUsers = new LongSparseArray<>();
-            LongSparseArray<TLRPC.Chat> loadedChats = new LongSparseArray<>();
+            LongSparseArray<TLGen_User> loadedUsers = new LongSparseArray<>();
+            LongSparseArray<TLGen_Chat> loadedChats = new LongSparseArray<>();
             try {
                 ArrayList<Long> usersToLoad = new ArrayList<>();
                 ArrayList<Long> chatsToLoad = new ArrayList<>();
@@ -304,16 +305,16 @@ public class TelegramMediaSession {
                 cursor.dispose();
 
                 if (!usersToLoad.isEmpty()) {
-                    ArrayList<TLRPC.User> usersArrayList = new ArrayList<>();
+                    ArrayList<TLGen_User> usersArrayList = new ArrayList<>();
                     messagesStorage.getUsersInternal(usersToLoad, usersArrayList);
-                    for (TLRPC.User user : usersArrayList) {
+                    for (TLGen_User user : usersArrayList) {
                         loadedUsers.put(user.id, user);
                     }
                 }
                 if (!chatsToLoad.isEmpty()) {
-                    ArrayList<TLRPC.Chat> chatsArrayList = new ArrayList<>();
+                    ArrayList<TLGen_Chat> chatsArrayList = new ArrayList<>();
                     messagesStorage.getChatsInternal(TextUtils.join(",", chatsToLoad), chatsArrayList);
-                    for (TLRPC.Chat chat : chatsArrayList) {
+                    for (TLGen_Chat chat : chatsArrayList) {
                         loadedChats.put(chat.id, chat);
                     }
                 }
@@ -443,7 +444,7 @@ public class TelegramMediaSession {
                         .setMediaId(MEDIA_ID_CHAT_PREFIX + dialogId);
                 TLRPC.FileLocation avatar = null;
                 if (DialogObject.isUserDialog(dialogId)) {
-                    TLRPC.User user = users.get(dialogId);
+                    TLGen_User user = users.get(dialogId);
                     if (user != null) {
                         builder.setTitle(ContactsController.formatName(user.first_name, user.last_name));
                         if (user.photo != null && !(user.photo.photo_small instanceof TLRPC.TL_fileLocationUnavailable)) {
@@ -453,7 +454,7 @@ public class TelegramMediaSession {
                         builder.setTitle("DELETED USER");
                     }
                 } else {
-                    TLRPC.Chat chat = chats.get(-dialogId);
+                    TLGen_Chat chat = chats.get(-dialogId);
                     if (chat != null) {
                         builder.setTitle(chat.title);
                         if (chat.photo != null && !(chat.photo.photo_small instanceof TLRPC.TL_fileLocationUnavailable)) {
@@ -504,12 +505,12 @@ public class TelegramMediaSession {
         if (arrayList == null || arrayList.isEmpty() || queueList == null) return;
         session.setQueue(queueList);
         if (DialogObject.isUserDialog(did)) {
-            TLRPC.User user = users.get(did);
+            TLGen_User user = users.get(did);
             session.setQueueTitle(user != null
                     ? ContactsController.formatName(user.first_name, user.last_name)
                     : "DELETED USER");
         } else {
-            TLRPC.Chat chat = chats.get(-did);
+            TLGen_Chat chat = chats.get(-did);
             session.setQueueTitle(chat != null ? chat.title : "DELETED CHAT");
         }
         MessageObject messageObject = arrayList.get(0);
@@ -729,12 +730,12 @@ public class TelegramMediaSession {
                 MediaController.getInstance().setPlaylist(arrayList, arrayList.get(id), 0, false, null);
                 session.setQueue(queueList);
                 if (DialogObject.isUserDialog(did)) {
-                    TLRPC.User user = users.get(did);
+                    TLGen_User user = users.get(did);
                     session.setQueueTitle(user != null
                             ? ContactsController.formatName(user.first_name, user.last_name)
                             : "DELETED USER");
                 } else {
-                    TLRPC.Chat chat = chats.get(-did);
+                    TLGen_Chat chat = chats.get(-did);
                     session.setQueueTitle(chat != null ? chat.title : "DELETED CHAT");
                 }
             } catch (Exception e) {
@@ -749,7 +750,7 @@ public class TelegramMediaSession {
             for (int a = 0; a < dialogs.size(); a++) {
                 long did = dialogs.get(a);
                 if (DialogObject.isUserDialog(did)) {
-                    TLRPC.User user = users.get(did);
+                    TLGen_User user = users.get(did);
                     if (user == null) continue;
                     String first = user.first_name != null ? user.first_name.toLowerCase() : null;
                     String last = user.last_name != null ? user.last_name.toLowerCase() : null;
@@ -758,7 +759,7 @@ public class TelegramMediaSession {
                         return;
                     }
                 } else {
-                    TLRPC.Chat chat = chats.get(-did);
+                    TLGen_Chat chat = chats.get(-did);
                     if (chat == null) continue;
                     if (chat.title != null && chat.title.toLowerCase().contains(q)) {
                         onPlayFromMediaId(did + "_" + 0, null);

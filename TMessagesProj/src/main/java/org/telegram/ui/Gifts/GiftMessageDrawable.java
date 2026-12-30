@@ -31,7 +31,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -102,13 +102,13 @@ public class GiftMessageDrawable extends Drawable {
         hasAvatar = user != null;
         if (hasAvatar) {
             avatarDrawable.setInfo(user);
-            if (user instanceof TLRPC.User) {
+            if (user instanceof TLGen_User) {
                 avatarReceiver.setImage(
-                        ImageLocation.getForUser((TLRPC.User) user, ImageLocation.TYPE_SMALL),
+                        ImageLocation.getForUser((TLGen_User) user, ImageLocation.TYPE_SMALL),
                         "48_48", avatarDrawable, null, null, 0);
-            } else if (user instanceof TLRPC.Chat) {
+            } else if (user instanceof TLGen_Chat) {
                 avatarReceiver.setImage(
-                        ImageLocation.getForChat((TLRPC.Chat) user, ImageLocation.TYPE_SMALL),
+                        ImageLocation.getForChat((TLGen_Chat) user, ImageLocation.TYPE_SMALL),
                         "48_48", avatarDrawable, null, null, 0);
             } else {
                 avatarReceiver.setImageBitmap(avatarDrawable);

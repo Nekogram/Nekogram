@@ -15,6 +15,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.RectF;
@@ -56,6 +57,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekSpeedDrawable;
 import org.telegram.ui.Components.SimpleFloatPropertyCompat;
 import org.telegram.ui.Components.VideoForwardDrawable;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,6 +90,7 @@ final class FloatingHost {
     private final PipContent content;
     private final Activity activity;
     private final boolean isRound;
+    private final boolean isMaskedRound;
 
     private WindowManager windowManager;
     private final WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams();
@@ -162,6 +165,7 @@ final class FloatingHost {
         this.content = session.content;
         this.activity = activity;
         this.isRound = content.getFloatingShape() == PipContent.SHAPE_ROUND;
+        this.isMaskedRound = isRound && content.isMaskedByContent();
     }
 
     static boolean isWindowRoot(@Nullable View view) {
@@ -290,8 +294,9 @@ final class FloatingHost {
             contentFrameLayout.addView(floatingView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         } else {
             renderTarget = new PipTextureView(activity);
-            if (isRound) {
-                // the edge of the video frame is not exactly round: keep it under the clip
+            if (isRound && !isMaskedRound) {
+                // the edge of the video frame is not exactly round: keep it under the clip;
+                // a shaped round is not clipped, and its mask reaches the edges of the window
                 final float scale = (ROUND_SIZE_DP + 2) / ROUND_SIZE_DP;
                 renderTarget.setScaleX(scale);
                 renderTarget.setScaleY(scale);
@@ -1164,7 +1169,7 @@ final class FloatingHost {
             contentFrameLayout.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(0, dp(ROUNDED_CORNERS_DP)));
             ThemeBind.backgroundColor(contentFrameLayout, Theme.key_voipgroup_actionBar);
         }
-        contentFrameLayout.setClipToOutline(true);
+        contentFrameLayout.setClipToOutline(!isMaskedRound);
 
         placeholderView = new ImageView(context);
         placeholderView.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -1286,7 +1291,15 @@ final class FloatingHost {
 
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
-            if (isRound && Theme.chat_roundVideoShadow != null) {
+            if (isMaskedRound && Theme.chat_roundVideoShadow != null) {
+                final RoundVideoRenderer shape = content.getRoundShape();
+                if (shape != null) {
+                    // The circle's shadow comes from a fill 2dp inside the content: the same inside the shape.
+                    final int inset = inset();
+                    Theme.chat_roundVideoShadow.setAlpha(255);
+                    Theme.chat_roundVideoShadow.draw(canvas, shape.getInsetOutline(inset, inset, pipWidth - inset * 2, dp(2)));
+                }
+            } else if (isRound && Theme.chat_roundVideoShadow != null) {
                 final int inset = inset();
                 Theme.chat_roundVideoShadow.setAlpha(255);
                 Theme.chat_roundVideoShadow.setBounds(inset - dp(2), inset - dp(1), pipWidth - inset + dp(2), pipHeight - inset + dp(2));
@@ -1303,6 +1316,7 @@ final class FloatingHost {
     /** Playback progress around the edge of the round window. */
     private final class RoundProgressView extends View {
         private final RectF rect = new RectF();
+        private final Path shapeProgress = new Path();
         final Runnable pollRunnable = this::invalidate;
         private long lastSecureCheck;
 
@@ -1316,8 +1330,18 @@ final class FloatingHost {
             if (duration > 0 && Theme.chat_radialProgressPaint != null) {
                 final float progress = MathUtils.clamp(content.getCurrentPosition() / (float) duration, 0f, 1f);
                 final float inset = AndroidUtilities.dpf2(1.5f);
-                rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
-                canvas.drawArc(rect, -90, 360 * progress, false, Theme.chat_radialProgressPaint);
+                final RoundVideoRenderer shape = isMaskedRound ? content.getRoundShape() : null;
+                if (shape != null) {
+                    shape.trackProgress(0, 0, getWidth(), inset, progress, shapeProgress);
+                    canvas.drawPath(shapeProgress, Theme.chat_radialProgressPaint);
+                } else {
+                    rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                    canvas.drawArc(rect, -90, 360 * progress, false, Theme.chat_radialProgressPaint);
+                }
+            }
+            if (isMaskedRound && content.isRoundShapeChanging() && contentView != null) {
+                // The window root draws the shadow under the content; it follows the shape while that changes.
+                contentView.invalidate();
             }
             removeCallbacks(pollRunnable);
             if (isDismissing) {

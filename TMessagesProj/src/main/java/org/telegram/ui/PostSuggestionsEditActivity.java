@@ -23,8 +23,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -64,8 +63,8 @@ public class PostSuggestionsEditActivity extends BaseFragment {
     public PostSuggestionsEditActivity(long chatId) {
         currentChatId = chatId;
 
-        final TLRPC.Chat currentChat = getMessagesController().getChat(currentChatId);
-        final TLRPC.Chat monoforumChat;
+        final TLGen_Chat currentChat = getMessagesController().getChat(currentChatId);
+        final TLGen_Chat monoforumChat;
         if (currentChat != null && currentChat.linked_monoforum_id != 0) {
             monoforumChat = getMessagesController().getChat(currentChat.linked_monoforum_id);
         } else {
@@ -151,7 +150,7 @@ public class PostSuggestionsEditActivity extends BaseFragment {
             items.add(UItem.asCustom(3, slideView));
             items.add(UItem.asShadow(4, suggestionsStarsCount > 0 ? getIncomeInfo() : null));
 
-            final TLRPC.Chat chat = getMessagesController().getChat(currentChatId);
+            final TLGen_Chat chat = getMessagesController().getChat(currentChatId);
             if (chat != null && !TextUtils.isEmpty(ChatObject.getPublicUsername(chat))) {
                 linkView.setLink(
                     getMessagesController().linkPrefix + "/" + ChatObject.getPublicUsername(chat) + "?direct"
@@ -204,10 +203,10 @@ public class PostSuggestionsEditActivity extends BaseFragment {
         }
 
         doneButton.setLoading(true, true);
-        final TL_stars.updatePaidMessagesPrice req = new TL_stars.updatePaidMessagesPrice();
+        final TLMethod_channels_updatePaidMessagesPrice req = new TLMethod_channels_updatePaidMessagesPrice();
         req.channel = getMessagesController().getInputChannel(currentChatId);
         req.send_paid_messages_stars = isSuggestionsEnabled ? suggestionsStarsCount : 0;
-        req.suggestions_allowed = isSuggestionsEnabled;
+        req.broadcast_messages_allowed = isSuggestionsEnabled;
 
         getConnectionsManager().sendRequest(req, (response, error) -> {
             AndroidUtilities.runOnUIThread(() -> {
@@ -218,20 +217,20 @@ public class PostSuggestionsEditActivity extends BaseFragment {
                     return;
                 }
 
-                TLRPC.Updates updates = (TLRPC.Updates) response;
+                TLGen_Updates updates = (TLGen_Updates) response;
                 getMessagesController().putChats(updates.chats, false);
                 getMessagesController().processUpdates(updates, false);
 
                 if (!isFinished && !finishing) {
                     if (starsCallback != null) {
-                        starsCallback.run(req.suggestions_allowed ? req.send_paid_messages_stars : -1);
+                        starsCallback.run(req.broadcast_messages_allowed ? req.send_paid_messages_stars : -1);
                     }
                     finishFragment();
                 }
             });
         });
 
-        final TLRPC.Chat chat = getMessagesController().getChat(currentChatId);
+        final TLGen_Chat chat = getMessagesController().getChat(currentChatId);
         if (chat != null) {
             if (isSuggestionsEnabled) {
                 chat.flags2 |= 65536;
@@ -242,7 +241,7 @@ public class PostSuggestionsEditActivity extends BaseFragment {
             }
             getMessagesController().putChat(chat, true);
 
-            final TLRPC.Chat mfChat = getMessagesController().getChat(chat.linked_monoforum_id);
+            final TLGen_Chat mfChat = getMessagesController().getChat(chat.linked_monoforum_id);
             if (mfChat != null) {
                 if (isSuggestionsEnabled) {
                     mfChat.flags2 |= 16384;

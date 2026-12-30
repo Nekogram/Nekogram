@@ -15,6 +15,7 @@ import android.view.View;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextSelectionHelper;
@@ -94,7 +95,7 @@ class RichCaptionController {
     static void ensureCaption(TL_iv.PageBlock block) {
         if (block == null) return;
         if (block.caption == null) {
-            block.caption = new TL_iv.PageCaption();
+            block.caption = new TLGen_PageCaption();
         }
         if (block.caption.text == null) block.caption.text = new TL_iv.textEmpty();
         if (block.caption.credit == null) block.caption.credit = new TL_iv.textEmpty();

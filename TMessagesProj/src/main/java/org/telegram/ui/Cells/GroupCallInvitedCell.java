@@ -15,7 +15,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -33,7 +33,7 @@ public class GroupCallInvitedCell extends FrameLayout implements Theme.Colorable
 
     private AvatarDrawable avatarDrawable;
 
-    private TLRPC.User currentUser;
+    private TLGen_User currentUser;
 
     private Paint dividerPaint;
 
@@ -115,7 +115,7 @@ public class GroupCallInvitedCell extends FrameLayout implements Theme.Colorable
         Theme.setSelectorDrawableColor(muteButton.getDrawable(), value & 0x24ffffff, true);
     }
 
-    public TLRPC.User getUser() {
+    public TLGen_User getUser() {
         return currentUser;
     }
 

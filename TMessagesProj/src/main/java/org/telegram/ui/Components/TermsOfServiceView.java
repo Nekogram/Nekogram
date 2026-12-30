@@ -1,9 +1,9 @@
 package org.telegram.ui.Components;
 
 import android.content.Context;
-import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -14,24 +14,33 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 public class TermsOfServiceView extends FrameLayout {
 
-    private TextView textView;
+    private static final int BUTTON_HEIGHT = 48;
+    private static final int BUTTONS_PADDING = 16;
+    private static final int BUTTONS_PANEL_HEIGHT = BUTTON_HEIGHT + BUTTONS_PADDING * 2;
+
+    private LinkSpanDrawable.LinksTextView textView;
     private TermsOfServiceViewDelegate delegate;
-    private TLRPC.TL_help_termsOfService currentTos;
+    private TLGen_help_TermsOfService currentTos;
     @SuppressWarnings("FieldCanBeLocal")
     private TextView titleTextView;
     @SuppressWarnings("FieldCanBeLocal")
@@ -47,14 +56,6 @@ public class TermsOfServiceView extends FrameLayout {
         super(context);
         ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite);
 
-        final int top = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP ? AndroidUtilities.statusBarHeight : 0;
-
-        if (top > 0) {
-            View view = new View(context);
-            view.setBackgroundColor(0xff000000);
-            addView(view, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, top));
-        }
-
         final LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
 
@@ -69,11 +70,19 @@ public class TermsOfServiceView extends FrameLayout {
         titleTextView.setText(LocaleController.getString(R.string.PrivacyPolicyAndTerms));
         linearLayout.addView(titleTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, 0, 20, 0, 0));
 
-        textView = new TextView(context);
+        // LinksTextView handles only touches on links, so a drag that starts on the text still scrolls the page
+        textView = new LinkSpanDrawable.LinksTextView(context);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
         ThemeBind.linkTextColor(textView, Theme.key_windowBackgroundWhiteLinkText);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        textView.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
+        // the in-app browser and instant view would open under this view, which covers the whole window
+        textView.setOnLinkPressListener(span -> {
+            if (span instanceof URLSpan) {
+                Browser.openInExternalBrowser(getContext(), ((URLSpan) span).getURL(), false);
+            } else {
+                span.onClick(textView);
+            }
+        });
         textView.setGravity(Gravity.LEFT | Gravity.TOP);
         textView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, 0, 15, 0, 15));
@@ -81,20 +90,17 @@ public class TermsOfServiceView extends FrameLayout {
         scrollView = new ScrollView(context);
         scrollView.setVerticalScrollBarEnabled(false);
         scrollView.setOverScrollMode(OVER_SCROLL_NEVER);
-        scrollView.setPadding(AndroidUtilities.dp(24f), top, AndroidUtilities.dp(24f), AndroidUtilities.dp(75f));
         scrollView.addView(linearLayout, new LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        addView(scrollView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        TextView declineTextView = new TextView(context);
-        declineTextView.setText(LocaleController.getString(R.string.Decline).toUpperCase());
-        declineTextView.setGravity(Gravity.CENTER);
-        declineTextView.setTypeface(AndroidUtilities.bold());
-        ThemeBind.textColor(declineTextView, Theme.key_windowBackgroundWhiteGrayText);
-        declineTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        ThemeBind.selectorBackground(declineTextView, Theme.getRoundRectSelectorDrawable(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText)), null, ThemeBind.alpha(Theme.key_windowBackgroundWhiteGrayText, 0x19));
-        declineTextView.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
-        addView(declineTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 16, 0, 16, 16));
-        declineTextView.setOnClickListener(view -> {
+        final LinearLayout buttonsLayout = new LinearLayout(context);
+        buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
+        addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+
+        ButtonWithCounterView declineButton = new ButtonWithCounterView(context, null).setNeutral().setRound();
+        declineButton.setText(LocaleController.getString(R.string.Decline), false);
+        buttonsLayout.addView(declineButton, LayoutHelper.createLinear(0, BUTTON_HEIGHT, 1f, 0, 0, BUTTONS_PADDING / 2, 0));
+        declineButton.setOnClickListener(view -> {
             AlertDialog.Builder builder = new AlertDialog.Builder(view.getContext());
             builder.setTitle(LocaleController.getString(R.string.TermsOfService));
             builder.setPositiveButton(LocaleController.getString(R.string.DeclineDeactivate), (dialog, which) -> {
@@ -105,7 +111,7 @@ public class TermsOfServiceView extends FrameLayout {
                     final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                     progressDialog.setCanCancel(false);
 
-                    TL_account.deleteAccount req = new TL_account.deleteAccount();
+                    TLMethod_account_deleteAccount_layer142 req = new TLMethod_account_deleteAccount_layer142();
                     req.reason = "Decline ToS update";
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         try {
@@ -113,7 +119,7 @@ public class TermsOfServiceView extends FrameLayout {
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
-                        if (response instanceof TLRPC.TL_boolTrue) {
+                        if (TLGen_Bool.boolTrue.is(response)) {
                             MessagesController.getInstance(currentAccount).performLogout(0);
                         } else if (error == null || error.code != -1000) {
                             String errorText = LocaleController.getString(R.string.ErrorOccurred);
@@ -137,16 +143,10 @@ public class TermsOfServiceView extends FrameLayout {
             builder.show();
         });
 
-        TextView acceptTextView = new TextView(context);
-        acceptTextView.setText(LocaleController.getString(R.string.Accept));
-        acceptTextView.setGravity(Gravity.CENTER);
-        acceptTextView.setTypeface(AndroidUtilities.bold());
-        acceptTextView.setTextColor(0xffffffff);
-        acceptTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        acceptTextView.setBackgroundDrawable(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(4), 0xff50a8eb, 0xff439bde));
-        acceptTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
-        addView(acceptTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 42, Gravity.RIGHT | Gravity.BOTTOM, 16, 0, 16, 16));
-        acceptTextView.setOnClickListener(view -> {
+        ButtonWithCounterView acceptButton = new ButtonWithCounterView(context, null).setRound();
+        acceptButton.setText(LocaleController.getString(R.string.Accept), false);
+        buttonsLayout.addView(acceptButton, LayoutHelper.createLinear(0, BUTTON_HEIGHT, 1f, BUTTONS_PADDING / 2, 0, 0, 0));
+        acceptButton.setOnClickListener(view -> {
             if (currentTos.min_age_confirm != 0) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(view.getContext());
                 builder.setTitle(LocaleController.getString(R.string.TosAgeTitle));
@@ -161,22 +161,33 @@ public class TermsOfServiceView extends FrameLayout {
 
         final View lineView = new View(context);
         ThemeBind.backgroundColor(lineView, Theme.key_divider);
-        final LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        params.bottomMargin = AndroidUtilities.dp(75f);
-        params.gravity = Gravity.BOTTOM;
-        addView(lineView, params);
+        final LayoutParams lineParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        lineParams.gravity = Gravity.BOTTOM;
+        addView(lineView, lineParams);
+
+        // The view covers the whole window (edge to edge): the text scrolls between the status bar and the buttons,
+        // the buttons stay above the navigation bar, the background goes under both.
+        ViewCompat.setOnApplyWindowInsetsListener(this, (v, windowInsets) -> {
+            final Insets insets = AndroidUtilities.getDefaultWindowInsets(windowInsets, false);
+            final int panelHeight = AndroidUtilities.dp(BUTTONS_PANEL_HEIGHT) + insets.bottom;
+            scrollView.setPadding(AndroidUtilities.dp(24) + insets.left, insets.top, AndroidUtilities.dp(24) + insets.right, panelHeight);
+            buttonsLayout.setPadding(AndroidUtilities.dp(BUTTONS_PADDING) + insets.left, AndroidUtilities.dp(BUTTONS_PADDING), AndroidUtilities.dp(BUTTONS_PADDING) + insets.right, AndroidUtilities.dp(BUTTONS_PADDING) + insets.bottom);
+            lineParams.bottomMargin = panelHeight;
+            lineView.setLayoutParams(lineParams);
+            return WindowInsetsCompat.CONSUMED;
+        });
     }
 
     private void accept() {
         delegate.onAcceptTerms(currentAccount);
-        TLRPC.TL_help_acceptTermsOfService req = new TLRPC.TL_help_acceptTermsOfService();
+        TLMethod_help_acceptTermsOfService req = new TLMethod_help_acceptTermsOfService();
         req.id = currentTos.id;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 
         });
     }
 
-    public void show(int account, TLRPC.TL_help_termsOfService tos) {
+    public void show(int account, TLGen_help_TermsOfService tos) {
         if (getVisibility() != VISIBLE) {
             setVisibility(VISIBLE);
         }

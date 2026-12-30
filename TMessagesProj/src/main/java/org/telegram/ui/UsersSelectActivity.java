@@ -59,7 +59,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -769,11 +769,11 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         filterFlags |= flag;
                     }
                 } else {
-                    if (object instanceof TLRPC.User) {
-                        id = ((TLRPC.User) object).id;
-                    } else if (object instanceof TLRPC.Chat) {
-                        id = -((TLRPC.Chat) object).id;
-                        if (type == TYPE_AUTO_DELETE_EXISTING_CHATS && !ChatObject.canUserDoAdminAction((TLRPC.Chat) object, ChatObject.ACTION_DELETE_MESSAGES)) {
+                    if (object instanceof TLGen_User) {
+                        id = ((TLGen_User) object).id;
+                    } else if (object instanceof TLGen_Chat) {
+                        id = -((TLGen_Chat) object).id;
+                        if (type == TYPE_AUTO_DELETE_EXISTING_CHATS && !ChatObject.canUserDoAdminAction((TLGen_Chat) object, ChatObject.ACTION_DELETE_MESSAGES)) {
                             BulletinFactory.of(this).createErrorBulletin(getString(R.string.NeedAdminRightForSetAutoDeleteTimer)).show();
                             return;
                         }
@@ -792,11 +792,11 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         showDialog(limitReachedBottomSheet);
                         return;
                     }
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
+                    if (object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) object;
                         MessagesController.getInstance(currentAccount).putUser(user, !searching);
-                    } else if (object instanceof TLRPC.Chat) {
-                        TLRPC.Chat chat = (TLRPC.Chat) object;
+                    } else if (object instanceof TLGen_Chat) {
+                        TLGen_Chat chat = (TLGen_Chat) object;
                         MessagesController.getInstance(currentAccount).putChat(chat, !searching);
                     }
                     GroupCreateSpan span = new GroupCreateSpan(editText.getContext(), object);
@@ -997,10 +997,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                             id = Long.MIN_VALUE + 7;
                             break;
                     }
-                } else if (object instanceof TLRPC.User) {
-                    id = ((TLRPC.User) object).id;
-                } else if (object instanceof TLRPC.Chat) {
-                    id = -((TLRPC.Chat) object).id;
+                } else if (object instanceof TLGen_User) {
+                    id = ((TLGen_User) object).id;
+                } else if (object instanceof TLGen_Chat) {
+                    id = -((TLGen_Chat) object).id;
                 } else {
                     id = 0;
                 }
@@ -1107,14 +1107,14 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
             final boolean allowChats = type != TYPE_PRIVATE;
 
             boolean hasSelf = false;
-            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getAllDialogs();
+            ArrayList<TLGen_Dialog> dialogs = getMessagesController().getAllDialogs();
             for (int a = 0, N = dialogs.size(); a < N; a++) {
-                TLRPC.Dialog dialog = dialogs.get(a);
+                TLGen_Dialog dialog = dialogs.get(a);
                 if (DialogObject.isEncryptedDialog(dialog.id)) {
                     continue;
                 }
                 if (DialogObject.isUserDialog(dialog.id)) {
-                    TLRPC.User user = getMessagesController().getUser(dialog.id);
+                    TLGen_User user = getMessagesController().getUser(dialog.id);
                     if (user != null) {
                         if (!allowSelf && UserObject.isUserSelf(user)) {
                             continue;
@@ -1128,7 +1128,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         }
                     }
                 } else {
-                    TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
+                    TLGen_Chat chat = getMessagesController().getChat(-dialog.id);
                     if (!allowChats) continue;
                     if (chat != null) {
                         contacts.add(chat);
@@ -1136,7 +1136,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                 }
             }
             if (!hasSelf && allowSelf) {
-                TLRPC.User user = getMessagesController().getUser(getUserConfig().clientUserId);
+                TLGen_User user = getMessagesController().getUser(getUserConfig().clientUserId);
                 contacts.add(0, user);
             }
 
@@ -1230,10 +1230,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         }
                         if (object != null) {
                             String objectUserName;
-                            if (object instanceof TLRPC.User) {
-                                objectUserName = ((TLRPC.User) object).username;
+                            if (object instanceof TLGen_User) {
+                                objectUserName = ((TLGen_User) object).username;
                             } else {
-                                objectUserName = ChatObject.getPublicUsername((TLRPC.Chat) object);
+                                objectUserName = ChatObject.getPublicUsername((TLGen_Chat) object);
                             }
                             if (position < localCount) {
                                 name = searchResultNames.get(position);
@@ -1334,10 +1334,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                         object = contacts.get(position - usersStartRow);
                     }
                     long id;
-                    if (object instanceof TLRPC.User) {
-                        id = ((TLRPC.User) object).id;
-                    } else if (object instanceof TLRPC.Chat) {
-                        id = -((TLRPC.Chat) object).id;
+                    if (object instanceof TLGen_User) {
+                        id = ((TLGen_User) object).id;
+                    } else if (object instanceof TLGen_Chat) {
+                        id = -((TLGen_Chat) object).id;
                     } else {
                         id = 0;
                     }
@@ -1383,8 +1383,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                             spannableStringBuilder.append(getString(R.string.AutoDeleteDisabled));
                             username = spannableStringBuilder;
                         }
-                        if (object instanceof TLRPC.Chat) {
-                            enabled = ChatObject.canUserDoAdminAction((TLRPC.Chat) object, ChatObject.ACTION_DELETE_MESSAGES);
+                        if (object instanceof TLGen_Chat) {
+                            enabled = ChatObject.canUserDoAdminAction((TLGen_Chat) object, ChatObject.ACTION_DELETE_MESSAGES);
                         }
                     }
 
@@ -1501,8 +1501,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                             String username;
                             final String[] names = new String[3];
 
-                            if (object instanceof TLRPC.User) {
-                                TLRPC.User user = (TLRPC.User) object;
+                            if (object instanceof TLGen_User) {
+                                TLGen_User user = (TLGen_User) object;
                                 names[0] = ContactsController.formatName(user.first_name, user.last_name).toLowerCase();
                                 username = UserObject.getPublicUsername(user);
                                 if (UserObject.isReplyUser(user)) {
@@ -1514,7 +1514,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                                     continue;
                                 }
                             } else {
-                                TLRPC.Chat chat = (TLRPC.Chat) object;
+                                TLGen_Chat chat = (TLGen_Chat) object;
                                 names[0] = chat.title.toLowerCase();
                                 username = chat.username;
                                 if (!allowChats)
@@ -1540,11 +1540,11 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
 
                                 if (found != 0) {
                                     if (found == 1) {
-                                        if (object instanceof TLRPC.User) {
-                                            TLRPC.User user = (TLRPC.User) object;
+                                        if (object instanceof TLGen_User) {
+                                            TLGen_User user = (TLGen_User) object;
                                             resultArrayNames.add(AndroidUtilities.generateSearchName(user.first_name, user.last_name, q));
                                         } else {
-                                            TLRPC.Chat chat = (TLRPC.Chat) object;
+                                            TLGen_Chat chat = (TLGen_Chat) object;
                                             resultArrayNames.add(AndroidUtilities.generateSearchName(chat.title, null, q));
                                         }
                                     } else {

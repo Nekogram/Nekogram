@@ -6,7 +6,7 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 
@@ -24,15 +24,15 @@ public class StatusBadgeComponent {
     }
 
     public Drawable updateDrawable(TLObject object, int colorFilter, boolean animated) {
-        if (object instanceof TLRPC.User) {
-            return updateDrawable((TLRPC.User) object, null, colorFilter, animated);
-        } else if (object instanceof TLRPC.Chat) {
-            return updateDrawable(null, (TLRPC.Chat) object, colorFilter, animated);
+        if (object instanceof TLGen_User) {
+            return updateDrawable((TLGen_User) object, null, colorFilter, animated);
+        } else if (object instanceof TLGen_Chat) {
+            return updateDrawable(null, (TLGen_Chat) object, colorFilter, animated);
         }
         return updateDrawable(null, null, colorFilter, animated);
     }
 
-    public Drawable updateDrawable(TLRPC.User user, TLRPC.Chat chat, int colorFilter, boolean animated) {
+    public Drawable updateDrawable(TLGen_User user, TLGen_Chat chat, int colorFilter, boolean animated) {
         if (chat != null && chat.verified) {
             statusDrawable.set(verifiedDrawable = (verifiedDrawable == null ? new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable) : verifiedDrawable), animated);
             statusDrawable.setColor(null);

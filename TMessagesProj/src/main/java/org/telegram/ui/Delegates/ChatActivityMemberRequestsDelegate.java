@@ -19,7 +19,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -34,7 +34,7 @@ import java.util.List;
 public class ChatActivityMemberRequestsDelegate {
 
     private final BaseFragment fragment;
-    private final TLRPC.Chat currentChat;
+    private final TLGen_Chat currentChat;
     private final int currentAccount;
 
     public FrameLayout root;
@@ -46,11 +46,11 @@ public class ChatActivityMemberRequestsDelegate {
     @Nullable
     private MemberRequestsBottomSheet bottomSheet;
     @Nullable
-    private TLRPC.ChatFull chatInfo;
+    private TLGen_ChatFull chatInfo;
     private int pendingRequestsCount;
     private int closePendingRequestsCount = -1;
 
-    public ChatActivityMemberRequestsDelegate(BaseFragment fragment, TLRPC.Chat currentChat) {
+    public ChatActivityMemberRequestsDelegate(BaseFragment fragment, TLGen_Chat currentChat) {
         this.fragment = fragment;
         this.currentChat = currentChat;
         this.currentAccount = fragment.getCurrentAccount();
@@ -125,7 +125,7 @@ public class ChatActivityMemberRequestsDelegate {
         }
     }
 
-    public void setChatInfo(@Nullable TLRPC.ChatFull chatInfo, boolean animated) {
+    public void setChatInfo(@Nullable TLGen_ChatFull chatInfo, boolean animated) {
         this.chatInfo = chatInfo;
         if (chatInfo != null) {
             setPendingRequests((ChatActivity.DEBUG_TOP_PANELS ? 1 : 0) + chatInfo.requests_pending, chatInfo.recent_requesters, animated);
@@ -178,7 +178,7 @@ public class ChatActivityMemberRequestsDelegate {
             if (recentRequestersIdList != null && !recentRequestersIdList.isEmpty()) {
                 int usersCount = Math.min(3, recentRequestersIdList.size());
                 for (int i = 0; i < usersCount; ++i) {
-                    TLRPC.User user = fragment.getMessagesController().getUser(recentRequestersIdList.get(i));
+                    TLGen_User user = fragment.getMessagesController().getUser(recentRequestersIdList.get(i));
                     if (user != null) {
                         avatarsView.setObject(i, currentAccount, user);
                     }

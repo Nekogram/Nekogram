@@ -9,7 +9,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Gifts.GiftRecipientSheet;
@@ -24,11 +24,11 @@ public class BotInvite {
 
     public static final int MAX_USERS = 10;
 
-    public static boolean canInvite(TLRPC.User bot) {
+    public static boolean canInvite(TLGen_User bot) {
         return bot != null && bot.bot && bot.bot_can_edit;
     }
 
-    public static void open(BaseFragment fragment, int currentAccount, TLRPC.User bot) {
+    public static void open(BaseFragment fragment, int currentAccount, TLGen_User bot) {
         if (fragment == null || bot == null) {
             return;
         }
@@ -47,21 +47,21 @@ public class BotInvite {
         );
     }
 
-    private static void invite(int currentAccount, TLRPC.User bot, ArrayList<TLRPC.User> users) {
+    private static void invite(int currentAccount, TLGen_User bot, ArrayList<TLGen_User> users) {
         if (users == null || users.isEmpty()) {
             return;
         }
         final MessagesController controller = MessagesController.getInstance(currentAccount);
-        final TLRPC.TL_messages_inviteUsersToBot req = new TLRPC.TL_messages_inviteUsersToBot();
+        final TLMethod_messages_inviteUsersToBot req = new TLMethod_messages_inviteUsersToBot();
         req.bot = controller.getInputUser(bot);
-        for (final TLRPC.User user : users) {
+        for (final TLGen_User user : users) {
             req.users.add(controller.getInputUser(user));
         }
         final String botName = UserObject.getUserName(bot);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
             final BulletinFactory factory = lastFragment != null ? BulletinFactory.of(lastFragment) : BulletinFactory.global();
-            if (res instanceof TLRPC.TL_boolTrue) {
+            if (TLGen_Bool.boolTrue.is(res)) {
                 final CharSequence text;
                 if (users.size() == 1) {
                     text = AndroidUtilities.replaceTags(formatString(R.string.BotInviteDone, UserObject.getUserName(users.get(0)), botName));

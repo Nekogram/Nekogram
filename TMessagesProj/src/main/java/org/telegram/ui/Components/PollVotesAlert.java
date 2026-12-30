@@ -65,6 +65,7 @@ import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -95,8 +96,8 @@ public class PollVotesAlert extends BottomSheet {
     private AnimatorSet actionBarAnimation;
 
     private final MessageObject messageObject;
-    private final TLRPC.Poll poll;
-    private final TLRPC.InputPeer peer;
+    private final TLGen_Poll poll;
+    private final TLGen_InputPeer peer;
     private final HashSet<VotesList> loadingMore = new HashSet<>();
     private final HashMap<VotesList, Button> votesPercents = new HashMap<>();
 
@@ -120,14 +121,14 @@ public class PollVotesAlert extends BottomSheet {
     private static class VotesList {
 
         public int count;
-        public ArrayList<TLRPC.MessagePeerVote> votes;
-        public ArrayList<TLRPC.User> users;
+        public ArrayList<TLGen_MessagePeerVote> votes;
+        public ArrayList<TLGen_User> users;
         public String next_offset;
         public byte[] option;
         public boolean collapsed;
         public int collapsedCount = 10;
 
-        public VotesList(TLRPC.TL_messages_votesList votesList, byte[] o) {
+        public VotesList(TLGen_messages_VotesList votesList, byte[] o) {
             count = votesList.count;
             votes = votesList.votes;
             users = votesList.users;
@@ -309,8 +310,8 @@ public class PollVotesAlert extends BottomSheet {
 
         private final AvatarDrawable avatarDrawable;
         private final StatusBadgeComponent statusBadgeComponent;
-        private TLRPC.User currentUser;
-        private TLRPC.Chat currentChat;
+        private TLGen_User currentUser;
+        private TLGen_Chat currentChat;
 
         private CharSequence lastName;
         private int lastStatus;
@@ -360,11 +361,11 @@ public class PollVotesAlert extends BottomSheet {
         }
 
         public void setData(TLObject object, int date, int num, boolean divider) {
-            if (object instanceof TLRPC.User) {
-                currentUser = (TLRPC.User) object;
+            if (object instanceof TLGen_User) {
+                currentUser = (TLGen_User) object;
                 currentChat = null;
-            } else if (object instanceof TLRPC.Chat) {
-                currentChat = (TLRPC.Chat) object;
+            } else if (object instanceof TLGen_Chat) {
+                currentChat = (TLGen_Chat) object;
                 currentUser = null;
             } else {
                 currentUser = null;
@@ -575,31 +576,30 @@ public class PollVotesAlert extends BottomSheet {
         Integer[] reqIds = new Integer[count];
 
         for (int a = 0; a < count; a++) {
-            TLRPC.PollAnswerVoters answerVoters = mediaPoll.results.results.get(a);
+            TLGen_PollAnswerVoters answerVoters = mediaPoll.results.results.get(a);
             if (answerVoters.voters == 0) {
                 continue;
             }
-            TLRPC.TL_messages_votesList votesList = new TLRPC.TL_messages_votesList();
+            TLGen_messages_VotesList votesList = new TLGen_messages_VotesList();
             int N = answerVoters.voters <= 15 ? answerVoters.voters : 10;
             for (int b = 0; b < N; b++) {
-                votesList.votes.add(new TLRPC.TL_messagePeerVoteInputOption());
+                votesList.votes.add(new TLGen_MessagePeerVote_messagePeerVoteInputOption());
             }
             votesList.next_offset = N < answerVoters.voters ? "empty" : null;
             votesList.count = answerVoters.voters;
             VotesList list = new VotesList(votesList, answerVoters.option);
             voters.add(list);
 
-            TLRPC.TL_messages_getPollVotes req = new TLRPC.TL_messages_getPollVotes();
+            TLMethod_messages_getPollVotes req = new TLMethod_messages_getPollVotes();
             req.peer = peer;
             req.id = messageObject.getId();
             req.limit = answerVoters.voters <= 15 ? 15 : 10;
-            req.flags |= 1;
             req.option = answerVoters.option;
             int num = a;
             reqIds[a] = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 queries.remove(reqIds[num]);
                 if (response != null) {
-                    TLRPC.TL_messages_votesList res = (TLRPC.TL_messages_votesList) response;
+                    TLGen_messages_VotesList res = (TLGen_messages_VotesList) response;
                     getMessagesController().putUsers(res.users, false);
                     if (!res.votes.isEmpty()) {
                         loadedVoters.add(new VotesList(res, answerVoters.option));
@@ -902,13 +902,11 @@ public class PollVotesAlert extends BottomSheet {
                     return;
                 }
                 loadingMore.add(votesList);
-                TLRPC.TL_messages_getPollVotes req = new TLRPC.TL_messages_getPollVotes();
+                TLMethod_messages_getPollVotes req = new TLMethod_messages_getPollVotes();
                 req.peer = peer;
                 req.id = messageObject.getId();
                 req.limit = 50;
-                req.flags |= 1;
                 req.option = votesList.option;
-                req.flags |= 2;
                 req.offset = votesList.next_offset;
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (!isShowing()) {
@@ -916,7 +914,7 @@ public class PollVotesAlert extends BottomSheet {
                     }
                     loadingMore.remove(votesList);
                     if (response != null) {
-                        final TLRPC.TL_messages_votesList res = (TLRPC.TL_messages_votesList) response;
+                        final TLGen_messages_VotesList res = (TLGen_messages_VotesList) response;
                         getMessagesController().putUsers(res.users, false);
                         votesList.votes.addAll(res.votes);
                         votesList.next_offset = res.next_offset;
@@ -943,11 +941,11 @@ public class PollVotesAlert extends BottomSheet {
                 final ProfileActivity fragment = new ProfileActivity(args);
                 if (lastFragment instanceof ChatActivity) {
                     if (userCell.currentUser != null) {
-                        TLRPC.User currentUser = ((ChatActivity) lastFragment).getCurrentUser();
+                        TLGen_User currentUser = ((ChatActivity) lastFragment).getCurrentUser();
                         View child = listView.getChildAt(0);
                         fragment.setPlayProfileAnimation(currentUser != null && currentUser.id == userCell.currentUser.id ? 1 : 0);
                     } else {
-                        TLRPC.Chat currentChat = ((ChatActivity) lastFragment).getCurrentChat();
+                        TLGen_Chat currentChat = ((ChatActivity) lastFragment).getCurrentChat();
                         fragment.setPlayProfileAnimation(currentChat != null && currentChat.id == userCell.currentChat.id ? 1 : 0);
                     }
                 }
@@ -1063,7 +1061,7 @@ public class PollVotesAlert extends BottomSheet {
             votesPercents.put(list, button);
             if (!media.results.results.isEmpty()) {
                 for (int b = 0, N2 = media.results.results.size(); b < N2; b++) {
-                    TLRPC.PollAnswerVoters answer = media.results.results.get(b);
+                    TLGen_PollAnswerVoters answer = media.results.results.get(b);
                     if (Arrays.equals(list.option, answer.option)) {
                         button.votesCount = answer.voters;
                         button.decimal = 100 * (answer.voters / (float) media.results.total_voters);
@@ -1316,7 +1314,7 @@ public class PollVotesAlert extends BottomSheet {
                     SectionCell sectionCell = (SectionCell) holder.itemView;
                     section--;
                     VotesList votesList = voters.get(section);
-                    final TLRPC.MessagePeerVote vote = votesList.votes.get(0);
+                    final TLGen_MessagePeerVote vote = votesList.votes.get(0);
                     for (int a = 0, N = poll.answers.size(); a < N; a++) {
                         TLRPC.PollAnswer answer = poll.answers.get(a);
                         if (Arrays.equals(answer.option, votesList.option)) {
@@ -1363,7 +1361,7 @@ public class PollVotesAlert extends BottomSheet {
                 position--;
                 final UserCell userCell = (UserCell) holder.itemView;
                 final VotesList votesList = voters.get(section);
-                final TLRPC.MessagePeerVote vote = votesList.votes.get(position);
+                final TLGen_MessagePeerVote vote = votesList.votes.get(position);
                 final TLObject object = getMessagesController().getUserOrChat(DialogObject.getPeerDialogId(vote.peer));
                 userCell.setData(object, vote.date, position, position != votesList.getCount() - 1 || !TextUtils.isEmpty(votesList.next_offset) || votesList.collapsed);
             }

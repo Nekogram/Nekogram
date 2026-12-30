@@ -40,6 +40,7 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BackupImageView;
@@ -54,7 +55,7 @@ public class FeaturedStickerSetCell extends FrameLayout implements Theme.Colorab
     private ProgressButton addButton;
     private ImageView checkImage;
     private boolean needDivider;
-    private TLRPC.StickerSetCovered stickersSet;
+    private TLGen_StickerSetCovered stickersSet;
     private AnimatorSet currentAnimation;
     private boolean wasLayout;
 
@@ -125,7 +126,7 @@ public class FeaturedStickerSetCell extends FrameLayout implements Theme.Colorab
         wasLayout = false;
     }
 
-    public void setStickersSet(TLRPC.StickerSetCovered set, boolean divider, boolean unread) {
+    public void setStickersSet(TLGen_StickerSetCovered set, boolean divider, boolean unread) {
         boolean sameSet = set == stickersSet && wasLayout;
         needDivider = divider;
         stickersSet = set;
@@ -303,7 +304,7 @@ public class FeaturedStickerSetCell extends FrameLayout implements Theme.Colorab
         }
     }
 
-    public TLRPC.StickerSetCovered getStickerSet() {
+    public TLGen_StickerSetCovered getStickerSet() {
         return stickersSet;
     }
 

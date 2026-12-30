@@ -15,8 +15,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -160,8 +159,8 @@ public class ConferenceCall {
     private CallState state;
     private long call_id = -1;
 
-    public TLRPC.GroupCall groupCall;
-    public TLRPC.InputGroupCall inputGroupCall;
+    public TLGen_GroupCall groupCall;
+    public TLGen_InputGroupCall inputGroupCall;
 
     private String[] lastVerificationEmojis;
 
@@ -302,7 +301,7 @@ public class ConferenceCall {
 
     public void requestLastBlock(Runnable done) {
         final long time = System.currentTimeMillis();
-        final TL_phone.getGroupCallChainBlocks req = new TL_phone.getGroupCallChainBlocks();
+        final TLMethod_phone_getGroupCallChainBlocks req = new TLMethod_phone_getGroupCallChainBlocks();
         req.call = inputGroupCall;
         req.sub_chain_id = 0;
         req.offset = -1;
@@ -317,14 +316,14 @@ public class ConferenceCall {
 
     private boolean processUpdates(Integer requested_offset, Long requestTime, TLObject res, TLRPC.TL_error err) {
         boolean hadBlocks = false;
-        if (res instanceof TLRPC.Updates) {
-            final TLRPC.Updates u = (TLRPC.Updates) res;
-            for (TL_update.TL_updateGroupCallChainBlocks update : MessagesController.findUpdatesAndRemove(u, TL_update.TL_updateGroupCallChainBlocks.class)) {
+        if (res instanceof TLGen_Updates) {
+            final TLGen_Updates u = (TLGen_Updates) res;
+            for (TLGen_Update_updateGroupCallChainBlocks update : MessagesController.findUpdatesAndRemove(u, TLGen_Update_updateGroupCallChainBlocks.class)) {
                 final boolean thisHadBlocks = applyUpdate(requested_offset, update, false, requestTime);
                 if (thisHadBlocks) hadBlocks = true;
             }
             Utilities.stageQueue.postRunnable(() -> {
-                MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
             });
         }
         return hadBlocks;
@@ -428,7 +427,7 @@ public class ConferenceCall {
         }
     }
 
-    public boolean applyUpdate(Integer requested_offset, TL_update.TL_updateGroupCallChainBlocks update, boolean allowForcePoll, Long requestTime) {
+    public boolean applyUpdate(Integer requested_offset, TLGen_Update_updateGroupCallChainBlocks update, boolean allowForcePoll, Long requestTime) {
         if (destroyed) {
             FileLog.d("[tde2e] conference.applyUpdate but destroyed!");
             return false;
@@ -511,7 +510,7 @@ public class ConferenceCall {
             byte[][] out_blocks = call_pull_outbound_messages(call_id);
             FileLog.d("[tde2e] call_pull_outbound_messages(" + call_id + ") = " + out_blocks.length + " blocks");
             for (int i = 0; i < out_blocks.length; ++i) {
-                final TL_phone.sendConferenceCallBroadcast req = new TL_phone.sendConferenceCallBroadcast();
+                final TLMethod_phone_sendConferenceCallBroadcast req = new TLMethod_phone_sendConferenceCallBroadcast();
                 req.call = inputGroupCall;
                 req.block = out_blocks[i];
                 FileLog.d("[tde2e] pull outbound block to server!");
@@ -568,7 +567,7 @@ public class ConferenceCall {
         final AtomicInteger received = new AtomicInteger(0);
         final AtomicBoolean hadBlocks = new AtomicBoolean(false);
         for (int a = 0; a < 2; ++a) {
-            final TL_phone.getGroupCallChainBlocks req = new TL_phone.getGroupCallChainBlocks();
+            final TLMethod_phone_getGroupCallChainBlocks req = new TLMethod_phone_getGroupCallChainBlocks();
             req.call = inputGroupCall;
             req.sub_chain_id = a;
             req.offset = Math.max(0, last_offset[a]);
@@ -620,12 +619,12 @@ public class ConferenceCall {
         AndroidUtilities.runOnUIThread(pollRunnable);
     }
 
-    public void updateParticipants(ArrayList<TLRPC.GroupCallParticipant> participants, boolean forcePoll) {
+    public void updateParticipants(ArrayList<TLGen_GroupCallParticipant> participants, boolean forcePoll) {
         if (destroyed) {
             FileLog.d("[tde2e] conference.updateParticipants but destroyed!");
             return;
         }
-        for (TLRPC.GroupCallParticipant p : participants) {
+        for (TLGen_GroupCallParticipant p : participants) {
             joiningBlockchainParticipants.remove(DialogObject.getPeerDialogId(p.peer));
         }
         final Set<Long> leftParticipants = getShadyLeftParticipants(participants);
@@ -650,7 +649,7 @@ public class ConferenceCall {
                 FileLog.d("[tde2e] call_create_change_state_block returns " + call_describe_block(new_block));
                 this.state = newState;
 
-                final TL_phone.deleteConferenceCallParticipants req = new TL_phone.deleteConferenceCallParticipants();
+                final TLMethod_phone_deleteConferenceCallParticipants req = new TLMethod_phone_deleteConferenceCallParticipants();
                 req.only_left = true;
                 req.call = inputGroupCall;
                 req.block = new_block;
@@ -696,7 +695,7 @@ public class ConferenceCall {
         FileLog.d("[tde2e] kick: call_create_change_state_block returns " + call_describe_block(new_block));
         this.state = newState;
 
-        final TL_phone.deleteConferenceCallParticipants req = new TL_phone.deleteConferenceCallParticipants();
+        final TLMethod_phone_deleteConferenceCallParticipants req = new TLMethod_phone_deleteConferenceCallParticipants();
         req.kick = true;
         req.call = inputGroupCall;
         req.block = new_block;
@@ -730,7 +729,7 @@ public class ConferenceCall {
         return participants;
     }
 
-    public HashSet<Long> getShadyJoiningParticipants(final ArrayList<TLRPC.GroupCallParticipant> participants) {
+    public HashSet<Long> getShadyJoiningParticipants(final ArrayList<TLGen_GroupCallParticipant> participants) {
         final HashSet<Long> leftParticipants = new HashSet<>();
         if (destroyed) {
             FileLog.d("[tde2e] conference.getShadyJoiningParticipants but destroyed!");
@@ -747,7 +746,7 @@ public class ConferenceCall {
         if (state != null) {
             for (int i = 0; i < state.participants.length; ++i) {
                 final long user_id = state.participants[i].user_id;
-                TLRPC.GroupCallParticipant p = null;
+                TLGen_GroupCallParticipant p = null;
                 for (int j = 0; j < (participants == null ? 0 : participants.size()); ++j) {
                     final long did = DialogObject.getPeerDialogId(participants.get(j).peer);
                     if (user_id == did) {
@@ -763,7 +762,7 @@ public class ConferenceCall {
         return leftParticipants;
     }
 
-    public HashSet<Long> getShadyLeftParticipants(final ArrayList<TLRPC.GroupCallParticipant> participants) {
+    public HashSet<Long> getShadyLeftParticipants(final ArrayList<TLGen_GroupCallParticipant> participants) {
         final HashSet<Long> leftParticipants = new HashSet<>();
         if (destroyed) {
             FileLog.d("[tde2e] conference.getShadyLeftParticipants but destroyed!");
@@ -780,7 +779,7 @@ public class ConferenceCall {
         if (state != null) {
             for (int i = 0; i < state.participants.length; ++i) {
                 final long user_id = state.participants[i].user_id;
-                TLRPC.GroupCallParticipant p = null;
+                TLGen_GroupCallParticipant p = null;
                 for (int j = 0; j < (participants == null ? 0 : participants.size()); ++j) {
                     final long did = DialogObject.getPeerDialogId(participants.get(j).peer);
                     if (user_id == did) {

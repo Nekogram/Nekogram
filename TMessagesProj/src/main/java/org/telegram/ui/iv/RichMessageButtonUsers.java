@@ -1,9 +1,9 @@
 package org.telegram.ui.iv;
 
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -13,7 +13,7 @@ public final class RichMessageButtonUsers {
 
     private RichMessageButtonUsers() {}
 
-    public static ArrayList<TLRPC.InputUser> collect(int currentAccount, ArrayList<TL_iv.PageBlock> blocks) {
+    public static ArrayList<TLGen_InputUser> collect(int currentAccount, ArrayList<TL_iv.PageBlock> blocks) {
         final LinkedHashSet<Long> userIds = new LinkedHashSet<>();
         if (blocks != null) {
             for (TL_iv.PageBlock block : blocks) {
@@ -21,13 +21,13 @@ public final class RichMessageButtonUsers {
             }
         }
 
-        final ArrayList<TLRPC.InputUser> result = new ArrayList<>(userIds.size());
+        final ArrayList<TLGen_InputUser> result = new ArrayList<>(userIds.size());
         final MessagesController controller = MessagesController.getInstance(currentAccount);
         for (long userId : userIds) {
-            final TLRPC.User user = controller.getUser(userId);
+            final TLGen_User user = controller.getUser(userId);
             if (user == null) continue;
-            final TLRPC.InputUser inputUser = controller.getInputUser(user);
-            if (!(inputUser instanceof TLRPC.TL_inputUserEmpty)) {
+            final TLGen_InputUser inputUser = controller.getInputUser(user);
+            if (!(inputUser instanceof TLGen_InputUser_inputUserEmpty)) {
                 result.add(inputUser);
             }
         }
@@ -63,22 +63,22 @@ public final class RichMessageButtonUsers {
         } else if (block instanceof TL_iv.pageBlockList) {
             final TL_iv.pageBlockList list = (TL_iv.pageBlockList) block;
             if (list.items != null) {
-                for (TL_iv.PageListItem item : list.items) {
-                    if (item instanceof TL_iv.TL_pageListItemText) {
-                        collectText(((TL_iv.TL_pageListItemText) item).text, userIds);
-                    } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                        collectBlocks(((TL_iv.TL_pageListItemBlocks) item).blocks, userIds);
+                for (TLGen_PageListItem item : list.items) {
+                    if (item instanceof TLGen_PageListItem_pageListItemText) {
+                        collectText(((TLGen_PageListItem_pageListItemText) item).text, userIds);
+                    } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                        collectBlocks(((TLGen_PageListItem_pageListItemBlocks) item).blocks, userIds);
                     }
                 }
             }
         } else if (block instanceof TL_iv.pageBlockOrderedList) {
             final TL_iv.pageBlockOrderedList list = (TL_iv.pageBlockOrderedList) block;
             if (list.items != null) {
-                for (TL_iv.PageListOrderedItem item : list.items) {
-                    if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                        collectText(((TL_iv.TL_pageListOrderedItemText) item).text, userIds);
-                    } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                        collectBlocks(((TL_iv.TL_pageListOrderedItemBlocks) item).blocks, userIds);
+                for (TLGen_PageListOrderedItem item : list.items) {
+                    if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                        collectText(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text, userIds);
+                    } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                        collectBlocks(((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks, userIds);
                     }
                 }
             }
@@ -86,9 +86,9 @@ public final class RichMessageButtonUsers {
             final TL_iv.pageBlockTable table = (TL_iv.pageBlockTable) block;
             collectText(table.title, userIds);
             if (table.rows != null) {
-                for (TL_iv.pageTableRow row : table.rows) {
+                for (TLGen_PageTableRow row : table.rows) {
                     if (row == null || row.cells == null) continue;
-                    for (TL_iv.pageTableCell cell : row.cells) {
+                    for (TLGen_PageTableCell cell : row.cells) {
                         if (cell != null) collectText(cell.text, userIds);
                     }
                 }
@@ -113,7 +113,7 @@ public final class RichMessageButtonUsers {
         }
     }
 
-    private static void collectCaption(TL_iv.PageCaption caption, LinkedHashSet<Long> userIds) {
+    private static void collectCaption(TLGen_PageCaption caption, LinkedHashSet<Long> userIds) {
         if (caption == null) return;
         collectText(caption.text, userIds);
         collectText(caption.credit, userIds);

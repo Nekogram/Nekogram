@@ -1,0 +1,30 @@
+Subject: Fix a stack overwrite in the x86-32 10-bit prep_8tap
+Upstream: https://code.videolan.org/videolan/dav1d/-/commit/2a74ccf7619008b2e6d63c8f597b1c83f8ce0d24
+
+diff --git a/src/x86/mc16_sse.asm b/src/x86/mc16_sse.asm
+index da3ed46f..1e261035 100644
+--- a/src/x86/mc16_sse.asm
++++ b/src/x86/mc16_sse.asm
+@@ -3764,7 +3764,7 @@ cglobal prep_8tap_16bpc, 0, 8, 0, tmp, src, ss, w, h, mx, my
+ %if ARCH_X86_32
+     %define             tmp  esp+16*8
+ %if STACK_ALIGNMENT < 16
+-    mov          [esp+4*61], tmpq
++    mov          [esp+4*57], tmpq
+ %endif
+     pshufd               m1, m0, q0000
+     pshufd               m2, m0, q1111
+@@ -3884,11 +3884,11 @@ cglobal prep_8tap_16bpc, 0, 8, 0, tmp, src, ss, w, h, mx, my
+     sub                  hd, 2
+     jg .hv_loop
+ %if STACK_ALIGNMENT < 16
+-    mov                tmpq, [esp+4*61]
++    mov                tmpq, [esp+4*57]
+     add                  r5, 8
+     add                tmpq, 8
+     mov                srcq, r5
+-    mov          [esp+4*61], tmpq
++    mov          [esp+4*57], tmpq
+ %else
+     mov                tmpq, tmpmp
+     add                  r5, 8

@@ -18,8 +18,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -40,7 +39,7 @@ public class BoostPagerBottomSheet extends BottomSheet {
         show(fragment, resourcesProvider, dialogId, null);
     }
 
-    public static void show(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, long dialogId, TL_stories.PrepaidGiveaway prepaidGiveaway) {
+    public static void show(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, long dialogId, TLGen_PrepaidGiveaway prepaidGiveaway) {
         if (instance != null) {
             return;
         }
@@ -209,19 +208,19 @@ public class BoostPagerBottomSheet extends BottomSheet {
         });
         rightSheet.setSelectedObjectsListener(new SelectorBottomSheet.SelectedObjectsListener() {
             @Override
-            public void onChatsSelected(List<TLRPC.Chat> chats, boolean animated) {
+            public void onChatsSelected(List<TLGen_Chat> chats, boolean animated) {
                 viewPager.scrollToPosition(0);
                 leftSheet.onChatsSelected(chats, !isKeyboardVisible());
             }
 
             @Override
-            public void onUsersSelected(List<TLRPC.User> users) {
+            public void onUsersSelected(List<TLGen_User> users) {
                 viewPager.scrollToPosition(0);
                 leftSheet.onUsersSelected(users);
             }
 
             @Override
-            public void onCountrySelected(List<TLRPC.TL_help_country> countries) {
+            public void onCountrySelected(List<TLGen_help_Country> countries) {
                 viewPager.scrollToPosition(0);
                 leftSheet.onCountrySelected(countries);
             }

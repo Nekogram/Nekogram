@@ -3,6 +3,7 @@ package org.telegram.ui.iv;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -81,11 +82,11 @@ public class RichEditorLimits {
             if (t.rows != null) {
                 m.blocks += t.rows.size();
                 for (int r = 0; r < t.rows.size(); r++) {
-                    final TL_iv.pageTableRow row = t.rows.get(r);
+                    final TLGen_PageTableRow row = t.rows.get(r);
                     int cols = 0;
                     if (row.cells != null) {
                         for (int c = 0; c < row.cells.size(); c++) {
-                            final TL_iv.pageTableCell cell = row.cells.get(c);
+                            final TLGen_PageTableCell cell = row.cells.get(c);
                             cols += TableModel.spanCol(cell);
                             addText(cell.text, depth + 1, m);
                         }
@@ -117,25 +118,25 @@ public class RichEditorLimits {
         }
     }
 
-    private static void measureListItem(TL_iv.PageListItem item, int depth, RichEditorLimits m) {
-        if (item instanceof TL_iv.TL_pageListItemText) {
-            addText(((TL_iv.TL_pageListItemText) item).text, depth, m);
-        } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-            final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListItemBlocks) item).blocks;
+    private static void measureListItem(TLGen_PageListItem item, int depth, RichEditorLimits m) {
+        if (item instanceof TLGen_PageListItem_pageListItemText) {
+            addText(((TLGen_PageListItem_pageListItemText) item).text, depth, m);
+        } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+            final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListItem_pageListItemBlocks) item).blocks;
             for (int i = 0; i < blocks.size(); i++) measureBlock(blocks.get(i), depth, m);
         }
     }
 
-    private static void measureOrderedItem(TL_iv.PageListOrderedItem item, int depth, RichEditorLimits m) {
-        if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-            addText(((TL_iv.TL_pageListOrderedItemText) item).text, depth, m);
-        } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-            final ArrayList<TL_iv.PageBlock> blocks = ((TL_iv.TL_pageListOrderedItemBlocks) item).blocks;
+    private static void measureOrderedItem(TLGen_PageListOrderedItem item, int depth, RichEditorLimits m) {
+        if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+            addText(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text, depth, m);
+        } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+            final ArrayList<TL_iv.PageBlock> blocks = ((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks;
             for (int i = 0; i < blocks.size(); i++) measureBlock(blocks.get(i), depth, m);
         }
     }
 
-    private static void addCaption(TL_iv.PageCaption caption, int depth, RichEditorLimits m) {
+    private static void addCaption(TLGen_PageCaption caption, int depth, RichEditorLimits m) {
         if (caption == null) return;
         addText(caption.text, depth, m);
         addText(caption.credit, depth, m);

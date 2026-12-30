@@ -18,6 +18,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.StickerEmojiCell;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -58,7 +59,7 @@ public class FoundStickerPackCell extends FrameLayout implements FactorAnimator.
         stickerView.setSticker(!pack.documents.isEmpty() ? pack.documents.get(0) : null, null, null, null, false);
     }
 
-    public void setPack(TLRPC.StickerSetCovered pack, TLRPC.Document document) {
+    public void setPack(TLGen_StickerSetCovered pack, TLRPC.Document document) {
         textView.setText(pack.set.short_name);
         stickerView.setSticker(document, null, null, null, false);
     }

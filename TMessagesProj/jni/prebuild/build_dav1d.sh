@@ -5,6 +5,9 @@
 # Output:
 #   jni/prebuild/lib/<ABI>/libdav1d.a
 #
+# Local patches from jni/prebuild/patches/dav1d/*.patch are applied to a private
+# copy of the sources, so the submodule stays a clean upstream commit.
+#
 # Public source headers remain canonical. Only generated or ABI-dependent
 # installed headers are copied to jni/prebuild/include/<ABI>/ as an overlay.
 
@@ -41,6 +44,7 @@ if [[ -n "$MESON_VERSION" && "$DETECTED_MESON_VERSION" != "$MESON_VERSION" ]]; t
     exit 1
 fi
 require_command pkg-config
+require_command patch
 [[ -n "$NINJA_BIN" && -x "$NINJA_BIN" ]] || {
     echo "ERROR: ninja is required" >&2
     exit 1
@@ -48,6 +52,7 @@ require_command pkg-config
 
 PROJECT_ROOT="$JNI_DIR"
 DAV1D_SOURCE_DIR="${DAV1D_SOURCE_DIR:-$JNI_DIR/third_party/dav1d}"
+DAV1D_PATCH_DIR="${DAV1D_PATCH_DIR:-$SCRIPT_DIR/patches/dav1d}"
 BUILD_ROOT="${DAV1D_BUILD_ROOT:-$SCRIPT_DIR/build/dav1d}"
 WORK_DIR="$BUILD_ROOT/work"
 INSTALL_DIR="$BUILD_ROOT/install"
@@ -76,6 +81,27 @@ done
     exit 1
 }
 DAV1D_SOURCE_DIR="$(cd "$DAV1D_SOURCE_DIR" && pwd)"
+# The tree that is compiled; headers and pkg-config metadata keep pointing to the submodule.
+PATCHED_SOURCE_DIR="$WORK_DIR/source"
+
+# A patch that no longer applies fails the build: it is either merged upstream
+# (delete it) or has to be refreshed against the new pin.
+prepare_patched_source() {
+    local source_dir="$1" destination="$2"
+    local patch_file
+
+    mkdir -p "$destination"
+    tar -C "$source_dir" --exclude=.git -cf - . | tar -C "$destination" -xf -
+
+    for patch_file in "$DAV1D_PATCH_DIR"/*.patch; do
+        [[ -f "$patch_file" ]] || continue
+        echo "==> Applying $(basename "$patch_file")"
+        if ! patch -d "$destination" -p1 -N -F0 -s -i "$patch_file"; then
+            error "dav1d patch does not apply: $patch_file"
+            return 1
+        fi
+    done
+}
 
 check_x86_assembler() {
     local abi="$1"
@@ -252,7 +278,7 @@ build_dav1d_for_abi() {
     # Make SDK-provided Ninja visible to Meson on macOS without changing the
     # selected backend or any compilation parameter.
     local meson_path="$(dirname "$NINJA_BIN"):$PATH"
-    if ! env PATH="$meson_path" meson setup "$build_dir" "$DAV1D_SOURCE_DIR" \
+    if ! env PATH="$meson_path" meson setup "$build_dir" "$PATCHED_SOURCE_DIR" \
         --cross-file "$cross_file" \
         --prefix "$prefix" \
         --libdir lib \
@@ -303,6 +329,7 @@ echo "dav1d flags: $COMMON_CFLAGS"
 
 rm -rf "$BUILD_ROOT"
 mkdir -p "$WORK_DIR" "$INSTALL_DIR"
+prepare_patched_source "$DAV1D_SOURCE_DIR" "$PATCHED_SOURCE_DIR"
 for abi in $ABIS; do
     build_dav1d_for_abi "$abi"
 done

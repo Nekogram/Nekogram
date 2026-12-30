@@ -12,6 +12,7 @@ import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
@@ -23,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
@@ -32,6 +34,7 @@ import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatBackgroundDrawable;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
 
 import java.util.ArrayList;
 
@@ -341,6 +344,15 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         return child != null && (child == backgroundView || child == giftContainer);
     }
 
+    /** The index right above the wallpaper's views, for content that lies on the wallpaper under everything else. */
+    public int getIndexAboveBackground() {
+        int index = 0;
+        while (index < getChildCount() && isBackgroundChild(getChildAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
     /**
      * The animated gift of a gift wallpaper, over the background view but not in it: the gift invalidates only
      * its own area, and the wallpaper under it can be kept in a layer. The container is the gift's bounding box
@@ -630,6 +642,31 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             return backgroundTranslationY;
         }
         return 0;
+    }
+
+    /**
+     * Where this layout lays the wallpaper's gradient over an area of a size, the motion offset left out: service
+     * elements fill from the same place. A pattern's place starts at the left edge, as onDraw draws it.
+     */
+    public static GlassSourceBitmap.Placement servicePlacement(@NonNull MotionBackgroundDrawable drawable) {
+        return new GlassSourceBitmap.Placement() {
+            @Override
+            public void getMatrix(int bitmapWidth, int bitmapHeight, float width, float height, @NonNull Matrix out) {
+                if (drawable.hasPattern()) {
+                    final float patternWidth = drawable.getIntrinsicWidth(), patternHeight = drawable.getIntrinsicHeight();
+                    final float scale = Math.max(width / patternWidth, height / patternHeight);
+                    final float top = (height - patternHeight * scale) / 2;
+                    drawable.getGradientMatrix(bitmapWidth, bitmapHeight, 0, top, patternWidth * scale, top + patternHeight * scale, out);
+                } else {
+                    drawable.getGradientMatrix(bitmapWidth, bitmapHeight, 0, 0, width, height, out);
+                }
+            }
+
+            @Override
+            public long getGenerationId() {
+                return drawable.getPatternGeneration();
+            }
+        };
     }
 
     public int getBackgroundSizeY() {

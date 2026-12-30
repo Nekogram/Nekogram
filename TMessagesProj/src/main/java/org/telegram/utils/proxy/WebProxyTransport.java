@@ -26,6 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Components.ForegroundDetector;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -71,6 +72,7 @@ public final class WebProxyTransport implements ForegroundDetector.Listener {
     private static final String BRIDGE_OBJECT = "TelegramWebProxy";
 
     private static final String BASE64_PREFIX = "tproxy-base64:";
+    private static final int MAX_CONTROL_LENGTH = 16 * 1024;
     private static final int MAX_BASE64_LENGTH = ((FRAME_HEADER + FRAME_MAX_PAYLOAD + 2) / 3) * 4;
     private static final String BASE64_BRIDGE_SCRIPT =
         "(function(){\n" +
@@ -629,8 +631,11 @@ public final class WebProxyTransport implements ForegroundDetector.Listener {
     }
 
     private void handleControl(String data, JavaScriptReplyProxy sourceReplyProxy) {
+        if (data == null || data.length() > MAX_CONTROL_LENGTH) {
+            return;
+        }
         try {
-            JSONObject object = new JSONObject(data);
+            JSONObject object = SafeJson.parseObject(data);
             String type = object.optString("t");
             if ("tproxy-android-init".equals(type)
                     && object.optInt("v") == 1

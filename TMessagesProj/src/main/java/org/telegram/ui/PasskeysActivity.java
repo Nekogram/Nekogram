@@ -29,8 +29,7 @@ import org.telegram.messenger.PasskeysController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -59,9 +58,9 @@ public class PasskeysActivity extends BaseFragment {
 
     private UniversalRecyclerView listView;
 
-    private ArrayList<TL_account.Passkey> passkeys;
+    private ArrayList<TLGen_Passkey> passkeys;
 
-    public PasskeysActivity(ArrayList<TL_account.Passkey> passkeys) {
+    public PasskeysActivity(ArrayList<TLGen_Passkey> passkeys) {
         this.passkeys = passkeys;
     }
 
@@ -101,7 +100,7 @@ public class PasskeysActivity extends BaseFragment {
         addPasskeyRow = -1;
         items.add(UItem.asTopView(getString(R.string.PasskeyTopInfo), R.raw.passkey));
         for (int i = 0; i < passkeys.size(); ++i) {
-            final TL_account.Passkey passkey = passkeys.get(i);
+            final TLGen_Passkey passkey = passkeys.get(i);
             items.add(PasskeyCell.Factory.of(passkey, this::openMenu));
         }
         if (passkeys.size() + 1 <= getMessagesController().config.passkeysAccountPasskeysMax.get()) {
@@ -125,7 +124,7 @@ public class PasskeysActivity extends BaseFragment {
         }
         final int index = _index;
         if (index < 0 || index >= passkeys.size()) return;
-        final TL_account.Passkey passkey = passkeys.get(index);
+        final TLGen_Passkey passkey = passkeys.get(index);
         ItemOptions.makeOptions(this, cell)
             .add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
                 new AlertDialog.Builder(getContext())
@@ -135,10 +134,10 @@ public class PasskeysActivity extends BaseFragment {
                         passkeys.remove(passkey);
                         listView.adapter.update(true);
 
-                        final TL_account.deletePasskey req = new TL_account.deletePasskey();
+                        final TLMethod_account_deletePasskey req = new TLMethod_account_deletePasskey();
                         req.id = id;
                         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-                            if (res instanceof TLRPC.TL_boolFalse) {
+                            if (TLGen_Bool.boolFalse.is(res)) {
                                 BulletinFactory.of(this).showForError("FALSE");
                                 passkeys.add(Utilities.clamp(index, passkeys.size(), 0), passkey);
                                 listView.adapter.update(true);
@@ -182,7 +181,7 @@ public class PasskeysActivity extends BaseFragment {
         }
     }
 
-    public void added(TL_account.Passkey passkey) {
+    public void added(TLGen_Passkey passkey) {
         passkeys.add(passkey);
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(true);
@@ -265,7 +264,7 @@ public class PasskeysActivity extends BaseFragment {
         }
 
         public String id;
-        public void set(TL_account.Passkey passkey, View.OnClickListener onOptions, boolean divider) {
+        public void set(TLGen_Passkey passkey, View.OnClickListener onOptions, boolean divider) {
             this.id = passkey.id;
             if (passkey.software_emoji_id != 0) {
                 imageView.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, passkey.software_emoji_id));
@@ -323,10 +322,10 @@ public class PasskeysActivity extends BaseFragment {
 
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
-                ((PasskeyCell) view).set((TL_account.Passkey) item.object, item.clickCallback, divider);
+                ((PasskeyCell) view).set((TLGen_Passkey) item.object, item.clickCallback, divider);
             }
 
-            public static UItem of(TL_account.Passkey passkey, View.OnClickListener options) {
+            public static UItem of(TLGen_Passkey passkey, View.OnClickListener options) {
                 final UItem item = UItem.ofFactory(Factory.class);
                 item.object = passkey;
                 item.clickCallback = options;
@@ -405,13 +404,13 @@ public class PasskeysActivity extends BaseFragment {
                         ((PasskeysActivity) fragment).added(passkey);
                     } else if (fragment instanceof PrivacySettingsActivity) {
                         sheet.dismiss();
-                        ArrayList<TL_account.Passkey> passkeys = ((PrivacySettingsActivity) fragment).currentPasskeys;
+                        ArrayList<TLGen_Passkey> passkeys = ((PrivacySettingsActivity) fragment).currentPasskeys;
                         if (passkeys == null) passkeys = new ArrayList<>();
                         passkeys.add(passkey);
                         ((PrivacySettingsActivity) fragment).updateRows(true);
                         fragment.presentFragment(new PasskeysActivity(passkeys));
                     } else {
-                        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TL_account.getPasskeys(), AndroidUtilities::runOnUIThread, (res, err) -> {
+                        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TLMethod_account_getPasskeys(), AndroidUtilities::runOnUIThread, (res, err) -> {
                             if (res != null) {
                                 sheet.dismiss();
                                 for (int i = 0; i < res.passkeys.size(); ++i) {

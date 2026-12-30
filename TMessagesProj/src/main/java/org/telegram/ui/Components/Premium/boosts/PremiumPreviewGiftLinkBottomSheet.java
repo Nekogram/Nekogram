@@ -18,6 +18,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Bulletin;
@@ -42,7 +43,7 @@ public class PremiumPreviewGiftLinkBottomSheet extends PremiumPreviewBottomSheet
         GiftInfoBottomSheet.show(LaunchActivity.getLastFragment(), slug, progress);
     }
 
-    public static void show(String slug, TLRPC.TL_premiumGiftOption giftOption, TLRPC.User user, boolean isUsed) {
+    public static void show(String slug, TLRPC.TL_premiumGiftOption giftOption, TLGen_User user, boolean isUsed) {
         BaseFragment fragment = LaunchActivity.getLastFragment();
         if (fragment == null || instance != null) {
             return;
@@ -53,7 +54,7 @@ public class PremiumPreviewGiftLinkBottomSheet extends PremiumPreviewBottomSheet
         instance = sheet;
     }
 
-    public PremiumPreviewGiftLinkBottomSheet(BaseFragment fragment, int currentAccount, TLRPC.User user, GiftPremiumBottomSheet.GiftTier gift, String slug, boolean isUsed, Theme.ResourcesProvider resourcesProvider) {
+    public PremiumPreviewGiftLinkBottomSheet(BaseFragment fragment, int currentAccount, TLGen_User user, GiftPremiumBottomSheet.GiftTier gift, String slug, boolean isUsed, Theme.ResourcesProvider resourcesProvider) {
         super(fragment, currentAccount, user, gift, null, resourcesProvider);
         this.slug = slug;
         this.isUsed = isUsed;

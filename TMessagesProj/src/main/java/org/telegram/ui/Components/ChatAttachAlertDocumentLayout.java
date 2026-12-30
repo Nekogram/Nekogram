@@ -61,8 +61,9 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -1708,10 +1709,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 for (int i = 0; i < currentSearchFilters.size(); i++) {
                     FiltersView.MediaFilterData data = currentSearchFilters.get(i);
                     if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                        if (data.chat instanceof TLRPC.User) {
-                            dialogId = ((TLRPC.User) data.chat).id;
-                        } else if (data.chat instanceof TLRPC.Chat) {
-                            dialogId = -((TLRPC.Chat) data.chat).id;
+                        if (data.chat instanceof TLGen_User) {
+                            dialogId = ((TLGen_User) data.chat).id;
+                        } else if (data.chat instanceof TLGen_Chat) {
+                            dialogId = -((TLGen_Chat) data.chat).id;
                         }
                     } else if (data.filterType == FiltersView.FILTER_TYPE_DATE) {
                         minDate = data.dateData.minDate;
@@ -1872,11 +1873,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
 
             AndroidUtilities.runOnUIThread(searchRunnable = () -> {
-                TLObject request;
+                TLMethod<?> request;
 
                 ArrayList<Object> resultArray = null;
                 if (dialogId != 0) {
-                    final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+                    final TLMethod_messages_search req = new TLMethod_messages_search();
                     req.q = query;
                     req.limit = 20;
                     req.filter = currentSearchFilter.filter;
@@ -1898,11 +1899,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     if (!TextUtils.isEmpty(query)) {
                         resultArray = new ArrayList<>();
                         ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
-                        ArrayList<TLRPC.User> encUsers = new ArrayList<>();
+                        ArrayList<TLGen_User> encUsers = new ArrayList<>();
                         accountInstance.getMessagesStorage().localSearch(0, query, resultArray, resultArrayNames, encUsers, null, -1);
                     }
 
-                    final TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+                    final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
                     req.limit = 20;
                     req.q = query;
                     req.filter = currentSearchFilter.filter;
@@ -1928,7 +1929,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     } else {
                         req.offset_rate = 0;
                         req.offset_id = 0;
-                        req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                        req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                     }
                     request = req;
                 }
@@ -1942,7 +1943,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 accountInstance.getConnectionsManager().sendRequest(request, (response, error) -> {
                     ArrayList<MessageObject> messageObjects = new ArrayList<>();
                     if (error == null) {
-                        TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         int n = res.messages.size();
                         for (int i = 0; i < n; i++) {
                             MessageObject messageObject = new MessageObject(accountInstance.getCurrentAccount(), res.messages.get(i), false, true);
@@ -1966,7 +1967,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
                         emptyView.showProgress(false);
 
-                        TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         nextSearchRate = res.next_rate;
                         accountInstance.getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
                         accountInstance.getMessagesController().putUsers(res.users, false);
@@ -2017,8 +2018,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                             if (query.length() >= 3 && (LocaleController.getString(R.string.SavedMessages).toLowerCase().startsWith(query) || "saved messages".startsWith(query))) {
                                 boolean found = false;
                                 for (int i = 0; i < localTipChats.size(); i++) {
-                                    if (localTipChats.get(i) instanceof TLRPC.User)
-                                        if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == ((TLRPC.User) localTipChats.get(i)).id) {
+                                    if (localTipChats.get(i) instanceof TLGen_User)
+                                        if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == ((TLGen_User) localTipChats.get(i)).id) {
                                             found = true;
                                             break;
                                         }

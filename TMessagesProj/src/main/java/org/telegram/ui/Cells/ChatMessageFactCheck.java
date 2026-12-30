@@ -22,7 +22,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.LinkPath;
@@ -449,7 +449,7 @@ class ChatMessageFactCheck {
         contentWidth = 0;
         visible = (cell.currentPosition == null || (cell.currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0) && msg != null && msg.getFactCheck() != null && !msg.isRepostPreview;
         if (visible) {
-            TLRPC.TL_factCheck factCheck = msg.getFactCheck();
+            TLGen_FactCheck factCheck = msg.getFactCheck();
             CharSequence text = msg.getFactCheckText();
             if (factCheck.need_check || text == null) {
                 visible = false;

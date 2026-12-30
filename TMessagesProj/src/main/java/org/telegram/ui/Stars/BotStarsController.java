@@ -15,12 +15,9 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_payments;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChannelMonetizationLayout;
@@ -58,13 +55,13 @@ public class BotStarsController {
     }
 
     private final HashMap<Long, Long> lastLoadedBotStarsStats = new HashMap<>();
-    private final HashMap<Long, TLRPC.TL_payments_starsRevenueStats> botStarsStats = new HashMap<>();
+    private final HashMap<Long, TLGen_payments_StarsRevenueStats> botStarsStats = new HashMap<>();
 
     private final HashMap<Long, Long> lastLoadedTonStats = new HashMap<>();
-    private final HashMap<Long, TLRPC.TL_payments_starsRevenueStats> tonStats = new HashMap<>();
+    private final HashMap<Long, TLGen_payments_StarsRevenueStats> tonStats = new HashMap<>();
 
     public TL_stars.StarsAmount getBotStarsBalance(long did) {
-        TLRPC.TL_payments_starsRevenueStats botStats = getStarsRevenueStats(did);
+        TLGen_payments_StarsRevenueStats botStats = getStarsRevenueStats(did);
         return botStats == null ? TL_stars.StarsAmount.ofStars(0) : botStats.status.current_balance;
     }
 
@@ -73,12 +70,12 @@ public class BotStarsController {
     }
 
     public long getTONBalance(long did) {
-        TLRPC.TL_payments_starsRevenueStats botStats = getTONRevenueStats(did, false);
+        TLGen_payments_StarsRevenueStats botStats = getTONRevenueStats(did, false);
         return botStats == null || botStats.status == null || botStats.status.current_balance == null ? 0 : botStats.status.current_balance.amount;
     }
 
     public long getAvailableBalance(long did) {
-        TLRPC.TL_payments_starsRevenueStats botStats = getStarsRevenueStats(did);
+        TLGen_payments_StarsRevenueStats botStats = getStarsRevenueStats(did);
         return botStats == null ? 0 : botStats.status.available_balance.amount;
     }
 
@@ -90,17 +87,17 @@ public class BotStarsController {
         return getTONRevenueStats(did, false) != null;
     }
 
-    public TLRPC.TL_payments_starsRevenueStats getStarsRevenueStats(long did) {
+    public TLGen_payments_StarsRevenueStats getStarsRevenueStats(long did) {
         return getStarsRevenueStats(did, false);
     }
 
     public boolean botHasStars(long did) {
-        TLRPC.TL_payments_starsRevenueStats stats = getStarsRevenueStats(did);
+        TLGen_payments_StarsRevenueStats stats = getStarsRevenueStats(did);
         return stats != null && stats.status != null && (stats.status.available_balance.amount > 0 || stats.status.overall_revenue.amount > 0 || stats.status.current_balance.amount > 0);
     }
 
     public boolean botHasTON(long did) {
-        TLRPC.TL_payments_starsRevenueStats stats = getTONRevenueStats(did, false);
+        TLGen_payments_StarsRevenueStats stats = getTONRevenueStats(did, false);
         return stats != null && stats.status != null && (stats.status.current_balance.amount > 0 || stats.status.available_balance.amount > 0 || stats.status.overall_revenue.amount > 0);
     }
 
@@ -114,16 +111,16 @@ public class BotStarsController {
         getTONRevenueStats(did, lastLoaded == null || System.currentTimeMillis() - lastLoaded > 1000 * 30);
     }
 
-    public TLRPC.TL_payments_starsRevenueStats getStarsRevenueStats(long did, boolean force) {
+    public TLGen_payments_StarsRevenueStats getStarsRevenueStats(long did, boolean force) {
         Long lastLoaded = lastLoadedBotStarsStats.get(did);
-        TLRPC.TL_payments_starsRevenueStats botStats = botStarsStats.get(did);
+        TLGen_payments_StarsRevenueStats botStats = botStarsStats.get(did);
         if (lastLoaded == null || System.currentTimeMillis() - lastLoaded > 1000 * 60 * 5 || force) {
-            TLRPC.TL_payments_getStarsRevenueStats req = new TLRPC.TL_payments_getStarsRevenueStats();
+            TLMethod_payments_getStarsRevenueStats req = new TLMethod_payments_getStarsRevenueStats();
             req.dark = Theme.isCurrentThemeDark();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(did);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_payments_starsRevenueStats) {
-                    TLRPC.TL_payments_starsRevenueStats r = (TLRPC.TL_payments_starsRevenueStats) res;
+                if (res instanceof TLGen_payments_StarsRevenueStats) {
+                    TLGen_payments_StarsRevenueStats r = (TLGen_payments_StarsRevenueStats) res;
                     botStarsStats.put(did, r);
                 } else {
                     botStarsStats.put(did, null);
@@ -135,24 +132,24 @@ public class BotStarsController {
         return botStats;
     }
 
-    public TLRPC.TL_payments_starsRevenueStats getTONRevenueStats(long did, boolean force) {
+    public TLGen_payments_StarsRevenueStats getTONRevenueStats(long did, boolean force) {
         Long lastLoaded = lastLoadedTonStats.get(did);
-        TLRPC.TL_payments_starsRevenueStats botStats = tonStats.get(did);
+        TLGen_payments_StarsRevenueStats botStats = tonStats.get(did);
         if (lastLoaded == null || System.currentTimeMillis() - lastLoaded > 1000 * 60 * 5 || force) {
-            TLRPC.TL_payments_getStarsRevenueStats req = new TLRPC.TL_payments_getStarsRevenueStats();
+            TLMethod_payments_getStarsRevenueStats req = new TLMethod_payments_getStarsRevenueStats();
             req.ton = true;
             req.dark = Theme.isCurrentThemeDark();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(did);
             final int stats_dc;
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-did);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-did);
             if (chatFull != null) {
                 stats_dc = chatFull.stats_dc;
             } else {
                 stats_dc = ConnectionsManager.DEFAULT_DATACENTER_ID;
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_payments_starsRevenueStats) {
-                    TLRPC.TL_payments_starsRevenueStats r = (TLRPC.TL_payments_starsRevenueStats) res;
+                if (res instanceof TLGen_payments_StarsRevenueStats) {
+                    TLGen_payments_StarsRevenueStats r = (TLGen_payments_StarsRevenueStats) res;
                     tonStats.put(did, r);
                 } else {
                     tonStats.put(did, null);
@@ -164,7 +161,7 @@ public class BotStarsController {
         return botStats;
     }
 
-    public void onUpdate(TL_update.TL_updateStarsRevenueStatus update) {
+    public void onUpdate(TLGen_Update_updateStarsRevenueStatus update) {
         if (update == null) return;
         long dialogId = DialogObject.getPeerDialogId(update.peer);
         if (dialogId < 0) {
@@ -173,7 +170,7 @@ public class BotStarsController {
                 ChannelMonetizationLayout.instance.reloadTransactions();
             }
         } else {
-            TLRPC.TL_payments_starsRevenueStats s = getStarsRevenueStats(dialogId, true);
+            TLGen_payments_StarsRevenueStats s = getStarsRevenueStats(dialogId, true);
             if (s != null) {
                 s.status = update.status;
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.botStarsUpdated, dialogId);
@@ -242,7 +239,7 @@ public class BotStarsController {
 
         state.loading[type] = true;
 
-        TL_stars.TL_payments_getStarsTransactions req = new TL_stars.TL_payments_getStarsTransactions();
+        TLMethod_payments_getStarsTransactions req = new TLMethod_payments_getStarsTransactions();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(did);
         req.inbound = type == INCOMING_TRANSACTIONS;
         req.outbound = type == OUTGOING_TRANSACTIONS;
@@ -250,10 +247,11 @@ public class BotStarsController {
         if (req.offset == null) {
             req.offset = "";
         }
+        req.limit = 50;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             state.loading[type] = false;
-            if (res instanceof TL_stars.StarsStatus) {
-                TL_stars.StarsStatus r = (TL_stars.StarsStatus) res;
+            if (res instanceof TLGen_payments_StarsStatus) {
+                TLGen_payments_StarsStatus r = (TLGen_payments_StarsStatus) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -294,7 +292,7 @@ public class BotStarsController {
         public final long dialogId;
         public int count;
         public boolean endReached;
-        public final ArrayList<TL_payments.connectedBotStarRef> bots = new ArrayList<>();
+        public final ArrayList<TLGen_ConnectedBotStarRef> bots = new ArrayList<>();
         public long lastRequestTime;
 
         public ChannelConnectedBots(int currentAccount, long dialogId) {
@@ -337,19 +335,19 @@ public class BotStarsController {
 
             lastRequestTime = System.currentTimeMillis();
             loading = true;
-            TL_payments.getConnectedStarRefBots req = new TL_payments.getConnectedStarRefBots();
+            TLMethod_payments_getConnectedStarRefBots req = new TLMethod_payments_getConnectedStarRefBots();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.limit = 20;
             if (!bots.isEmpty()) {
-                TL_payments.connectedBotStarRef bot = bots.get(bots.size() - 1);
+                TLGen_ConnectedBotStarRef bot = bots.get(bots.size() - 1);
                 req.flags |= 4;
                 req.offset_date = bot.date;
                 req.offset_link = bot.url;
             }
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 reqId = 0;
-                if (res instanceof TL_payments.connectedStarRefBots) {
-                    TL_payments.connectedStarRefBots r = (TL_payments.connectedStarRefBots) res;
+                if (res instanceof TLGen_payments_ConnectedStarRefBots) {
+                    TLGen_payments_ConnectedStarRefBots r = (TLGen_payments_ConnectedStarRefBots) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     if (count <= 0) {
                         bots.clear();
@@ -366,7 +364,7 @@ public class BotStarsController {
             }));
         }
 
-        public void apply(TL_payments.connectedStarRefBots res) {
+        public void apply(TLGen_payments_ConnectedStarRefBots res) {
             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
             clear();
             bots.clear();
@@ -379,10 +377,10 @@ public class BotStarsController {
             load();
         }
 
-        public void applyEdit(TL_payments.connectedStarRefBots res) {
+        public void applyEdit(TLGen_payments_ConnectedStarRefBots res) {
             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
             for (int a = 0; a < res.connected_bots.size(); ++a) {
-                TL_payments.connectedBotStarRef bot = res.connected_bots.get(a);
+                TLGen_ConnectedBotStarRef bot = res.connected_bots.get(a);
                 for (int i = 0; i < bots.size(); ++i) {
                     if (bots.get(i).bot_id == bot.bot_id) {
                         if (bot.revoked) {
@@ -421,7 +419,7 @@ public class BotStarsController {
         public final long dialogId;
         public int count;
         public boolean endReached;
-        public final ArrayList<TL_payments.starRefProgram> bots = new ArrayList<>();
+        public final ArrayList<TLGen_StarRefProgram> bots = new ArrayList<>();
         public long lastRequestTime;
 
         public ChannelSuggestedBots(int currentAccount, long dialogId) {
@@ -489,7 +487,7 @@ public class BotStarsController {
 
             lastRequestTime = System.currentTimeMillis();
             loading = true;
-            TL_payments.getSuggestedStarRefBots req = new TL_payments.getSuggestedStarRefBots();
+            TLMethod_payments_getSuggestedStarRefBots req = new TLMethod_payments_getSuggestedStarRefBots();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.limit = 20;
             req.order_by_date = sorting == Sort.BY_DATE;
@@ -500,8 +498,8 @@ public class BotStarsController {
                 req.offset = "";
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_payments.suggestedStarRefBots) {
-                    TL_payments.suggestedStarRefBots r = (TL_payments.suggestedStarRefBots) res;
+                if (res instanceof TLGen_payments_SuggestedStarRefBots) {
+                    TLGen_payments_SuggestedStarRefBots r = (TLGen_payments_SuggestedStarRefBots) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     if (count <= 0) {
                         bots.clear();
@@ -551,21 +549,21 @@ public class BotStarsController {
     }
 
     private boolean loadingAdminedBots;
-    public ArrayList<TLRPC.User> adminedBots;
+    public ArrayList<TLGen_User> adminedBots;
     private boolean loadingAdminedChannels;
-    public ArrayList<TLRPC.Chat> adminedChannels;
+    public ArrayList<TLGen_Chat> adminedChannels;
 
     public void loadAdminedBots() {
         if (!loadingAdminedBots && adminedBots == null) {
             loadingAdminedBots = true;
-            TL_bots.getAdminedBots req1 = new TL_bots.getAdminedBots();
+            TLMethod_bots_getAdminedBots req1 = new TLMethod_bots_getAdminedBots();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 adminedBots = new ArrayList<>();
                 loadingAdminedBots = false;
                 if (res instanceof Vector) {
                     Vector vector = (Vector) res;
                     for (int i = 0; i < vector.objects.size(); ++i) {
-                        adminedBots.add((TLRPC.User) vector.objects.get(i));
+                        adminedBots.add((TLGen_User) vector.objects.get(i));
                     }
                     MessagesController.getInstance(currentAccount).putUsers(adminedBots, false);
                 }
@@ -576,12 +574,12 @@ public class BotStarsController {
     public void loadAdminedChannels() {
         if (!loadingAdminedChannels && adminedChannels == null) {
             loadingAdminedChannels = true;
-            TLRPC.TL_channels_getAdminedPublicChannels req2 = new TLRPC.TL_channels_getAdminedPublicChannels();
+            TLMethod_channels_getAdminedPublicChannels req2 = new TLMethod_channels_getAdminedPublicChannels();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 adminedChannels = new ArrayList<>();
                 loadingAdminedChannels = false;
-                if (res instanceof TLRPC.messages_Chats) {
-                    TLRPC.messages_Chats chats = (TLRPC.messages_Chats) res;
+                if (res instanceof TLGen_messages_Chats) {
+                    TLGen_messages_Chats chats = (TLGen_messages_Chats) res;
                     MessagesController.getInstance(currentAccount).putChats(chats.chats, false);
                     adminedChannels.addAll(chats.chats);
                 }
@@ -612,7 +610,7 @@ public class BotStarsController {
         return list;
     }
 
-    public void getConnectedBot(Context context, long dialogId, long botId, Utilities.Callback<TL_payments.connectedBotStarRef> whenDone) {
+    public void getConnectedBot(Context context, long dialogId, long botId, Utilities.Callback<TLGen_ConnectedBotStarRef> whenDone) {
         if (whenDone == null) return;
         ChannelConnectedBots bots = connectedBots.get(dialogId);
         if (bots != null) {
@@ -624,13 +622,13 @@ public class BotStarsController {
             }
         }
         final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
-        TL_payments.getConnectedStarRefBot req = new TL_payments.getConnectedStarRefBot();
+        TLMethod_payments_getConnectedStarRefBot req = new TLMethod_payments_getConnectedStarRefBot();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
         int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             progressDialog.dismiss();
-            if (res instanceof TL_payments.connectedStarRefBots) {
-                TL_payments.connectedStarRefBots r = (TL_payments.connectedStarRefBots) res;
+            if (res instanceof TLGen_payments_ConnectedStarRefBots) {
+                TLGen_payments_ConnectedStarRefBots r = (TLGen_payments_ConnectedStarRefBots) res;
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 for (int i = 0; i < r.connected_bots.size(); ++i) {
                     if (r.connected_bots.get(i).bot_id == botId && !r.connected_bots.get(i).revoked) {

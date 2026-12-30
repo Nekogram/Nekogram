@@ -33,7 +33,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.EditTextCell;
@@ -293,9 +293,9 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.didReceivedWebpagesInUpdates) {
             if (webpageId == 0) return;
-            LongSparseArray<TLRPC.WebPage> webpages = (LongSparseArray<TLRPC.WebPage>) args[0];
+            LongSparseArray<TLGen_WebPage> webpages = (LongSparseArray<TLGen_WebPage>) args[0];
             for (int i = 0; i < webpages.size(); ++i) {
-                TLRPC.WebPage page = webpages.valueAt(i);
+                TLGen_WebPage page = webpages.valueAt(i);
                 if (page == null) continue;
                 if (webpageId == page.id) {
                     webpage = isPreviewEmpty(page) ? null : page;
@@ -311,7 +311,7 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
     }
 
     private long webpageId;
-    private TLRPC.WebPage webpage;
+    private TLGen_WebPage webpage;
     private boolean loading;
     private int reqId;
     private String lastCheckedStr;
@@ -348,12 +348,12 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
     }
 
     private final Runnable requestPreview = () -> {
-        final TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+        final TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
         req.message = urlEditText.editText.getText().toString();
         reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             TLRPC.TL_messageMediaWebPage media = null;
-            if (res instanceof TL_account.webPagePreview) {
-                final TL_account.webPagePreview preview = (TL_account.webPagePreview) res;
+            if (res instanceof TLGen_messages_WebPagePreview) {
+                final TLGen_messages_WebPagePreview preview = (TLGen_messages_WebPagePreview) res;
                 MessagesController.getInstance(currentAccount).putUsers(preview.users, false);
                 MessagesController.getInstance(currentAccount).putChats(preview.chats, false);
                 if (preview.media instanceof TLRPC.TL_messageMediaWebPage) {
@@ -510,8 +510,8 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
             );
         }
 
-        public void set(TLRPC.WebPage webpage, View.OnClickListener onCloseClick, boolean animated) {
-            final boolean exist = webpage != null && !(webpage instanceof TLRPC.TL_webPagePending);
+        public void set(TLGen_WebPage webpage, View.OnClickListener onCloseClick, boolean animated) {
+            final boolean exist = webpage != null && !(webpage instanceof TLGen_WebPage_webPagePending);
             if (animated) {
                 imageView.animate().alpha(exist ? 1f : 0f).scaleX(exist ? 1f : .4f).scaleY(exist ? 1f : .4f).setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
                 loadingView.animate().alpha(exist ? 0f : 1f).scaleX(exist ? .4f : 1f).scaleY(exist ? .4f : 1f).setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
@@ -543,13 +543,13 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 ((WebpagePreviewView) view).set(
-                    item.object instanceof TLRPC.WebPage ? (TLRPC.WebPage) item.object : null,
+                    item.object instanceof TLGen_WebPage ? (TLGen_WebPage) item.object : null,
                     item.clickCallback,
                     false
                 );
             }
 
-            public static UItem item(TLRPC.WebPage webpage, View.OnClickListener onClose) {
+            public static UItem item(TLGen_WebPage webpage, View.OnClickListener onClose) {
                 UItem item = UItem.ofFactory(WebpagePreviewView.Factory.class);
                 item.object = webpage;
                 item.clickCallback = onClose;
@@ -562,9 +562,9 @@ public class StoryLinkSheet extends BottomSheetWithRecyclerListView implements N
         return !(media instanceof TLRPC.TL_messageMediaWebPage) || isPreviewEmpty(media.webpage);
     }
 
-    public static boolean isPreviewEmpty(TLRPC.WebPage webpage) {
+    public static boolean isPreviewEmpty(TLGen_WebPage webpage) {
         return (
-            webpage instanceof TLRPC.TL_webPagePending ||
+            webpage instanceof TLGen_WebPage_webPagePending ||
             TextUtils.isEmpty(webpage.title) && TextUtils.isEmpty(webpage.description)
         );
     }

@@ -49,8 +49,8 @@ import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.tl.TL_update;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -66,6 +66,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingSpan;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.json.SafeJson;
 
 public class GramWalletTonConnect {
 
@@ -73,14 +74,14 @@ public class GramWalletTonConnect {
     public final GramWallet wallet;
     private final HashSet<Long> disconnecting = new HashSet<>();
 
-    public final ArrayList<TL_wallet.tonConnectSession> sessions = new ArrayList<>();
+    public final ArrayList<TLGen_TonConnectSession> sessions = new ArrayList<>();
 
     public static final class ConnectRequest {
         final String json, manifestUrl, traceId, embedded;
-        TL_wallet.tonConnectSession session;
+        TLGen_TonConnectSession session;
         boolean busy;
 
-        ConnectRequest(TL_wallet.tonConnectSession session, String json, String manifestUrl, String traceId, String embedded) {
+        ConnectRequest(TLGen_TonConnectSession session, String json, String manifestUrl, String traceId, String embedded) {
             this.session = session;
             this.json = json;
             this.manifestUrl = manifestUrl;
@@ -102,7 +103,7 @@ public class GramWalletTonConnect {
     }
     private void requestSessions() {
         if (requestingSessionsReqId >= 0) return;
-        requestingSessionsReqId = connections.sendRequestTyped(new TL_wallet.tonConnectGetSessions(), AndroidUtilities::runOnUIThread, (sessions, error) -> {
+        requestingSessionsReqId = connections.sendRequestTyped(new TLMethod_wallet_tonConnectGetSessions(), AndroidUtilities::runOnUIThread, (sessions, error) -> {
             requestingSessionsReqId = -1;
             if (error != null || sessions == null) {
                 rpc("getSessions", error);
@@ -118,7 +119,7 @@ public class GramWalletTonConnect {
     }
     public void createSession(String dappClientId, String manifestUrl, String requestJson,
             String traceId, String embeddedRequest, Utilities.Callback2<ConnectRequest, String> whenDone) {
-        TL_wallet.tonConnectCreateSession request = new TL_wallet.tonConnectCreateSession();
+        TLMethod_wallet_tonConnectCreateSession request = new TLMethod_wallet_tonConnectCreateSession();
         request.dapp_client_id = dappClientId;
         request.manifest_url = manifestUrl;
         connections.sendRequestTyped(request, AndroidUtilities::runOnUIThread, (session, error) -> {
@@ -126,8 +127,8 @@ public class GramWalletTonConnect {
                 whenDone.run(null, rpc("createSession", error));
                 return;
             }
-            TL_wallet.tonConnectSession current = session;
-            for (TL_wallet.tonConnectSession cached : sessions) {
+            TLGen_TonConnectSession current = session;
+            for (TLGen_TonConnectSession cached : sessions) {
                 if (cached.id == session.id && (cached.manifest != null || cached.manifest_error != null || cached.closed || cached.closing)) {
                     current = cached;
                     break;
@@ -138,7 +139,7 @@ public class GramWalletTonConnect {
         });
     }
 
-    public void onSessionUpdate(TL_wallet.tonConnectSession session) {
+    public void onSessionUpdate(TLGen_TonConnectSession session) {
         sessions.removeIf(s -> s.id == session.id);
         if (!session.closed) sessions.add(session);
         updateOpenRequests(session);
@@ -149,7 +150,7 @@ public class GramWalletTonConnect {
     public boolean requestsProof(ConnectRequest context) {
         if (context == null || context.json == null) return false;
         try {
-            org.json.JSONArray items = new JSONObject(context.json).getJSONArray("items");
+            JSONArray items = SafeJson.parseObject(context.json).getJSONArray("items");
             for (int i = 0; i < items.length(); i++) {
                 if ("ton_proof".equals(items.getJSONObject(i).optString("name"))) return true;
             }
@@ -166,14 +167,14 @@ public class GramWalletTonConnect {
         }));
     }
 
-    public void disconnectSession(TL_wallet.tonConnectSession session, Utilities.Callback<String /* error */> whenDone) {
+    public void disconnectSession(TLGen_TonConnectSession session, Utilities.Callback<String /* error */> whenDone) {
         AndroidUtilities.runOnUIThread(() -> disconnectSessionOnUIThread(session, failure -> {
             log("disconnect session", failure);
             whenDone.run(failure);
         }));
     }
 
-    private void disconnectSessionOnUIThread(TL_wallet.tonConnectSession session, Utilities.Callback<String> whenDone) {
+    private void disconnectSessionOnUIThread(TLGen_TonConnectSession session, Utilities.Callback<String> whenDone) {
         if (session == null || session.dapp_client_id == null || session.client_id == null || session.nonce == null) {
             whenDone.run("Missing TON Connect session data");
             return;
@@ -213,7 +214,7 @@ public class GramWalletTonConnect {
                     secretPhrase.close();
                     finish.run(failure);
                 };
-                TL_wallet.tonConnectGetNextEventId next = new TL_wallet.tonConnectGetNextEventId();
+                TLMethod_wallet_tonConnectNextEventId next = new TLMethod_wallet_tonConnectNextEventId();
                 next.session_id = session.id;
                 connections.sendRequestTyped(next, AndroidUtilities::runOnUIThread, (event, eventError) -> {
                     if (eventError != null || event == null) {
@@ -233,11 +234,11 @@ public class GramWalletTonConnect {
                                 finishPhrase.run("Wallet or TON Connect session changed. Open the request again.");
                                 return;
                             }
-                            TL_wallet.tonConnectCloseSession request = new TL_wallet.tonConnectCloseSession();
+                            TLMethod_wallet_tonConnectCloseSession request = new TLMethod_wallet_tonConnectCloseSession();
                             request.session_id = session.id;
                             request.body = prepared.body;
                             connections.sendRequestTyped(request, AndroidUtilities::runOnUIThread, (result, error) ->
-                                    finishPhrase.run(error == null && result instanceof TLRPC.TL_boolTrue ? null : rpc("closeSession", error)));
+                                    finishPhrase.run(error == null && TLGen_Bool.boolTrue.is(result) ? null : rpc("closeSession", error)));
                         });
                     });
                 });
@@ -246,7 +247,7 @@ public class GramWalletTonConnect {
     }
 
     private void approveSessionOnUIThread(ConnectRequest context, Utilities.Callback<String> whenDone) {
-        TL_wallet.tonConnectSession session = context.session;
+        TLGen_TonConnectSession session = context.session;
         if (context.json == null) {
             whenDone.run("The original connection request is unavailable");
             return;
@@ -299,7 +300,7 @@ public class GramWalletTonConnect {
                             finishPhrase.run("Wallet or TON Connect session changed. Open the request again.");
                             return;
                         }
-                        TL_wallet.tonConnectRegisterKey register = new TL_wallet.tonConnectRegisterKey();
+                        TLMethod_wallet_tonConnectRegisterKey register = new TLMethod_wallet_tonConnectRegisterKey();
                         register.session_id = session.id;
                         register.client_id = identity.clientId;
                         connections.sendRequestTyped(register, AndroidUtilities::runOnUIThread, (challenge, registerError) -> {
@@ -323,14 +324,14 @@ public class GramWalletTonConnect {
                                         finishPhrase.run("Wallet or TON Connect session changed. Open the request again.");
                                         return;
                                     }
-                                    TL_wallet.tonConnectSubmitConnectResult submit = new TL_wallet.tonConnectSubmitConnectResult();
+                                    TLMethod_wallet_tonConnectSubmitConnectResult submit = new TLMethod_wallet_tonConnectSubmitConnectResult();
                                     submit.session_id = session.id;
                                     submit.challenge_answer = prepared.challengeAnswer;
                                     submit.body = prepared.body;
                                     submit.trace_id = context.traceId;
                                     connections.sendRequestTyped(submit, AndroidUtilities::runOnUIThread, (result, submitError) -> {
                                         Arrays.fill(prepared.challengeAnswer, (byte) 0);
-                                        finishPhrase.run(submitError == null && result instanceof TLRPC.TL_boolTrue ? null : rpc("submitConnectResult", submitError));
+                                        finishPhrase.run(submitError == null && TLGen_Bool.boolTrue.is(result) ? null : rpc("submitConnectResult", submitError));
                                         requestSessions();
                                     });
                                 });
@@ -343,8 +344,8 @@ public class GramWalletTonConnect {
     }
 
     /** Prepares an OAuth grant without activating the session or publishing a connect event. */
-    private void prepareOauthSession(TLRPC.TL_urlAuthResultRequest auth, String address, byte[] publicKey,
-            Utilities.Callback2<TL_wallet.inputTonConnectOauthSession, String> whenDone) {
+    private void prepareOauthSession(TLGen_UrlAuthResult_urlAuthResultRequest auth, String address, byte[] publicKey,
+            Utilities.Callback2<TLGen_InputTonConnectOauthSession, String> whenDone) {
         if (!auth.request_wallet || auth.bot == null || TextUtils.isEmpty(auth.domain)
                 || !TLObject.hasFlag(auth.flags, TLObject.FLAG_9) || !TLObject.hasFlag(auth.flags, TLObject.FLAG_10)
                 || TextUtils.isEmpty(auth.tc_client_id) || address == null || publicKey == null) {
@@ -361,7 +362,7 @@ public class GramWalletTonConnect {
             whenDone.run(null, exception("prepare OAuth request", e));
             return;
         }
-        TL_wallet.tonConnectCreateSession create = new TL_wallet.tonConnectCreateSession();
+        TLMethod_wallet_tonConnectCreateSession create = new TLMethod_wallet_tonConnectCreateSession();
         create.dapp_client_id = auth.tc_client_id;
         create.manifest_url = "https://" + auth.domain + "/tonconnect-manifest.json";
         connections.sendRequestTyped(create, AndroidUtilities::runOnUIThread, (session, createError) -> {
@@ -381,7 +382,7 @@ public class GramWalletTonConnect {
                     return;
                 }
                 final SecretPhrase phrase = borrowed.copy();
-                final Utilities.Callback2<TL_wallet.inputTonConnectOauthSession, String> finish = (result, failure) -> {
+                final Utilities.Callback2<TLGen_InputTonConnectOauthSession, String> finish = (result, failure) -> {
                     phrase.close();
                     AndroidUtilities.runOnUIThread(() -> whenDone.run(result, failure));
                 };
@@ -400,7 +401,7 @@ public class GramWalletTonConnect {
                             finish.run(null, "Wallet or TON Connect session changed. Open the request again.");
                             return;
                         }
-                        TL_wallet.tonConnectRegisterKey register = new TL_wallet.tonConnectRegisterKey();
+                        TLMethod_wallet_tonConnectRegisterKey register = new TLMethod_wallet_tonConnectRegisterKey();
                         register.session_id = session.id;
                         register.client_id = identity.clientId;
                         connections.sendRequestTyped(register, AndroidUtilities::runOnUIThread, (challenge, registerError) -> {
@@ -423,7 +424,7 @@ public class GramWalletTonConnect {
                                         finish.run(null, "Wallet changed. Open the request again.");
                                         return;
                                     }
-                                    TL_wallet.inputTonConnectOauthSession result = new TL_wallet.inputTonConnectOauthSession();
+                                    TLGen_InputTonConnectOauthSession result = new TLGen_InputTonConnectOauthSession();
                                     result.session_id = session.id;
                                     result.challenge_answer = prepared.challengeAnswer;
                                     result.body = prepared.body;
@@ -438,12 +439,12 @@ public class GramWalletTonConnect {
         });
     }
 
-    static boolean sameIcon(TLRPC.WebDocument first, TLRPC.WebDocument second) {
+    static boolean sameIcon(TLGen_WebDocument first, TLGen_WebDocument second) {
         return first == second || first != null && second != null
                 && java.util.Objects.equals(first.url, second.url);
     }
 
-    private boolean canSubmit(ConnectRequest context, TL_wallet.tonConnectSession approved, String address, byte[] publicKey) {
+    private boolean canSubmit(ConnectRequest context, TLGen_TonConnectSession approved, String address, byte[] publicKey) {
         return !context.session.closed && !context.session.closing
                 && context.session.manifest_error == null && context.session.manifest != null
                 && java.util.Objects.equals(context.session.manifest.url, approved.manifest.url)
@@ -457,7 +458,7 @@ public class GramWalletTonConnect {
     private static final class Prepared {
         final String clientId;
         final byte[] challengeAnswer, body;
-        TL_wallet.walletOwnershipProof proof;
+        TLGen_WalletOwnershipProof proof;
         Prepared(JSONObject json) throws JSONException {
             clientId = json.getString("clientId");
             challengeAnswer = json.has("challengeAnswer") ? Base64.decode(json.getString("challengeAnswer"), Base64.NO_WRAP) : null;
@@ -473,10 +474,10 @@ public class GramWalletTonConnect {
         return uri.getHost().toLowerCase(java.util.Locale.ROOT);
     }
 
-    private static Prepared prepareConnect(SecretPhrase phrase, TL_wallet.tonConnectSession session,
+    private static Prepared prepareConnect(SecretPhrase phrase, TLGen_TonConnectSession session,
             String address, byte[] publicKey, String requestJson, String manifestUrl, String embedded,
-            TL_wallet.tonConnectChallenge challenge, int now) throws JSONException {
-        JSONObject request = new JSONObject(requestJson);
+            TLGen_wallet_TonConnectChallenge challenge, int now) throws JSONException {
+        JSONObject request = SafeJson.parseObject(requestJson);
         if (!manifestUrl.equals(request.getString("manifestUrl"))) throw new IllegalArgumentException("Manifest URL changed");
         String domain = manifestHost(manifestUrl);
         if (session.manifest == null || !domain.equals(manifestHost(session.manifest.url))) {
@@ -486,9 +487,9 @@ public class GramWalletTonConnect {
                 embedded, challenge, now);
     }
 
-    private static Prepared prepareConnect(SecretPhrase phrase, TL_wallet.tonConnectSession session,
+    private static Prepared prepareConnect(SecretPhrase phrase, TLGen_TonConnectSession session,
             String address, byte[] publicKey, JSONArray requested, String domain, String embedded,
-            TL_wallet.tonConnectChallenge challenge, int now) throws JSONException {
+            TLGen_wallet_TonConnectChallenge challenge, int now) throws JSONException {
         if (requested.length() == 0) throw new IllegalArgumentException("Empty connect request");
         JSONObject parameters = new JSONObject().put("account", challenge != null);
         HashSet<String> names = new HashSet<>();
@@ -511,7 +512,7 @@ public class GramWalletTonConnect {
         if (challenge == null) return new Prepared(crypto);
         if (challenge.event_id < 0) throw new IllegalArgumentException("Invalid connect event ID");
         JSONArray items = new JSONArray();
-        TL_wallet.walletOwnershipProof proof = null;
+        TLGen_WalletOwnershipProof proof = null;
         for (int i = 0; i < requested.length(); i++) {
             JSONObject item = requested.getJSONObject(i);
             String name = item.getString("name");
@@ -521,7 +522,7 @@ public class GramWalletTonConnect {
                 String payload = item.getString("payload");
                 JSONObject signed = WalletEngine2.tonConnectCrypto(phrase, session, address, publicKey, new JSONObject()
                         .put("proofDomain", domain).put("proofPayload", payload).put("timestamp", now));
-                proof = new TL_wallet.walletOwnershipProof();
+                proof = new TLGen_WalletOwnershipProof();
                 proof.timestamp = now;
                 proof.signature = Base64.decode(signed.getString("signature"), Base64.NO_WRAP);
                 items.put(new JSONObject().put("name", name).put("proof", new JSONObject()
@@ -555,14 +556,14 @@ public class GramWalletTonConnect {
         return new JSONObject().put("code", code).put("message", message);
     }
 
-    private static Prepared prepareDisconnect(SecretPhrase phrase, TL_wallet.tonConnectSession session,
+    private static Prepared prepareDisconnect(SecretPhrase phrase, TLGen_TonConnectSession session,
             String address, byte[] publicKey, long eventId) throws JSONException {
         if (eventId < 0 || session.client_id == null) throw new IllegalArgumentException("Invalid disconnect session or event ID");
         JSONObject event = new JSONObject().put("event", "disconnect").put("id", eventId).put("payload", new JSONObject());
         return new Prepared(WalletEngine2.tonConnectCrypto(phrase, session, address, publicKey, new JSONObject().put("encrypt", event)));
     }
 
-    private static JSONObject decodeRequest(SecretPhrase phrase, TL_wallet.tonConnectSession session,
+    private static JSONObject decodeRequest(SecretPhrase phrase, TLGen_TonConnectSession session,
             String address, byte[] publicKey, byte[] body, int now) throws JSONException {
         if (session.client_id == null) throw new IllegalArgumentException("Missing registered session key");
         JSONObject parameters = new JSONObject().put("decrypt", Base64.encodeToString(body, Base64.NO_WRAP));
@@ -570,8 +571,8 @@ public class GramWalletTonConnect {
         return parseRequest(crypto.getString("plaintext"), session, address, now);
     }
 
-    static JSONObject parseRequest(String plaintext, TL_wallet.tonConnectSession session, String address, int now) throws JSONException {
-        JSONObject decoded = new JSONObject(plaintext);
+    static JSONObject parseRequest(String plaintext, TLGen_TonConnectSession session, String address, int now) throws JSONException {
+        JSONObject decoded = SafeJson.parseObject(plaintext);
         Object id = decoded.get("id");
         if (!(id instanceof String) || !((String) id).matches("[\\x20-\\x7e]{1,100}")) {
             throw new IllegalArgumentException("Request ID must contain 1–100 printable ASCII characters");
@@ -583,12 +584,12 @@ public class GramWalletTonConnect {
                 if (params.length() != 0) throw new IllegalArgumentException("Disconnect takes no parameters");
             } else if ("sendTransaction".equals(method) || "signMessage".equals(method)) {
                 if (params.length() != 1 || !(params.get(0) instanceof String)) throw new IllegalArgumentException("Expected one JSON transaction parameter");
-                JSONObject transaction = new JSONObject(params.getString(0));
+                JSONObject transaction = SafeJson.parseObject(params.getString(0));
                 validateTransaction(transaction, address, now);
                 decoded.put("transaction", transaction);
             } else if ("signData".equals(method)) {
                 if (params.length() != 1 || !(params.get(0) instanceof String)) throw new IllegalArgumentException("Expected one JSON data parameter");
-                JSONObject payload = new JSONObject(params.getString(0));
+                JSONObject payload = SafeJson.parseObject(params.getString(0));
                 validateSignData(payload, address);
                 decoded.put("data", payload);
             } else {
@@ -646,7 +647,7 @@ public class GramWalletTonConnect {
     }
 
     public static final class Pending {
-        public final TL_wallet.tonConnectSession session;
+        public final TLGen_TonConnectSession session;
         public final int messageId, expires;
         public final String appRequestId, method;
         public final Transaction transaction;
@@ -656,7 +657,7 @@ public class GramWalletTonConnect {
         private boolean busy, processed, claimed, previewReady, invalidated;
         private Runnable onProcessed;
 
-        private Pending(TL_wallet.tonConnectPending pending, TL_wallet.tonConnectRequest request,
+        private Pending(TLGen_wallet_TonConnectPending pending, TLGen_TonConnectRequest request,
                 JSONObject decoded, String address, byte[] publicKey) throws JSONException {
             session = pending.session;
             messageId = request.msg_id;
@@ -708,7 +709,7 @@ public class GramWalletTonConnect {
         }
         loadingRequest = true;
         wallet.whenReady(() -> {
-            TL_wallet.tonConnectGetPending get = new TL_wallet.tonConnectGetPending();
+            TLMethod_wallet_tonConnectGetPending get = new TLMethod_wallet_tonConnectGetPending();
             get.session_id = sessionId;
             connections.sendRequestTyped(get, AndroidUtilities::runOnUIThread, (pending, error) -> {
                 if (error != null || pending == null) {
@@ -716,8 +717,8 @@ public class GramWalletTonConnect {
                     callback.run(null, rpc("getPending", error));
                     return;
                 }
-                TL_wallet.tonConnectRequest found = null;
-                for (TL_wallet.tonConnectRequest request : pending.requests) {
+                TLGen_TonConnectRequest found = null;
+                for (TLGen_TonConnectRequest request : pending.requests) {
                     if (request.session_id == sessionId && request.msg_id == messageId) { found = request; break; }
                 }
                 if (found == null || pending.session == null || pending.session.id != sessionId || found.expires <= connections.getCurrentTime()) {
@@ -725,7 +726,7 @@ public class GramWalletTonConnect {
                     callback.run(null, "This request has expired or has already been answered");
                     return;
                 }
-                final TL_wallet.tonConnectRequest request = found;
+                final TLGen_TonConnectRequest request = found;
                 final String address = wallet.getAddress();
                 final byte[] publicKey = wallet.getPublicKey() == null ? null : wallet.getPublicKey().clone();
                 wallet.getSecretPhrase(true, false, (borrowed, secretError) -> {
@@ -789,7 +790,7 @@ public class GramWalletTonConnect {
         }
     }
 
-    private void updateOpenRequests(TL_wallet.tonConnectSession session) {
+    private void updateOpenRequests(TLGen_TonConnectSession session) {
         Pending request = activeRequest;
         if (request == null || request.session.id != session.id) return;
         if (session.closed || session.closing || !Objects.equals(session.client_id, request.session.client_id)
@@ -857,7 +858,7 @@ public class GramWalletTonConnect {
                     if (answer != null) Arrays.fill(answer, (byte) 0);
                     finishPhrase.run("Request expired or wallet changed"); return;
                 }
-                TL_wallet.tonConnectClaimRequest rpc = new TL_wallet.tonConnectClaimRequest();
+                TLMethod_wallet_tonConnectClaimRequest rpc = new TLMethod_wallet_tonConnectClaimRequest();
                 rpc.session_id = request.session.id;
                 rpc.msg_id = request.messageId;
                 rpc.app_request_id = request.appRequestId;
@@ -865,7 +866,7 @@ public class GramWalletTonConnect {
                 rpc.challenge_answer = answer;
                 connections.sendRequestTyped(rpc, AndroidUtilities::runOnUIThread, (claimed, claimError) -> {
                     if (answer != null) Arrays.fill(answer, (byte) 0);
-                    if (claimError != null || !(claimed instanceof TLRPC.TL_boolTrue)) {
+                    if (claimError != null || !TLGen_Bool.boolTrue.is(claimed)) {
                         if (claimError != null && ("TONCONNECT_REQUEST_ALREADY_CLAIMED".equals(claimError.text)
                                 || "TONCONNECT_REQUEST_EXPIRED".equals(claimError.text) || "TONCONNECT_REQUEST_NOT_FOUND".equals(claimError.text))) request.processed = true;
                         finishPhrase.run(rpc("claimRequest", claimError)); return;
@@ -888,7 +889,7 @@ public class GramWalletTonConnect {
                 claim.run(null);
                 return;
             }
-            TL_wallet.tonConnectRegisterKey register = new TL_wallet.tonConnectRegisterKey();
+            TLMethod_wallet_tonConnectRegisterKey register = new TLMethod_wallet_tonConnectRegisterKey();
             register.session_id = request.session.id;
             register.client_id = request.session.client_id;
             connections.sendRequestTyped(register, AndroidUtilities::runOnUIThread, (challenge, error) -> {
@@ -919,7 +920,7 @@ public class GramWalletTonConnect {
             String error = null;
             try {
                 signed = WalletEngine2.signData(phrase, request.session, request.address, request.publicKey,
-                        new JSONObject(request.data), manifestHost(request.session.manifest.url), connections.getCurrentTime());
+                        SafeJson.parseObject(request.data), manifestHost(request.session.manifest.url), connections.getCurrentTime());
             } catch (Exception e) { error = exception("sign data", e); }
             final JSONObject result = signed;
             final String failure = error;
@@ -955,8 +956,8 @@ public class GramWalletTonConnect {
         if (saved != null) {
             try {
                 JSONObject data = new JSONObject(saved);
-                TL_wallet.sendTransfer transfer = new TL_wallet.sendTransfer();
-                transfer.user_id = new TLRPC.TL_inputUserEmpty();
+                TLMethod_wallet_sendTransfer transfer = new TLMethod_wallet_sendTransfer();
+                transfer.user_id = new TLGen_InputUser_inputUserEmpty();
                 transfer.data_normal = Base64.decode(data.getString("boc"), Base64.NO_WRAP);
                 transfer.random_id = data.getLong("randomId");
                 broadcast(request, phrase, transfer, callback);
@@ -988,12 +989,12 @@ public class GramWalletTonConnect {
         });
     }
 
-    private void broadcast(Pending request, SecretPhrase phrase, TL_wallet.sendTransfer transfer, Utilities.Callback<String> callback) {
+    private void broadcast(Pending request, SecretPhrase phrase, TLMethod_wallet_sendTransfer transfer, Utilities.Callback<String> callback) {
         connections.sendRequestTyped(transfer, AndroidUtilities::runOnUIThread, (updates, error) -> {
             boolean sent = false;
             if (updates != null) {
-                sent = updates.update instanceof TL_update.TL_updateSentWalletTransaction;
-                for (TLRPC.Update update : updates.updates) sent |= update instanceof TL_update.TL_updateSentWalletTransaction;
+                sent = updates.update instanceof TLGen_Update_updateSentWalletTransaction;
+                for (TLGen_Update update : updates.updates) sent |= update instanceof TLGen_Update_updateSentWalletTransaction;
                 Utilities.stageQueue.postRunnable(() -> MessagesController.getInstance(currentAccount).processUpdates(updates, false));
             }
             if (error != null && "WALLET_KEY_MISMATCH".equals(error.text)) wallet.invalidateState();
@@ -1039,18 +1040,18 @@ public class GramWalletTonConnect {
     }
 
     private void submitResponse(long sessionId, int messageId, JSONObject reply, Utilities.Callback<String> callback) {
-        TL_wallet.tonConnectSubmitResponse submit = new TL_wallet.tonConnectSubmitResponse();
+        TLMethod_wallet_tonConnectSubmitResponse submit = new TLMethod_wallet_tonConnectSubmitResponse();
         submit.session_id = sessionId;
         submit.msg_id = messageId;
         submit.trace_id = reply.optString("traceId", null);
         submit.body = Base64.decode(reply.optString("body"), Base64.NO_WRAP);
         connections.sendRequestTyped(submit, AndroidUtilities::runOnUIThread, (result, error) -> {
-            if (error != null || !(result instanceof TLRPC.TL_boolTrue)) { callback.run(rpc("submitResponse", error)); return; }
+            if (error != null || !TLGen_Bool.boolTrue.is(result)) { callback.run(rpc("submitResponse", error)); return; }
             if (reply.optBoolean("disconnect")) {
-                TL_wallet.tonConnectCloseSession close = new TL_wallet.tonConnectCloseSession();
+                TLMethod_wallet_tonConnectCloseSession close = new TLMethod_wallet_tonConnectCloseSession();
                 close.session_id = sessionId;
                 connections.sendRequestTyped(close, AndroidUtilities::runOnUIThread, (closed, closeError) -> {
-                    if (closeError != null || !(closed instanceof TLRPC.TL_boolTrue)) callback.run(rpc("closeSession", closeError));
+                    if (closeError != null || !TLGen_Bool.boolTrue.is(closed)) callback.run(rpc("closeSession", closeError));
                     else completeResponse(sessionId, messageId, callback);
                 });
             } else completeResponse(sessionId, messageId, callback);
@@ -1151,18 +1152,18 @@ public class GramWalletTonConnect {
     }
 
     public static BottomSheet showOauthConnectSheet(Context context, int currentAccount,
-            TLRPC.TL_urlAuthResultRequest auth, Theme.ResourcesProvider resourcesProvider,
-            Utilities.Callback<TL_wallet.inputTonConnectOauthSession> onApproved, Runnable onCancel) {
+            TLGen_UrlAuthResult_urlAuthResultRequest auth, Theme.ResourcesProvider resourcesProvider,
+            Utilities.Callback<TLGen_InputTonConnectOauthSession> onApproved, Runnable onCancel) {
         return showConnectSheet(context, currentAccount, null, auth, resourcesProvider, onApproved, onCancel);
     }
 
     private static BottomSheet showConnectSheet(Context context, int currentAccount, ConnectRequest connection,
-            TLRPC.TL_urlAuthResultRequest auth, Theme.ResourcesProvider resourcesProvider,
-            Utilities.Callback<TL_wallet.inputTonConnectOauthSession> onApproved, Runnable onComplete) {
+            TLGen_UrlAuthResult_urlAuthResultRequest auth, Theme.ResourcesProvider resourcesProvider,
+            Utilities.Callback<TLGen_InputTonConnectOauthSession> onApproved, Runnable onComplete) {
         final GramWallet wallet = GramWallet.getInstance(currentAccount);
         final boolean oauth = auth != null;
-        final TL_wallet.tonConnectSession session = oauth ? null : connection.session;
-        final TL_wallet.inputTonConnectOauthSession[] oauthResult = {null};
+        final TLGen_TonConnectSession session = oauth ? null : connection.session;
+        final TLGen_InputTonConnectOauthSession[] oauthResult = {null};
         final LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
 
@@ -1257,10 +1258,10 @@ public class GramWalletTonConnect {
                 connect.setEnabled(wallet.isReady() && wallet.getAddress() != null && wallet.getPublicKey() != null && !connect.isLoading());
                 return;
             }
-            for (TL_wallet.tonConnectSession updated : wallet.tonConnect.sessions) {
+            for (TLGen_TonConnectSession updated : wallet.tonConnect.sessions) {
                 if (updated.id == session.id) { connection.session = updated; break; }
             }
-            TL_wallet.tonConnectSession current = connection.session;
+            TLGen_TonConnectSession current = connection.session;
             boolean ready = current.manifest != null && current.manifest_error == null && !current.closed && !current.closing;
             connect.setEnabled(ready && !connection.busy);
             if (current.manifest != null) {
@@ -1279,8 +1280,8 @@ public class GramWalletTonConnect {
             }
         };
         NotificationCenter.NotificationCenterDelegate observer = (id, account, args) -> {
-            if (!oauth && args.length > 1 && args[1] instanceof TL_wallet.tonConnectSession) {
-                TL_wallet.tonConnectSession updated = (TL_wallet.tonConnectSession) args[1];
+            if (!oauth && args.length > 1 && args[1] instanceof TLGen_TonConnectSession) {
+                TLGen_TonConnectSession updated = (TLGen_TonConnectSession) args[1];
                 if (updated.id == session.id) connection.session = updated;
             }
             updateManifest.run();
@@ -1376,7 +1377,7 @@ public class GramWalletTonConnect {
             Theme.ResourcesProvider resourcesProvider, Runnable onDismiss) {
         GramWalletTonConnect controller = GramWallet.getInstance(currentAccount).tonConnect;
         final JSONObject data;
-        try { data = new JSONObject(request.data); }
+        try { data = SafeJson.parseObject(request.data); }
         catch (JSONException e) {
             controller.release(request);
             BulletinFactory.showError(exception("display signing data", e));

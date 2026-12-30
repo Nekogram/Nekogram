@@ -96,6 +96,14 @@ public class MessageBackgroundDrawable extends Drawable {
         return lastTouchTime;
     }
 
+    /** How far the selection has come in, eased as it is drawn: 0 none, 1 full. */
+    public float getSelectionProgress() {
+        if (currentAnimationProgress <= 0f || currentAnimationProgress >= 1f) {
+            return currentAnimationProgress;
+        }
+        return isSelected ? CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(currentAnimationProgress) : 1.0f - CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(1.0f - currentAnimationProgress);
+    }
+
     public boolean isAnimationInProgress() {
         return animationInProgress;
     }

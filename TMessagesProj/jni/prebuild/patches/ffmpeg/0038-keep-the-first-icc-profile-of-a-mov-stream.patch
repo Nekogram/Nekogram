@@ -1,0 +1,23 @@
+Subject: Keep the first ICC profile of a MOV stream
+
+Not upstream as of master f2cd33c924. mov_read_colr() copied the profile
+into the stream again every time the box was parsed, which for a HEIF
+item property is once per association, so the time grew with the size of
+the profile times the number of associations.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index b81921d..1536e92 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -2244,6 +2244,11 @@ static int mov_read_colr(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         AVPacketSideData *sd;
+         uint8_t *icc_profile;
+         if (st) {
++            // an item property is parsed again for every association
++            if (av_packet_side_data_get(st->codecpar->coded_side_data,
++                                        st->codecpar->nb_coded_side_data,
++                                        AV_PKT_DATA_ICC_PROFILE))
++                return 0;
+             sd = av_packet_side_data_new(&st->codecpar->coded_side_data,
+                                          &st->codecpar->nb_coded_side_data,
+                                          AV_PKT_DATA_ICC_PROFILE,

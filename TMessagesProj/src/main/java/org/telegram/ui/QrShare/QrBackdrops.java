@@ -12,13 +12,13 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The palette of the QR themes: the backdrops of the collectible gifts, from {@link TLRPC.TL_messages_getShareThemeBackdrops}.
+ * The palette of the QR themes: the backdrops of the collectible gifts, from {@link TLMethod_messages_getShareThemeBackdrops}.
  * Kept in memory and in the settings of the account, and refreshed by the hash like the peer colors,
  * so the saved theme is drawn right away on the next opening.
  */
@@ -29,7 +29,7 @@ public final class QrBackdrops {
     private static final QrBackdrops[] instances = new QrBackdrops[UserConfig.MAX_ACCOUNT_COUNT];
 
     private final int account;
-    private @Nullable TLRPC.TL_shareThemeBackdrops backdrops;
+    private @Nullable TLGen_ShareThemeBackdrops_shareThemeBackdrops backdrops;
     private boolean loading, refreshed;
     private final ArrayList<Runnable> callbacks = new ArrayList<>();
 
@@ -46,9 +46,9 @@ public final class QrBackdrops {
         if (!TextUtils.isEmpty(saved)) {
             try {
                 final SerializedData data = new SerializedData(Utilities.hexToBytes(saved));
-                final TLRPC.ShareThemeBackdrops result = TLRPC.ShareThemeBackdrops.TLdeserialize(data, data.readInt32(false), false);
-                if (result instanceof TLRPC.TL_shareThemeBackdrops) {
-                    backdrops = (TLRPC.TL_shareThemeBackdrops) result;
+                final TLGen_ShareThemeBackdrops result = TLGen_ShareThemeBackdrops.TLdeserialize(data, data.readInt32(false), false);
+                if (result instanceof TLGen_ShareThemeBackdrops_shareThemeBackdrops) {
+                    backdrops = (TLGen_ShareThemeBackdrops_shareThemeBackdrops) result;
                 }
                 data.cleanup();
             } catch (Exception e) {
@@ -63,16 +63,16 @@ public final class QrBackdrops {
 
     /** The cached palette, possibly stale; null before the first load. */
     @Nullable
-    public List<TLRPC.TL_shareThemeBackdropOption> getList() {
+    public List<TLGen_ShareThemeBackdropOption> getList() {
         return backdrops != null ? backdrops.backdrops : null;
     }
 
     @Nullable
-    public TLRPC.TL_shareThemeBackdropOption find(int id) {
+    public TLGen_ShareThemeBackdropOption find(int id) {
         if (backdrops == null) {
             return null;
         }
-        for (TLRPC.TL_shareThemeBackdropOption option : backdrops.backdrops) {
+        for (TLGen_ShareThemeBackdropOption option : backdrops.backdrops) {
             if (option.backdrop_id == id) {
                 return option;
             }
@@ -95,12 +95,12 @@ public final class QrBackdrops {
             return;
         }
         loading = true;
-        final TLRPC.TL_messages_getShareThemeBackdrops req = new TLRPC.TL_messages_getShareThemeBackdrops();
+        final TLMethod_messages_getShareThemeBackdrops req = new TLMethod_messages_getShareThemeBackdrops();
         req.hash = backdrops != null ? backdrops.hash : 0;
         ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             loading = false;
-            if (res instanceof TLRPC.TL_shareThemeBackdrops) {
-                backdrops = (TLRPC.TL_shareThemeBackdrops) res;
+            if (res instanceof TLGen_ShareThemeBackdrops_shareThemeBackdrops) {
+                backdrops = (TLGen_ShareThemeBackdrops_shareThemeBackdrops) res;
                 save();
             }
             refreshed = res != null;

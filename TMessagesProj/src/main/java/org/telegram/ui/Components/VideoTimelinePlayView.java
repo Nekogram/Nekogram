@@ -27,10 +27,15 @@ import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.Stories.recorder.TimelineView;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -47,6 +52,17 @@ public class VideoTimelinePlayView extends View {
     private boolean pressedPlay;
     private float playProgress = 0.5f;
     private float pressDx;
+    private float downX, lastX;
+    private float downPlayProgress;
+    private boolean heldStopped;
+    private boolean movedBeyondSlop;
+    private String videoPath;
+    private long videoPathOffset;
+    private TimelineDetailFrames detailFrames;
+    private final Paint detailPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final TimelinePrecisionZoom precisionZoom = new TimelinePrecisionZoom(this, this::onPrecisionPan);
+    private final TimelineTimeHint timeHint = new TimelineTimeHint(this);
+    private final Runnable precisionLongPress = this::startPrecisionMode;
     private boolean isLivePhoto;
     private ParcelFileDescriptor fd;
     private MediaMetadataRetriever mediaMetadataRetriever;
@@ -131,6 +147,12 @@ public class VideoTimelinePlayView extends View {
         minProgressDiff = value;
     }
 
+    /** The shortest selection as a progress share: the set minimum, but never under {@link TimelineView#MIN_SELECT_DURATION}. */
+    private float minSelectDiff() {
+        final float min = videoLength > 0 ? Math.max(minProgressDiff, TimelineView.MIN_SELECT_DURATION / (float) videoLength) : minProgressDiff;
+        return Math.min(min, 1f);
+    }
+
     public void setMode(int mode) {
         if (currentMode == mode) {
             return;
@@ -156,64 +178,214 @@ public class VideoTimelinePlayView extends View {
         }
     }
 
+    private float stripLeft() {
+        return dpf2(12) + dp(10);
+    }
+
+    private float stripWidth() {
+        return getMeasuredWidth() - stripLeft() * 2;
+    }
+
+    private float progressToX(float progress) {
+        return stripLeft() + stripWidth() * precisionZoom.toScreen(progress);
+    }
+
+    private float xToProgress(float x) {
+        final float width = stripWidth();
+        return width <= 0 ? 0 : precisionZoom.fromScreen((x - stripLeft()) / width);
+    }
+
+    /** The trim handle under the touch-down point: TYPE_LEFT, TYPE_RIGHT or -1. */
+    private int trimHandleAt(float x) {
+        final float startX = progressToX(progressLeft);
+        final float endX = progressToX(progressRight);
+        final int additionWidth = dp(16);
+        final boolean onLeft = startX - additionWidth <= x && x <= Math.min(startX + additionWidth, endX);
+        final boolean onRight = endX - additionWidth <= x && x <= endX + additionWidth;
+        if (onLeft && onRight) {
+            return Math.abs(x - startX) <= Math.abs(x - endX) ? TYPE_LEFT : TYPE_RIGHT;
+        }
+        return onLeft ? TYPE_LEFT : onRight ? TYPE_RIGHT : -1;
+    }
+
+    /** The playhead has no precision mode: a long press on it takes the trim handle it covers, if any. */
+    private boolean switchPlayToTrimHandle() {
+        final int handle = trimHandleAt(downX);
+        if (handle == -1) {
+            return false;
+        }
+        if (playProgress != downPlayProgress) {
+            playProgress = downPlayProgress;
+            if (delegate != null) {
+                delegate.onPlayProgressChanged(playProgress);
+            }
+        }
+        pressedPlay = false;
+        if (delegate != null) {
+            // No didStopDragging(TYPE_PROGRESS): it would resume playback under the held handle; the handle's own stop does that.
+            delegate.didStartDragging(handle);
+        }
+        if (handle == TYPE_LEFT) {
+            pressedLeft = true;
+            pressDx = lastX - progressToX(progressLeft);
+        } else {
+            pressedRight = true;
+            pressDx = lastX - progressToX(progressRight);
+        }
+        return true;
+    }
+
+    private void startPrecisionMode() {
+        if (pressedPlay && !switchPlayToTrimHandle()) {
+            return;
+        }
+        final float anchor;
+        if (pressedLeft) {
+            anchor = progressLeft;
+        } else if (pressedRight) {
+            anchor = progressRight;
+        } else {
+            return;
+        }
+        timeHint.hideTip();
+        precisionZoom.start(anchor, TimelinePrecisionZoom.factorFor(videoLength));
+        precisionZoom.setFinger(lastX, stripLeft(), stripWidth());
+        precisionZoom.onHeldTime(heldTimeMs(), false);
+        updateTimeHint();
+    }
+
+    /** The container that shows the time over a dragged handle. */
+    public void setTimeHintContainer(ViewGroup container) {
+        timeHint.setHost(container);
+    }
+
+    /**
+     * The drag is absolute, so a free handle is always under the finger; only one stopped by a limit can leave the
+     * zoomed window. Moving the window for a free handle would feed back into the next drag and race the edge pan.
+     */
+    private void keepHeldHandleVisible() {
+        if (!heldStopped) {
+            return;
+        }
+        if (pressedLeft) {
+            precisionZoom.keepVisible(progressLeft);
+        } else if (pressedRight) {
+            precisionZoom.keepVisible(progressRight);
+        } else if (pressedPlay) {
+            precisionZoom.keepVisible(playProgress);
+        }
+    }
+
+    private void onPrecisionPan(float dx) {
+        dragTo(lastX);
+        keepHeldHandleVisible();
+        precisionZoom.onHeldTime(heldTimeMs(), true);
+        updateTimeHint();
+    }
+
+    private long heldTimeMs() {
+        final float progress = pressedLeft ? progressLeft : pressedRight ? progressRight : playProgress;
+        return (long) (progress * videoLength);
+    }
+
+    private void updateTimeHint() {
+        if (!precisionZoom.isActive() && !movedBeyondSlop) {
+            timeHint.hide();
+            return;
+        }
+        final float progress;
+        float x;
+        if (pressedLeft) {
+            progress = progressLeft;
+            x = progressToX(progress) - dpf2(5);
+        } else if (pressedRight) {
+            progress = progressRight;
+            x = progressToX(progress) + dpf2(5);
+        } else if (pressedPlay) {
+            progress = playProgress;
+            x = progressToX(progress);
+        } else {
+            timeHint.hide();
+            return;
+        }
+        final long selection = precisionZoom.isActive() && !pressedPlay ? (long) ((progressRight - progressLeft) * videoLength) : -1;
+        timeHint.show(x, dp(2), (long) (progress * videoLength), selection);
+    }
+
+    private void cancelPrecisionLongPress() {
+        AndroidUtilities.cancelRunOnUIThread(precisionLongPress);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event == null) {
             return false;
         }
-        float x = event.getX();
-        float y = event.getY();
-
-        int width = getMeasuredWidth() - dp(10 * 2 + 12 * 2);
-        int startX = (int) (width * progressLeft) + dp(12 + 10);
-        int playX = (int) (width * playProgress) + dp(12 + 10);
-        int endX = (int) (width * progressRight) + dp(12 + 10);
+        final float x = event.getX();
+        final float y = event.getY();
 
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
             if (mediaMetadataRetriever == null) {
                 return false;
             }
-            int additionWidth = dp(16);
-            int additionWidthPlay = dp(8);
-            if (endX != startX && playX - additionWidthPlay <= x && x <= playX + additionWidthPlay && y >= 0 && y <= getMeasuredHeight()) {
+            precisionZoom.reset();
+            final float startX = progressToX(progressLeft);
+            final float playX = progressToX(playProgress);
+            final float endX = progressToX(progressRight);
+            final int additionWidth = dp(16);
+            final int additionWidthPlay = dp(8);
+            final boolean inside = y >= 0 && y <= getMeasuredHeight();
+            if (endX != startX && playX - additionWidthPlay <= x && x <= playX + additionWidthPlay && inside) {
                 if (delegate != null) {
                     delegate.didStartDragging(TYPE_PROGRESS);
                 }
                 pressedPlay = true;
-                pressDx = (int) (x - playX);
-                invalidate();
-                return true;
-            } else if (startX - additionWidth <= x && x <= Math.min(startX + additionWidth, endX) && y >= 0 && y <= getMeasuredHeight()) {
+                pressDx = x - playX;
+            } else if (startX - additionWidth <= x && x <= Math.min(startX + additionWidth, endX) && inside) {
                 if (delegate != null) {
                     delegate.didStartDragging(TYPE_LEFT);
                 }
                 pressedLeft = true;
-                pressDx = (int) (x - startX);
-                invalidate();
-                return true;
-            } else if (endX - additionWidth <= x && x <= endX + additionWidth && y >= 0 && y <= getMeasuredHeight()) {
+                pressDx = x - startX;
+            } else if (endX - additionWidth <= x && x <= endX + additionWidth && inside) {
                 if (delegate != null) {
                     delegate.didStartDragging(TYPE_RIGHT);
                 }
                 pressedRight = true;
-                pressDx = (int) (x - endX);
-                invalidate();
-                return true;
-            } else if (startX <= x && x <= endX && y >= 0 && y <= getMeasuredHeight()) {
+                pressDx = x - endX;
+            } else if (startX <= x && x <= endX && inside) {
                 if (delegate != null) {
                     delegate.didStartDragging(TYPE_PROGRESS);
                 }
                 pressedPlay = true;
-                playProgress = (x - dp(16)) / width;
+                playProgress = xToProgress(x);
                 if (delegate != null) {
                     delegate.onPlayProgressChanged(playProgress);
                 }
                 pressDx = 0;
-                invalidate();
+            } else {
                 return true;
             }
+            downX = lastX = x;
+            downPlayProgress = playProgress;
+            timeHint.hideTip();
+            movedBeyondSlop = false;
+            cancelPrecisionLongPress();
+            if (!pressedPlay || trimHandleAt(x) != -1) {
+                AndroidUtilities.runOnUIThread(precisionLongPress, ViewConfiguration.getLongPressTimeout());
+            }
+            invalidate();
+            return true;
         } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+            cancelPrecisionLongPress();
+            if (!precisionZoom.isActive() && movedBeyondSlop && (pressedLeft || pressedRight) && TimelinePrecisionZoom.shouldShowTip()) {
+                TimelinePrecisionZoom.markTipShown();
+                timeHint.showTip(progressToX(pressedLeft ? progressLeft : progressRight), dp(2), LocaleController.getString(R.string.TimelinePrecisionTip));
+            }
+            precisionZoom.stop();
+            timeHint.hide();
+            movedBeyondSlop = false;
             if (pressedLeft) {
                 if (delegate != null) {
                     delegate.didStopDragging(TYPE_LEFT);
@@ -234,80 +406,93 @@ public class VideoTimelinePlayView extends View {
                 return true;
             }
         } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-            if (pressedPlay) {
-                playX = (int) (x - pressDx);
-                playProgress = (float) (playX - dp(16)) / (float) width;
-                if (playProgress < progressLeft) {
-                    playProgress = progressLeft;
-                } else if (playProgress > progressRight) {
-                    playProgress = progressRight;
-                }
-                if (delegate != null) {
-                    delegate.onPlayProgressChanged(playProgress);
-                }
-                invalidate();
-                return true;
-            } else if (pressedLeft) {
-                startX = (int) (x - pressDx);
-                if (startX < dp(16)) {
-                    startX = dp(16);
-                } else if (startX > endX) {
-                    startX = endX;
-                }
-                progressLeft = (float) (startX - dp(16)) / (float) width;
-                if (progressRight - progressLeft > maxProgressDiff) {
-                    progressRight = progressLeft + maxProgressDiff;
-                } else if (minProgressDiff != 0 && progressRight - progressLeft < minProgressDiff) {
-                    progressLeft = progressRight - minProgressDiff;
-                    if (progressLeft < 0) {
-                        progressLeft = 0;
-                    }
-                }
-                if (progressLeft > playProgress) {
-                    playProgress = progressLeft;
-                } else if (progressRight < playProgress) {
-                    playProgress = progressRight;
-                }
-                if (delegate != null) {
-                    delegate.onLeftProgressChanged(progressLeft);
-                }
-                invalidate();
-                return true;
-            } else if (pressedRight) {
-                endX = (int) (x - pressDx);
-                if (endX < startX) {
-                    endX = startX;
-                } else if (endX > width + dp(16)) {
-                    endX = width + dp(16);
-                }
-                progressRight = (float) (endX - dp(16)) / (float) width;
-                if (progressRight - progressLeft > maxProgressDiff) {
-                    progressLeft = progressRight - maxProgressDiff;
-                } else if (minProgressDiff != 0 && progressRight - progressLeft < minProgressDiff) {
-                    progressRight = progressLeft + minProgressDiff;
-                    if (progressRight > 1.0f) {
-                        progressRight = 1.0f;
-                    }
-                }
-                if (progressLeft > playProgress) {
-                    playProgress = progressLeft;
-                } else if (progressRight < playProgress) {
-                    playProgress = progressRight;
-                }
-                if (delegate != null) {
-                    delegate.onRightProgressChanged(progressRight);
-                }
-                invalidate();
+            final boolean fingerMoved = x != lastX;
+            lastX = x;
+            if (!precisionZoom.isActive() && Math.abs(x - downX) > AndroidUtilities.touchSlop) {
+                cancelPrecisionLongPress();
+                movedBeyondSlop = true;
+            }
+            if (precisionZoom.isActive()) {
+                precisionZoom.setFinger(x, stripLeft(), stripWidth());
+            }
+            if (dragTo(x)) {
+                keepHeldHandleVisible();
+                precisionZoom.onHeldTime(heldTimeMs(), fingerMoved);
+                updateTimeHint();
                 return true;
             }
         }
         return true;
     }
 
+    private boolean dragTo(float x) {
+        float handleX = x - pressDx;
+        if (precisionZoom.isActive()) {
+            // Zoomed, a handle stays within the strip's usual bounds: past them the edge pan moves the strip instead.
+            final float stripLeft = stripLeft();
+            handleX = Utilities.clamp(handleX, stripLeft + stripWidth(), stripLeft);
+        }
+        final float progress = xToProgress(handleX);
+        if (pressedPlay) {
+            playProgress = Utilities.clamp(progress, progressRight, progressLeft);
+            heldStopped = playProgress != progress;
+            if (delegate != null) {
+                delegate.onPlayProgressChanged(playProgress);
+            }
+            invalidate();
+            return true;
+        } else if (pressedLeft) {
+            progressLeft = Utilities.clamp(progress, progressRight, 0);
+            if (progressRight - progressLeft > maxProgressDiff) {
+                progressRight = progressLeft + maxProgressDiff;
+            } else if (progressRight - progressLeft < minSelectDiff()) {
+                progressLeft = progressRight - minSelectDiff();
+                if (progressLeft < 0) {
+                    progressLeft = 0;
+                }
+            }
+            heldStopped = progressLeft != progress;
+            if (progressLeft > playProgress) {
+                playProgress = progressLeft;
+            } else if (progressRight < playProgress) {
+                playProgress = progressRight;
+            }
+            if (delegate != null) {
+                delegate.onLeftProgressChanged(progressLeft);
+            }
+            invalidate();
+            return true;
+        } else if (pressedRight) {
+            progressRight = Utilities.clamp(progress, 1, progressLeft);
+            if (progressRight - progressLeft > maxProgressDiff) {
+                progressLeft = progressRight - maxProgressDiff;
+            } else if (progressRight - progressLeft < minSelectDiff()) {
+                progressRight = progressLeft + minSelectDiff();
+                if (progressRight > 1.0f) {
+                    progressRight = 1.0f;
+                }
+            }
+            heldStopped = progressRight != progress;
+            if (progressLeft > playProgress) {
+                playProgress = progressLeft;
+            } else if (progressRight < playProgress) {
+                playProgress = progressRight;
+            }
+            if (delegate != null) {
+                delegate.onRightProgressChanged(progressRight);
+            }
+            invalidate();
+            return true;
+        }
+        return false;
+    }
+
     public void setVideoPath(String path, long pathOffset, float left, float right, long livePhotoTimestampUs) {
         destroy();
         mediaMetadataRetriever = new MediaMetadataRetriever();
         isLivePhoto = pathOffset > 0;
+        videoPath = path;
+        videoPathOffset = pathOffset;
         progressLeft = left;
         progressRight = right;
         if (playProgress < progressLeft) {
@@ -449,6 +634,10 @@ public class VideoTimelinePlayView extends View {
     }
 
     public void destroy() {
+        cancelPrecisionLongPress();
+        precisionZoom.reset();
+        timeHint.hide();
+        releaseDetailFrames();
         synchronized (sync) {
             try {
                 if (fd != null) {
@@ -497,7 +686,22 @@ public class VideoTimelinePlayView extends View {
         invalidate();
     }
 
+    private TimelineDetailFrames getDetailFrames() {
+        if (detailFrames == null && videoPath != null && frameWidth > 0 && frameHeight > 0) {
+            detailFrames = new TimelineDetailFrames(this, videoPath, videoPathOffset, frameWidth, frameHeight, false);
+        }
+        return detailFrames;
+    }
+
+    private void releaseDetailFrames() {
+        if (detailFrames != null) {
+            detailFrames.release();
+            detailFrames = null;
+        }
+    }
+
     public void clearFrames() {
+        releaseDetailFrames();
         for (int a = 0; a < frames.size(); a++) {
             BitmapFrame frame = frames.get(a);
             if (frame != null && frame.bitmap != null) {
@@ -527,10 +731,11 @@ public class VideoTimelinePlayView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        precisionZoom.update();
         final float px = dpf2(12);
         final float width = getMeasuredWidth() - px * 2;
-        final float startX = px + dp(10) + (int) ((width - dp(10 * 2)) * progressLeft);
-        final float endX = px + dp(10) + (int) ((width - dp(10 * 2)) * progressRight);
+        final float startX = progressToX(progressLeft);
+        final float endX = progressToX(progressRight);
 
         final float top = dp(2 + 4);
         final float end = top + dp(38);
@@ -549,10 +754,14 @@ public class VideoTimelinePlayView extends View {
             }
             reloadFrames(0);
         } else {
+            // Zoomed, the strip runs past the view's edges with no handles there: frames go edge to edge, square.
+            final float zoomT = precisionZoom.getProgress();
+            final float clipLeft = px * (1f - zoomT), clipRight = getMeasuredWidth() - clipLeft;
+            final float clipRadius = dpf2(6) * (1f - zoomT);
             canvas.save();
             clipPath.rewind();
-            AndroidUtilities.rectTmp.set(px, top, px + width, end);
-            clipPath.addRoundRect(AndroidUtilities.rectTmp, dp(6), dp(6), Path.Direction.CW);
+            AndroidUtilities.rectTmp.set(clipLeft, top, clipRight, end);
+            clipPath.addRoundRect(AndroidUtilities.rectTmp, clipRadius, clipRadius, Path.Direction.CW);
             canvas.clipPath(clipPath);
 
             hasBlur = frames.size() < framesToLoad;
@@ -567,35 +776,85 @@ public class VideoTimelinePlayView extends View {
             }
             if (hasBlur) {
                 if (customBlur()) {
-                    AndroidUtilities.rectTmp.set(px, top, px + width + dp(4), end);
+                    AndroidUtilities.rectTmp.set(clipLeft, top, clipRight + dp(4), end);
                     drawBlur(canvas, AndroidUtilities.rectTmp);
                 } else {
                     canvas.drawRect(startX, top, endX, end, dimPaint);
                 }
             }
-            int offset = 0;
+            final float scale = precisionZoom.getScale();
+            final float span = frameWidth * scale;
+            final float stripLeft = stripLeft(), stripWidth = stripWidth();
+            final TimelineDetailFrames detail = scale > 1f ? getDetailFrames() : null;
+            final int factor = precisionZoom.getFactor();
+            if (detail != null) {
+                detail.setGrid(0, frameTimeOffset / (float) factor);
+            }
+            int wantedDetail = -1;
+            int detailTiles = 0;
+            float wantedDistance = Float.MAX_VALUE;
             for (int a = 0; a < frames.size(); a++) {
                 BitmapFrame bitmap = frames.get(a);
-                if (bitmap.bitmap != null) {
-                    final float x = px + offset * frameWidth;
-                    final float y = dp(2 + 4);
-                    if (bitmap.alpha != 1f) {
-                        bitmap.alpha += 16f / 350f;
-                        if (bitmap.alpha > 1f) {
-                            bitmap.alpha = 1f;
-                        } else {
-                            invalidate();
-                        }
-                        bitmapPaint.setAlpha((int) (255 * CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(bitmap.alpha)));
-                        canvas.drawBitmap(bitmap.bitmap, x, y, bitmapPaint);
+                if (bitmap.bitmap == null) {
+                    continue;
+                }
+                final float x = stripLeft + stripWidth * precisionZoom.toScreen((px + a * frameWidth - stripLeft) / stripWidth);
+                if (x >= clipRight || x + span <= clipLeft) {
+                    continue;
+                }
+                final float y = dp(2 + 4);
+                Paint paint = null;
+                if (bitmap.alpha != 1f) {
+                    bitmap.alpha += 16f / 350f;
+                    if (bitmap.alpha > 1f) {
+                        bitmap.alpha = 1f;
                     } else {
-                        canvas.drawBitmap(bitmap.bitmap, x, y, null);
+                        invalidate();
+                    }
+                    bitmapPaint.setAlpha((int) (255 * CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(bitmap.alpha)));
+                    paint = bitmapPaint;
+                }
+                if (scale <= 1f) {
+                    canvas.drawBitmap(bitmap.bitmap, x, y, paint);
+                    continue;
+                }
+                for (float tx = Math.max(x, x + (float) Math.floor((clipLeft - x) / frameWidth) * frameWidth); tx < x + span && tx < clipRight; tx += frameWidth) {
+                    final boolean clip = tx + frameWidth > x + span;
+                    if (clip) {
+                        canvas.save();
+                        canvas.clipRect(tx, top, x + span, end);
+                    }
+                    final int index = a * factor + Math.min(factor - 1, (int) (Math.round((tx - x) / frameWidth) * factor / scale));
+                    detailTiles++;
+                    final float detailAlpha = detail == null ? 0 : detail.getAlpha(index);
+                    if (detailAlpha < 1f) {
+                        canvas.drawBitmap(bitmap.bitmap, tx, y, paint);
+                    }
+                    if (detailAlpha > 0f) {
+                        detailPaint.setAlpha((int) (0xFF * detailAlpha));
+                        canvas.drawBitmap(detail.get(index), tx, y, detailPaint);
+                    } else if (detail != null && precisionZoom.isActive() && detail.wants(index)) {
+                        final float distance = Math.abs(tx + frameWidth / 2f - lastX);
+                        if (distance < wantedDistance) {
+                            wantedDistance = distance;
+                            wantedDetail = index;
+                        }
+                    }
+                    if (clip) {
+                        canvas.restore();
                     }
                 }
-                offset++;
             }
-            canvas.drawRect(px, top, startX, dp(46), dimPaint);
-            canvas.drawRect(endX, top, px + width, end, dimPaint);
+            if (detail != null) {
+                detail.ensureCapacity(detailTiles);
+            }
+            if (detail != null && wantedDetail >= 0) {
+                detail.load(wantedDetail);
+            } else if (detailFrames != null && !precisionZoom.isZoomed()) {
+                detailFrames.release();
+            }
+            canvas.drawRect(clipLeft, top, startX, dp(46), dimPaint);
+            canvas.drawRect(endX, top, clipRight, end, dimPaint);
             canvas.restore();
         }
 
@@ -630,8 +889,6 @@ public class VideoTimelinePlayView extends View {
     }
 
     private void drawProgress(Canvas canvas, float progress, float scale, Paint paint) {
-        final float px = dpf2(12);
-        final float width = getMeasuredWidth() - px * 2 - dp(2 * 10);
         float top = dp(2);
         float end = top + dp(4 + 38 + 4);
 
@@ -641,7 +898,7 @@ public class VideoTimelinePlayView extends View {
         shadowPaint.setAlpha((int) (0x26 * scale));
         paint.setAlpha((int) (0xff * scale));
 
-        float cx = px + dp(10) + width * progress;
+        float cx = progressToX(progress);
         rect3.set(cx - dpf2(1.5f), top, cx + dpf2(1.5f), end);
         rect3.inset(-dpf2(0.66f), -dpf2(0.66f));
         canvas.drawRoundRect(rect3, dp(6), dp(6), shadowPaint);

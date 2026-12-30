@@ -11,20 +11,25 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.UnsupportedBlockDrawable;
 
 public class ChatMessageUnsupportedCell extends View implements Theme.Colorable {
     public final UnsupportedBlockDrawable unsupportedBlockDrawable;
     public final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
     private int unsupportedBlockWidth;
     private int unsupportedBlockHeight;
 
     public ChatMessageUnsupportedCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = new ServiceFill(resourcesProvider);
 
         unsupportedBlockDrawable = new UnsupportedBlockDrawable(resourcesProvider);
         unsupportedBlockDrawable.setCallback(this);
@@ -72,25 +77,12 @@ public class ChatMessageUnsupportedCell extends View implements Theme.Colorable 
     }
 
     public void drawBackground(Canvas canvas) {
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(getMeasuredWidth(), mParentH, 0, mViewTop);
-        } else {
-            Theme.applyServiceShaderMatrix(getMeasuredWidth(), mParentH, 0, mViewTop);
-        }
+        serviceFill.setPosition(getMeasuredWidth(), mParentH, 0, mViewTop);
 
-        canvas.drawRoundRect(dp(18), dp(6),
+        AndroidUtilities.rectTmp.set(dp(18), dp(6),
             dp(18) + unsupportedBlockWidth,
-            dp(6) + unsupportedBlockHeight,
-            dp(18), dp(18),
-            getThemedPaint(Theme.key_paint_chatActionBackground));
-
-        if (hasGradientService()) {
-            canvas.drawRoundRect(dp(18), dp(6),
-                dp(18) + unsupportedBlockWidth,
-                dp(6) + unsupportedBlockHeight,
-                dp(18), dp(18),
-                Theme.chat_actionBackgroundGradientDarkenPaint);
-        }
+            dp(6) + unsupportedBlockHeight);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(18), dp(18), serviceFill.getPaint(ServiceType.ACTION, 1f));
     }
 
     @Override

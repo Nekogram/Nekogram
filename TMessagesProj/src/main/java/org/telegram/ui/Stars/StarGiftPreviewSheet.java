@@ -46,9 +46,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.utils.tlutils.TLStarGiftAttributeHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -94,13 +95,13 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
     private final LinearLayout buttonsLayout;
     public final Button[] buttons;
 
-    private final ArrayList<TL_stars.starGiftAttributeBackdrop> backdrops;
-    private final ArrayList<TL_stars.starGiftAttributePattern> patterns;
-    private final ArrayList<TL_stars.starGiftAttributeModel> models;
-    private final ArrayList<TL_stars.starGiftAttributeModel> simpleModels;
-    private final BagRandomizer<TL_stars.starGiftAttributeBackdrop> rBackdrops;
-    private final BagRandomizer<TL_stars.starGiftAttributePattern> rPatterns;
-    private final BagRandomizer<TL_stars.starGiftAttributeModel> rModels;
+    private final ArrayList<TLGen_StarGiftAttribute_starGiftAttributeBackdrop> backdrops;
+    private final ArrayList<TLGen_StarGiftAttribute_starGiftAttributePattern> patterns;
+    private final ArrayList<TLGen_StarGiftAttribute_starGiftAttributeModel> models;
+    private final ArrayList<TLGen_StarGiftAttribute_starGiftAttributeModel> simpleModels;
+    private final BagRandomizer<TLGen_StarGiftAttribute_starGiftAttributeBackdrop> rBackdrops;
+    private final BagRandomizer<TLGen_StarGiftAttribute_starGiftAttributePattern> rPatterns;
+    private final BagRandomizer<TLGen_StarGiftAttribute_starGiftAttributeModel> rModels;
 
     private Mode mode = Mode.RANDOM;
 
@@ -123,38 +124,38 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
     private @Nullable Attributes selectedAttributes;
     private final boolean crafting;
 
-    private static double getRarityIndex(TL_stars.StarGiftAttribute attr) {
-        if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarity) {
-            return ((TL_stars.TL_starGiftAttributeRarity) attr.rarity).permille;
-        } else if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarityLegendary) {
+    private static double getRarityIndex(TLGen_StarGiftAttribute attr) {
+        if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarity) {
+            return ((TLGen_StarGiftAttributeRarity_starGiftAttributeRarity) attr.rarity).permille;
+        } else if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarityLegendary) {
             return 0.01;
-        } else if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarityEpic) {
+        } else if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarityEpic) {
             return 0.02;
-        } else if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarityRare) {
+        } else if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarityRare) {
             return 0.03;
-        } else if (attr.rarity instanceof TL_stars.TL_starGiftAttributeRarityUncommon) {
+        } else if (attr.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarityUncommon) {
             return 0.04;
         }
         return 0;
     }
 
-    public StarGiftPreviewSheet(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, String collectionTitle, ArrayList<TL_stars.StarGiftAttribute> attributes, boolean crafting) {
+    public StarGiftPreviewSheet(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, String collectionTitle, ArrayList<TLGen_StarGiftAttribute> attributes, boolean crafting) {
         super(context, null, false, false, false, resourcesProvider);
         this.currentAccount = currentAccount;
         this.crafting = crafting;
 
-        this.backdrops = TlUtils.findAllInstances(attributes, TL_stars.starGiftAttributeBackdrop.class);
+        this.backdrops = TlUtils.findAllInstances(attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
         this.rBackdrops = new BagRandomizer<>(backdrops);
         this.rBackdrops.setReshuffleIfEnd(false);
-        this.patterns = TlUtils.findAllInstances(attributes, TL_stars.starGiftAttributePattern.class);
+        this.patterns = TlUtils.findAllInstances(attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
         this.rPatterns = new BagRandomizer<>(patterns);
         this.rPatterns.setReshuffleIfEnd(false);
-        this.models = TlUtils.findAllInstances(attributes, TL_stars.starGiftAttributeModel.class);
+        this.models = TlUtils.findAllInstances(attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
         this.simpleModels = new ArrayList<>();
         if (crafting) {
             for (int i = 0; i < this.models.size(); ++i) {
-                final TL_stars.starGiftAttributeModel model = this.models.get(i);
-                if (model.rarity instanceof TL_stars.TL_starGiftAttributeRarity) {
+                final TLGen_StarGiftAttribute_starGiftAttributeModel model = this.models.get(i);
+                if (model.rarity instanceof TLGen_StarGiftAttributeRarity_starGiftAttributeRarity) {
                     simpleModels.add(model);
                     this.models.remove(i);
                     i--;
@@ -419,9 +420,9 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         containerView.addView(tabsSelectorView, LayoutHelper.createFrame(268, 64, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 5));
 
         selectedAttributes = new Attributes(
-            TlUtils.findFirstInstance(attributes, TL_stars.starGiftAttributeBackdrop.class),
-            TlUtils.findFirstInstance(attributes, TL_stars.starGiftAttributePattern.class),
-            TlUtils.findFirstInstance(attributes, TL_stars.starGiftAttributeModel.class)
+            TlUtils.findFirstInstance(attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class),
+            TlUtils.findFirstInstance(attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class),
+            TlUtils.findFirstInstance(attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class)
         );
 
         adapter.update(false);
@@ -529,9 +530,9 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
             StarGiftSheet.getRarityName(topView.getUpgradeImageViewAttribute().rarity, rarityColor)
         );
         buttons[1].titleView.setText(topView.getUpgradeBackdropAttribute().name, animated);
-        buttons[1].percentView.setText(AffiliateProgramFragment.percents(topView.getUpgradeBackdropAttribute().getRarityPermille()), animated);
+        buttons[1].percentView.setText(AffiliateProgramFragment.percents(TLStarGiftAttributeHelper.getRarityPermille(topView.getUpgradeBackdropAttribute())), animated);
         buttons[2].titleView.setText(topView.getUpgradePatternAttribute().name, animated);
-        buttons[2].percentView.setText(AffiliateProgramFragment.percents(topView.getUpgradePatternAttribute().getRarityPermille()), animated);
+        buttons[2].percentView.setText(AffiliateProgramFragment.percents(TLStarGiftAttributeHelper.getRarityPermille(topView.getUpgradePatternAttribute())), animated);
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
@@ -548,26 +549,26 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         int tab = tabsSelectorView.getSelectedTab();
         if (tab == TAB_MODELS) {
             items.add(UItem.asCenterShadow(replaceTags(LocaleController.formatPluralStringComma(crafting ? "GiftPreviewCountModelsCrafting" : "GiftPreviewCountModels", models.size()))));
-            for (TL_stars.starGiftAttributeModel model : models) {
+            for (TLGen_StarGiftAttribute_starGiftAttributeModel model : models) {
                 items.add(GiftAttributeCell.Factory.asAttribute(tab, new Attributes(
                     rBackdrops.next(), rPatterns.next(), model)));
             }
             if (!simpleModels.isEmpty()) {
                 items.add(UItem.asCenterShadow(replaceTags(LocaleController.formatPluralStringComma(crafting ? "GiftPreviewCountModelsCrafting2" : "GiftPreviewCountModels", models.size()))));
-                for (TL_stars.starGiftAttributeModel model : simpleModels) {
+                for (TLGen_StarGiftAttribute_starGiftAttributeModel model : simpleModels) {
                     items.add(GiftAttributeCell.Factory.asAttribute(tab, new Attributes(
                         rBackdrops.next(), rPatterns.next(), model)));
                 }
             }
         } else if (tab == TAB_BACKDROPS) {
             items.add(UItem.asCenterShadow(replaceTags(LocaleController.formatPluralStringComma("GiftPreviewCountBackdrops", backdrops.size()))));
-            for (TL_stars.starGiftAttributeBackdrop backdrop : backdrops) {
+            for (TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop : backdrops) {
                 items.add(GiftAttributeCell.Factory.asAttribute(tab, new Attributes(
                     backdrop, rPatterns.next(), rModels.next())));
             }
         } else if (tab == TAB_PATTERNS) {
             items.add(UItem.asCenterShadow(replaceTags(LocaleController.formatPluralStringComma("GiftPreviewCountSymbols", patterns.size()))));
-            for (TL_stars.starGiftAttributePattern pattern : patterns) {
+            for (TLGen_StarGiftAttribute_starGiftAttributePattern pattern : patterns) {
                 items.add(GiftAttributeCell.Factory.asAttribute(tab, new Attributes(
                     rBackdrops.next(), pattern, rModels.next())));
             }
@@ -575,11 +576,11 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
     }
 
     public static class Attributes {
-        public final TL_stars.starGiftAttributeBackdrop backdrop;
-        public final TL_stars.starGiftAttributePattern pattern;
-        public final TL_stars.starGiftAttributeModel model;
+        public final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop;
+        public final TLGen_StarGiftAttribute_starGiftAttributePattern pattern;
+        public final TLGen_StarGiftAttribute_starGiftAttributeModel model;
 
-        public Attributes(TL_stars.starGiftAttributeBackdrop backdrop, TL_stars.starGiftAttributePattern pattern, TL_stars.starGiftAttributeModel model) {
+        public Attributes(TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop, TLGen_StarGiftAttribute_starGiftAttributePattern pattern, TLGen_StarGiftAttribute_starGiftAttributeModel model) {
             this.backdrop = backdrop;
             this.pattern = pattern;
             this.model = model;

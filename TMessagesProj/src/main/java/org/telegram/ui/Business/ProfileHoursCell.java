@@ -23,8 +23,7 @@ import android.widget.TextView;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.ClickableAnimatedTextView;
@@ -183,7 +182,7 @@ public class ProfileHoursCell extends LinearLayout {
     private boolean firstAfterAttach = true;
     private boolean needDivider;
     private boolean expanded;
-    public void set(TL_account.TL_businessWorkHours value, boolean expanded, boolean showInMyTimezone, boolean divider) {
+    public void set(TLGen_BusinessWorkHours value, boolean expanded, boolean showInMyTimezone, boolean divider) {
         this.expanded = expanded;
         this.needDivider = divider;
 
@@ -197,7 +196,7 @@ public class ProfileHoursCell extends LinearLayout {
         todayTimeTextContainer2.setTranslationX(is24x7 ? dp(11) : 0);
 
         TimezonesController timezonesController = TimezonesController.getInstance(UserConfig.selectedAccount);
-        TLRPC.TL_timezone timezone = timezonesController.findTimezone(value.timezone_id);
+        TLGen_Timezone timezone = timezonesController.findTimezone(value.timezone_id);
 
         Calendar calendar = Calendar.getInstance();
         int currentUtcOffset = calendar.getTimeZone().getOffset(System.currentTimeMillis()) / 1000;
@@ -234,18 +233,18 @@ public class ProfileHoursCell extends LinearLayout {
         }
         firstAfterAttach = false;
 
-        ArrayList<TL_account.TL_businessWeeklyOpen> weekly_open = new ArrayList<>(value.weekly_open);
+        ArrayList<TLGen_BusinessWeeklyOpen> weekly_open = new ArrayList<>(value.weekly_open);
         ArrayList<OpeningHoursActivity.Period>[] localDays = OpeningHoursActivity.getDaysHours(weekly_open);
 
         int nowWeekday = (7 + calendar.get(Calendar.DAY_OF_WEEK) - 2) % 7;
         int nowHours = calendar.get(Calendar.HOUR_OF_DAY);
         int nowMinutes = calendar.get(Calendar.MINUTE);
 
-        ArrayList<TL_account.TL_businessWeeklyOpen> adapted_weekly_open = OpeningHoursActivity.adaptWeeklyOpen(value.weekly_open, utcOffset);
+        ArrayList<TLGen_BusinessWeeklyOpen> adapted_weekly_open = OpeningHoursActivity.adaptWeeklyOpen(value.weekly_open, utcOffset);
         boolean open_now = false;
         int nowPeriodTime = nowMinutes + nowHours * 60 + nowWeekday * (24 * 60);
         for (int i = 0; i < adapted_weekly_open.size(); ++i) {
-            TL_account.TL_businessWeeklyOpen weeklyPeriod = adapted_weekly_open.get(i);
+            TLGen_BusinessWeeklyOpen weeklyPeriod = adapted_weekly_open.get(i);
             if (
                 nowPeriodTime >= weeklyPeriod.start_minute && nowPeriodTime <= weeklyPeriod.end_minute ||
                 nowPeriodTime + (7 * 24 * 60) >= weeklyPeriod.start_minute && nowPeriodTime + (7 * 24 * 60) <= weeklyPeriod.end_minute ||
@@ -284,7 +283,7 @@ public class ProfileHoursCell extends LinearLayout {
                     if (i == 0 && !open_now && k == 1) {
                         int opensPeriodTime = -1;
                         for (int j = 0; j < adapted_weekly_open.size(); ++j) {
-                            TL_account.TL_businessWeeklyOpen weekly = adapted_weekly_open.get(j);
+                            TLGen_BusinessWeeklyOpen weekly = adapted_weekly_open.get(j);
                             if (nowPeriodTime < weekly.start_minute) {
                                 opensPeriodTime = weekly.start_minute;
                                 break;
@@ -387,13 +386,13 @@ public class ProfileHoursCell extends LinearLayout {
             cell.setId(item.id);
             cell.setOnTimezoneSwitchClick(item.clickCallback);
             cell.set(
-                (TL_account.TL_businessWorkHours) item.object,
+                (TLGen_BusinessWorkHours) item.object,
                 item.locked, item.accent,
                 divider
             );
         }
 
-        public static UItem of(int id, TL_account.TL_businessWorkHours value, boolean expanded, boolean showInMyTimezone, View.OnClickListener onTimezoneClick) {
+        public static UItem of(int id, TLGen_BusinessWorkHours value, boolean expanded, boolean showInMyTimezone, View.OnClickListener onTimezoneClick) {
             final UItem item = UItem.ofFactory(Factory.class);
             item.id = id;
             item.object = value;

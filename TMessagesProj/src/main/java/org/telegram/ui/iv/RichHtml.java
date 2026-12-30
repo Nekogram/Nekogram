@@ -8,9 +8,9 @@ import android.text.TextUtils;
 import android.text.style.CharacterStyle;
 
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.URLSpanReplacement;
@@ -295,10 +295,10 @@ public class RichHtml {
             out.append("</caption>");
         }
         if (t.rows != null) {
-            for (TL_iv.pageTableRow r : t.rows) {
+            for (TLGen_PageTableRow r : t.rows) {
                 out.append("<tr>");
                 if (r != null && r.cells != null) {
-                    for (TL_iv.pageTableCell c : r.cells) {
+                    for (TLGen_PageTableCell c : r.cells) {
                         if (c == null) continue;
                         String tag = c.header ? "th" : "td";
                         out.append('<').append(tag);
@@ -470,7 +470,7 @@ public class RichHtml {
 
     private static void appendButton(StringBuilder out, TL_iv.RichText text,
                                      TL_keyboard.InlineButtonType type,
-                                     TL_keyboard.RichButtonStyle buttonStyle) {
+                                     TLGen_RichButtonStyle buttonStyle) {
         if (!RichInlineButtonSpan.isSupported(type)) return;
         out.append("<button");
         if (type instanceof TL_keyboard.TL_inlineButtonTypeUrl) {
@@ -711,7 +711,7 @@ public class RichHtml {
         t.compact = cls != null && cls.toLowerCase().contains("compact");
         collectTableRows(node, t);
         if (t.rows.isEmpty()) {
-            TL_iv.pageTableRow r = new TL_iv.pageTableRow();
+            TLGen_PageTableRow r = new TLGen_PageTableRow();
             r.cells = new ArrayList<>();
             r.cells.add(TableModel.newEmptyCell());
             t.rows.add(r);
@@ -762,12 +762,12 @@ public class RichHtml {
         }
     }
 
-    private static TL_iv.pageTableRow parseTableRow(Node tr) {
-        TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+    private static TLGen_PageTableRow parseTableRow(Node tr) {
+        TLGen_PageTableRow row = new TLGen_PageTableRow();
         row.cells = new ArrayList<>();
         for (Node c : tr.children) {
             if (c.isText || !("td".equals(c.tag) || "th".equals(c.tag))) continue;
-            TL_iv.pageTableCell cell = new TL_iv.pageTableCell();
+            TLGen_PageTableCell cell = new TLGen_PageTableCell();
             cell.colspan = parseIntAttr(c.attr("colspan"), 0);
             cell.rowspan = parseIntAttr(c.attr("rowspan"), 0);
             TableModel.applyStyledText(cell, inlineOf(c));
@@ -841,7 +841,7 @@ public class RichHtml {
 
     private static BlockRow buildMap(Node node) {
         TL_iv.pageBlockMap m = new TL_iv.pageBlockMap();
-        TLRPC.TL_geoPoint geo = new TLRPC.TL_geoPoint();
+        TLGen_GeoPoint_geoPoint geo = new TLGen_GeoPoint_geoPoint();
         geo.lat = parseDoubleAttr(node.attr("lat"), 0);
         geo._long = parseDoubleAttr(node.attr("long"), 0);
         geo.access_hash = parseLongAttr(node.attr("access"), 0);
@@ -914,14 +914,14 @@ public class RichHtml {
     }
 
     private static void setCaption(TL_iv.PageBlock b, CharSequence cs) {
-        TL_iv.PageCaption c = new TL_iv.PageCaption();
+        TLGen_PageCaption c = new TLGen_PageCaption();
         c.text = RichTextStyle.fromSpannable(cs);
         c.credit = new TL_iv.textEmpty();
         b.caption = c;
     }
 
     private static void setEmptyCaption(TL_iv.PageBlock b) {
-        TL_iv.PageCaption c = new TL_iv.PageCaption();
+        TLGen_PageCaption c = new TLGen_PageCaption();
         c.text = new TL_iv.textEmpty();
         c.credit = new TL_iv.textEmpty();
         b.caption = c;
@@ -1167,8 +1167,8 @@ public class RichHtml {
         return null;
     }
 
-    private static TL_keyboard.RichButtonStyle inlineButtonStyleOf(Node node) {
-        final TL_keyboard.RichButtonStyle style = new TL_keyboard.RichButtonStyle();
+    private static TLGen_RichButtonStyle inlineButtonStyleOf(Node node) {
+        final TLGen_RichButtonStyle style = new TLGen_RichButtonStyle();
         final String value = node.attr("data-style");
         style.bg_primary = "primary".equals(value);
         style.bg_danger = "danger".equals(value);

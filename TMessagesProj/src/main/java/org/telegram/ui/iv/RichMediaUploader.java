@@ -14,6 +14,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -47,7 +48,7 @@ public class RichMediaUploader implements NotificationCenter.NotificationCenterD
     private int requestToken;
     private volatile String uploadPath;
     private String documentThumbPath;
-    private TLRPC.InputFile documentInputFile;
+    private TLGen_InputFile documentInputFile;
     private boolean uploadingDocumentThumb;
 
     public RichMediaUploader(int currentAccount, String path, Listener listener) {
@@ -246,7 +247,7 @@ public class RichMediaUploader implements NotificationCenter.NotificationCenterD
         String p = (String) args[0];
         if (uploadPath == null || !uploadPath.equals(p)) return;
         if (id == NotificationCenter.fileUploaded) {
-            TLRPC.InputFile inputFile = (TLRPC.InputFile) args[1];
+            TLGen_InputFile inputFile = (TLGen_InputFile) args[1];
             if (isDocument && !uploadingDocumentThumb && !TextUtils.isEmpty(documentThumbPath)) {
                 documentInputFile = inputFile;
                 uploadingDocumentThumb = true;
@@ -272,9 +273,9 @@ public class RichMediaUploader implements NotificationCenter.NotificationCenterD
         }
     }
 
-    private void sendUploadMediaRequest(TLRPC.InputFile inputFile, TLRPC.InputFile thumbFile) {
-        TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
-        req.peer = new TLRPC.TL_inputPeerSelf();
+    private void sendUploadMediaRequest(TLGen_InputFile inputFile, TLGen_InputFile thumbFile) {
+        TLMethod_messages_uploadMedia req = new TLMethod_messages_uploadMedia();
+        req.peer = new TLGen_InputPeer_inputPeerSelf();
         if (isVideo) {
             TLRPC.TL_inputMediaUploadedDocument media = new TLRPC.TL_inputMediaUploadedDocument();
             media.file = inputFile;

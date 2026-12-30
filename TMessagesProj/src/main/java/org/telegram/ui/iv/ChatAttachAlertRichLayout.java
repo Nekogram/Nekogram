@@ -44,6 +44,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -195,7 +196,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         @Override public void onAiStyle() {
             final RichEditorListView.SelectionEdit edit = listView.beginSelectionEdit();
             if (edit == null) return;
-            final TL_iv.RichMessage rich = edit.extractRichMessage();
+            final TLGen_RichMessage rich = edit.extractRichMessage();
             if (rich == null || rich.blocks.isEmpty()) return;
             new AIEditorAlert(getContext(), resourcesProvider)
                 .setText(rich)
@@ -324,7 +325,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         if (!(parentAlert.baseFragment instanceof ChatActivity)) return false;
         final ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
         if (!listView.canUndo()) return false;
-        final TL_iv.RichMessage rich = listView.buildDraftRichMessage();
+        final TLGen_RichMessage rich = listView.buildDraftRichMessage();
         AccountInstance.getInstance(currentAccount).getMediaDataController().saveDraft(
             chatActivity.getDialogId(),
             chatActivity.getDraftThreadId(),
@@ -374,7 +375,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
                 if (table == null) {
                     final RichTableCell focused = listView.findFocusedTableCell();
                     if (focused != null && focused.getModel() != null) {
-                        final TL_iv.pageTableCell cur = listView.focusedCellOf(focused);
+                        final TLGen_PageTableCell cur = listView.focusedCellOf(focused);
                         if (cur != null) {
                             listView.enterCellSelectionMode(focused, cur);
                             table = focused;
@@ -1000,7 +1001,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         ArrayList<TLRPC.Photo> sendPhotos = listView.collectPhotos();
         ArrayList<TLRPC.Document> sendDocs = listView.collectDocuments();
-        final ArrayList<TLRPC.InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
+        final ArrayList<TLGen_InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
         long monoForumPeerId = 0;
         MessageObject replyToMsg = null;
         MessageObject replyToTopMsg = null;
@@ -1075,7 +1076,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
         message.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         message.flags2 |= TLObject.FLAG_13;
-        message.rich_message = new TL_iv.RichMessage();
+        message.rich_message = new TLGen_RichMessage();
         message.rich_message.blocks = previewBlocks;
         message.rich_message.photos = listView.collectPhotos();
         message.rich_message.documents = listView.collectDocuments();
@@ -1226,7 +1227,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
                 listView.pendingMediaRow = null;
                 alert.dismiss(true);
             }
-            @Override public void didSelectBot(TLRPC.User user) {}
+            @Override public void didSelectBot(TLGen_User user) {}
             @Override public void onCameraOpened() {}
             @Override public boolean needEnterComment() { return false; }
             @Override public void doOnIdle(Runnable runnable) { NotificationCenter.getInstance(currentAccount).doOnIdle(runnable); }

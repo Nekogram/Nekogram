@@ -31,7 +31,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -86,12 +86,12 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
     private final ArrayList<SelectorAdapter.Item> oldItems = new ArrayList<>();
     private final ArrayList<SelectorAdapter.Item> items = new ArrayList<>();
     private final HashSet<Long> selectedIds = new HashSet<>();
-    private final List<TLRPC.TL_contact> contacts = new ArrayList<>();
-    private final List<TLRPC.TL_topPeer> hints = new ArrayList<>();
-    private final List<TLRPC.User> foundUsers = new ArrayList<>();
-    private final Map<String, List<TLRPC.TL_contact>> contactsMap = new HashMap<>();
+    private final List<TLGen_Contact> contacts = new ArrayList<>();
+    private final List<TLGen_TopPeer> hints = new ArrayList<>();
+    private final List<TLGen_User> foundUsers = new ArrayList<>();
+    private final Map<String, List<TLGen_Contact>> contactsMap = new HashMap<>();
     private final List<String> contactsLetters = new ArrayList<>();
-    private final HashMap<Long, TLRPC.User> allSelectedObjects = new LinkedHashMap<>();
+    private final HashMap<Long, TLGen_User> allSelectedObjects = new LinkedHashMap<>();
     private String query;
     private SelectorAdapter selectorAdapter;
     private int listPaddingTop = AndroidUtilities.dp(56 + 64);
@@ -103,7 +103,7 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
 
     private Boolean filterBots;
     private Boolean filterPremium;
-    private boolean filter(TLRPC.User user) {
+    private boolean filter(TLGen_User user) {
         if (user == null)
             return false;
         if (filterBots != null && UserObject.isBot(user) != filterBots)
@@ -132,7 +132,7 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
             HashSet<Long> foundUserIds = new HashSet<>();
             foundUsers.clear();
             if (users != null) {
-                for (TLRPC.User user : users) {
+                for (TLGen_User user : users) {
                     if (user != null && !foundUserIds.contains(user.id) && filter(user)) {
                         foundUsers.add(user);
                         foundUserIds.add(user.id);
@@ -142,7 +142,7 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
             if (filterBots != null && filterBots) {
                 lastRequestId = BoostRepository.searchContacts(query, true, newUsers -> {
                     if (newUsers != null) {
-                        for (TLRPC.User user : newUsers) {
+                        for (TLGen_User user : newUsers) {
                             if (user != null && !foundUserIds.contains(user.id) && filter(user)) {
                                 foundUsers.add(user);
                                 foundUserIds.add(user.id);
@@ -260,7 +260,7 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
         });
         recyclerListView.setOnItemClickListener((view, position, x, y) -> {
             if (view instanceof SelectorUserCell) {
-                TLRPC.User user = ((SelectorUserCell) view).getUser();
+                TLGen_User user = ((SelectorUserCell) view).getUser();
                 long id = user.id;
                 if (selectedIds.contains(id)) {
                     selectedIds.remove(id);
@@ -331,7 +331,7 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
             return;
         }
         List<Long> selectedUsers = new ArrayList<>();
-        for (TLRPC.User object : allSelectedObjects.values()) {
+        for (TLGen_User object : allSelectedObjects.values()) {
             if (selectedIds.contains(object.id)) {
                 selectedUsers.add(object.id);
             }
@@ -465,15 +465,15 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
 
         int h = 0;
         if (isSearching()) {
-            for (TLRPC.User foundedUser : foundUsers) {
+            for (TLGen_User foundedUser : foundUsers) {
                 h += dp(56);
                 items.add(SelectorAdapter.Item.asUser(foundedUser, selectedIds.contains(foundedUser.id)));
             }
         } else {
             if (!hints.isEmpty()) {
                 List<SelectorAdapter.Item> userItems = new ArrayList<>();
-                for (TLRPC.TL_topPeer hint : hints) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(hint.peer.user_id);
+                for (TLGen_TopPeer hint : hints) {
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(hint.peer.user_id);
                     if (user.self || user.bot || UserObject.isService(user.id) || UserObject.isDeleted(user)) {
                         continue;
                     }
@@ -492,9 +492,9 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
             final long self = UserConfig.getInstance(currentAccount).getClientUserId();
             if (filterBots != null && filterBots) {
                 List<SelectorAdapter.Item> userItems = new ArrayList<>();
-                for (TLRPC.Dialog dialog : MessagesController.getInstance(currentAccount).getAllDialogs()) {
+                for (TLGen_Dialog dialog : MessagesController.getInstance(currentAccount).getAllDialogs()) {
                     if (dialog.id < 0) continue;
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
                     if (!filter(user)) {
                         continue;
                     }
@@ -509,14 +509,14 @@ public class MultiContactsSelectorBottomSheet extends BottomSheetWithRecyclerLis
             }
             for (String contactLetter : contactsLetters) {
                 List<SelectorAdapter.Item> userItems = new ArrayList<>();
-                List<TLRPC.TL_contact> contacts = contactsMap.get(contactLetter);
+                List<TLGen_Contact> contacts = contactsMap.get(contactLetter);
                 if (contacts == null) continue;
 
-                for (final TLRPC.TL_contact contact : contacts) {
+                for (final TLGen_Contact contact : contacts) {
                     if (contact.user_id == self) {
                         continue;
                     }
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
                     if (!filter(user)) {
                         continue;
                     }

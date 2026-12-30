@@ -11,8 +11,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.nio.ByteBuffer;
 import java.time.Instant;
@@ -48,9 +48,9 @@ public class TimezonesController {
     }
 
     private boolean loading, loaded;
-    private final ArrayList<TLRPC.TL_timezone> timezones = new ArrayList<>();
+    private final ArrayList<TLGen_Timezone> timezones = new ArrayList<>();
 
-    public ArrayList<TLRPC.TL_timezone> getTimezones() {
+    public ArrayList<TLGen_Timezone> getTimezones() {
         load();
         return timezones;
     }
@@ -61,10 +61,10 @@ public class TimezonesController {
 
         SharedPreferences prefs = MessagesController.getInstance(currentAccount).getMainSettings();
         String value = prefs.getString("timezones", null);
-        TLRPC.help_timezonesList list = null;
+        TLGen_help_TimezonesList list = null;
         if (value != null) {
             SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
-            list = TLRPC.help_timezonesList.TLdeserialize(serializedData, serializedData.readInt32(false), false);
+            list = TLGen_help_TimezonesList.TLdeserialize(serializedData, serializedData.readInt32(false), false);
         }
 
         timezones.clear();
@@ -73,12 +73,12 @@ public class TimezonesController {
         }
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.timezonesUpdated);
 
-        TLRPC.TL_help_getTimezonesList req = new TLRPC.TL_help_getTimezonesList();
+        TLMethod_help_getTimezonesList req = new TLMethod_help_getTimezonesList();
         req.hash = list == null ? 0 : list.hash;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.TL_help_timezonesList) {
+            if (res instanceof TLGen_help_TimezonesList_timezonesList) {
                 timezones.clear();
-                timezones.addAll(((TLRPC.TL_help_timezonesList) res).timezones);
+                timezones.addAll(((TLGen_help_TimezonesList_timezonesList) res).timezones);
                 SerializedData data = new SerializedData(res.getObjectSize());
                 res.serializeToStream(data);
                 prefs.edit().putString("timezones", Utilities.bytesToHex(data.toByteArray())).apply();
@@ -102,7 +102,7 @@ public class TimezonesController {
         }
 
         for (int i = 0; i < timezones.size(); ++i) {
-            TLRPC.TL_timezone timezone = timezones.get(i);
+            TLGen_Timezone timezone = timezones.get(i);
             if (TextUtils.equals(timezone.id, systemDefaultId)) {
                 return systemDefaultId;
             }
@@ -113,7 +113,7 @@ public class TimezonesController {
             systemUtcOffset = zone.getRules().getOffset(Instant.now()).getTotalSeconds();
         }
         for (int i = 0; i < timezones.size(); ++i) {
-            TLRPC.TL_timezone timezone = timezones.get(i);
+            TLGen_Timezone timezone = timezones.get(i);
             if (systemUtcOffset == timezone.utc_offset) {
                 return timezone.id;
             }
@@ -126,11 +126,11 @@ public class TimezonesController {
         return systemDefaultId;
     }
 
-    public TLRPC.TL_timezone findTimezone(String id) {
+    public TLGen_Timezone findTimezone(String id) {
         if (id == null) return null;
         load();
         for (int i = 0; i < timezones.size(); ++i) {
-            TLRPC.TL_timezone timezone = timezones.get(i);
+            TLGen_Timezone timezone = timezones.get(i);
             if (TextUtils.equals(timezone.id, id)) {
                 return timezone;
             }
@@ -138,7 +138,7 @@ public class TimezonesController {
         return null;
     }
 
-    public String getTimezoneName(TLRPC.TL_timezone timezone, boolean withOffset) {
+    public String getTimezoneName(TLGen_Timezone timezone, boolean withOffset) {
         if (timezone == null) return null;
         if (withOffset) {
             return timezone.name + ", " + getTimezoneOffsetName(timezone);
@@ -146,7 +146,7 @@ public class TimezonesController {
         return timezone.name;
     }
 
-    public String getTimezoneOffsetName(TLRPC.TL_timezone timezone) {
+    public String getTimezoneOffsetName(TLGen_Timezone timezone) {
         String offset = "GMT";
         if (timezone.utc_offset != 0) {
             offset += (timezone.utc_offset < 0 ? "-" : "+");
@@ -161,7 +161,7 @@ public class TimezonesController {
     }
 
     public String getTimezoneName(String id, boolean withOffset) {
-        TLRPC.TL_timezone timezone = findTimezone(id);
+        TLGen_Timezone timezone = findTimezone(id);
         if (timezone != null) {
             return getTimezoneName(timezone, withOffset);
         }

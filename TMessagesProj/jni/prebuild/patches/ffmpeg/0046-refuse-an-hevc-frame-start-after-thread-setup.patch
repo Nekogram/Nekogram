@@ -1,0 +1,30 @@
+Subject: Refuse an HEVC frame start that follows frame thread setup
+
+Not upstream as of master 3f04372a0b. After ff_thread_finish_setup() the
+next frame thread copies the DPB and the skipping_frame flag in
+hevc_update_thread_context(), so a first slice segment that
+decode_slice() takes after that point changes both under it.
+find_finish_setup_nal() and decode_slice() pick the slices of a packet
+by the same layer table, and a VPS that mapped nuh_layer_id 0 to the
+second layer made them disagree until the 8.1 branch rejected it in
+6aa0762472. A first slice segment after the unit that finished the setup
+is now an error whatever leads to it, as patch 0032 skips the parameter
+sets and SEI found there.
+
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index 3bc9952..04fea6d 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -3742,6 +3742,12 @@ static int decode_slice(HEVCContext *s, unsigned nal_idx, GetBitContext *gb)
+         (s->nuh_layer_id > 0 && !(s->layers_active_decode & (1 << layer_idx))))
+         return 0;
+ 
++    // the next frame thread may already be copying what a frame start changes
++    if (nal_idx > s->finish_setup_nal_idx && show_bits1(gb)) {
++        av_log(s->avctx, AV_LOG_ERROR, "Frame start after the thread setup.\n");
++        return AVERROR_INVALIDDATA;
++    }
++
+     // the first slice of this picture was skipped, so drop the remaining
+     // slices before parsing, the context is stale for them
+     if (s->skipping_frame && !show_bits1(gb))

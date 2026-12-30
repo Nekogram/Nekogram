@@ -22,6 +22,9 @@ import android.text.style.ForegroundColorSpan;
 import android.view.MotionEvent;
 import android.view.View;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
@@ -37,10 +40,12 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Cells.Messages.ActionCardLayout;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BulletinFactory;
@@ -55,7 +60,7 @@ import java.util.ArrayList;
 
 import me.vkryl.android.animator.FactorAnimator;
 
-public class StarGiftUniqueActionLayout {
+public class StarGiftUniqueActionLayout implements ActionCardLayout {
 
     private final int currentAccount;
     private final View view;
@@ -70,9 +75,9 @@ public class StarGiftUniqueActionLayout {
 
     private final GiftSheet.RibbonDrawable ribbon;
 
-    private TL_stars.starGiftAttributeBackdrop backdrop;
-    private TL_stars.starGiftAttributePattern pattern;
-    private TL_stars.starGiftAttributeModel model;
+    private TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop;
+    private TLGen_StarGiftAttribute_starGiftAttributePattern pattern;
+    private TLGen_StarGiftAttribute_starGiftAttributeModel model;
 
     private final RectF backgroundRect = new RectF();
     private final Path backgroundPath = new Path();
@@ -140,16 +145,16 @@ public class StarGiftUniqueActionLayout {
     }
 
     int width, height;
-    TLRPC.TL_messageActionStarGiftUnique action;
+    TLGen_MessageAction_messageActionStarGiftUnique action;
     MessageObject currentMessageObject;
 
     public void set(MessageObject messageObject, boolean animated) {
         widthExpanded = false;
         currentMessageObject = messageObject;
 
-        TLRPC.TL_messageActionStarGiftUnique action = null;
-        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique) {
-            action = ((TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action);
+        TLGen_MessageAction_messageActionStarGiftUnique action = null;
+        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique) {
+            action = ((TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action);
         }
 
         if (action == null || action.refunded || !(action.gift instanceof TL_stars.TL_starGiftUnique)) {
@@ -167,10 +172,10 @@ public class StarGiftUniqueActionLayout {
         }
 
         final TL_stars.TL_starGiftUnique gift = (TL_stars.TL_starGiftUnique) action.gift;
-        backdrop = findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
-        pattern = findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class);
-        TL_stars.starGiftAttributeModel prevModel = model;
-        model = findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class);
+        backdrop = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
+        pattern = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
+        TLGen_StarGiftAttribute_starGiftAttributeModel prevModel = model;
+        model = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
 
         backgroundPaint.setShader(gradient = null);
         if (pattern != null) {
@@ -215,7 +220,7 @@ public class StarGiftUniqueActionLayout {
         checkAnimatedWidth(animated);
     }
 
-    private void setInternal(MessageObject messageObject, TLRPC.TL_messageActionStarGiftUnique action, TL_stars.TL_starGiftUnique gift, boolean animated) {
+    private void setInternal(MessageObject messageObject, TLGen_MessageAction_messageActionStarGiftUnique action, TL_stars.TL_starGiftUnique gift, boolean animated) {
         final float w = width;
         float h = 0;
 
@@ -362,10 +367,10 @@ public class StarGiftUniqueActionLayout {
 
         if (gift == null) return;
 
-        backdrop = findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
-        pattern = findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class);
-        TL_stars.starGiftAttributeModel prevModel = model;
-        model = findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class);
+        backdrop = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
+        pattern = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
+        TLGen_StarGiftAttribute_starGiftAttributeModel prevModel = model;
+        model = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
 
         backgroundPaint.setShader(gradient = null);
         if (pattern != null) {
@@ -474,15 +479,42 @@ public class StarGiftUniqueActionLayout {
         return this.action != null;
     }
 
+    /** Whether {@link #set} shows a card for the message: a unique gift that was not refunded. */
+    public static boolean has(@Nullable MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !(messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique)) {
+            return false;
+        }
+        final TLGen_MessageAction_messageActionStarGiftUnique action = (TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action;
+        return !action.refunded && action.gift instanceof TL_stars.TL_starGiftUnique;
+    }
+
+    @Override
     public float getWidth() {
         return animatorVisualWidth.getFactor();
     }
 
+    @Override
     public float getHeight() {
         return height;
     }
 
+    @Override
+    public float getTop(int textBottom) {
+        return repost ? dp(4) : textBottom + dp(16);
+    }
+
+    @Override
+    public int getBottomPadding() {
+        return repost ? dp(4) : dp(8);
+    }
+
+    @Override
+    public void getBackgroundRect(@NonNull RectF rect) {
+        rect.set(-dp(4), -dp(4), getWidth() + dp(4), getHeight() + dp(4));
+    }
+
     private boolean attached;
+    @Override
     public void attach() {
         attached = true;
         if (action != null) {
@@ -492,6 +524,7 @@ public class StarGiftUniqueActionLayout {
         }
     }
 
+    @Override
     public void detach() {
         attached = false;
         imageReceiver.onDetachedFromWindow();
@@ -499,7 +532,8 @@ public class StarGiftUniqueActionLayout {
         messageDrawable.detach();
     }
 
-    public void draw(Canvas canvas) {
+    @Override
+    public void draw(@NonNull Canvas canvas) {
         if (burned && ribbon != null && ribbonColorGeneration != ThemeBind.generation()) {
             ribbonColorGeneration = ThemeBind.generation();
             try {
@@ -591,7 +625,8 @@ public class StarGiftUniqueActionLayout {
         canvas.restore();
     }
 
-    public void drawOutbounds(Canvas canvas) {
+    @Override
+    public void drawOutbounds(@NonNull Canvas canvas) {
         if (repost) {
             return;
         }
@@ -638,7 +673,8 @@ public class StarGiftUniqueActionLayout {
     }
 
 
-    public boolean onTouchEvent(float ox, float oy, MotionEvent e) {
+    @Override
+    public boolean onTouchEvent(float ox, float oy, @NonNull MotionEvent e) {
         final boolean buttonHit = buttonRect.contains(e.getX() - ox, e.getY() - oy);
         final boolean messageHit = onMessageClick != null && hasGiftMessage && !buttonHit && messageRect.contains(e.getX() - ox, e.getY() - oy);
         final boolean hit = backgroundRect.contains(e.getX() - ox, e.getY() - oy);

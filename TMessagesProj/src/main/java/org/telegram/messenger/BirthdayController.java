@@ -8,8 +8,7 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -61,9 +60,9 @@ public class BirthdayController {
                         uids.add(birthdays.contacts.get(i).contact_id);
                     }
                     MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
-                        final ArrayList<TLRPC.User> users = MessagesStorage.getInstance(currentAccount).getUsers(uids);
+                        final ArrayList<TLGen_User> users = MessagesStorage.getInstance(currentAccount).getUsers(uids);
                         AndroidUtilities.runOnUIThread(() -> {
-                            TL_account.contactBirthdays contacts = new TL_account.contactBirthdays();
+                            TLGen_contacts_ContactBirthdays contacts = new TLGen_contacts_ContactBirthdays();
                             contacts.contacts = birthdays.contacts;
                             contacts.users = users;
                             state = BirthdayState.from(contacts);
@@ -105,10 +104,10 @@ public class BirthdayController {
         }
 
         loading = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_account.getBirthdays(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TL_account.contactBirthdays) {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_contacts_getBirthdays(), (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (res instanceof TLGen_contacts_ContactBirthdays) {
                 lastCheckDate = System.currentTimeMillis();
-                TL_account.contactBirthdays response = (TL_account.contactBirthdays) res;
+                TLGen_contacts_ContactBirthdays response = (TLGen_contacts_ContactBirthdays) res;
                 state = BirthdayState.from(response);
 
                 MessagesController.getInstance(currentAccount).putUsers(response.users, false);
@@ -167,9 +166,9 @@ public class BirthdayController {
         public String todayKey;
         public String tomorrowKey;
 
-        public final ArrayList<TLRPC.User> yesterday = new ArrayList<>();
-        public final ArrayList<TLRPC.User> today = new ArrayList<>();
-        public final ArrayList<TLRPC.User> tomorrow = new ArrayList<>();
+        public final ArrayList<TLGen_User> yesterday = new ArrayList<>();
+        public final ArrayList<TLGen_User> today = new ArrayList<>();
+        public final ArrayList<TLGen_User> tomorrow = new ArrayList<>();
 
         private BirthdayState(String yesterdayKey, String todayKey, String tomorrowKey) {
             this.yesterdayKey = yesterdayKey;
@@ -177,7 +176,7 @@ public class BirthdayController {
             this.tomorrowKey = tomorrowKey;
         }
 
-        public static BirthdayState from(TL_account.contactBirthdays tl) {
+        public static BirthdayState from(TLGen_contacts_ContactBirthdays tl) {
             Calendar calendar = Calendar.getInstance();
             int todayDay = calendar.get(Calendar.DAY_OF_MONTH);
             int todayMonth = 1 + calendar.get(Calendar.MONTH);
@@ -200,8 +199,8 @@ public class BirthdayController {
                 tomorrowDay + "_" + tomorrowMonth + "_" + tomorrowYear
             );
 
-            for (TL_account.TL_contactBirthday contact : tl.contacts) {
-                ArrayList<TLRPC.User> array = null;
+            for (TLGen_ContactBirthday contact : tl.contacts) {
+                ArrayList<TLGen_User> array = null;
                 if (contact.birthday.day == todayDay && contact.birthday.month == todayMonth) {
                     array = state.today;
                 } else if (contact.birthday.day == yesterdayDay && contact.birthday.month == yesterdayMonth) {
@@ -210,7 +209,7 @@ public class BirthdayController {
                     array = state.tomorrow;
                 }
                 if (array != null) {
-                    TLRPC.User user = null;
+                    TLGen_User user = null;
                     for (int i = 0; i < tl.users.size(); ++i) {
                         if (tl.users.get(i).id == contact.contact_id) {
                             user = tl.users.get(i);
@@ -231,15 +230,15 @@ public class BirthdayController {
         }
 
         public boolean contains(long did) {
-            for (TLRPC.User user : yesterday) {
+            for (TLGen_User user : yesterday) {
                 if (user.id == did)
                     return true;
             }
-            for (TLRPC.User user : today) {
+            for (TLGen_User user : today) {
                 if (user.id == did)
                     return true;
             }
-            for (TLRPC.User user : tomorrow) {
+            for (TLGen_User user : tomorrow) {
                 if (user.id == did)
                     return true;
             }
@@ -250,7 +249,7 @@ public class BirthdayController {
     private static class TL_birthdays extends TLObject {
         public static final int constructor = 0x114ff30d;
 
-        public ArrayList<TL_account.TL_contactBirthday> contacts = new ArrayList<>();
+        public ArrayList<TLGen_ContactBirthday> contacts = new ArrayList<>();
 
         public static TL_birthdays TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
             final TL_birthdays result = constructor != TL_birthdays.constructor ? null : new TL_birthdays();
@@ -268,7 +267,7 @@ public class BirthdayController {
             }
             int count = stream.readInt32(exception);
             for (int i = 0; i < count; ++i) {
-                contacts.add(TL_account.TL_contactBirthday.TLdeserialize(stream, stream.readInt32(exception), exception));
+                contacts.add(TLGen_ContactBirthday.TLdeserialize(stream, stream.readInt32(exception), exception));
             }
         }
 
@@ -287,18 +286,18 @@ public class BirthdayController {
     public boolean isToday(long userId) {
         if (state != null && state.contains(userId))
             return true;
-        final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(userId);
+        final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(userId);
         if (userFull != null && isToday(userFull.birthday) && !UserObject.areGiftsDisabled(userFull))
             return true;
         return false;
     }
 
-    public static boolean isToday(TLRPC.UserFull userFull) {
+    public static boolean isToday(TLGen_UserFull userFull) {
         if (userFull == null) return false;
         return isToday(userFull.birthday) && !UserObject.areGiftsDisabled(userFull);
     }
 
-    public static boolean isToday(TL_account.TL_birthday birthday) {
+    public static boolean isToday(TLGen_Birthday birthday) {
         if (birthday == null) return false;
         Calendar calendar = Calendar.getInstance();
         int todayDay = calendar.get(Calendar.DAY_OF_MONTH);

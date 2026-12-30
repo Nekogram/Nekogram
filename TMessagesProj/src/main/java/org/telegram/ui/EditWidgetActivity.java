@@ -60,6 +60,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -238,14 +239,14 @@ public class EditWidgetActivity extends BaseFragment {
         public void updateDialogs() {
             if (widgetType == TYPE_CHATS) {
                 for (int a = 0; a < 2; a++) {
-                    TLRPC.Dialog dialog;
+                    TLGen_Dialog dialog;
                     if (selectedDialogs.isEmpty()) {
                         dialog = a < getMessagesController().dialogsServerOnly.size() ? getMessagesController().dialogsServerOnly.get(a) : null;
                     } else {
                         if (a < selectedDialogs.size()) {
                             dialog = getMessagesController().dialogs_dict.get(selectedDialogs.get(a));
                             if (dialog == null) {
-                                dialog = new TLRPC.TL_dialog();
+                                dialog = new TLGen_Dialog_dialog();
                                 dialog.id = selectedDialogs.get(a);
                             }
                         } else {
@@ -260,8 +261,8 @@ public class EditWidgetActivity extends BaseFragment {
                     String name = "";
 
                     TLRPC.FileLocation photoPath = null;
-                    TLRPC.User user = null;
-                    TLRPC.Chat chat = null;
+                    TLGen_User user = null;
+                    TLGen_Chat chat = null;
                     if (DialogObject.isUserDialog(dialog.id)) {
                         user = getMessagesController().getUser(dialog.id);
                         if (user != null) {
@@ -337,8 +338,8 @@ public class EditWidgetActivity extends BaseFragment {
                     ArrayList<MessageObject> messages = getMessagesController().dialogMessage.get(dialog.id);
                     MessageObject message = messages != null && messages.size() > 0 ? messages.get(0) : null;
                     if (message != null) {
-                        TLRPC.User fromUser = null;
-                        TLRPC.Chat fromChat = null;
+                        TLGen_User fromUser = null;
+                        TLGen_Chat fromChat = null;
                         long fromId = message.getFromChatId();
                         if (fromId > 0) {
                             fromUser = getMessagesController().getUser(fromId);
@@ -349,8 +350,8 @@ public class EditWidgetActivity extends BaseFragment {
                         CharSequence messageNameString;
                         int textColor = getContext().getResources().getColor(R.color.widget_text);
                         if (message.messageOwner instanceof TLRPC.TL_messageService) {
-                            if (ChatObject.isChannel(chat) && (message.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear ||
-                                    message.messageOwner.action instanceof TLRPC.TL_messageActionChannelMigrateFrom)) {
+                            if (ChatObject.isChannel(chat) && (message.messageOwner.action instanceof TLGen_MessageAction_messageActionHistoryClear ||
+                                    message.messageOwner.action instanceof TLGen_MessageAction_messageActionChannelMigrateFrom)) {
                                 messageString = "";
                             } else {
                                 messageString = message.messageText;
@@ -501,13 +502,13 @@ public class EditWidgetActivity extends BaseFragment {
                 for (int position = 0; position < 2; position++) {
                     for (int a = 0; a < 2; a++) {
                         int num = position * 2 + a;
-                        TLRPC.Dialog dialog;
+                        TLGen_Dialog dialog;
                         if (selectedDialogs.isEmpty()) {
                             if (num < getMediaDataController().hints.size()) {
                                 long userId = getMediaDataController().hints.get(num).peer.user_id;
                                 dialog = getMessagesController().dialogs_dict.get(userId);
                                 if (dialog == null) {
-                                    dialog = new TLRPC.TL_dialog();
+                                    dialog = new TLGen_Dialog_dialog();
                                     dialog.id = userId;
                                 }
                             } else {
@@ -517,7 +518,7 @@ public class EditWidgetActivity extends BaseFragment {
                             if (num < selectedDialogs.size()) {
                                 dialog = getMessagesController().dialogs_dict.get(selectedDialogs.get(num));
                                 if (dialog == null) {
-                                    dialog = new TLRPC.TL_dialog();
+                                    dialog = new TLGen_Dialog_dialog();
                                     dialog.id = selectedDialogs.get(num);
                                 }
                             } else {
@@ -539,8 +540,8 @@ public class EditWidgetActivity extends BaseFragment {
                         String name;
 
                         TLRPC.FileLocation photoPath = null;
-                        TLRPC.User user = null;
-                        TLRPC.Chat chat = null;
+                        TLGen_User user = null;
+                        TLGen_Chat chat = null;
                         if (DialogObject.isUserDialog(dialog.id)) {
                             user = getMessagesController().getUser(dialog.id);
                             if (UserObject.isUserSelf(user)) {
@@ -737,8 +738,8 @@ public class EditWidgetActivity extends BaseFragment {
         super();
         widgetType = type;
         currentWidgetId = widgetId;
-        ArrayList<TLRPC.User> users = new ArrayList<>();
-        ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        ArrayList<TLGen_User> users = new ArrayList<>();
+        ArrayList<TLGen_Chat> chats = new ArrayList<>();
         getMessagesStorage().getWidgetDialogIds(currentWidgetId, widgetType, selectedDialogs, users, chats, true);
         getMessagesController().putUsers(users, true);
         getMessagesController().putChats(chats, true);
@@ -1007,10 +1008,10 @@ public class EditWidgetActivity extends BaseFragment {
                     GroupCreateUserCell cell = (GroupCreateUserCell) holder.itemView;
                     long did = selectedDialogs.get(position - chatsStartRow);
                     if (DialogObject.isUserDialog(did)) {
-                        TLRPC.User user = getMessagesController().getUser(did);
+                        TLGen_User user = getMessagesController().getUser(did);
                         cell.setObject(user, null, null, position != chatsEndRow - 1);
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-did);
+                        TLGen_Chat chat = getMessagesController().getChat(-did);
                         cell.setObject(chat, null, null, position != chatsEndRow - 1);
                     }
                 }

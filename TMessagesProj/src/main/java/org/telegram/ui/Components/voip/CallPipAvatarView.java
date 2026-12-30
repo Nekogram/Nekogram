@@ -11,7 +11,7 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BlobDrawable;
@@ -51,10 +51,10 @@ final class CallPipAvatarView extends View {
         avatarDrawable.setInfo(account, object);
         avatarImage.setForUserOrChat(object, avatarDrawable);
         final ImageLocation location;
-        if (object instanceof TLRPC.User) {
-            location = ImageLocation.getForUser((TLRPC.User) object, ImageLocation.TYPE_SMALL);
-        } else if (object instanceof TLRPC.Chat) {
-            location = ImageLocation.getForChat((TLRPC.Chat) object, ImageLocation.TYPE_SMALL);
+        if (object instanceof TLGen_User) {
+            location = ImageLocation.getForUser((TLGen_User) object, ImageLocation.TYPE_SMALL);
+        } else if (object instanceof TLGen_Chat) {
+            location = ImageLocation.getForChat((TLGen_Chat) object, ImageLocation.TYPE_SMALL);
         } else {
             location = null;
         }

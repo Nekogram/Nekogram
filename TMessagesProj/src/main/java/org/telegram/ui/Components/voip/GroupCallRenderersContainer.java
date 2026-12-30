@@ -41,7 +41,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -1104,7 +1104,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
                         }
                     }
                     if (!found) {
-                        TLRPC.GroupCallParticipant participant = call.participants.get(speakingToastPeerId);
+                        TLGen_GroupCallParticipant participant = call.participants.get(speakingToastPeerId);
                         groupCallActivity.fullscreenFor(new ChatObject.VideoParticipant(participant, false, false));
                         confirmAction = true;
                     }
@@ -1308,7 +1308,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         }
     }
 
-    public void setAmplitude(TLRPC.GroupCallParticipant participant, float v) {
+    public void setAmplitude(TLGen_GroupCallParticipant participant, float v) {
         for (int i = 0; i < attachedRenderers.size(); i++) {
             if (MessageObject.getPeerId(attachedRenderers.get(i).participant.participant.peer) == MessageObject.getPeerId(participant.peer)) {
                 attachedRenderers.get(i).setAmplitude(v);
@@ -1379,7 +1379,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         SpannableStringBuilder spannableStringBuilder = null;
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
             long key = call.currentSpeakingPeers.keyAt(i);
-            TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
+            TLGen_GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
             if (participant.self || participant.muted_by_you || MessageObject.getPeerId(fullscreenParticipant.participant.peer) == MessageObject.getPeerId(participant.peer)) {
                 continue;
             }
@@ -1394,8 +1394,8 @@ public class GroupCallRenderersContainer extends FrameLayout {
                     speakingToastPeerId = MessageObject.getPeerId(participant.peer);
                 }
                 if (speakingIndex < 3) {
-                    TLRPC.User user = peerId > 0 ? MessagesController.getInstance(currenAccount).getUser(peerId) : null;
-                    TLRPC.Chat chat = peerId <= 0 ? MessagesController.getInstance(currenAccount).getChat(peerId) : null;
+                    TLGen_User user = peerId > 0 ? MessagesController.getInstance(currenAccount).getUser(peerId) : null;
+                    TLGen_Chat chat = peerId <= 0 ? MessagesController.getInstance(currenAccount).getChat(peerId) : null;
                     if (user == null && chat == null) {
                         continue;
                     }
@@ -1490,7 +1490,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         return undoView[0];
     }
 
-    public boolean isVisible(TLRPC.GroupCallParticipant participant) {
+    public boolean isVisible(TLGen_GroupCallParticipant participant) {
         long peerId = MessageObject.getPeerId(participant.peer);
         return attachedPeerIds.get(peerId) > 0;
     }

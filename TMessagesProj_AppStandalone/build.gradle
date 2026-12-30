@@ -1,5 +1,6 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.telegram.build-app-plugin'
+apply plugin: 'org.telegram.tl-methods'
 
 repositories {
     mavenCentral()

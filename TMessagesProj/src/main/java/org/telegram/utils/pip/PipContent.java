@@ -11,6 +11,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.Player;
 
 import org.telegram.ui.Components.SeekSpeedDrawable;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
 
 /**
  * Implemented by the consumer. Describes one piece of content (currently a video)
@@ -49,6 +50,28 @@ public interface PipContent {
 
     default int getFloatingShape() {
         return SHAPE_RECT;
+    }
+
+    /**
+     * A {@link #SHAPE_ROUND} whose video is already masked (transparent outside its shape): the
+     * window neither clips it to a circle nor draws a circular backing under it, and its shadow and
+     * progress follow {@link #getRoundShape}.
+     */
+    default boolean isMaskedByContent() {
+        return false;
+    }
+
+    /**
+     * For a round masked by its content: its shape at the frame shown now, which the window's shadow and
+     * progress follow; null for a circle. The renderer belongs to the content and changes on the next call.
+     */
+    default @Nullable RoundVideoRenderer getRoundShape() {
+        return null;
+    }
+
+    /** Whether {@link #getRoundShape} may still change as playback goes on. */
+    default boolean isRoundShapeChanging() {
+        return false;
     }
 
     /** The floating window is kept out of screenshots and screen recordings (FLAG_SECURE). */

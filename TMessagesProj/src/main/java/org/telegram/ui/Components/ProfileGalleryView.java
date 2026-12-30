@@ -37,6 +37,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.PinchToZoomHelper;
 import org.telegram.ui.ProfileActivity;
@@ -54,7 +55,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     private ViewPagerAdapter adapter;
     private final int parentClassGuid;
     private long dialogId;
-    private TLRPC.ChatFull chatInfo;
+    private TLGen_ChatFull chatInfo;
     private final Callback callback;
 
     public boolean scrolledByUser;
@@ -95,7 +96,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     private boolean hasActiveVideo;
     private int customAvatarIndex = -1;
     private int fallbackPhotoIndex = -1;
-    private TLRPC.GroupCallParticipant participant;
+    private TLGen_GroupCallParticipant participant;
 
     private int imagesLayerNum;
 
@@ -562,7 +563,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         return result;
     }
 
-    public void setChatInfo(TLRPC.ChatFull chatFull) {
+    public void setChatInfo(TLGen_ChatFull chatFull) {
         chatInfo = chatFull;
         if (!photos.isEmpty() && photos.get(0) == null && chatInfo != null && imagesLocations.get(0) != null && FileLoader.isSamePhoto(imagesLocations.get(0).location, chatInfo.chat_photo)) {
             photos.set(0, chatInfo.chat_photo);
@@ -921,8 +922,8 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
                 customAvatarIndex = -1;
                 fallbackPhotoIndex = -1;
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
-                TLRPC.UserFull fullUser = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_UserFull fullUser = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
                 if (fullUser != null && fullUser.personal_photo != null) {
                     arrayList.add(0, fullUser.personal_photo);
                     customAvatarIndex = 0;
@@ -944,7 +945,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 imagesUploadProgress.clear();
                 ImageLocation currentImageLocation = null;
                 if (DialogObject.isChatDialog(dialogId)) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     currentImageLocation = ImageLocation.getForUserOrChat(currentAccount, chat, ImageLocation.TYPE_BIG);
                     if (currentImageLocation != null) {
                         imagesLocations.add(currentImageLocation);

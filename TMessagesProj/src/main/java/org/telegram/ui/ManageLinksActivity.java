@@ -54,6 +54,7 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -96,9 +97,9 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
     private ListAdapter listViewAdapter;
     private RecyclerListView listView;
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
-    private TLRPC.TL_chatInviteExported invite;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
+    private TLGen_ExportedChatInvite invite;
     private long adminId;
 
     private boolean isChannel;
@@ -150,12 +151,12 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
     private boolean transitionFinished;
 
     private RecyclerItemsEnterAnimator recyclerItemsEnterAnimator;
-    private ArrayList<TLRPC.TL_chatInviteExported> invites = new ArrayList<>();
-    private ArrayList<TLRPC.TL_chatInviteExported> revokedInvites = new ArrayList<>();
-    private HashMap<Long, TLRPC.User> users = new HashMap<>();
+    private ArrayList<TLGen_ExportedChatInvite> invites = new ArrayList<>();
+    private ArrayList<TLGen_ExportedChatInvite> revokedInvites = new ArrayList<>();
+    private HashMap<Long, TLGen_User> users = new HashMap<>();
     private InviteLinkBottomSheet inviteLinkBottomSheet;
 
-    private ArrayList<TLRPC.TL_chatAdminWithInvites> admins = new ArrayList<>();
+    private ArrayList<TLGen_ChatAdminWithInvites> admins = new ArrayList<>();
 
     long timeDif;
 
@@ -251,7 +252,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
             this.adminId = adminId;
         }
 
-        TLRPC.User user = getMessagesController().getUser(this.adminId);
+        TLGen_User user = getMessagesController().getUser(this.adminId);
         canEdit = (this.adminId == getAccountInstance().getUserConfig().clientUserId) || (user != null && !user.bot);
     }
 
@@ -260,20 +261,20 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
     private void loadLinks(boolean notify) {
         if (loadAdmins && !adminsLoaded) {
             linksLoading = true;
-            TLRPC.TL_messages_getAdminsWithInvites req = new TLRPC.TL_messages_getAdminsWithInvites();
+            TLMethod_messages_getAdminsWithInvites req = new TLMethod_messages_getAdminsWithInvites();
             req.peer = getMessagesController().getInputPeer(-currentChatId);
             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> getNotificationCenter().doOnIdle(() -> {
                 linksLoading = false;
                 if (error == null) {
-                    TLRPC.TL_messages_chatAdminsWithInvites adminsWithInvites = (TLRPC.TL_messages_chatAdminsWithInvites) response;
+                    TLGen_messages_ChatAdminsWithInvites adminsWithInvites = (TLGen_messages_ChatAdminsWithInvites) response;
                     for (int i = 0; i < adminsWithInvites.admins.size(); i++) {
-                        TLRPC.TL_chatAdminWithInvites admin = adminsWithInvites.admins.get(i);
+                        TLGen_ChatAdminWithInvites admin = adminsWithInvites.admins.get(i);
                         if (admin.admin_id != getAccountInstance().getUserConfig().clientUserId) {
                             admins.add(admin);
                         }
                     }
                     for (int i = 0; i < adminsWithInvites.users.size(); i++) {
-                        TLRPC.User user = adminsWithInvites.users.get(i);
+                        TLGen_User user = adminsWithInvites.users.get(i);
                         users.put(user.id, user);
                     }
 
@@ -300,7 +301,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
             })));
             getConnectionsManager().bindRequestToGuid(reqId, getClassGuid());
         } else {
-            TLRPC.TL_messages_getExportedChatInvites req = new TLRPC.TL_messages_getExportedChatInvites();
+            TLMethod_messages_getExportedChatInvites req = new TLMethod_messages_getExportedChatInvites();
             req.peer = getMessagesController().getInputPeer(-currentChatId);
             if (adminId == getUserConfig().getClientUserId()) {
                 req.admin_id = getMessagesController().getInputUser(getUserConfig().getCurrentUser());
@@ -325,23 +326,23 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
             }
 
             linksLoading = true;
-            TLRPC.TL_chatInviteExported inviteFinal = isPublic ? null : invite;
+            TLGen_ExportedChatInvite inviteFinal = isPublic ? null : invite;
             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
 
-                TLRPC.TL_chatInviteExported permanentLink = null;
+                TLGen_ExportedChatInvite permanentLink = null;
                 if (error == null) {
-                    TLRPC.TL_messages_exportedChatInvites invites = (TLRPC.TL_messages_exportedChatInvites) response;
+                    TLGen_messages_ExportedChatInvites invites = (TLGen_messages_ExportedChatInvites) response;
                     if (invites.invites.size() > 0 && inviteFinal != null) {
                         for (int i = 0; i < invites.invites.size(); i++) {
-                            if (((TLRPC.TL_chatInviteExported) invites.invites.get(i)).link.equals(inviteFinal.link)) {
-                                permanentLink = (TLRPC.TL_chatInviteExported) invites.invites.remove(i);
+                            if (invites.invites.get(i).link.equals(inviteFinal.link)) {
+                                permanentLink = invites.invites.remove(i);
                                 break;
                             }
                         }
                     }
                 }
 
-                TLRPC.TL_chatInviteExported finalPermanentLink = permanentLink;
+                TLGen_ExportedChatInvite finalPermanentLink = permanentLink;
                 AndroidUtilities.runOnUIThread(() -> getNotificationCenter().doOnIdle(() -> {
                     DiffCallback callback = saveListState();
                     linksLoading = false;
@@ -355,21 +356,21 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     boolean updateByDiffUtils = false;
 
                     if (error == null) {
-                        TLRPC.TL_messages_exportedChatInvites invites = (TLRPC.TL_messages_exportedChatInvites) response;
+                        TLGen_messages_ExportedChatInvites invites = (TLGen_messages_ExportedChatInvites) response;
 
                         if (revoked) {
                             for (int i = 0; i < invites.invites.size(); i++) {
-                                TLRPC.TL_chatInviteExported in = (TLRPC.TL_chatInviteExported) invites.invites.get(i);
+                                TLGen_ExportedChatInvite in = invites.invites.get(i);
                                 fixDate(in);
                                 this.revokedInvites.add(in);
                             }
                         } else {
                             if (adminId != getAccountInstance().getUserConfig().clientUserId && this.invites.size() == 0 && invites.invites.size() > 0) {
-                                invite = (TLRPC.TL_chatInviteExported) invites.invites.get(0);
+                                invite = invites.invites.get(0);
                                 invites.invites.remove(0);
                             }
                             for (int i = 0; i < invites.invites.size(); i++) {
-                                TLRPC.TL_chatInviteExported in = (TLRPC.TL_chatInviteExported) invites.invites.get(i);
+                                TLGen_ExportedChatInvite in = invites.invites.get(i);
                                 fixDate(in);
                                 this.invites.add(in);
                             }
@@ -606,7 +607,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
 
         listView.setOnItemClickListener((view, position) -> {
             if (position == creatorRow) {
-                TLRPC.User user = users.get(invite.admin_id);
+                TLGen_User user = users.get(invite.admin_id);
                 if (user != null) {
                     Bundle bundle = new Bundle();
                     bundle.putLong("user_id", user.id);
@@ -619,12 +620,12 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 linkEditActivity.setCallback(linkEditActivityCallback);
                 presentFragment(linkEditActivity);
             } else if (position >= linksStartRow && position < linksEndRow) {
-                TLRPC.TL_chatInviteExported invite = invites.get(position - linksStartRow);
+                TLGen_ExportedChatInvite invite = invites.get(position - linksStartRow);
                 inviteLinkBottomSheet = new InviteLinkBottomSheet(context, invite, info, users, this, currentChatId, false, isChannel);
                 inviteLinkBottomSheet.setCanEdit(canEdit);
                 inviteLinkBottomSheet.show();
             } else if (position >= revokedLinksStartRow && position < revokedLinksEndRow) {
-                TLRPC.TL_chatInviteExported invite = revokedInvites.get(position - revokedLinksStartRow);
+                TLGen_ExportedChatInvite invite = revokedInvites.get(position - revokedLinksStartRow);
                 inviteLinkBottomSheet = new InviteLinkBottomSheet(context, invite, info, users, this, currentChatId, false, isChannel);
                 inviteLinkBottomSheet.show();
             } else if (position == revokeAllRow) {
@@ -636,7 +637,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 builder.setTitle(getString(R.string.DeleteAllRevokedLinks));
                 builder.setMessage(getString(R.string.DeleteAllRevokedLinkHelp));
                 builder.setPositiveButton(getString(R.string.Delete), (dialogInterface2, i2) -> {
-                    TLRPC.TL_messages_deleteRevokedExportedChatInvites req = new TLRPC.TL_messages_deleteRevokedExportedChatInvites();
+                    TLMethod_messages_deleteRevokedExportedChatInvites req = new TLMethod_messages_deleteRevokedExportedChatInvites();
                     req.peer = getMessagesController().getInputPeer(-currentChatId);
                     if (adminId == getUserConfig().getClientUserId()) {
                         req.admin_id = getMessagesController().getInputUser(getUserConfig().getCurrentUser());
@@ -657,7 +658,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 showDialog(builder.create());
             } else if (position >= adminsStartRow && position < adminsEndRow) {
                 int p = position - adminsStartRow;
-                TLRPC.TL_chatAdminWithInvites admin = admins.get(p);
+                TLGen_ChatAdminWithInvites admin = admins.get(p);
                 if (users.containsKey(admin.admin_id)) {
                     getMessagesController().putUser(users.get(admin.admin_id), false);
                 }
@@ -688,9 +689,9 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         return fragmentView;
     }
 
-    public void setInfo(TLRPC.ChatFull chatFull, TLRPC.ExportedChatInvite invite) {
+    public void setInfo(TLGen_ChatFull chatFull, TLGen_ExportedChatInvite invite) {
         info = chatFull;
-        this.invite = (TLRPC.TL_chatInviteExported) invite;
+        this.invite = invite;
 
         isPublic = ChatObject.isPublic(currentChat);
         loadLinks(true);
@@ -848,7 +849,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     } else {
                         linkActionView.hideRevokeOption(!canEdit);
                         if (invite != null) {
-                            TLRPC.TL_chatInviteExported inviteExported = invite;
+                            TLGen_ExportedChatInvite inviteExported = invite;
                             linkActionView.setLink(inviteExported.link);
                             linkActionView.loadUsers(inviteExported, currentChatId);
                         } else {
@@ -886,7 +887,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     textCell.setTextAndIcon(getString(R.string.CreateNewLink), combinedDrawable, !invites.isEmpty());
                     break;
                 case 5:
-                    TLRPC.TL_chatInviteExported invite;
+                    TLGen_ExportedChatInvite invite;
                     boolean drawDivider = true;
                     if (position >= linksStartRow && position < linksEndRow) {
                         invite = invites.get(position - linksStartRow);
@@ -905,7 +906,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     break;
                 case 10:
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
-                    TLRPC.User user;
+                    TLGen_User user;
                     int count;
                     drawDivider = true;
                     if (position == creatorRow) {
@@ -914,7 +915,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                         drawDivider = false;
                     } else {
                         int p = position - adminsStartRow;
-                        TLRPC.TL_chatAdminWithInvites admin = admins.get(p);
+                        TLGen_ChatAdminWithInvites admin = admins.get(p);
                         user = users.get(admin.admin_id);
                         count = admin.invites_count;
                         if (position == adminsEndRow - 1) {
@@ -929,8 +930,8 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 case 11:
                     TextInfoPrivacyCell infoCell = (TextInfoPrivacyCell) holder.itemView;
                     if (position == linksInfoRow) {
-                        final TLRPC.ChatFull chatFull = getMessagesController().getChatFull(currentChatId);
-                        final TLRPC.Chat chat = getMessagesController().getChat(currentChatId);
+                        final TLGen_ChatFull chatFull = getMessagesController().getChatFull(currentChatId);
+                        final TLGen_Chat chat = getMessagesController().getChat(currentChatId);
                         if (chatFull != null && chatFull.paid_media_allowed && ChatObject.isChannelAndNotMegaGroup(chat)) {
                             infoCell.setText(getString(R.string.ChannelLinksInfoPaid));
                         } else {
@@ -940,8 +941,8 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     break;
                 case 9:
                     TextInfoPrivacyCell infoCell2 = (TextInfoPrivacyCell) holder.itemView;
-                    final TLRPC.ChatFull chatFull = getMessagesController().getChatFull(currentChatId);
-                    final TLRPC.Chat chat = getMessagesController().getChat(currentChatId);
+                    final TLGen_ChatFull chatFull = getMessagesController().getChatFull(currentChatId);
+                    final TLGen_Chat chat = getMessagesController().getChat(currentChatId);
                     if (chatFull != null && chatFull.paid_media_allowed && ChatObject.isChannelAndNotMegaGroup(chat)) {
                         infoCell2.setText(getString(R.string.ChannelLinksInfoPaid));
                     } else {
@@ -991,15 +992,15 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
 
     private void revokePermanent() {
         if (adminId == getAccountInstance().getUserConfig().clientUserId) {
-            TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+            TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
             req.peer = getMessagesController().getInputPeer(-currentChatId);
             req.legacy_revoke_permanent = true;
-            TLRPC.TL_chatInviteExported oldInvite = invite;
+            TLGen_ExportedChatInvite oldInvite = invite;
             invite = null;
             info.exported_invite = null;
             final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    invite = (TLRPC.TL_chatInviteExported) response;
+                    invite = (TLGen_ExportedChatInvite) response;
                     if (info != null) {
                         info.exported_invite = invite;
                     }
@@ -1041,7 +1042,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         private final TextView priceTitleView;
         private final TextView priceSubitleView;
 
-        TLRPC.TL_chatInviteExported invite;
+        TLGen_ExportedChatInvite invite;
         int position;
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint paint2 = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1093,7 +1094,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 ItemOptions options = ItemOptions.makeOptions((ViewGroup) fragmentView, LinkCell.this);
                 if (invite.revoked) {
                     options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-                        TLRPC.TL_chatInviteExported inviteFinal = invite;
+                        TLGen_ExportedChatInvite inviteFinal = invite;
                         new AlertDialog.Builder(getParentActivity())
                             .setTitle(getString(R.string.DeleteLink))
                             .setMessage(getString(R.string.DeleteLinkHelp))
@@ -1118,7 +1119,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                             if (invite.link == null) return;
                             showDialog(new ShareAlert(getContext(), null, invite.link, false, invite.link, false, getResourceProvider()) {
                                 @Override
-                                protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                                protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                                     if (!showToast) return;
                                     final String str;
                                     if (dids != null && dids.size() == 1) {
@@ -1142,7 +1143,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                     });
                     options.addIf(!invite.permanent && canEdit, R.drawable.msg_edit, getString(R.string.EditLink), () -> editLink(invite));
                     options.addIf(canEdit, R.drawable.msg_delete, getString(R.string.RevokeLink), true, () -> {
-                        TLRPC.TL_chatInviteExported inviteFinal = invite;
+                        TLGen_ExportedChatInvite inviteFinal = invite;
                         new AlertDialog.Builder(getParentActivity())
                             .setMessage(getString(R.string.RevokeAlert))
                             .setTitle(getString(R.string.RevokeLink))
@@ -1329,7 +1330,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
             }
         }
 
-        public void setLink(TLRPC.TL_chatInviteExported invite, int position) {
+        public void setLink(TLGen_ExportedChatInvite invite, int position) {
             timerRunning = false;
             if (this.invite == null || invite == null || !this.invite.link.equals(invite.link)) {
                 lastDrawingState = -1;
@@ -1451,8 +1452,8 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    public void deleteLink(TLRPC.TL_chatInviteExported invite) {
-        TLRPC.TL_messages_deleteExportedChatInvite req = new TLRPC.TL_messages_deleteExportedChatInvite();
+    public void deleteLink(TLGen_ExportedChatInvite invite) {
+        TLMethod_messages_deleteExportedChatInvite req = new TLMethod_messages_deleteExportedChatInvite();
         req.link = invite.link;
         req.peer = getMessagesController().getInputPeer(-currentChatId);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1462,33 +1463,33 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }));
     }
 
-    public void editLink(TLRPC.TL_chatInviteExported invite) {
+    public void editLink(TLGen_ExportedChatInvite invite) {
         LinkEditActivity activity = new LinkEditActivity(LinkEditActivity.EDIT_TYPE, currentChatId);
         activity.setCallback(linkEditActivityCallback);
         activity.setInviteToEdit(invite);
         presentFragment(activity);
     }
 
-    public void revokeLink(TLRPC.TL_chatInviteExported invite) {
-        TLRPC.TL_messages_editExportedChatInvite req = new TLRPC.TL_messages_editExportedChatInvite();
+    public void revokeLink(TLGen_ExportedChatInvite invite) {
+        TLMethod_messages_editExportedChatInvite req = new TLMethod_messages_editExportedChatInvite();
         req.link = invite.link;
         req.revoked = true;
         req.peer = getMessagesController().getInputPeer(-currentChatId);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                if (response instanceof TLRPC.TL_messages_exportedChatInviteReplaced) {
-                    TLRPC.TL_messages_exportedChatInviteReplaced replaced = (TLRPC.TL_messages_exportedChatInviteReplaced) response;
+                if (response instanceof TLGen_messages_ExportedChatInvite_exportedChatInviteReplaced) {
+                    TLGen_messages_ExportedChatInvite_exportedChatInviteReplaced replaced = (TLGen_messages_ExportedChatInvite_exportedChatInviteReplaced) response;
                     if (!isPublic) {
-                        ManageLinksActivity.this.invite = (TLRPC.TL_chatInviteExported) replaced.new_invite;
+                        ManageLinksActivity.this.invite = replaced.new_invite;
                     }
 
                     invite.revoked = true;
                     DiffCallback callback = saveListState();
                     if (isPublic && adminId == getAccountInstance().getUserConfig().getClientUserId()) {
                         invites.remove(invite);
-                        invites.add(0, (TLRPC.TL_chatInviteExported) replaced.new_invite);
+                        invites.add(0, replaced.new_invite);
                     } else if (this.invite != null) {
-                        this.invite = (TLRPC.TL_chatInviteExported) replaced.new_invite;
+                        this.invite = replaced.new_invite;
                     }
                     revokedInvites.add(0, invite);
                     updateRecyclerViewAnimated(callback);
@@ -1512,10 +1513,10 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
     private final LinkEditActivity.Callback linkEditActivityCallback = new LinkEditActivity.Callback() {
         @Override
         public void onLinkCreated(TLObject response) {
-            if (response instanceof TLRPC.TL_chatInviteExported) {
+            if (response instanceof TLGen_ExportedChatInvite) {
                 AndroidUtilities.runOnUIThread(() -> {
                     DiffCallback callback = saveListState();
-                    invites.add(0, (TLRPC.TL_chatInviteExported) response);
+                    invites.add(0, (TLGen_ExportedChatInvite) response);
                     if (info != null) {
                         info.invitesCount++;
                         getMessagesStorage().saveChatLinksCount(currentChatId, info.invitesCount);
@@ -1526,9 +1527,9 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }
 
         @Override
-        public void onLinkEdited(TLRPC.TL_chatInviteExported inviteToEdit, TLObject response) {
-            if (response instanceof TLRPC.TL_messages_exportedChatInvite) {
-                TLRPC.TL_chatInviteExported edited = (TLRPC.TL_chatInviteExported) ((TLRPC.TL_messages_exportedChatInvite) response).invite;
+        public void onLinkEdited(TLGen_ExportedChatInvite inviteToEdit, TLObject response) {
+            if (response instanceof TLGen_messages_ExportedChatInvite_exportedChatInvite) {
+                TLGen_ExportedChatInvite edited = ((TLGen_messages_ExportedChatInvite_exportedChatInvite) response).invite;
                 fixDate(edited);
                 for (int i = 0; i < invites.size(); i++) {
                     if (invites.get(i).link.equals(inviteToEdit.link)) {
@@ -1548,7 +1549,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }
 
         @Override
-        public void onLinkRemoved(TLRPC.TL_chatInviteExported removedInvite) {
+        public void onLinkRemoved(TLGen_ExportedChatInvite removedInvite) {
             for (int i = 0; i < revokedInvites.size(); i++) {
                 if (revokedInvites.get(i).link.equals(removedInvite.link)) {
                     DiffCallback callback = saveListState();
@@ -1560,7 +1561,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }
 
         @Override
-        public void revokeLink(TLRPC.TL_chatInviteExported inviteFinal) {
+        public void revokeLink(TLGen_ExportedChatInvite inviteFinal) {
             ManageLinksActivity.this.revokeLink(inviteFinal);
         }
     };
@@ -1589,8 +1590,8 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
 
         SparseIntArray oldPositionToItem = new SparseIntArray();
         SparseIntArray newPositionToItem = new SparseIntArray();
-        ArrayList<TLRPC.TL_chatInviteExported> oldLinks = new ArrayList<>();
-        ArrayList<TLRPC.TL_chatInviteExported> oldRevokedLinks = new ArrayList<>();
+        ArrayList<TLGen_ExportedChatInvite> oldLinks = new ArrayList<>();
+        ArrayList<TLGen_ExportedChatInvite> oldRevokedLinks = new ArrayList<>();
 
 
         @Override
@@ -1607,8 +1608,8 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
             if (oldItemPosition >= oldLinksStartRow && oldItemPosition < oldLinksEndRow || oldItemPosition >= oldRevokedLinksStartRow && oldItemPosition < oldRevokedLinksEndRow) {
                 if (newItemPosition >= linksStartRow && newItemPosition < linksEndRow || newItemPosition >= revokedLinksStartRow && newItemPosition < revokedLinksEndRow) {
-                    TLRPC.TL_chatInviteExported newItem;
-                    TLRPC.TL_chatInviteExported oldItem;
+                    TLGen_ExportedChatInvite newItem;
+                    TLGen_ExportedChatInvite oldItem;
                     if (newItemPosition >= linksStartRow && newItemPosition < linksEndRow) {
                         newItem = invites.get(newItemPosition - linksStartRow);
                     } else {
@@ -1680,7 +1681,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         return callback;
     }
 
-    public void fixDate(TLRPC.TL_chatInviteExported edited) {
+    public void fixDate(TLGen_ExportedChatInvite edited) {
         if (edited.expire_date > 0) {
             edited.expired = getConnectionsManager().getCurrentTime() >= edited.expire_date;
         } else if (edited.usage_limit > 0) {

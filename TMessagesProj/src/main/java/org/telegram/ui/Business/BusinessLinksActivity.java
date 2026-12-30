@@ -46,8 +46,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.AlertDialogDecor;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -100,7 +99,7 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
         return fragmentView;
     }
 
-    public static void openRenameAlert(Context context, int currentAccount, TL_account.TL_businessChatLink link, Theme.ResourcesProvider resourcesProvider, boolean forceNotAdaptive) {
+    public static void openRenameAlert(Context context, int currentAccount, TLGen_BusinessChatLink link, Theme.ResourcesProvider resourcesProvider, boolean forceNotAdaptive) {
         BaseFragment fragment = LaunchActivity.getLastFragment();
         Activity activity = AndroidUtilities.findActivity(context);
         View currentFocus = activity != null ? activity.getCurrentFocus() : null;
@@ -312,27 +311,27 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
         return listView;
     }
 
-    private static int getPrivacyType(ArrayList<TLRPC.PrivacyRule> privacyRules) {
+    private static int getPrivacyType(ArrayList<TLGen_PrivacyRule> privacyRules) {
         int type = -1;
         boolean currentPlus = false;
         boolean currentMinus = false;
         boolean premium;
         for (int a = 0; a < privacyRules.size(); a++) {
-            TLRPC.PrivacyRule rule = privacyRules.get(a);
-            if (rule instanceof TLRPC.TL_privacyValueAllowChatParticipants) {
+            TLGen_PrivacyRule rule = privacyRules.get(a);
+            if (rule instanceof TLGen_PrivacyRule_privacyValueAllowChatParticipants) {
                 currentPlus = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowChatParticipants) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowChatParticipants) {
                 currentMinus = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowUsers) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowUsers) {
                 currentPlus = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueDisallowUsers) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowUsers) {
                 currentMinus = true;
-            } else if (rule instanceof TLRPC.TL_privacyValueAllowPremium) {
+            } else if (rule instanceof TLGen_PrivacyRule_privacyValueAllowPremium) {
                 premium = true;
             } else if (type == -1) {
-                if (rule instanceof TLRPC.TL_privacyValueAllowAll) {
+                if (rule instanceof TLGen_PrivacyRule_privacyValueAllowAll) {
                     type = 0;
-                } else if (rule instanceof TLRPC.TL_privacyValueDisallowAll) {
+                } else if (rule instanceof TLGen_PrivacyRule_privacyValueDisallowAll) {
                     type = 1;
                 } else {
                     type = 2;
@@ -356,21 +355,21 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
         if (BusinessLinksController.getInstance(currentAccount).canAddNew()) {
             items.add(UItem.asButton(BUTTON_ADD, R.drawable.menu_link_create, getString(R.string.BusinessLinksAdd)).accent());
         }
-        for (TL_account.TL_businessChatLink businessLink : BusinessLinksController.getInstance(currentAccount).links) {
+        for (TLGen_BusinessChatLink businessLink : BusinessLinksController.getInstance(currentAccount).links) {
             UItem item = UItem.asBusinessChatLink(new BusinessLinkWrapper(businessLink));
             items.add(item);
         }
         adapter.whiteSectionEnd();
 
-        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
         String linkPrefix = MessagesController.getInstance(currentAccount).linkPrefix + "/";
         ArrayList<String> links = new ArrayList<>(2);
         String publicUsername = UserObject.getPublicUsername(user);
         if (publicUsername != null) {
             links.add(linkPrefix + publicUsername);
         }
-        ArrayList<TLRPC.PrivacyRule> phoneRules = ContactsController.getInstance(currentAccount).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_PHONE);
-        ArrayList<TLRPC.PrivacyRule> addedByPhoneRules = ContactsController.getInstance(currentAccount).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_ADDED_BY_PHONE);
+        ArrayList<TLGen_PrivacyRule> phoneRules = ContactsController.getInstance(currentAccount).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_PHONE);
+        ArrayList<TLGen_PrivacyRule> addedByPhoneRules = ContactsController.getInstance(currentAccount).getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_ADDED_BY_PHONE);
         if (!TextUtils.isEmpty(user.phone) && phoneRules != null && addedByPhoneRules != null) {
             if (getPrivacyType(phoneRules) != PrivacyControlActivity.TYPE_NOBODY || getPrivacyType(addedByPhoneRules) != PrivacyControlActivity.TYPE_CONTACTS) {
                 links.add(linkPrefix + "+" + user.phone);
@@ -411,7 +410,7 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.viewType == UniversalAdapter.VIEW_TYPE_BUSINESS_LINK && item.object instanceof BusinessLinkWrapper) {
-            TL_account.TL_businessChatLink link = ((BusinessLinkWrapper) item.object).link;
+            TLGen_BusinessChatLink link = ((BusinessLinkWrapper) item.object).link;
 
             ItemOptions options = ItemOptions.makeOptions(this, view);
             options.add(R.drawable.msg_copy, getString(R.string.Copy), () -> {
@@ -457,22 +456,22 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
                 listView.adapter.update(true);
             }
         } else if (id == NotificationCenter.businessLinkCreated) {
-            TL_account.TL_businessChatLink link = (TL_account.TL_businessChatLink) args[0];
+            TLGen_BusinessChatLink link = (TLGen_BusinessChatLink) args[0];
             Bundle activityArgs = new Bundle();
             activityArgs.putInt("chatMode", ChatActivity.MODE_EDIT_BUSINESS_LINK);
             activityArgs.putString("business_link", link.link);
             ChatActivity chatActivity = new ChatActivity(activityArgs);
             presentFragment(chatActivity);
         } else if (id == NotificationCenter.needDeleteBusinessLink) {
-            TL_account.TL_businessChatLink link = (TL_account.TL_businessChatLink) args[0];
+            TLGen_BusinessChatLink link = (TLGen_BusinessChatLink) args[0];
             BusinessLinksController.getInstance(currentAccount).deleteLinkUndoable(this, link.link);
         }
     }
 
     public static class BusinessLinkWrapper {
-        TL_account.TL_businessChatLink link;
+        TLGen_BusinessChatLink link;
 
-        public BusinessLinkWrapper(TL_account.TL_businessChatLink link) {
+        public BusinessLinkWrapper(TLGen_BusinessChatLink link) {
             this.link = link;
         }
 
@@ -501,7 +500,7 @@ public class BusinessLinksActivity extends UniversalFragment implements Notifica
 
         private boolean needDivider;
 
-        private TL_account.TL_businessChatLink businessLink;
+        private TLGen_BusinessChatLink businessLink;
 
         public BusinessLinkView(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);

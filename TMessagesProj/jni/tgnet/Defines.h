@@ -16,20 +16,12 @@
 #include <inttypes.h>
 #include "ByteArray.h"
 
-#define USE_DEBUG_SESSION false
-#define READ_BUFFER_SIZE 1024 * 1024 * 2
 #define MAX_DESERIALIZE_DEPTH 16
 //#define DEBUG_VERSION
-#define PFS_ENABLED 1
 #define DEFAULT_DATACENTER_ID INT_MAX
 #define DC_UPDATE_TIME 60 * 60
-#define TEMP_AUTH_KEY_EXPIRE_TIME 24 * 60 * 60
-#define PROXY_CONNECTIONS_COUNT 4
-#define DOWNLOAD_CONNECTIONS_COUNT 8
-#define UPLOAD_CONNECTIONS_COUNT 8
 #define CONNECTION_BACKGROUND_KEEP_TIME 10000
 #define MAX_ACCOUNT_COUNT 5
-#define USE_DELEGATE_HOST_RESOLVE
 
 #define USE_IPV4_ONLY 0
 #define USE_IPV6_ONLY 1
@@ -42,29 +34,17 @@
 class TLObject;
 class TL_error;
 class Request;
-class TL_message;
 class TL_config;
 class NativeByteBuffer;
-class Handshake;
-class ConnectionSocket;
 
 typedef std::function<void(TLObject *response, TL_error *error, int32_t networkType, int64_t responseTime, int64_t msgId, int32_t dcId)> onCompleteFunc;
 typedef std::function<void()> onQuickAckFunc;
 typedef std::function<void()> onWriteToSocketFunc;
 typedef std::function<void()> onRequestClearFunc;
 typedef std::function<void()> onRequestCancelDoneFunc;
-typedef std::function<void(int64_t messageId)> fillParamsFunc;
 typedef std::function<void(int64_t requestTime)> onRequestTimeFunc;
 typedef std::list<std::unique_ptr<Request>> requestsList;
 typedef requestsList::iterator requestsIter;
-
-typedef struct NetworkMessage {
-    std::unique_ptr<TL_message> message;
-    bool invokeAfter = false;
-    bool needQuickAck = false;
-    bool forceContainer = false;
-    int32_t requestId;
-} NetworkMessage;
 
 enum ConnectionType {
     ConnectionTypeGeneric = 1,
@@ -75,6 +55,10 @@ enum ConnectionType {
     ConnectionTypeProxy = 32,
     ConnectionTypeGenericMedia = 64
 };
+
+inline bool isMediaConnectionType(uint32_t type) {
+    return (type & ConnectionTypeGenericMedia) != 0 || (type & ConnectionTypeDownload) != 0;
+}
 
 enum TcpAddressFlag {
     TcpAddressFlagIpv6 = 1,
@@ -93,8 +77,6 @@ enum ConnectionState {
 };
 
 enum EventObjectType {
-    EventObjectTypeConnection,
-    EventObjectTypeTimer,
     EventObjectTypePipe,
     EventObjectTypeEvent
 };
@@ -110,14 +92,6 @@ enum FileLoadFailReason {
     FileLoadFailReasonError,
     FileLoadFailReasonCanceled,
     FileLoadFailReasonRetryLimit
-};
-
-enum HandshakeType {
-    HandshakeTypePerm,
-    HandshakeTypeTemp,
-    HandshakeTypeMediaTemp,
-    HandshakeTypeCurrent,
-    HandshakeTypeAll
 };
 
 class TcpAddress {
@@ -151,27 +125,23 @@ typedef struct ConnectiosManagerDelegate {
     virtual void onBytesSent(int32_t amount, int32_t networkType, int32_t instanceNum) = 0;
     virtual void onBytesReceived(int32_t amount, int32_t networkType, int32_t instanceNum) = 0;
     virtual void onRequestNewServerIpAndPort(int32_t second, int32_t instanceNum) = 0;
-    virtual void onProxyError(int32_t instanceNum) = 0;
-    virtual void getHostByName(std::string domain, int32_t instanceNum, ConnectionSocket *socket) = 0;
     virtual int32_t getInitFlags(int32_t instanceNum) = 0;
     virtual void onPremiumFloodWait(int32_t instanceNum, int32_t requestToken, bool isUpload) = 0;
     virtual void onIntegrityCheckClassic(int32_t instanceNum, int32_t requestToken, std::string project, std::string nonce) = 0;
     virtual void onCaptchaCheck(int32_t instanceNum, int32_t requestToken, int32_t generation, std::string action, std::string key_id) = 0;
+    virtual void onRequestServerError(int32_t instanceNum, int32_t requestToken, int32_t code, std::string text, int64_t messageId) = 0;
 } ConnectiosManagerDelegate;
-
-typedef struct HandshakeDelegate {
-    virtual void onHandshakeComplete(Handshake *handshake, int64_t keyId, ByteArray *authKey, int32_t timeDifference) = 0;
-} HandshakeDelegate;
 
 #define AllConnectionTypes ConnectionTypeGeneric | ConnectionTypeDownload | ConnectionTypeUpload
 
 // since we no longer save 3 global refs per request, can we make request count limits higher?
 #define MAX_GENERAL_REQUESTS 60 * 8
-#define MAX_DOWNLOAD_REQUESTS_CANCELS 24 * 2
 #define MAX_DOWNLOAD_REQUESTS_PREMIUM 32 * 2
 #define MAX_DOWNLOAD_REQUESTS 16 * 2
 #define MAX_UPLOAD_REQUESTS 10 * 3
 #define MAX_CAPTCHA_CHECKS 5
+#define MAX_FLOOD_WAIT_TIME (14 * 24 * 60 * 60)
+#define GZIP_PACKED_CONSTRUCTOR 0x3072cfa1u
 
 enum RequestFlag {
     RequestFlagEnableUnauthorized = 1,

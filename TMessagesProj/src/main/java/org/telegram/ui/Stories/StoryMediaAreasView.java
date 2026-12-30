@@ -42,6 +42,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -88,13 +89,13 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
     }
 
-    public static ArrayList<TL_stories.MediaArea> getMediaAreasFor(StoryEntry entry) {
+    public static ArrayList<TLGen_MediaArea> getMediaAreasFor(StoryEntry entry) {
         if (entry == null || entry.mediaEntities == null) {
             return null;
         }
-        ArrayList<TL_stories.MediaArea> areas = new ArrayList<>();
+        ArrayList<TLGen_MediaArea> areas = new ArrayList<>();
         for (int i = 0; i < entry.mediaEntities.size(); i++) {
-            if (entry.mediaEntities.get(i).mediaArea instanceof TL_stories.TL_mediaAreaSuggestedReaction) {
+            if (entry.mediaEntities.get(i).mediaArea instanceof TLGen_MediaArea_mediaAreaSuggestedReaction) {
                 areas.add(entry.mediaEntities.get(i).mediaArea);
             }
         }
@@ -109,14 +110,14 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
 
     }
 
-    private ArrayList<TL_stories.MediaArea> lastMediaAreas;
+    private ArrayList<TLGen_MediaArea> lastMediaAreas;
 
     public void set(TL_stories.StoryItem storyItem, EmojiAnimationsOverlay animationsOverlay) {
-        ArrayList<TL_stories.MediaArea> mediaAreas = storyItem != null ? storyItem.media_areas : null;
+        ArrayList<TLGen_MediaArea> mediaAreas = storyItem != null ? storyItem.media_areas : null;
         set(storyItem, mediaAreas, animationsOverlay);
     }
 
-    public void set(TL_stories.StoryItem storyItem, ArrayList<TL_stories.MediaArea> mediaAreas, EmojiAnimationsOverlay animationsOverlay) {
+    public void set(TL_stories.StoryItem storyItem, ArrayList<TLGen_MediaArea> mediaAreas, EmojiAnimationsOverlay animationsOverlay) {
         if (mediaAreas == lastMediaAreas && (mediaAreas == null || lastMediaAreas == null || mediaAreas.size() == lastMediaAreas.size())) {
             return;
         }
@@ -150,18 +151,18 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
 
         double totalArea = 0;
         for (int i = 0; i < mediaAreas.size(); ++i) {
-            TL_stories.MediaArea mediaArea = mediaAreas.get(i);
+            TLGen_MediaArea mediaArea = mediaAreas.get(i);
             if (mediaArea != null && mediaArea.coordinates != null) {
                 View areaView;
-                if (mediaArea instanceof TL_stories.TL_mediaAreaSuggestedReaction) {
-                    StoryReactionWidgetView storyReactionWidgetView = new StoryReactionWidgetView(getContext(), this, (TL_stories.TL_mediaAreaSuggestedReaction) mediaArea, animationsOverlay);
+                if (mediaArea instanceof TLGen_MediaArea_mediaAreaSuggestedReaction) {
+                    StoryReactionWidgetView storyReactionWidgetView = new StoryReactionWidgetView(getContext(), this, (TLGen_MediaArea_mediaAreaSuggestedReaction) mediaArea, animationsOverlay);
                     areaView = storyReactionWidgetView;
                     if (storyItem != null) {
                         storyReactionWidgetView.setViews(storyItem.views, false);
                     }
                     ScaleStateListAnimator.apply(areaView);
-                } else if (mediaArea instanceof TL_stories.TL_mediaAreaWeather) {
-                    TL_stories.TL_mediaAreaWeather weather = (TL_stories.TL_mediaAreaWeather) mediaArea;
+                } else if (mediaArea instanceof TLGen_MediaArea_mediaAreaWeather) {
+                    TLGen_MediaArea_mediaAreaWeather weather = (TLGen_MediaArea_mediaAreaWeather) mediaArea;
 
                     Weather.State state = new Weather.State();
                     state.emoji = weather.emoji;
@@ -245,10 +246,10 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
                 onHintVisible(false);
             }, 200);
 
-            if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaChannelPost) {
+            if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaChannelPost) {
                 Bundle args = new Bundle();
-                args.putLong("chat_id", ((TL_stories.TL_mediaAreaChannelPost) selectedArea.mediaArea).channel_id);
-                args.putInt("message_id", ((TL_stories.TL_mediaAreaChannelPost) selectedArea.mediaArea).msg_id);
+                args.putLong("chat_id", ((TLGen_MediaArea_mediaAreaChannelPost) selectedArea.mediaArea).channel_id);
+                args.putInt("message_id", ((TLGen_MediaArea_mediaAreaChannelPost) selectedArea.mediaArea).msg_id);
                 presentFragment(new ChatActivity(args));
 
                 selectedArea = null;
@@ -257,13 +258,13 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
             }
 
 
-            if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaUrl) {
-                Browser.openUrl(getContext(), ((TL_stories.TL_mediaAreaUrl) selectedArea.mediaArea).url);
+            if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaUrl) {
+                Browser.openUrl(getContext(), ((TLGen_MediaArea_mediaAreaUrl) selectedArea.mediaArea).url);
                 selectedArea = null;
                 invalidate();
                 return;
-            } else if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaStarGift) {
-                final String slug = ((TL_stories.TL_mediaAreaStarGift) selectedArea.mediaArea).slug;
+            } else if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaStarGift) {
+                final String slug = ((TLGen_MediaArea_mediaAreaStarGift) selectedArea.mediaArea).slug;
                 Browser.openUrl(getContext(), "https://" + MessagesController.getInstance(UserConfig.selectedAccount).linkPrefix + "/nft/" + slug);
                 selectedArea = null;
                 invalidate();
@@ -280,8 +281,8 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
             fragment.searchStories(selectedArea.mediaArea);
             fragment.setResourceProvider(resourcesProvider);
             TLRPC.TL_message message = new TLRPC.TL_message();
-            if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaVenue) {
-                TL_stories.TL_mediaAreaVenue areaVenue = (TL_stories.TL_mediaAreaVenue) selectedArea.mediaArea;
+            if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaVenue) {
+                TLGen_MediaArea_mediaAreaVenue areaVenue = (TLGen_MediaArea_mediaAreaVenue) selectedArea.mediaArea;
                 TLRPC.TL_messageMediaVenue media = new TLRPC.TL_messageMediaVenue();
                 media.venue_id = areaVenue.venue_id;
                 media.venue_type = areaVenue.venue_type;
@@ -290,9 +291,9 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
                 media.provider = areaVenue.provider;
                 media.geo = areaVenue.geo;
                 message.media = media;
-            } else if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaGeoPoint) {
+            } else if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaGeoPoint) {
                 fragment.setInitialMaxZoom(true);
-                TL_stories.TL_mediaAreaGeoPoint areaGeo = (TL_stories.TL_mediaAreaGeoPoint) selectedArea.mediaArea;
+                TLGen_MediaArea_mediaAreaGeoPoint areaGeo = (TLGen_MediaArea_mediaAreaGeoPoint) selectedArea.mediaArea;
                 TLRPC.TL_messageMediaGeo media = new TLRPC.TL_messageMediaGeo();
                 media.geo = areaGeo.geo;
                 message.media = media;
@@ -328,15 +329,15 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
 
         boolean multiline = false;
         SpannableStringBuilder text = new SpannableStringBuilder();
-        if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaChannelPost) {
+        if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaChannelPost) {
             text.append(LocaleController.getString(R.string.StoryViewMessage));
-        } else if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaStarGift) {
+        } else if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaStarGift) {
             text.append(LocaleController.getString(R.string.StoryViewGift));
-        } else if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaUrl) {
+        } else if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaUrl) {
             thisHint.setMultilineText(multiline = true);
             text.append(LocaleController.getString(R.string.StoryOpenLink));
             text.append("\n");
-            TL_stories.TL_mediaAreaUrl area = (TL_stories.TL_mediaAreaUrl) selectedArea.mediaArea;
+            TLGen_MediaArea_mediaAreaUrl area = (TLGen_MediaArea_mediaAreaUrl) selectedArea.mediaArea;
             int start = text.length();
             text.append(TextUtils.ellipsize(area.url, hintView.getTextPaint(), AndroidUtilities.displaySize.x * .6f, TextUtils.TruncateAt.END));
             text.setSpan(new RelativeSizeSpan(0.85f), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -375,7 +376,7 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
         final int h = multiline ? 100 : 50;
         boolean top = selectedArea.getTranslationY() - dp(h) < AndroidUtilities.dp(100);
         thisHint.setDirection(top ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM);
-        if (selectedArea.mediaArea instanceof TL_stories.TL_mediaAreaChannelPost && (
+        if (selectedArea.mediaArea instanceof TLGen_MediaArea_mediaAreaChannelPost && (
             top ?
                 selectedArea.getTranslationY() + selectedArea.getMeasuredHeight() / 2f > getMeasuredHeight() - dp(120) :
                 selectedArea.getTranslationY() - selectedArea.getMeasuredHeight() / 2f - dp(h) < dp(120)
@@ -656,14 +657,14 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
 
         public final AnimatedFloat highlightAlpha;
 
-        public final TL_stories.MediaArea mediaArea;
+        public final TLGen_MediaArea mediaArea;
 
-        public AreaView(Context context, View parent, TL_stories.MediaArea mediaArea) {
+        public AreaView(Context context, View parent, TLGen_MediaArea mediaArea) {
             super(context);
             this.mediaArea = mediaArea;
-            supportsBounds = mediaArea instanceof TL_stories.TL_mediaAreaGeoPoint || mediaArea instanceof TL_stories.TL_mediaAreaVenue || mediaArea instanceof TL_stories.TL_mediaAreaUrl;
-            supportsShining = mediaArea instanceof TL_stories.TL_mediaAreaGeoPoint || mediaArea instanceof TL_stories.TL_mediaAreaVenue;
-            final boolean hasRadius = mediaArea instanceof TL_stories.TL_mediaAreaGeoPoint || mediaArea instanceof TL_stories.TL_mediaAreaVenue || (mediaArea.coordinates.flags & 1) != 0;
+            supportsBounds = mediaArea instanceof TLGen_MediaArea_mediaAreaGeoPoint || mediaArea instanceof TLGen_MediaArea_mediaAreaVenue || mediaArea instanceof TLGen_MediaArea_mediaAreaUrl;
+            supportsShining = mediaArea instanceof TLGen_MediaArea_mediaAreaGeoPoint || mediaArea instanceof TLGen_MediaArea_mediaAreaVenue;
+            final boolean hasRadius = mediaArea instanceof TLGen_MediaArea_mediaAreaGeoPoint || mediaArea instanceof TLGen_MediaArea_mediaAreaVenue || (mediaArea.coordinates.flags & 1) != 0;
             scaleOnTap = hasRadius;
             ripple = hasRadius;
             bounceOnTap = hasRadius;
@@ -802,10 +803,10 @@ public class StoryMediaAreasView extends FrameLayout implements View.OnClickList
 
     public static class FitViewWidget extends FrameLayout {
 
-        public final TL_stories.MediaArea mediaArea;
+        public final TLGen_MediaArea mediaArea;
         public final View child;
 
-        public FitViewWidget(Context context, View widget, TL_stories.MediaArea mediaArea) {
+        public FitViewWidget(Context context, View widget, TLGen_MediaArea mediaArea) {
             super(context);
             this.mediaArea = mediaArea;
             addView(this.child = widget);

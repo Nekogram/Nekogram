@@ -50,6 +50,7 @@ import org.telegram.messenger.TelegramMediaSession;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -192,8 +193,8 @@ public class HomeScreen extends Screen
         AccountInstance ai = AccountInstance.getInstance(currentAccount);
         MessagesController mc = ai.getMessagesController();
 
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         String title;
         boolean isGroup = false;
         if (DialogObject.isUserDialog(dialogId)) {
@@ -213,7 +214,7 @@ public class HomeScreen extends Screen
         IconCompat icon = loadAvatarIcon(user, chat);
         if (icon != null) convPersonBuilder.setIcon(icon);
 
-        TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User self = UserConfig.getInstance(currentAccount).getCurrentUser();
         Person.Builder selfBuilder = new Person.Builder()
                 .setName(LocaleController.getString(R.string.FromYou))
                 .setKey("self_" + UserConfig.getInstance(currentAccount).clientUserId);
@@ -247,7 +248,7 @@ public class HomeScreen extends Screen
         return cb.build();
     }
 
-    private CarMessage buildCarMessage(MessageObject mo, long dialogId, boolean isGroup, TLRPC.User user, TLRPC.Chat chat) {
+    private CarMessage buildCarMessage(MessageObject mo, long dialogId, boolean isGroup, TLGen_User user, TLGen_Chat chat) {
         String[] senderName = new String[1];
         boolean[] preview = new boolean[1];
         String body;
@@ -304,7 +305,7 @@ public class HomeScreen extends Screen
             String title;
             TLRPC.FileLocation avatarLoc = null;
             if (DialogObject.isUserDialog(dialogId)) {
-                TLRPC.User u = session.getMusicUser(dialogId);
+                TLGen_User u = session.getMusicUser(dialogId);
                 if (u == null) continue;
                 if (UserObject.isUserSelf(u)) {
                     title = LocaleController.getString(R.string.SavedMessages);
@@ -315,7 +316,7 @@ public class HomeScreen extends Screen
                     }
                 }
             } else {
-                TLRPC.Chat c = session.getMusicChat(-dialogId);
+                TLGen_Chat c = session.getMusicChat(-dialogId);
                 if (c == null) continue;
                 title = c.title != null ? c.title : "";
                 if (c.photo != null && !(c.photo.photo_small instanceof TLRPC.TL_fileLocationUnavailable)) {
@@ -350,7 +351,7 @@ public class HomeScreen extends Screen
         return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), resId)).build();
     }
 
-    private IconCompat loadAvatarIcon(TLRPC.User user, TLRPC.Chat chat) {
+    private IconCompat loadAvatarIcon(TLGen_User user, TLGen_Chat chat) {
         TLRPC.FileLocation fileLocation = null;
         if (user != null && user.photo != null) {
             fileLocation = user.photo.photo_small;
@@ -360,7 +361,7 @@ public class HomeScreen extends Screen
         return iconFromAvatar(fileLocation);
     }
 
-    private IconCompat loadUserAvatarIcon(TLRPC.User user) {
+    private IconCompat loadUserAvatarIcon(TLGen_User user) {
         if (user == null || user.photo == null) return null;
         return iconFromAvatar(user.photo.photo_small);
     }

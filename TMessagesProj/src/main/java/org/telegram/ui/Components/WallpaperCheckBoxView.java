@@ -16,11 +16,14 @@ import android.view.View;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 
 public class WallpaperCheckBoxView extends View {
 
     Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
     private Paint eraserPaint;
     private Paint checkPaint;
     private TextPaint textPaint;
@@ -59,6 +62,7 @@ public class WallpaperCheckBoxView extends View {
     public WallpaperCheckBoxView(Context context, boolean check, View parent, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = new ServiceFill(resourcesProvider);
         rect = new RectF();
 
         if (check) {
@@ -120,12 +124,8 @@ public class WallpaperCheckBoxView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         rect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        Theme.applyServiceShaderMatrixForView(this, parentView, resourcesProvider);
-        canvas.drawRoundRect(rect, getMeasuredHeight() / 2, getMeasuredHeight() / 2, getThemedPaint(Theme.key_paint_chatActionBackground));
-        boolean hasGradient = resourcesProvider == null ? Theme.hasGradientService() : resourcesProvider.hasGradientService();
-        if (hasGradient) {
-            canvas.drawRoundRect(rect, getMeasuredHeight() / 2, getMeasuredHeight() / 2, getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
-        }
+        Theme.setServicePositionForView(this, parentView, serviceFill);
+        canvas.drawRoundRect(rect, getMeasuredHeight() / 2, getMeasuredHeight() / 2, serviceFill.getPaint(ServiceType.ACTION, 1f));
         if (dimAmount > 0) {
             canvas.drawRoundRect(rect, getMeasuredHeight() / 2, getMeasuredHeight() / 2, dimPaint);
         }
@@ -234,10 +234,5 @@ public class WallpaperCheckBoxView extends View {
 
     public boolean isChecked() {
         return isChecked;
-    }
-
-    private Paint getThemedPaint(String paintKey) {
-        Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(paintKey) : null;
-        return paint != null ? paint : Theme.getThemePaint(paintKey);
     }
 }

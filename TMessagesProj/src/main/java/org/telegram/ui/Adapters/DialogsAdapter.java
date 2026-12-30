@@ -49,7 +49,7 @@ import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_chatlists;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -115,7 +115,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     private Context mContext;
     private ArchiveHintCell archiveHintCell;
-    private ArrayList<TLRPC.TL_contact> onlineContacts;
+    private ArrayList<TLGen_Contact> onlineContacts;
     private boolean forceUpdatingContacts;
     private int dialogsCount;
     private int prevContactsCount;
@@ -281,16 +281,16 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
     private class ItemInternal extends AdapterWithDiffUtils.Item {
 
-        TLRPC.Dialog dialog;
-        TLRPC.RecentMeUrl recentMeUrl;
-        TLRPC.TL_contact contact;
+        TLGen_Dialog dialog;
+        TLGen_RecentMeUrl recentMeUrl;
+        TLGen_Contact contact;
         boolean isForumCell;
         private boolean pinned;
         private boolean isFolder;
-        TL_chatlists.TL_chatlists_chatlistUpdates chatlistUpdates;
+        TLGen_chatlists_ChatlistUpdates chatlistUpdates;
         private int emptyType;
 
-        public ItemInternal(TL_chatlists.TL_chatlists_chatlistUpdates updates) {
+        public ItemInternal(TLGen_chatlists_ChatlistUpdates updates) {
             super(VIEW_TYPE_FOLDER_UPDATE_HINT, true);
             this.chatlistUpdates = updates;
             stableId = stableIdPointer++;
@@ -298,8 +298,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
         private final int stableId;
         private String title;
-        private TLRPC.Chat chat;
-        private TLRPC.User user;
+        private TLGen_Chat chat;
+        private TLGen_User user;
         private long dialogId;
 
         public ItemInternal(int viewType, String string) {
@@ -316,7 +316,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
 
 
-        public ItemInternal(int viewType, TLRPC.User user) {
+        public ItemInternal(int viewType, TLGen_User user) {
             super(viewType, false);
             this.user = user;
             this.dialogId = user.id;
@@ -330,7 +330,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
         }
 
-        public ItemInternal(int viewType, TLRPC.Chat chat) {
+        public ItemInternal(int viewType, TLGen_Chat chat) {
             super(viewType, false);
             this.chat = chat;
             this.dialogId = -chat.id;
@@ -344,7 +344,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
         }
 
-        public ItemInternal(int viewType, TLRPC.Dialog dialog) {
+        public ItemInternal(int viewType, TLGen_Dialog dialog) {
             super(viewType, true);
             this.dialog = dialog;
             if (dialog != null) {
@@ -374,7 +374,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
         }
 
-        public ItemInternal(int viewTypeMeUrl, TLRPC.RecentMeUrl recentMeUrl) {
+        public ItemInternal(int viewTypeMeUrl, TLGen_RecentMeUrl recentMeUrl) {
             super(viewTypeMeUrl, true);
             this.recentMeUrl = recentMeUrl;
             stableId = stableIdPointer++;
@@ -400,7 +400,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             stableId = stableIdPointer++;
         }
 
-        public ItemInternal(int viewTypeUser, TLRPC.TL_contact tl_contact) {
+        public ItemInternal(int viewTypeUser, TLGen_Contact tl_contact) {
             super(viewTypeUser, true);
             contact = tl_contact;
             if (contact != null) {
@@ -482,8 +482,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
             MessagesController messagesController = MessagesController.getInstance(currentAccount);
             Collections.sort(onlineContacts, (o1, o2) -> {
-                TLRPC.User user1 = messagesController.getUser(o2.user_id);
-                TLRPC.User user2 = messagesController.getUser(o1.user_id);
+                TLGen_User user1 = messagesController.getUser(o2.user_id);
+                TLGen_User user2 = messagesController.getUser(o1.user_id);
                 int status1 = 0;
                 int status2 = 0;
                 if (user1 != null) {
@@ -937,7 +937,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     public void onBindViewHolder(RecyclerView.ViewHolder holder, int i) {
         switch (holder.getItemViewType()) {
             case VIEW_TYPE_FORWARD_TO_STORIES_CELL: {
-                TLRPC.Dialog nextDialog = (TLRPC.Dialog) getItem(i + 1);
+                TLGen_Dialog nextDialog = (TLGen_Dialog) getItem(i + 1);
 
                 DialogCell cell = (DialogCell) holder.itemView;
                 DialogCell.CustomDialog customDialog = new DialogCell.CustomDialog();
@@ -954,13 +954,13 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             case VIEW_TYPE_DIALOG_COMMUNITY: {
                 Object item = getItem(i);
                 DialogCell cell = (DialogCell) holder.itemView;
-                if (item instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) item;
+                if (item instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) item;
                     cell.isHiddenInCommunity = ChatObject.isHiddenInCommunity(currentAccount, chat);
                     cell.setCustomMessageWithoutRebuild(formatPluralString("Members", chat.participants_count));
                     cell.setDialog(-chat.id, null, 0, false, false);
                 } else {
-                    TLRPC.User user = (TLRPC.User) item;
+                    TLGen_User user = (TLGen_User) item;
                     cell.isHiddenInCommunity = ChatObject.isHiddenInCommunity(currentAccount, user);
                     cell.setCustomMessageWithoutRebuild(getString(R.string.Bot));
                     cell.setDialog(user.id, null, 0, false, false);
@@ -968,15 +968,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 break;
             }
             case VIEW_TYPE_DIALOG: {
-                TLRPC.Dialog dialog = (TLRPC.Dialog) getItem(i);
+                TLGen_Dialog dialog = (TLGen_Dialog) getItem(i);
                 Object nextObject = getItem(i + 1);
-                TLRPC.Dialog nextDialog = (nextObject instanceof TLRPC.Dialog) ? (TLRPC.Dialog) nextObject : null;
+                TLGen_Dialog nextDialog = (nextObject instanceof TLGen_Dialog) ? (TLGen_Dialog) nextObject : null;
                 if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO || dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
                     ProfileSearchCell cell = (ProfileSearchCell) holder.itemView;
                     long oldDialogId = cell.getDialogId();
 
                     TLObject object = null;
-                    TLRPC.Chat chat = null;
+                    TLGen_Chat chat = null;
                     CharSequence title = null;
                     CharSequence subtitle;
                     boolean isRecent = false;
@@ -984,7 +984,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     if (dialog.id != 0) {
                         chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
                         if (chat != null && chat.migrated_to != null) {
-                            TLRPC.Chat chat2 = MessagesController.getInstance(currentAccount).getChat(chat.migrated_to.channel_id);
+                            TLGen_Chat chat2 = MessagesController.getInstance(currentAccount).getChat(chat.migrated_to.channel_id);
                             if (chat2 != null) {
                                 chat = chat2;
                             }
@@ -1019,7 +1019,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                         }
                     } else {
                         subtitle = "";
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialog.id);
                         if (user != null) {
                             object = user;
                             title = UserObject.getUserName(user);
@@ -1109,12 +1109,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
             case VIEW_TYPE_ME_URL: {
                 DialogMeUrlCell cell = (DialogMeUrlCell) holder.itemView;
-                cell.setRecentMeUrl((TLRPC.RecentMeUrl) getItem(i));
+                cell.setRecentMeUrl((TLGen_RecentMeUrl) getItem(i));
                 break;
             }
             case VIEW_TYPE_USER: {
                 UserCell cell = (UserCell) holder.itemView;
-                TLRPC.User user = (TLRPC.User) getItem(i);
+                TLGen_User user = (TLGen_User) getItem(i);
                 cell.setData(user, null, null, 0);
                 break;
             }
@@ -1242,7 +1242,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
     }
 
-    public TL_chatlists.TL_chatlists_chatlistUpdates getChatlistUpdate() {
+    public TLGen_chatlists_ChatlistUpdates getChatlistUpdate() {
         ItemInternal item = itemInternals.get(0);
         if (item != null && item.viewType == VIEW_TYPE_FOLDER_UPDATE_HINT) {
             return item.chatlistUpdates;
@@ -1260,11 +1260,11 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     public void moveDialogs(RecyclerListView recyclerView, int fromPosition, int toPosition) {
-        ArrayList<TLRPC.Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, folderId, false);
+        ArrayList<TLGen_Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, folderId, false);
         int fromIndex = fixPosition(fromPosition);
         int toIndex = fixPosition(toPosition);
-        TLRPC.Dialog fromDialog = dialogs.get(fromIndex);
-        TLRPC.Dialog toDialog = dialogs.get(toIndex);
+        TLGen_Dialog fromDialog = dialogs.get(fromIndex);
+        TLGen_Dialog toDialog = dialogs.get(toIndex);
         if (dialogsType == 7 || dialogsType == 8) {
             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
             int idx1 = filter.pinnedDialogs.get(fromDialog.id);
@@ -1668,7 +1668,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
 
-        ArrayList<TLRPC.Dialog> array;
+        ArrayList<TLGen_Dialog> array;
         if (communityId != 0) {
             array = messagesController.getDialogsByCommunity(communityId);
         } else {
@@ -1711,7 +1711,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         if ((filter == null || filter.isDefault()) && parentFragment != null && parentFragment.isReplyTo && (parentFragment.replyChannelDirect != 0 || parentFragment.replyMessageAuthor != 0)) {
             final long pinnedDialogId = parentFragment.replyChannelDirect != 0 ? parentFragment.replyChannelDirect : parentFragment.replyMessageAuthor;
             itemInternals.add(new ItemInternal(VIEW_TYPE_GRAY_SECTION));
-            TLRPC.Dialog foundDialog = null;
+            TLGen_Dialog foundDialog = null;
             for (int i = 0; i < array.size(); ++i) {
                 if (array.get(i).id == pinnedDialogId) {
                     foundDialog = array.get(i);
@@ -1719,14 +1719,14 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 }
             }
             if (foundDialog == null) {
-                foundDialog = new TLRPC.TL_dialog();
+                foundDialog = new TLGen_Dialog_dialog();
                 foundDialog.id = pinnedDialogId;
             }
             itemInternals.add(new ItemInternal(VIEW_TYPE_DIALOG, foundDialog));
             itemInternals.add(new ItemInternal(VIEW_TYPE_GRAY_SECTION));
         } else if ((filter == null || filter.isDefault()) && parentFragment != null && dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD && parentFragment.forwardOriginalChannel != 0) {
             itemInternals.add(new ItemInternal(VIEW_TYPE_GRAY_SECTION));
-            TLRPC.Dialog foundDialog = null;
+            TLGen_Dialog foundDialog = null;
             for (int i = 0; i < array.size(); ++i) {
                 if (array.get(i).id == parentFragment.forwardOriginalChannel) {
                     foundDialog = array.get(i);
@@ -1734,7 +1734,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 }
             }
             if (foundDialog == null) {
-                foundDialog = new TLRPC.TL_dialog();
+                foundDialog = new TLGen_Dialog_dialog();
                 foundDialog.id = parentFragment.forwardOriginalChannel;
             }
             itemInternals.add(new ItemInternal(VIEW_TYPE_DIALOG, foundDialog));
@@ -1745,7 +1745,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         if (dialogsType == 7 || dialogsType == 8) {
             if (filter != null && filter.isChatlist()) {
                 messagesController.checkChatlistFolderUpdate(filter.id, false);
-                TL_chatlists.TL_chatlists_chatlistUpdates updates = messagesController.getChatlistFolderUpdates(filter.id);
+                TLGen_chatlists_ChatlistUpdates updates = messagesController.getChatlistFolderUpdates(filter.id);
                 if (updates != null && updates.missing_peers.size() > 0) {
                     hasChatlistHint = true;
                     itemInternals.add(new ItemInternal(updates));
@@ -1774,7 +1774,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         boolean unreadOnlyEmpty = unreadOnly && dialogsCount > 0;
         if (unreadOnlyEmpty) {
             for (int k = 0; k < array.size(); k++) {
-                if (!(array.get(k) instanceof TLRPC.TL_dialogFolder)) {
+                if (!(array.get(k) instanceof TLGen_Dialog_dialogFolder)) {
                     unreadOnlyEmpty = false;
                     break;
                 }
@@ -1891,7 +1891,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         return false;
     }
 
-    protected void onOpenBot(TLRPC.User user) {
+    protected void onOpenBot(TLGen_User user) {
 
     }
 }

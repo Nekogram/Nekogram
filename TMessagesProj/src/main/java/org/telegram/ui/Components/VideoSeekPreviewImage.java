@@ -643,6 +643,8 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
             matrix.reset();
             float scale = getMeasuredWidth() / (float) bitmapToDraw.getWidth();
             matrix.preScale(scale, scale);
+            // the shader keeps a copy of the matrix, so the scale for the current size has to be set again
+            bitmapShader.setLocalMatrix(matrix);
             bitmapRect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             canvas.drawRoundRect(bitmapRect, dp(6), dp(6), bitmapPaint);
             frameDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());

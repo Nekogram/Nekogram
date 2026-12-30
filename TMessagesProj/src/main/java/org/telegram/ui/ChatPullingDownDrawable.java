@@ -34,6 +34,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -68,7 +71,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     int layout2Width;
 
     private final ImageReceiver imageReceiver;
-    TLRPC.Chat nextChat;
+    TLGen_Chat nextChat;
     TLRPC.TL_forumTopic nextTopic;
     private long lastWidthTopicId = 0L;
 
@@ -103,6 +106,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     private final long topicId;
     private final long currentDialog;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
     private AnimatedEmojiDrawable animatedEmojiDrawable;
 
     public ChatPullingDownDrawable(int currentAccount, View fragmentView, long currentDialog, int folderId, int filterId, long topicId, Theme.ResourcesProvider resourcesProvider) {
@@ -114,14 +118,13 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         this.topicId = topicId;
         this.isTopic = MessagesController.getInstance(currentAccount).isForum(currentDialog);
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = new ServiceFill(resourcesProvider);
         this.imageReceiver = new ImageReceiver(fragmentView);
 
         arrowPaint.setStrokeWidth(AndroidUtilities.dpf2(2.8f));
         arrowPaint.setStrokeCap(Paint.Cap.ROUND);
         counterDrawable.gravity = Gravity.LEFT;
         counterDrawable.setType(CounterView.CounterDrawable.TYPE_CHAT_PULLING_DOWN);
-        counterDrawable.addServiceGradient = true;
-        counterDrawable.circlePaint = getThemedPaint(Theme.key_paint_chatActionBackground);
         counterDrawable.textPaint = textPaint;
 
         textPaint.setTextSize(AndroidUtilities.dp(13));
@@ -132,7 +135,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
 
-    public void updateDialog(TLRPC.Chat chat) {
+    public void updateDialog(TLGen_Chat chat) {
         if (chat == null) {
             updateDialog();
             return;
@@ -149,7 +152,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         imageReceiver.setImage(ImageLocation.getForChat(nextChat, ImageLocation.TYPE_SMALL), "50_50", avatarDrawable, null, UserConfig.getInstance(0).getCurrentUser(), 0);
         MessagesController.getInstance(currentAccount).ensureMessagesLoaded(-chat.id, 0, null);
 
-        TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(-chat.id);
+        TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(-chat.id);
         final int count = dialog == null ? 0 : dialog.unread_count;
         counterDrawable.setCount(count, false);
         visibleCounterDrawable = count > 0;
@@ -161,7 +164,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     public void updateDialog() {
         recommendedChannel = false;
         nextTopic = null;
-        TLRPC.Dialog dialog = getNextUnreadDialog(currentDialog, folderId, filterId, true, params);
+        TLGen_Dialog dialog = getNextUnreadDialog(currentDialog, folderId, filterId, true, params);
         if (dialog != null) {
             nextDialogId = dialog.id;
             drawFolderBackground = params[0] == 1;
@@ -323,6 +326,14 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         }
     }
 
+    /** The alpha of the current {@link #draw}, for the parts drawn by other methods. */
+    private float drawAlpha = 1f;
+
+    /** The wallpaper covers width x height, and the canvas origin of the next draws is at (x, y) of it. */
+    public void setServicePosition(float width, float height, float x, float y) {
+        serviceFill.setPosition(width, height, x, y);
+    }
+
     public void draw(Canvas canvas, View parent, float progress, float alpha) {
         if (this.parentView != parent) {
             this.parentView = parent;
@@ -331,7 +342,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             }
         }
         counterDrawable.setParent(parent);
-        int oldAlpha, oldAlpha1, oldAlpha2, oldAlpha3;
+        int oldAlpha2, oldAlpha3;
         float offset = AndroidUtilities.dp(110) * progress;
         if (offset < AndroidUtilities.dp(8)) {
             return;
@@ -340,7 +351,6 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         if (progress < 0.2f) {
             alpha *= progress * 5f;
         }
-        Theme.applyServiceShaderMatrix(lastWidth, parent.getMeasuredHeight(), 0, parent.getMeasuredHeight() - offset);
 
         updateTopicIconColors();
         final int textColor = getThemedColor(Theme.isCompactMode(resourcesProvider) ? Theme.key_chat_compact_pullingDownText : Theme.key_chat_serviceText);
@@ -348,12 +358,9 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         arrowPaint.setColor(textColor);
         textPaint2.setColor(getThemedColor(Theme.key_chat_messagePanelHint));
 
-        oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-        oldAlpha1 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
         oldAlpha2 = textPaint.getAlpha();
         oldAlpha3 = arrowPaint.getAlpha();
-        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha1 * alpha));
-        getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha * alpha));
+        drawAlpha = alpha;
         textPaint.setAlpha((int) (oldAlpha2 * alpha));
 
         if ((progress >= 1f && lastProgress < 1f) || (progress < 1f && lastProgress == 1f)) {
@@ -421,16 +428,12 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         }
 
         if (chatNameLayout != null && swipeToReleaseProgress > 0) {
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha * alpha));
             textPaint.setAlpha((int) (oldAlpha2 * alpha));
 
             float y = AndroidUtilities.dp(20) * (1f - swipeToReleaseProgress) - AndroidUtilities.dp(36) * swipeToReleaseProgress + bounceOffset;
             AndroidUtilities.rectTmp.set((lastWidth - chatNameWidth) / 2f, y, lastWidth - (lastWidth - chatNameWidth) / 2f, y + chatNameLayout.getHeight());
             AndroidUtilities.rectTmp.inset(-AndroidUtilities.dp(8), -AndroidUtilities.dp(4));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(15), AndroidUtilities.dp(15), getThemedPaint(Theme.key_paint_chatActionBackground));
-            if (hasGradientService()) {
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(15), AndroidUtilities.dp(15), Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
+            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(15), AndroidUtilities.dp(15), serviceFill.getPaint(ServiceType.ACTION, alpha));
 
             canvas.save();
             canvas.translate((lastWidth - chatNameWidth) / 2f, y);
@@ -466,6 +469,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
                 canvas.save();
                 canvas.scale(swipeToReleaseProgress, swipeToReleaseProgress, cx + AndroidUtilities.dp(12) + counterDrawable.getCenterX(), top - AndroidUtilities.dp(6) + AndroidUtilities.dp(14));
                 canvas.translate(cx + AndroidUtilities.dp(12), top - AndroidUtilities.dp(6));
+                counterDrawable.circlePaint = serviceFill.getPaint(ServiceType.ACTION, alpha);
                 counterDrawable.draw(canvas);
                 canvas.restore();
             } else {
@@ -474,8 +478,6 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             finalImageReceiver.setAlpha(1f);
         }
 
-        getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha1);
         textPaint.setAlpha(oldAlpha2);
         arrowPaint.setAlpha(oldAlpha3);
     }
@@ -531,21 +533,9 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             path.rQuadTo(roundRadius, 0, roundRadius, -roundRadius);
             path.rLineTo(0, -(h - (2 * roundRadius)));
             path.close();
-            canvas.drawPath(path, getThemedPaint(Theme.key_paint_chatActionBackground));
-            if (hasGradientService()) {
-                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
+            canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, drawAlpha));
         } else {
-            int oldAlpha1 = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha1 * alpha));
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, circleRadius, circleRadius, getThemedPaint(Theme.key_paint_chatActionBackground));
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha1);
-            if (hasGradientService()) {
-                int oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * alpha));
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, circleRadius, circleRadius, Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
-            }
+            canvas.drawRoundRect(AndroidUtilities.rectTmp, circleRadius, circleRadius, serviceFill.getPaint(ServiceType.ACTION, drawAlpha * alpha));
         }
     }
 
@@ -662,7 +652,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (nextDialogId != 0) {
-            TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(nextDialogId);
+            TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(nextDialogId);
             if (dialog != null) {
                 final int count = dialog.unread_count;
                 counterDrawable.setCount(count, true);
@@ -675,18 +665,18 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     }
 
 
-    public static TLRPC.Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId) {
+    public static TLGen_Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId) {
         return getNextUnreadDialog(currentDialogId, folderId, filterId, true, null);
     }
 
-    public static TLRPC.Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId, boolean searchNext, int[] params) {
+    public static TLGen_Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId, boolean searchNext, int[] params) {
         MessagesController messagesController = AccountInstance.getInstance(UserConfig.selectedAccount).getMessagesController();
         if (params != null) {
             params[0] = 0;
             params[1] = folderId;
             params[2] = filterId;
         }
-        ArrayList<TLRPC.Dialog> dialogs;
+        ArrayList<TLGen_Dialog> dialogs;
         if (filterId != 0) {
             MessagesController.DialogFilter filter = messagesController.dialogFiltersById.get(filterId);
             if (filter == null) {
@@ -700,8 +690,8 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             return null;
         }
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.get(i);
-            TLRPC.Chat chat = messagesController.getChat(-dialog.id);
+            TLGen_Dialog dialog = dialogs.get(i);
+            TLGen_Chat chat = messagesController.getChat(-dialog.id);
             if (chat != null && dialog.id != currentDialogId && dialog.unread_count > 0 && DialogObject.isChannel(dialog) && !chat.megagroup && !messagesController.isPromoDialog(dialog.id, false)) {
                 String reason = messagesController.getRestrictionReason(chat.restriction_reason);
                 if (reason == null) {
@@ -715,7 +705,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
                 for (int i = 0; i < messagesController.dialogFilters.size(); i++) {
                     int newFilterId = messagesController.dialogFilters.get(i).id;
                     if (filterId != newFilterId) {
-                        TLRPC.Dialog dialog = getNextUnreadDialog(currentDialogId, folderId, newFilterId, false, params);
+                        TLGen_Dialog dialog = getNextUnreadDialog(currentDialogId, folderId, newFilterId, false, params);
                         if (dialog != null) {
                             if (params != null) {
                                 params[0] = 1;
@@ -729,7 +719,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             for (int i = 0; i < messagesController.dialogsByFolder.size(); i++) {
                 int newFolderId = messagesController.dialogsByFolder.keyAt(i);
                 if (folderId != newFolderId) {
-                    TLRPC.Dialog dialog = getNextUnreadDialog(currentDialogId, newFolderId, 0, false, params);
+                    TLGen_Dialog dialog = getNextUnreadDialog(currentDialogId, newFolderId, 0, false, params);
                     if (dialog != null) {
                         if (params != null) {
                             params[0] = 1;
@@ -861,9 +851,5 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     private Paint getThemedPaint(String paintKey) {
         Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(paintKey) : null;
         return paint != null ? paint : Theme.getThemePaint(paintKey);
-    }
-
-    private boolean hasGradientService() {
-        return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
     }
 }

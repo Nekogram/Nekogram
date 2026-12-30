@@ -21,8 +21,6 @@ class ProxyCheckInfo {
 public:
     ~ProxyCheckInfo();
 
-    int32_t connectionNum = 0;
-    int32_t requestToken = 0;
     std::string address;
     uint16_t port = 1080;
     std::string username;

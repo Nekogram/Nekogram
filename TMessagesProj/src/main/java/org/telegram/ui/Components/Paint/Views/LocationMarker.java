@@ -28,6 +28,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Stories.recorder.HintView2;
@@ -164,7 +165,7 @@ public class LocationMarker extends View {
             flagDocument = null;
             flagAnimatedDocument = null;
 
-            TLRPC.TL_inputStickerSetShortName inputStickerSetShortName2 = new TLRPC.TL_inputStickerSetShortName();
+            TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName2 = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSetShortName2.short_name = "StaticEmoji";
             MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetShortName2, 0, false, set2 -> {
                 flagDocument = findDocument(set2, emoji);
@@ -182,7 +183,7 @@ public class LocationMarker extends View {
                 );
             });
 
-            TLRPC.TL_inputStickerSetShortName inputStickerSetShortName = new TLRPC.TL_inputStickerSetShortName();
+            TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSetShortName.short_name = "RestrictedEmoji";
             TLRPC.TL_messages_stickerSet instantSet = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetShortName, 0, false, set -> {
                 flagAnimatedDocument = findDocument(set, emoji);
@@ -221,7 +222,7 @@ public class LocationMarker extends View {
             return null;
         }
         for (int i = 0; i < set.packs.size(); ++i) {
-            TLRPC.TL_stickerPack pack = set.packs.get(i);
+            TLGen_StickerPack pack = set.packs.get(i);
 
             if (containsEmoji(pack.emoticon, emoji) && !pack.documents.isEmpty()) {
                 long documentId = pack.documents.get(0);

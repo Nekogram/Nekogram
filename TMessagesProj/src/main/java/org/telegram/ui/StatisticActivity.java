@@ -57,9 +57,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stats;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -120,23 +120,23 @@ import java.util.List;
 import java.util.Locale;
 
 public class StatisticActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
-    public static BaseFragment create(TLRPC.Chat chat) {
+    public static BaseFragment create(TLGen_Chat chat) {
         return create(chat, true);
     }
 
-    public static BaseFragment create(TLRPC.Chat chat, boolean startFromBoosts) {
+    public static BaseFragment create(TLGen_Chat chat, boolean startFromBoosts) {
         Bundle args = new Bundle();
         args.putLong("chat_id", chat.id);
         args.putBoolean("is_megagroup", chat.megagroup);
         args.putBoolean("start_from_boosts", startFromBoosts);
-        TLRPC.ChatFull chatInfo = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
+        TLGen_ChatFull chatInfo = MessagesController.getInstance(UserConfig.selectedAccount).getChatFull(chat.id);
         if (chatInfo == null || !chatInfo.can_view_stats && !chatInfo.can_view_stars_revenue) {
             return new BoostsActivity(-chat.id);
         }
         return new StatisticActivity(args);
     }
 
-    private TLRPC.ChatFull chat;
+    private TLGen_ChatFull chat;
     private final long chatId;
     private boolean showTabs;
 
@@ -274,21 +274,21 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         if (onlyBoostsStat) {
             return;
         }
-        TLObject req;
+        TLMethod<?> req;
         if (isMegagroup) {
-            TL_stats.TL_getMegagroupStats getMegagroupStats = new TL_stats.TL_getMegagroupStats();
+            TLMethod_stats_getMegagroupStats getMegagroupStats = new TLMethod_stats_getMegagroupStats();
             req = getMegagroupStats;
             getMegagroupStats.channel = MessagesController.getInstance(currentAccount).getInputChannel(chatId);
         } else {
-            TL_stats.TL_getBroadcastStats getBroadcastStats = new TL_stats.TL_getBroadcastStats();
+            TLMethod_stats_getBroadcastStats getBroadcastStats = new TLMethod_stats_getBroadcastStats();
             req = getBroadcastStats;
             getBroadcastStats.channel = MessagesController.getInstance(currentAccount).getInputChannel(chatId);
         }
 
         int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response instanceof TL_stats.TL_broadcastStats) {
+            if (response instanceof TLGen_stats_BroadcastStats) {
                 final ChartViewData[] chartsViewData = new ChartViewData[12];
-                TL_stats.TL_broadcastStats stats = (TL_stats.TL_broadcastStats) response;
+                TLGen_stats_BroadcastStats stats = (TLGen_stats_BroadcastStats) response;
 
                 chartsViewData[0] = createViewData(stats.iv_interactions_graph, getString("IVInteractionsChartTitle", R.string.IVInteractionsChartTitle), 1);
                 chartsViewData[1] = createViewData(stats.followers_graph, getString("FollowersChartTitle", R.string.FollowersChartTitle), 0);
@@ -316,16 +316,16 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                 int msgPos = 0;
                 int storiesPos = 0;
                 List<Integer> storiesIds = new ArrayList<>();
-                for (TL_stats.PostInteractionCounters interactionCounters : stats.recent_posts_interactions) {
+                for (TLGen_PostInteractionCounters interactionCounters : stats.recent_posts_interactions) {
                     RecentPostInfo recentPostInfo = new RecentPostInfo();
                     recentPostInfo.counters = interactionCounters;
 
-                    if (interactionCounters instanceof TL_stats.TL_postInteractionCountersMessage) {
+                    if (interactionCounters instanceof TLGen_PostInteractionCounters_postInteractionCountersMessage) {
                         recentPostsAll.add(recentPostInfo);
                         recentPostIdtoIndexMap.put(recentPostInfo.getId(), msgPos);
                         msgPos++;
                     }
-                    if (interactionCounters instanceof TL_stats.TL_postInteractionCountersStory) {
+                    if (interactionCounters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory) {
                         storiesIds.add(recentPostInfo.getId());
                         recentStoriesAll.add(recentPostInfo);
                         recentStoriesIdtoIndexMap.put(recentPostInfo.getId(), storiesPos);
@@ -367,9 +367,9 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
 
             }
 
-            if (response instanceof TL_stats.TL_megagroupStats) {
+            if (response instanceof TLGen_stats_MegagroupStats) {
                 final ChartViewData[] chartsViewData = new ChartViewData[8];
-                TL_stats.TL_megagroupStats stats = (TL_stats.TL_megagroupStats) response;
+                TLGen_stats_MegagroupStats stats = (TLGen_stats_MegagroupStats) response;
 
                 chartsViewData[0] = createViewData(stats.growth_graph, getString("GrowthChartTitle", R.string.GrowthChartTitle), 0);
                 chartsViewData[1] = createViewData(stats.members_graph, getString("GroupMembersChartTitle", R.string.GroupMembersChartTitle), 0);
@@ -522,7 +522,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             }
         } else if (id == NotificationCenter.boostByChannelCreated) {
             if (getParentLayout() == null) return;
-            TLRPC.Chat chat = (TLRPC.Chat) args[0];
+            TLGen_Chat chat = (TLGen_Chat) args[0];
             boolean isGiveaway = (boolean) args[1];
             List<BaseFragment> fragmentStack = getParentLayout().getFragmentStack();
             BaseFragment chatEditFragment = fragmentStack.size() >= 2 ? fragmentStack.get(fragmentStack.size() - 2) : null;
@@ -588,7 +588,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                 }
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == chatId) {
                 if (chat == null) {
                     chat = chatFull;
@@ -608,8 +608,8 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         setHasOwnBackground(true);
 
         sharedUi = new BaseChartView.SharedUiComponents();
-        TLRPC.Chat currentChat = MessagesController.getInstance(currentAccount).getChat(chatId);
-        TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chatId);
+        TLGen_Chat currentChat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chatId);
         final boolean hasStats = chatFull != null && chatFull.can_view_stats;
         boolean isBoostSupported = ChatObject.isBoostSupported(currentChat);
         final boolean hasMonetization = chatFull != null && (chatFull.can_view_revenue || chatFull.can_view_stars_revenue);
@@ -916,7 +916,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         statisticLayout.addView(recyclerListView);
 
         avatarContainer = new ChatAvatarContainer(context, null, false);
-        TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
+        TLGen_Chat chatLocal = getMessagesController().getChat(chatId);
 
         avatarContainer.setChatAvatar(chatLocal);
         simpleActionBar.setBackButtonDrawable(new BackDrawable(false));
@@ -998,20 +998,20 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         return fragmentView;
     }
 
-    public static ChartViewData createViewData(TL_stats.StatsGraph graph, String title, int graphType, boolean isLanguages) {
-        if (graph == null || graph instanceof TL_stats.TL_statsGraphError) {
+    public static ChartViewData createViewData(TLGen_StatsGraph graph, String title, int graphType, boolean isLanguages) {
+        if (graph == null || graph instanceof TLGen_StatsGraph_statsGraphError) {
             return null;
         }
         ChartViewData viewData = new ChartViewData(title, graphType);
         viewData.isLanguages = isLanguages;
-        if (graph instanceof TL_stats.TL_statsGraph) {
-            String json = ((TL_stats.TL_statsGraph) graph).json.data;
+        if (graph instanceof TLGen_StatsGraph_statsGraph) {
+            String json = ((TLGen_StatsGraph_statsGraph) graph).json.data;
             try {
                 viewData.chartData = createChartData(new JSONObject(json), graphType, isLanguages);
                 if (viewData.chartData != null) {
                     viewData.chartData.yRate = graph.rate;
                 }
-                viewData.zoomToken = ((TL_stats.TL_statsGraph) graph).zoom_token;
+                viewData.zoomToken = ((TLGen_StatsGraph_statsGraph) graph).zoom_token;
                 if (viewData.chartData == null || viewData.chartData.x == null || viewData.chartData.x.length < 2) {
                     viewData.isEmpty = true;
                 }
@@ -1024,14 +1024,14 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                 e.printStackTrace();
                 return null;
             }
-        } else if (graph instanceof TL_stats.TL_statsGraphAsync) {
-            viewData.token = ((TL_stats.TL_statsGraphAsync) graph).token;
+        } else if (graph instanceof TLGen_StatsGraph_statsGraphAsync) {
+            viewData.token = ((TLGen_StatsGraph_statsGraphAsync) graph).token;
         }
 
         return viewData;
     }
 
-    public static ChartViewData createViewData(TL_stats.StatsGraph graph, String title, int graphType) {
+    public static ChartViewData createViewData(TLGen_StatsGraph graph, String title, int graphType) {
         return createViewData(graph, title, graphType, false);
     }
 
@@ -1668,7 +1668,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                 return;
             }
 
-            TL_stats.TL_loadAsyncGraph request = new TL_stats.TL_loadAsyncGraph();
+            TLMethod_stats_loadAsyncGraph request = new TLMethod_stats_loadAsyncGraph();
             request.token = data.zoomToken;
             if (x != 0) {
                 request.x = x;
@@ -1682,15 +1682,15 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
 
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> {
                 ChartData childData = null;
-                if (response instanceof TL_stats.TL_statsGraph) {
-                    String json = ((TL_stats.TL_statsGraph) response).json.data;
+                if (response instanceof TLGen_StatsGraph_statsGraph) {
+                    String json = ((TLGen_StatsGraph_statsGraph) response).json.data;
                     try {
                         childData = createChartData(new JSONObject(json), data.graphType, data == languagesData);
                     } catch (JSONException e) {
                         e.printStackTrace();
                     }
-                } else if (response instanceof TL_stats.TL_statsGraphError) {
-                    Toast.makeText(getContext(), ((TL_stats.TL_statsGraphError) response).error, Toast.LENGTH_LONG).show();
+                } else if (response instanceof TLGen_StatsGraph_statsGraphError) {
+                    Toast.makeText(getContext(), ((TLGen_StatsGraph_statsGraphError) response).error, Toast.LENGTH_LONG).show();
                 }
 
                 ChartData finalChildData = childData;
@@ -2367,17 +2367,17 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         public void load(int accountId, int classGuid, int dc, Utilities.Callback0Return<BaseChartCell> findMe) {
             if (!loading) {
                 loading = true;
-                TL_stats.TL_loadAsyncGraph request = new TL_stats.TL_loadAsyncGraph();
+                TLMethod_stats_loadAsyncGraph request = new TLMethod_stats_loadAsyncGraph();
                 request.token = token;
                 int reqId = ConnectionsManager.getInstance(accountId).sendRequest(request, (response, error) -> {
                     ChartData chartData = null;
                     String zoomToken = null;
                     if (error == null) {
-                        if (response instanceof TL_stats.TL_statsGraph) {
-                            String json = ((TL_stats.TL_statsGraph) response).json.data;
+                        if (response instanceof TLGen_StatsGraph_statsGraph) {
+                            String json = ((TLGen_StatsGraph_statsGraph) response).json.data;
                             try {
                                 chartData = createChartData(new JSONObject(json), graphType, isLanguages);
-                                zoomToken = ((TL_stats.TL_statsGraph) response).zoom_token;
+                                zoomToken = ((TLGen_StatsGraph_statsGraph) response).zoom_token;
                                 if (graphType == 4 && chartData.x != null && chartData.x.length > 0) {
                                     long x = chartData.x[chartData.x.length - 1];
                                     childChartData = new StackLinearChartData(chartData, x);
@@ -2387,10 +2387,10 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                                 e.printStackTrace();
                             }
                         }
-                        if (response instanceof TL_stats.TL_statsGraphError) {
+                        if (response instanceof TLGen_StatsGraph_statsGraphError) {
                             isEmpty = false;
                             isError = true;
-                            errorMessage = ((TL_stats.TL_statsGraphError) response).error;
+                            errorMessage = ((TLGen_StatsGraph_statsGraphError) response).error;
                         }
                     }
 
@@ -2413,7 +2413,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
     }
 
     public static class RecentPostInfo {
-        public TL_stats.PostInteractionCounters counters;
+        public TLGen_PostInteractionCounters counters;
         public MessageObject message;
 
         public long getDate() {
@@ -2424,59 +2424,59 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         }
 
         public boolean isStory() {
-            return counters instanceof TL_stats.TL_postInteractionCountersStory;
+            return counters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory;
         }
 
         public int getViews() {
-            if (counters instanceof TL_stats.TL_postInteractionCountersMessage) {
-                return ((TL_stats.TL_postInteractionCountersMessage) counters).views;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersMessage) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersMessage) counters).views;
             }
-            if (counters instanceof TL_stats.TL_postInteractionCountersStory) {
-                return ((TL_stats.TL_postInteractionCountersStory) counters).views;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersStory) counters).views;
             }
             return 0;
         }
 
         public int getReactions() {
-            if (counters instanceof TL_stats.TL_postInteractionCountersMessage) {
-                return ((TL_stats.TL_postInteractionCountersMessage) counters).reactions;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersMessage) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersMessage) counters).reactions;
             }
-            if (counters instanceof TL_stats.TL_postInteractionCountersStory) {
-                return ((TL_stats.TL_postInteractionCountersStory) counters).reactions;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersStory) counters).reactions;
             }
             return 0;
         }
 
         public int getForwards() {
-            if (counters instanceof TL_stats.TL_postInteractionCountersMessage) {
-                return ((TL_stats.TL_postInteractionCountersMessage) counters).forwards;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersMessage) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersMessage) counters).forwards;
             }
-            if (counters instanceof TL_stats.TL_postInteractionCountersStory) {
-                return ((TL_stats.TL_postInteractionCountersStory) counters).forwards;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersStory) counters).forwards;
             }
             return 0;
         }
 
         public int getId() {
-            if (counters instanceof TL_stats.TL_postInteractionCountersMessage) {
-                return ((TL_stats.TL_postInteractionCountersMessage) counters).msg_id;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersMessage) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersMessage) counters).msg_id;
             }
-            if (counters instanceof TL_stats.TL_postInteractionCountersStory) {
-                return ((TL_stats.TL_postInteractionCountersStory) counters).story_id;
+            if (counters instanceof TLGen_PostInteractionCounters_postInteractionCountersStory) {
+                return ((TLGen_PostInteractionCounters_postInteractionCountersStory) counters).story_id;
             }
             return 0;
         }
     }
 
     private void loadMessages() {
-        TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+        TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
         req.id = new ArrayList<>();
         int index = recentPostIdtoIndexMap.get(loadFromId);
         int n = recentPostsAll.size();
         int count = 0;
         for (int i = index; i < n; i++) {
             if (recentPostsAll.get(i).message == null) {
-                req.id.add(recentPostsAll.get(i).getId());
+                req.id.add(MessagesController.getInputMessage(recentPostsAll.get(i).getId()));
                 count++;
                 if (count > 50) {
                     break;
@@ -2489,8 +2489,8 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         getConnectionsManager().sendRequest(req, (response, error) -> {
             final ArrayList<MessageObject> messageObjects = new ArrayList<>();
 
-            if (response instanceof TLRPC.messages_Messages) {
-                ArrayList<TLRPC.Message> messages = ((TLRPC.messages_Messages) response).messages;
+            if (response instanceof TLGen_messages_Messages) {
+                ArrayList<TLRPC.Message> messages = ((TLGen_messages_Messages) response).messages;
                 for (int i = 0; i < messages.size(); i++) {
                     messageObjects.add(new MessageObject(currentAccount, messages.get(i), false, true));
                 }
@@ -2861,7 +2861,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             public D fourth;
         }
 
-        private Quadruple<String, String, Boolean, Boolean> prepare(TL_stats.TL_statsAbsValueAndPrev valueAndPrev) {
+        private Quadruple<String, String, Boolean, Boolean> prepare(TLGen_StatsAbsValueAndPrev valueAndPrev) {
             int dif = (int) (valueAndPrev.current - valueAndPrev.previous);
             float difPercent = valueAndPrev.previous == 0 ? 0 : Math.abs(dif / (float) valueAndPrev.previous * 100f);
             String primary = AndroidUtilities.formatWholeNumber((int) valueAndPrev.current, 0);
@@ -2878,7 +2878,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             return new Quadruple<>(primary, secondary, up, isSectionVisible);
         }
 
-        public OverviewChannelData(TL_stats.TL_broadcastStats stats) {
+        public OverviewChannelData(TLGen_stats_BroadcastStats stats) {
             Quadruple<String, String, Boolean, Boolean> quadrupleData = prepare(stats.reactions_per_post);
             reactionsPerPostTitle = getString("ReactionsPerPost", R.string.ReactionsPerPost);
             reactionsPerPostPrimary = quadrupleData.fist;
@@ -2980,7 +2980,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         String postingMembersSecondary;
         boolean postingMembersUp;
 
-        public OverviewChatData(TL_stats.TL_megagroupStats stats) {
+        public OverviewChatData(TLGen_stats_MegagroupStats stats) {
             int dif = (int) (stats.members.current - stats.members.previous);
             float difPercent = stats.members.previous == 0 ? 0 : Math.abs(dif / (float) stats.members.previous * 100f);
             membersTitle = getString("MembersOverviewTitle", R.string.MembersOverviewTitle);
@@ -3082,7 +3082,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             }
         }
 
-        public void setData(OverviewChannelData data, TLRPC.ChatFull chatFull) {
+        public void setData(OverviewChannelData data, TLGen_ChatFull chatFull) {
             int k = 0;
             for (int i = 0; i < primary.length; i++) {
                 switch (i) {
@@ -3216,11 +3216,11 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
     }
 
     public static class MemberData {
-        public TLRPC.User user;
+        public TLGen_User user;
         long user_id;
         public String description;
 
-        public static MemberData from(TL_stats.TL_statsGroupTopPoster poster, ArrayList<TLRPC.User> users) {
+        public static MemberData from(TLGen_StatsGroupTopPoster poster, ArrayList<TLGen_User> users) {
             MemberData data = new MemberData();
             data.user_id = poster.user_id;
             data.user = find(data.user_id, users);
@@ -3238,7 +3238,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             return data;
         }
 
-        public static MemberData from(TL_stats.TL_statsGroupTopAdmin admin, ArrayList<TLRPC.User> users) {
+        public static MemberData from(TLGen_StatsGroupTopAdmin admin, ArrayList<TLGen_User> users) {
             MemberData data = new MemberData();
             data.user_id = admin.user_id;
             data.user = find(data.user_id, users);
@@ -3262,7 +3262,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             return data;
         }
 
-        public static MemberData from(TL_stats.TL_statsGroupTopInviter inviter, ArrayList<TLRPC.User> users) {
+        public static MemberData from(TLGen_StatsGroupTopInviter inviter, ArrayList<TLGen_User> users) {
             MemberData data = new MemberData();
             data.user_id = inviter.user_id;
             data.user = find(data.user_id, users);
@@ -3274,8 +3274,8 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             return data;
         }
 
-        public static TLRPC.User find(long user_id, ArrayList<TLRPC.User> users) {
-            for (TLRPC.User user : users) {
+        public static TLGen_User find(long user_id, ArrayList<TLGen_User> users) {
+            for (TLGen_User user : users) {
                 if (user.id == user_id) {
                     return user;
                 }
@@ -3290,11 +3290,11 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             fragment.presentFragment(new ProfileActivity(bundle));
         }
 
-        public void onLongClick(TLRPC.ChatFull chat, StatisticActivity fragment, AlertDialog[] progressDialog) {
+        public void onLongClick(TLGen_ChatFull chat, StatisticActivity fragment, AlertDialog[] progressDialog) {
             onLongClick(chat, fragment, progressDialog, true);
         }
 
-        private void onLongClick(TLRPC.ChatFull chat, StatisticActivity fragment, AlertDialog[] progressDialog, boolean userIsPracticant) {
+        private void onLongClick(TLGen_ChatFull chat, StatisticActivity fragment, AlertDialog[] progressDialog, boolean userIsPracticant) {
             MessagesController.getInstance(UserConfig.selectedAccount).putUser(user, false);
 
             final ArrayList<String> items = new ArrayList<>();
@@ -3333,7 +3333,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                     progressDialog[0] = new AlertDialog(fragment.getFragmentView().getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                     progressDialog[0].showDelayed(300);
                 }
-                TLRPC.TL_channels_getParticipant request = new TLRPC.TL_channels_getParticipant();
+                TLMethod_channels_getParticipant request = new TLMethod_channels_getParticipant();
                 request.channel = MessagesController.getInstance(UserConfig.selectedAccount).getInputChannel(chat.id);
                 request.participant = MessagesController.getInputPeer(user);
                 ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -3344,7 +3344,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                         return;
                     }
                     if (error == null) {
-                        TLRPC.TL_channels_channelParticipant participant = (TLRPC.TL_channels_channelParticipant) response;
+                        TLGen_channels_ChannelParticipant participant = (TLGen_channels_ChannelParticipant) response;
                         TLRPC.TL_chatChannelParticipant chatChannelParticipant = new TLRPC.TL_chatChannelParticipant();
                         chatChannelParticipant.channelParticipant = participant.participant;
                         chatChannelParticipant.user_id = user.id;
@@ -3362,7 +3362,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                     progressDialog[0] = new AlertDialog(fragment.getFragmentView().getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                     progressDialog[0].showDelayed(300);
                 }
-                TLRPC.TL_channels_getParticipant request = new TLRPC.TL_channels_getParticipant();
+                TLMethod_channels_getParticipant request = new TLMethod_channels_getParticipant();
                 request.channel = MessagesController.getInstance(UserConfig.selectedAccount).getInputChannel(chat.id);
                 request.participant = MessagesController.getInstance(UserConfig.selectedAccount).getInputPeer(UserConfig.getInstance(UserConfig.selectedAccount).clientUserId);
                 ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -3373,7 +3373,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                         return;
                     }
                     if (error == null) {
-                        TLRPC.TL_channels_channelParticipant participant = (TLRPC.TL_channels_channelParticipant) response;
+                        TLGen_channels_ChannelParticipant participant = (TLGen_channels_ChannelParticipant) response;
                         TLRPC.TL_chatChannelParticipant chatChannelParticipant = new TLRPC.TL_chatChannelParticipant();
                         chatChannelParticipant.channelParticipant = participant.participant;
                         chatChannelParticipant.user_id = UserConfig.getInstance(UserConfig.selectedAccount).clientUserId;
@@ -3436,7 +3436,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                         }
 
                         @Override
-                        public void didChangeOwner(TLRPC.User user) {
+                        public void didChangeOwner(TLGen_User user) {
 
                         }
                     });

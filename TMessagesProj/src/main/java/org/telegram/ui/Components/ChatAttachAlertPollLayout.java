@@ -56,6 +56,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -781,7 +782,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         }
 
         TLRPC.TL_messageMediaToDo todo = new TLRPC.TL_messageMediaToDo();
-        todo.todo = new TLRPC.TodoList();
+        todo.todo = new TLGen_TodoList();
         todo.todo.others_can_append = allowMarking && allowAdding;
         todo.todo.others_can_complete = allowMarking;
         todo.todo.title = new TLRPC.TL_textWithEntities();
@@ -805,7 +806,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 }
             }
 
-            TLRPC.TodoItem task = new TLRPC.TodoItem();
+            TLGen_TodoItem task = new TLGen_TodoItem();
             task.title = new TLRPC.TL_textWithEntities();
             task.title.text = answerText.toString();
             task.title.entities = answerEntities;
@@ -870,7 +871,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         }
 
         TLRPC.TL_messageMediaPoll poll = new TLRPC.TL_messageMediaPoll();
-        poll.poll = new TLRPC.TL_poll();
+        poll.poll = new TLGen_Poll_poll();
         poll.poll.multiple_choice = multipleChoise;
         poll.poll.quiz = quizPoll;
         poll.poll.public_voters = !anonymousPoll;
@@ -929,7 +930,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             poll.poll.answers.add(answer);
         }
 
-        poll.results = new TLRPC.TL_pollResults();
+        poll.results = new TLGen_PollResults_pollResults();
         CharSequence solution = getFixedString(solutionString);
         if (solution != null) {
             poll.results.solution = solution.toString();
@@ -1078,7 +1079,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.didReceivedWebpagesInUpdates) {
-            LongSparseArray<TLRPC.WebPage> hashMap = (LongSparseArray<TLRPC.WebPage>) args[0];
+            LongSparseArray<TLGen_WebPage> hashMap = (LongSparseArray<TLGen_WebPage>) args[0];
             webPageLoader.apply(hashMap);
 
             for (int a = 0, N = attachedMedia.medias.size(); a < N; a++) {
@@ -1262,7 +1263,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 allowAddingRow = rowCount++;
             }
         } else {
-            TLRPC.Chat chat = ((ChatActivity) parentAlert.baseFragment).getCurrentChat();
+            TLGen_Chat chat = ((ChatActivity) parentAlert.baseFragment).getCurrentChat();
             final boolean isChannel = ChatObject.isChannel(chat) && !chat.megagroup;
             if (!isChannel) {
                 poll2vAnonymousRow = rowCount++;
@@ -2990,7 +2991,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             */
 
             @Override
-            public void didSelectBot(TLRPC.User user) {
+            public void didSelectBot(TLGen_User user) {
             }
 
             @Override
@@ -3170,7 +3171,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     private void checkPollLinkMedia(PollAttachedMediaLink attachedMediaLink, boolean animated) {
         final boolean progress = webPageLoader.isLoading(attachedMediaLink.url);
-        final TLRPC.WebPage page = webPageLoader.getWebPage(attachedMediaLink.url);
+        final TLGen_WebPage page = webPageLoader.getWebPage(attachedMediaLink.url);
         attachedMediaLink.setWebPage(page, progress, animated);
     }
 

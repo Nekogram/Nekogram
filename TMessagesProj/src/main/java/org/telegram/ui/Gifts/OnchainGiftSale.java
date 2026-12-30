@@ -30,6 +30,7 @@ import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -124,15 +125,40 @@ public class OnchainGiftSale {
      */
     public static void buy(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long recipientId, TLRPC.TL_textWithEntities caption, boolean showName,
                            Theme.ResourcesProvider resourcesProvider, Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent, Runnable onBought) {
+        buy(context, currentAccount, gift, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onBought, null, null);
+    }
+
+    /**
+     * @param onFailed       the purchase was sent and didn't go through
+     * @param resultBulletins where the sent / bought / failed toasts go while it returns one (a sheet still open over
+     *                       the current fragment), else the current fragment
+     */
+    public static void buy(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long recipientId, TLRPC.TL_textWithEntities caption, boolean showName,
+                           Theme.ResourcesProvider resourcesProvider, Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent, Runnable onBought, Runnable onFailed,
+                           Utilities.Callback0Return<BulletinFactory> resultBulletins) {
         if (gift == null || TextUtils.isEmpty(gift.slug)) return;
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         final long toId = recipientId != 0 && recipientId != selfId ? recipientId : 0;
-        final TLRPC.InputPeer peer = toId != 0 ? MessagesController.getInstance(currentAccount).getInputPeer(toId) : null;
+        final TLGen_InputPeer peer = toId != 0 ? MessagesController.getInstance(currentAccount).getInputPeer(toId) : null;
         if (toId != 0 && peer == null) return;
+        final GramWallet wallet = GramWallet.getInstance(currentAccount);
+        if (!wallet.isStateLoaded()) {
+            // the balance reads 0 until the wallet's state comes: not "not enough" or "use Gram Earnings" for that
+            if (setLoading != null) setLoading.run(true);
+            wallet.whenStateLoaded(() -> {
+                if (setLoading != null) setLoading.run(false);
+                if (wallet.isStateLoaded()) {
+                    buy(context, currentAccount, gift, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onBought, onFailed, resultBulletins);
+                } else if (bulletins != null) {
+                    bulletins.makeForError(null).show();
+                }
+            });
+            return;
+        }
         // the lot's price: what the server checks expected_amount against and what the buyer pays (the contract's gas
         // comes on top in the prepared messages)
         final long expectedAmount = price(gift);
-        final long walletBalance = GramWallet.getInstance(currentAccount).getBalance();
+        final long walletBalance = wallet.getBalance();
         if (walletBalance < expectedAmount && GramEarningsWithdraw.isAvailable(currentAccount)) {
             // The wallet alone is short: Gram Earnings may cover the rest ("Use Gram Earnings?")
             if (setLoading != null) setLoading.run(true);
@@ -140,7 +166,7 @@ public class OnchainGiftSale {
                 if (setLoading != null) setLoading.run(false);
                 if (earnings > 0 && walletBalance + earnings >= expectedAmount + EARNINGS_FEE_RESERVE) {
                     GramEarningsWithdraw.showUseForPurchase(context, currentAccount, earnings, expectedAmount, resourcesProvider, setLoading,
-                        () -> buy(context, currentAccount, gift, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onBought));
+                        () -> buy(context, currentAccount, gift, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onBought, onFailed, resultBulletins));
                 } else {
                     OnchainGiftConfirmSheet.checkBalance(context, currentAccount, resourcesProvider, bulletins, expectedAmount, R.string.GiftOnchainNotEnoughToBuy);
                 }
@@ -150,18 +176,20 @@ public class OnchainGiftSale {
         if (!OnchainGiftConfirmSheet.checkBalance(context, currentAccount, resourcesProvider, bulletins, expectedAmount, R.string.GiftOnchainNotEnoughToBuy)) {
             return;
         }
-        final TL_stars.buyStarGiftOnchain req = new TL_stars.buyStarGiftOnchain();
+        final TLMethod_payments_buyStarGiftOnchain req = new TLMethod_payments_buyStarGiftOnchain();
         req.slug = gift.slug;
         req.expected_amount = expectedAmount;
         req.peer = peer;
         req.message = caption;
         req.show_name = showName;
         final String name = giftName(gift);
+        final Runnable reprice = () -> confirmNewPrice(context, currentAccount, gift, expectedAmount, resourcesProvider, setLoading, bulletins,
+            fresh -> buy(context, currentAccount, fresh, recipientId, caption, showName, resourcesProvider, setLoading, bulletins, onSent, onBought, onFailed, resultBulletins));
         prepare(context, currentAccount, req, gift.fixed_sale, resourcesProvider, setLoading, bulletins, (message, fixed) -> {
             // a legacy lot's message carries exactly the price; a fixed sale's messages carry the price and the
             // contract's gas (its price is checked by the server against expected_amount)
             if (!fixed && message.amount != expectedAmount) {
-                showAlert(context, resourcesProvider, getString(byKind(fixed, R.string.GiftOnchainErrorPriceChanged, R.string.GiftOnchainErrorPriceChangedFixed, R.string.GiftOnchainErrorPriceChangedFixed)), fixed);
+                reprice.run();
                 return;
             }
             // the wallet's history shows the purchase while it is being sent, not a transfer to the sale contract
@@ -195,10 +223,11 @@ public class OnchainGiftSale {
                     // a gift for someone goes to their address, not to this wallet
                     showGlobalBulletin(gift, toId != 0 ?
                         formatString(R.string.GiftOnchainBuySentTo, name, DialogObject.getShortName(currentAccount, toId)) :
-                        formatString(R.string.GiftOnchainBuySent, name));
+                        formatString(R.string.GiftOnchainBuySent, name), resultBulletins);
                 }, success -> {
                     if (!success) {
-                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainFailed, name));
+                        if (onFailed != null) onFailed.run();
+                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainFailed, name), resultBulletins);
                         return;
                     }
                     if (onBought != null) onBought.run();
@@ -207,15 +236,71 @@ public class OnchainGiftSale {
                     if (toId != 0) {
                         // a gift: the NFT goes to the recipient's address, not to this wallet
                         StarsController.getInstance(currentAccount).invalidateProfileGifts(toId);
-                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainBoughtTo, name, DialogObject.getShortName(currentAccount, toId)));
+                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainBoughtTo, name, DialogObject.getShortName(currentAccount, toId)), resultBulletins);
                     } else {
                         StarsController.getInstance(currentAccount).invalidateProfileGifts(selfId);
                         GramWallet.getInstance(currentAccount).onCollectibleReceived(gift.gift_address);
-                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainBought, name));
+                        showGlobalBulletin(gift, formatString(R.string.GiftOnchainBought, name), resultBulletins);
                     }
                 }, error -> showError(context, currentAccount, resourcesProvider, sheet.getBulletinFactory(), error, fixed))
                 .show();
+        }, error -> {
+            if (!"STARGIFT_ONCHAIN_PRICE_CHANGED".equals(error)) return false;
+            reprice.run();
+            return true;
         });
+    }
+
+    /**
+     * The server says the lot's price is no longer {@code oldPrice}: reloads the gift and asks whether to buy it for
+     * the new price ({@code buyAgain} with the fresh gift). A lot that is gone or kept its price gets the plain error.
+     */
+    private static void confirmNewPrice(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long oldPrice, Theme.ResourcesProvider resourcesProvider,
+                                        Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Utilities.Callback<TL_stars.TL_starGiftUnique> buyAgain) {
+        final Boolean kind = gift.fixed_sale;
+        if (setLoading != null) setLoading.run(true);
+        final TLMethod_payments_getUniqueStarGift req = new TLMethod_payments_getUniqueStarGift();
+        req.slug = gift.slug;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (setLoading != null) setLoading.run(false);
+            TL_stars.TL_starGiftUnique fresh = null;
+            if (res instanceof TLGen_payments_UniqueStarGift) {
+                final TLGen_payments_UniqueStarGift r = (TLGen_payments_UniqueStarGift) res;
+                MessagesController.getInstance(currentAccount).putUsers(r.users, false);
+                MessagesController.getInstance(currentAccount).putChats(r.chats, false);
+                if (r.gift instanceof TL_stars.TL_starGiftUnique) {
+                    fresh = (TL_stars.TL_starGiftUnique) r.gift;
+                }
+            }
+            if (fresh == null) {
+                showError(context, currentAccount, resourcesProvider, bulletins, "STARGIFT_ONCHAIN_PRICE_CHANGED", kind);
+                return;
+            }
+            StarsController.getInstance(currentAccount).replaceUniqueGiftLocally(fresh);
+            // an open resale catalog of this gift: the lot's cell gets the new price, or leaves once unlisted
+            ResaleGiftsFragment.onLotSynced(currentAccount, fresh);
+            if (!isOnchainLot(fresh)) {
+                showAlert(context, resourcesProvider, getString(byKind(kind, R.string.GiftOnchainErrorNotForSale, R.string.GiftOnchainErrorNotForSaleFixed, R.string.GiftOnchainErrorNotForSaleFixed)), kind);
+                return;
+            }
+            final long newPrice = price(fresh);
+            if (newPrice <= 0 || newPrice == oldPrice) {
+                showError(context, currentAccount, resourcesProvider, bulletins, "STARGIFT_ONCHAIN_PRICE_CHANGED", kind);
+                return;
+            }
+            final TL_stars.TL_starGiftUnique lot = fresh;
+            new AlertDialog.Builder(context, resourcesProvider)
+                .setTitle(getString(R.string.GiftOnchainNewPriceTitle))
+                .setMessage(AndroidUtilities.replaceTags(formatString(R.string.GiftOnchainNewPriceText, giftName(lot), gramExact(oldPrice), gramExact(newPrice))))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(formatString(R.string.GiftOnchainNewPriceButton, gramExact(newPrice)), (di, w) -> buyAgain.run(lot))
+                .show();
+        }));
+    }
+
+    /** "155.5 Gram", exact (gramText rounds): two prices that differ must not read the same. */
+    private static String gramExact(long nano) {
+        return formatString(R.string.GiftOnchainGramAmount, AmountUtils.Amount.fromNano(nano, AmountUtils.Currency.TON).asFormatString());
     }
 
     /**
@@ -247,7 +332,7 @@ public class OnchainGiftSale {
         if (gift == null || TextUtils.isEmpty(gift.slug) || recipientId < 0) return;
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         final long toId = recipientId != 0 && recipientId != selfId ? recipientId : 0;
-        final TLRPC.InputPeer peer = toId != 0 ? MessagesController.getInstance(currentAccount).getInputPeer(toId) : null;
+        final TLGen_InputPeer peer = toId != 0 ? MessagesController.getInstance(currentAccount).getInputPeer(toId) : null;
         if (toId != 0 && peer == null) return;
         if (isStarsLotPaymentInFlight(currentAccount, gift.slug)) {
             showAlert(context, resourcesProvider, getString(R.string.GiftStarsLotErrorInProgress));
@@ -376,8 +461,8 @@ public class OnchainGiftSale {
             for (Object o : (java.util.ArrayList<?>) args[1]) {
                 if (!(o instanceof org.telegram.messenger.MessageObject)) continue;
                 final TLRPC.Message message = ((org.telegram.messenger.MessageObject) o).messageOwner;
-                if (message == null || !(message.action instanceof TLRPC.TL_messageActionStarGiftUnique)) continue;
-                final TL_stars.StarGift bought = ((TLRPC.TL_messageActionStarGiftUnique) message.action).gift;
+                if (message == null || !(message.action instanceof TLGen_MessageAction_messageActionStarGiftUnique)) continue;
+                final TL_stars.StarGift bought = ((TLGen_MessageAction_messageActionStarGiftUnique) message.action).gift;
                 if (!(bought instanceof TL_stars.TL_starGiftUnique) || !TextUtils.equals(slug, ((TL_stars.TL_starGiftUnique) bought).slug)) continue;
                 final StarsController stars = StarsController.getInstance(currentAccount);
                 stars.invalidateProfileGiftsWith(slug);
@@ -391,9 +476,9 @@ public class OnchainGiftSale {
     }
 
     /** buyStarGiftOnchain for a Stars lot: the wallet's message to the top-up address, or the error. */
-    private static void quoteStarsLot(int currentAccount, TL_stars.TL_starGiftUnique gift, TLRPC.InputPeer peer, TLRPC.TL_textWithEntities caption, boolean showName,
+    private static void quoteStarsLot(int currentAccount, TL_stars.TL_starGiftUnique gift, TLGen_InputPeer peer, TLRPC.TL_textWithEntities caption, boolean showName,
                                       long expectedAmount, Utilities.Callback<Boolean> setLoading, Utilities.Callback2<GramWallet.PreparedMessage, TLRPC.TL_error> done) {
-        final TL_stars.buyStarGiftOnchain req = new TL_stars.buyStarGiftOnchain();
+        final TLMethod_payments_buyStarGiftOnchain req = new TLMethod_payments_buyStarGiftOnchain();
         req.slug = gift.slug;
         req.expected_amount = expectedAmount;
         req.peer = peer;
@@ -403,8 +488,8 @@ public class OnchainGiftSale {
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
             if (setLoading != null) setLoading.run(false);
             GramWallet.PreparedMessage message = null;
-            if (response instanceof TL_stars.TL_payments_starGiftOnchainSalePayload) {
-                final TL_stars.TL_payments_starGiftOnchainSalePayload payload = (TL_stars.TL_payments_starGiftOnchainSalePayload) response;
+            if (response instanceof TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload) {
+                final TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload payload = (TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload) response;
                 // nft_address is the top-up address here, payload the body that names the payment
                 // without the body the payment carries no comment naming it and is never credited; this branch has no
                 // gasless variant
@@ -469,7 +554,7 @@ public class OnchainGiftSale {
     public static void list(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long amount, Theme.ResourcesProvider resourcesProvider,
                             Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent) {
         if (gift == null || TextUtils.isEmpty(gift.slug)) return;
-        final TL_stars.updateStarGiftOnchainPrice req = new TL_stars.updateStarGiftOnchainPrice();
+        final TLMethod_payments_updateStarGiftOnchainPrice req = new TLMethod_payments_updateStarGiftOnchainPrice();
         req.slug = gift.slug;
         req.amount = amount;
         final String name = giftName(gift);
@@ -508,7 +593,7 @@ public class OnchainGiftSale {
     public static void changePrice(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, long amount, Theme.ResourcesProvider resourcesProvider,
                                    Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent) {
         if (gift == null || TextUtils.isEmpty(gift.slug)) return;
-        final TL_stars.updateStarGiftOnchainPrice req = new TL_stars.updateStarGiftOnchainPrice();
+        final TLMethod_payments_updateStarGiftOnchainPrice req = new TLMethod_payments_updateStarGiftOnchainPrice();
         req.slug = gift.slug;
         req.amount = amount;
         final String name = giftName(gift);
@@ -546,7 +631,7 @@ public class OnchainGiftSale {
     public static void cancel(Context context, int currentAccount, TL_stars.TL_starGiftUnique gift, Theme.ResourcesProvider resourcesProvider,
                               Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Runnable onSent) {
         if (gift == null || TextUtils.isEmpty(gift.slug)) return;
-        final TL_stars.cancelStarGiftOnchainSale req = new TL_stars.cancelStarGiftOnchainSale();
+        final TLMethod_payments_cancelStarGiftOnchainSale req = new TLMethod_payments_cancelStarGiftOnchainSale();
         req.slug = gift.slug;
         final String name = giftName(gift);
         prepare(context, currentAccount, req, gift.fixed_sale, resourcesProvider, setLoading, bulletins, (message, fixed) -> {
@@ -586,12 +671,12 @@ public class OnchainGiftSale {
 
     private static void syncGiftState(int currentAccount, String slug, boolean onSale, long price, int attempt) {
         AndroidUtilities.runOnUIThread(() -> {
-            final TL_stars.getUniqueStarGift req = new TL_stars.getUniqueStarGift();
+            final TLMethod_payments_getUniqueStarGift req = new TLMethod_payments_getUniqueStarGift();
             req.slug = slug;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 TL_stars.TL_starGiftUnique fresh = null;
-                if (res instanceof TL_stars.TL_payments_uniqueStarGift) {
-                    final TL_stars.TL_payments_uniqueStarGift r = (TL_stars.TL_payments_uniqueStarGift) res;
+                if (res instanceof TLGen_payments_UniqueStarGift) {
+                    final TLGen_payments_UniqueStarGift r = (TLGen_payments_UniqueStarGift) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                     if (r.gift instanceof TL_stars.TL_starGiftUnique) {
@@ -624,18 +709,26 @@ public class OnchainGiftSale {
      * Polls the gift until its owner is the wallet (or Telegram), then replaces the cached copies and reloads the list.
      */
     public static void syncGiftOwner(int currentAccount, String slug, boolean toWallet) {
-        if (TextUtils.isEmpty(slug)) return;
-        syncGiftOwner(currentAccount, slug, toWallet, 0);
+        syncGiftOwner(currentAccount, slug, toWallet, null);
     }
 
-    private static void syncGiftOwner(int currentAccount, String slug, boolean toWallet, int attempt) {
+    /** @param onSettled true once the server has the gift where it was moved, false if it never did within the polls */
+    public static void syncGiftOwner(int currentAccount, String slug, boolean toWallet, Utilities.Callback<Boolean> onSettled) {
+        if (TextUtils.isEmpty(slug)) {
+            if (onSettled != null) onSettled.run(false);
+            return;
+        }
+        syncGiftOwner(currentAccount, slug, toWallet, 0, onSettled);
+    }
+
+    private static void syncGiftOwner(int currentAccount, String slug, boolean toWallet, int attempt, Utilities.Callback<Boolean> onSettled) {
         AndroidUtilities.runOnUIThread(() -> {
-            final TL_stars.getUniqueStarGift req = new TL_stars.getUniqueStarGift();
+            final TLMethod_payments_getUniqueStarGift req = new TLMethod_payments_getUniqueStarGift();
             req.slug = slug;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 TL_stars.TL_starGiftUnique fresh = null;
-                if (res instanceof TL_stars.TL_payments_uniqueStarGift) {
-                    final TL_stars.TL_payments_uniqueStarGift r = (TL_stars.TL_payments_uniqueStarGift) res;
+                if (res instanceof TLGen_payments_UniqueStarGift) {
+                    final TLGen_payments_UniqueStarGift r = (TLGen_payments_UniqueStarGift) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                     if (r.gift instanceof TL_stars.TL_starGiftUnique) {
@@ -647,7 +740,9 @@ public class OnchainGiftSale {
                     TextUtils.isEmpty(fresh.owner_address));
                 if (!settled) {
                     if (attempt + 1 < OWNER_SYNC_DELAYS_MS.length) {
-                        syncGiftOwner(currentAccount, slug, toWallet, attempt + 1);
+                        syncGiftOwner(currentAccount, slug, toWallet, attempt + 1, onSettled);
+                    } else if (onSettled != null) {
+                        onSettled.run(false);
                     }
                     return;
                 }
@@ -656,22 +751,23 @@ public class OnchainGiftSale {
                 }
                 StarsController.getInstance(currentAccount).replaceUniqueGiftLocally(fresh);
                 StarsController.getInstance(currentAccount).invalidateProfileGifts(UserConfig.getInstance(currentAccount).getClientUserId());
+                if (onSettled != null) onSettled.run(true);
             }));
         }, OWNER_SYNC_DELAYS_MS[attempt]);
     }
 
     /** Model / Symbol / Backdrop rows with rarity, like the gift sheet. */
     public static void addAttributeRows(OnchainGiftConfirmSheet sheet, TL_stars.StarGift gift) {
-        final TL_stars.starGiftAttributeModel model = StarsController.findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class);
-        final TL_stars.starGiftAttributePattern pattern = StarsController.findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class);
-        final TL_stars.starGiftAttributeBackdrop backdrop = StarsController.findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
+        final TLGen_StarGiftAttribute_starGiftAttributeModel model = StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
+        final TLGen_StarGiftAttribute_starGiftAttributePattern pattern = StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
+        final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
         addAttributeRow(sheet, getString(R.string.Gift2AttributeModel), model);
         addAttributeRow(sheet, getString(R.string.Gift2AttributeSymbol), pattern);
         addAttributeRow(sheet, getString(R.string.Gift2AttributeBackdrop), backdrop);
     }
 
     // Same rarity pill (permille or tier, with its color) as the gift sheet's attribute rows.
-    private static void addAttributeRow(OnchainGiftConfirmSheet sheet, CharSequence title, TL_stars.StarGiftAttribute attribute) {
+    private static void addAttributeRow(OnchainGiftConfirmSheet sheet, CharSequence title, TLGen_StarGiftAttribute attribute) {
         if (attribute == null) return;
         final Integer[] color = new Integer[1];
         final CharSequence rarity = org.telegram.ui.Stars.StarGiftSheet.getRarityName(attribute.rarity, color);
@@ -717,21 +813,28 @@ public class OnchainGiftSale {
      * messages signed in one wallet message, gasless_messages as their relayer alternative.
      */
     /** {@code kind}: the sale's kind as far as known before the server answers (true fixed price, false Fragment, null unknown), for the error texts. */
-    private static void prepare(Context context, int currentAccount, TLMethod<TL_stars.StarGiftOnchainSalePayload> req, Boolean kind, Theme.ResourcesProvider resourcesProvider,
+    private static void prepare(Context context, int currentAccount, TLMethod<TLGen_payments_StarGiftOnchainSalePayload> req, Boolean kind, Theme.ResourcesProvider resourcesProvider,
                                 Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Utilities.Callback2<GramWallet.PreparedMessage, Boolean> whenPrepared) {
+        prepare(context, currentAccount, req, kind, resourcesProvider, setLoading, bulletins, whenPrepared, null);
+    }
+
+    /** {@code onError}: takes the server's error text first, true when it handled it (no error alert then). */
+    private static void prepare(Context context, int currentAccount, TLMethod<TLGen_payments_StarGiftOnchainSalePayload> req, Boolean kind, Theme.ResourcesProvider resourcesProvider,
+                                Utilities.Callback<Boolean> setLoading, BulletinFactory bulletins, Utilities.Callback2<GramWallet.PreparedMessage, Boolean> whenPrepared,
+                                Utilities.CallbackReturn<String, Boolean> onError) {
         if (setLoading != null) setLoading.run(true);
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
             if (setLoading != null) setLoading.run(false);
             GramWallet.PreparedMessage message = null;
-            final boolean fixed = response instanceof TL_stars.TL_payments_starGiftOnchainFixedSalePayload;
+            final boolean fixed = response instanceof TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainFixedSalePayload;
             try {
                 if (fixed) {
-                    final TL_stars.TL_payments_starGiftOnchainFixedSalePayload payload = (TL_stars.TL_payments_starGiftOnchainFixedSalePayload) response;
+                    final TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainFixedSalePayload payload = (TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainFixedSalePayload) response;
                     if (payload.messages != null && !payload.messages.isEmpty()) {
                         message = GramWallet.PreparedMessage.of(payload);
                     }
-                } else if (response instanceof TL_stars.TL_payments_starGiftOnchainSalePayload) {
-                    final TL_stars.TL_payments_starGiftOnchainSalePayload payload = (TL_stars.TL_payments_starGiftOnchainSalePayload) response;
+                } else if (response instanceof TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload) {
+                    final TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload payload = (TLGen_payments_StarGiftOnchainSalePayload_starGiftOnchainSalePayload) response;
                     if (!TextUtils.isEmpty(payload.nft_address)) {
                         message = GramWallet.PreparedMessage.of(payload);
                     }
@@ -742,6 +845,7 @@ public class OnchainGiftSale {
                 return;
             }
             if (message == null) {
+                if (onError != null && error != null && error.text != null && onError.run(error.text)) return;
                 showError(context, currentAccount, resourcesProvider, bulletins, error, kind);
                 return;
             }
@@ -922,9 +1026,14 @@ public class OnchainGiftSale {
 
     // Attached to the current fragment: the sheets that started the transfer are usually closed by now.
     public static void showGlobalBulletin(TL_stars.StarGift gift, CharSequence text) {
+        showGlobalBulletin(gift, text, null);
+    }
+
+    private static void showGlobalBulletin(TL_stars.StarGift gift, CharSequence text, Utilities.Callback0Return<BulletinFactory> target) {
         AndroidUtilities.runOnUIThread(() -> {
             final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-            final BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.global();
+            final BulletinFactory targetFactory = target != null ? target.run() : null;
+            final BulletinFactory factory = targetFactory != null ? targetFactory : fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.global();
             final TLRPC.Document document = gift.getDocument();
             final Bulletin bulletin = document != null ?
                 factory.createEmojiBulletin(document, text) :

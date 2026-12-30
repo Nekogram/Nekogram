@@ -29,6 +29,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -193,15 +194,15 @@ public class UserCell2 extends FrameLayout implements Theme.Colorable {
     public void update(int mask) {
         TLRPC.FileLocation photo = null;
         String newName = null;
-        TLRPC.User currentUser = null;
-        TLRPC.Chat currentChat = null;
-        if (currentObject instanceof TLRPC.User) {
-            currentUser = (TLRPC.User) currentObject;
+        TLGen_User currentUser = null;
+        TLGen_Chat currentChat = null;
+        if (currentObject instanceof TLGen_User) {
+            currentUser = (TLGen_User) currentObject;
             if (currentUser.photo != null) {
                 photo = currentUser.photo.photo_small;
             }
-        } else if (currentObject instanceof TLRPC.Chat) {
-            currentChat = (TLRPC.Chat) currentObject;
+        } else if (currentObject instanceof TLGen_Chat) {
+            currentChat = (TLGen_Chat) currentObject;
             if (currentChat.photo != null) {
                 photo = currentChat.photo.photo_small;
             }

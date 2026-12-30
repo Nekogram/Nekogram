@@ -15,7 +15,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -36,7 +36,7 @@ public class CommunityInviteOnlySheet extends BottomSheetWithRecyclerListView {
     private ButtonWithCounterView messageButton;
     private UniversalAdapter adapter;
 
-    public CommunityInviteOnlySheet(Context context, TLRPC.Chat chat, TLRPC.User user, Runnable onUserOpen) {
+    public CommunityInviteOnlySheet(Context context, TLGen_Chat chat, TLGen_User user, Runnable onUserOpen) {
         super(context, null, false, true, false, false, false, ActionBarType.SLIDING, null);
         headerMoveTop = dp(30);
 

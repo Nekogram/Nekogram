@@ -48,8 +48,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -119,7 +118,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
     }
 
     /** Several users, up to maxCount: onDone gets them when the button is pressed, the sheet closes. */
-    public static GiftRecipientSheet openMultiSelect(BaseFragment fragment, CharSequence title, CharSequence subtitle, CharSequence button, int maxCount, Utilities.Callback<ArrayList<TLRPC.User>> onDone) {
+    public static GiftRecipientSheet openMultiSelect(BaseFragment fragment, CharSequence title, CharSequence subtitle, CharSequence button, int maxCount, Utilities.Callback<ArrayList<TLGen_User>> onDone) {
         final MultiSelect multiSelect = new MultiSelect();
         multiSelect.title = title;
         multiSelect.subtitle = subtitle;
@@ -197,7 +196,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
     public static class MultiSelect {
         public CharSequence title, subtitle, button;
         public int maxCount;
-        public Utilities.Callback<ArrayList<TLRPC.User>> onDone;
+        public Utilities.Callback<ArrayList<TLGen_User>> onDone;
     }
 
     private static final int ID_BIRTHDAY_SETUP = 1;
@@ -217,17 +216,17 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
     private final Transfer transfer;
     private Drawable myGiftsIcon, myWalletIcon, fragmentIcon;
     /** The chosen users in the order of the taps. */
-    private final LinkedHashMap<Long, TLRPC.User> selected = new LinkedHashMap<>();
+    private final LinkedHashMap<Long, TLGen_User> selected = new LinkedHashMap<>();
     private ButtonWithCounterView button;
 
-    private final List<TLRPC.TL_contact> contacts = new ArrayList<>();
-    private final Map<String, ArrayList<TLRPC.TL_contact>> contactsMap = new HashMap<>();
+    private final List<TLGen_Contact> contacts = new ArrayList<>();
+    private final Map<String, ArrayList<TLGen_Contact>> contactsMap = new HashMap<>();
     private final List<String> contactsLetters = new ArrayList<>();
-    private final List<TLRPC.TL_topPeer> hints = new ArrayList<>();
-    private final ArrayList<TLRPC.User> searchResult = new ArrayList<>();
+    private final List<TLGen_TopPeer> hints = new ArrayList<>();
+    private final ArrayList<TLGen_User> searchResult = new ArrayList<>();
     /** Channels found, when transferring a gift. */
-    private final ArrayList<TLRPC.Chat> searchChats = new ArrayList<>();
-    private final List<TLRPC.TL_premiumGiftCodeOption> paymentOptions = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> searchChats = new ArrayList<>();
+    private final List<TLGen_PremiumGiftCodeOption> paymentOptions = new ArrayList<>();
 
     private UniversalAdapter adapter;
     private boolean created;
@@ -302,16 +301,16 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             } else if (transfer != null) {
                 if (item.instanceOf(OptionFactory.class)) {
                     selectForTransfer(item.id);
-                } else if (item.object instanceof TLRPC.User) {
-                    selectForTransfer(((TLRPC.User) item.object).id);
-                } else if (item.object instanceof TLRPC.Chat) {
-                    selectForTransfer(-((TLRPC.Chat) item.object).id);
+                } else if (item.object instanceof TLGen_User) {
+                    selectForTransfer(((TLGen_User) item.object).id);
+                } else if (item.object instanceof TLGen_Chat) {
+                    selectForTransfer(-((TLGen_Chat) item.object).id);
                 }
-            } else if (item.object instanceof TLRPC.User) {
+            } else if (item.object instanceof TLGen_User) {
                 if (multiSelect != null) {
-                    toggle((TLRPC.User) item.object);
+                    toggle((TLGen_User) item.object);
                 } else {
-                    onUserClick((TLRPC.User) item.object);
+                    onUserClick((TLGen_User) item.object);
                 }
             }
         });
@@ -429,7 +428,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
                 height += addChats(items, searchResult.isEmpty());
             }
         } else {
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
             if (userFull == null) {
                 MessagesController.getInstance(currentAccount).loadFullUser(UserConfig.getInstance(currentAccount).getCurrentUser(), 0, true);
             }
@@ -445,17 +444,17 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
                 height += addSection(items, SECTION_BIRTHDAY_YESTERDAY, getString(R.string.BirthdayYesterday), birthdays.yesterday, null);
                 height += addSection(items, SECTION_BIRTHDAY_TOMORROW, getString(R.string.BirthdayTomorrow), birthdays.tomorrow, null);
             }
-            final TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+            final TLGen_User self = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (!stars && multiSelect == null && transfer == null && self != null) {
-                final ArrayList<TLRPC.User> selfList = new ArrayList<>(1);
+                final ArrayList<TLGen_User> selfList = new ArrayList<>(1);
                 selfList.add(self);
                 height += addSection(items, SECTION_SELF, getString(R.string.Gift2MyselfSection), selfList, getString(R.string.Gift2Myself));
             }
 
             final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-            final ArrayList<TLRPC.User> users = new ArrayList<>();
-            for (final TLRPC.TL_topPeer hint : hints) {
-                final TLRPC.User user = messagesController.getUser(hint.peer.user_id);
+            final ArrayList<TLGen_User> users = new ArrayList<>();
+            for (final TLGen_TopPeer hint : hints) {
+                final TLGen_User user = messagesController.getUser(hint.peer.user_id);
                 if (user == null || user.self || UserObject.isDeleted(user) || isBirthday(user.id)) {
                     continue;
                 }
@@ -464,14 +463,14 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             if (!selected.isEmpty()) {
                 // the ones chosen in the search and not in the lists below: first, or they are nowhere to be seen
                 final HashSet<Long> listed = new HashSet<>();
-                for (final TLRPC.User user : users) {
+                for (final TLGen_User user : users) {
                     listed.add(user.id);
                 }
-                for (final TLRPC.TL_contact contact : contacts) {
+                for (final TLGen_Contact contact : contacts) {
                     listed.add(contact.user_id);
                 }
-                final ArrayList<TLRPC.User> found = new ArrayList<>();
-                for (final TLRPC.User user : selected.values()) {
+                final ArrayList<TLGen_User> found = new ArrayList<>();
+                for (final TLGen_User user : selected.values()) {
                     if (!listed.contains(user.id)) {
                         found.add(user);
                     }
@@ -483,16 +482,16 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
             for (int i = 0; i < contactsLetters.size(); ++i) {
                 final String letter = contactsLetters.get(i);
-                final ArrayList<TLRPC.TL_contact> letterContacts = contactsMap.get(letter);
+                final ArrayList<TLGen_Contact> letterContacts = contactsMap.get(letter);
                 if (letterContacts == null) {
                     continue;
                 }
                 users.clear();
-                for (final TLRPC.TL_contact contact : letterContacts) {
+                for (final TLGen_Contact contact : letterContacts) {
                     if (contact.user_id == selfId || isBirthday(contact.user_id)) {
                         continue;
                     }
-                    final TLRPC.User user = messagesController.getUser(contact.user_id);
+                    final TLGen_User user = messagesController.getUser(contact.user_id);
                     if (user != null) {
                         users.add(user);
                     }
@@ -513,10 +512,10 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         return height > 0 ? height : AndroidUtilities.displaySize.y;
     }
 
-    private int addSection(ArrayList<UItem> items, int sectionId, CharSequence header, List<TLRPC.User> users, CharSequence subtitle) {
+    private int addSection(ArrayList<UItem> items, int sectionId, CharSequence header, List<TLGen_User> users, CharSequence subtitle) {
         int height = 0;
         boolean empty = true;
-        for (final TLRPC.User user : users) {
+        for (final TLGen_User user : users) {
             if (user == null || user.bot || UserObject.isService(user.id)) {
                 continue;
             }
@@ -710,7 +709,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         if (TextUtils.isEmpty(query)) {
             return;
         }
-        final TLRPC.TL_contacts_search req = new TLRPC.TL_contacts_search();
+        final TLMethod_contacts_search req = new TLMethod_contacts_search();
         req.q = query;
         req.limit = 50;
         searchRequestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -720,8 +719,8 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             searchRequestId = -1;
             searchResult.clear();
             searchChats.clear();
-            if (res instanceof TLRPC.TL_contacts_found) {
-                final TLRPC.TL_contacts_found found = (TLRPC.TL_contacts_found) res;
+            if (res instanceof TLGen_contacts_Found) {
+                final TLGen_contacts_Found found = (TLGen_contacts_Found) res;
                 final MessagesController messagesController = MessagesController.getInstance(currentAccount);
                 messagesController.putUsers(found.users, false);
                 messagesController.putChats(found.chats, false);
@@ -733,29 +732,29 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         }));
     }
 
-    private void addSearchResults(ArrayList<TLRPC.Peer> peers, HashSet<Long> added) {
+    private void addSearchResults(ArrayList<TLGen_Peer> peers, HashSet<Long> added) {
         final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        for (final TLRPC.Peer peer : peers) {
+        for (final TLGen_Peer peer : peers) {
             final long dialogId = DialogObject.getPeerDialogId(peer);
             if (dialogId == 0 || !added.add(dialogId)) {
                 continue;
             }
             if (dialogId < 0) {
                 // a gift goes to a channel too
-                final TLRPC.Chat chat = messagesController.getChat(-dialogId);
+                final TLGen_Chat chat = messagesController.getChat(-dialogId);
                 if (transfer != null && chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
                     searchChats.add(chat);
                 }
                 continue;
             }
-            final TLRPC.User user = messagesController.getUser(dialogId);
+            final TLGen_User user = messagesController.getUser(dialogId);
             if (user != null) {
                 searchResult.add(user);
             }
         }
     }
 
-    private void onUserClick(TLRPC.User user) {
+    private void onUserClick(TLGen_User user) {
         AndroidUtilities.hideKeyboard(simpleActionBar);
         if (stars) {
             final StarsIntroActivity.GiftStarsSheet sheet = new StarsIntroActivity.GiftStarsSheet(getContext(), resourcesProvider, user, this::dismiss);
@@ -769,13 +768,13 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             BulletinFactory.of(container, resourcesProvider).createSimpleBulletin(R.raw.error, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.UserDisallowedGifts, DialogObject.getShortName(user.id)))).show();
             return;
         }
-        final List<TLRPC.TL_premiumGiftCodeOption> options = BoostRepository.filterGiftOptionsByBilling(BoostRepository.filterGiftOptions(paymentOptions, 1));
+        final List<TLGen_PremiumGiftCodeOption> options = BoostRepository.filterGiftOptionsByBilling(BoostRepository.filterGiftOptions(paymentOptions, 1));
         new GiftSheet(getContext(), currentAccount, user.id, options, this::dismiss)
             .setBirthday(isBirthday(user.id))
             .show();
     }
 
-    private void toggle(TLRPC.User user) {
+    private void toggle(TLGen_User user) {
         if (selected.remove(user.id) == null) {
             if (selected.size() >= multiSelect.maxCount) {
                 BulletinFactory.of(container, resourcesProvider)
@@ -792,14 +791,14 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         // the user can be in several sections: all of their rows, the ones off the screen too
         for (int i = 0; i < adapter.getItemCount(); ++i) {
             final UItem item = adapter.getItem(i);
-            if (item != null && item.object instanceof TLRPC.User && item.dialogId == user.id) {
+            if (item != null && item.object instanceof TLGen_User && item.dialogId == user.id) {
                 item.checked = checked;
             }
         }
         for (int i = 0; i < recyclerListView.getChildCount(); ++i) {
             final View child = recyclerListView.getChildAt(i);
             if (child instanceof SelectorUserCell) {
-                final TLRPC.User cellUser = ((SelectorUserCell) child).getUser();
+                final TLGen_User cellUser = ((SelectorUserCell) child).getUser();
                 if (cellUser != null && cellUser.id == user.id) {
                     ((SelectorUserCell) child).setChecked(checked, true);
                 }
@@ -820,14 +819,14 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         if (selected.isEmpty()) {
             return;
         }
-        final ArrayList<TLRPC.User> users = new ArrayList<>(selected.values());
+        final ArrayList<TLGen_User> users = new ArrayList<>(selected.values());
         dismiss();
         if (multiSelect.onDone != null) {
             multiSelect.onDone.run(users);
         }
     }
 
-    private View.OnClickListener openOptions(TLRPC.User user) {
+    private View.OnClickListener openOptions(TLGen_User user) {
         return view -> ItemOptions.makeOptions(container, resourcesProvider, (View) view.getParent())
             .add(R.drawable.profile_discuss, getString(R.string.SendMessage), () -> openFragment(new ChatActivity(userArgs(user))))
             .add(R.drawable.msg_openprofile, getString(R.string.OpenProfile), () -> openFragment(new ProfileActivity(userArgs(user))))
@@ -835,7 +834,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             .show();
     }
 
-    private static Bundle userArgs(TLRPC.User user) {
+    private static Bundle userArgs(TLGen_User user) {
         final Bundle args = new Bundle();
         args.putLong("user_id", user.id);
         return args;
@@ -1010,17 +1009,16 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
 
     private void openBirthdaySetup() {
         AlertsCreator.createBirthdayPickerDialog(getContext(), getString(R.string.EditProfileBirthdayTitle), getString(R.string.EditProfileBirthdayButton), null, birthday -> {
-            final TL_account.updateBirthday req = new TL_account.updateBirthday();
-            req.flags |= 1;
+            final TLMethod_account_updateBirthday req = new TLMethod_account_updateBirthday();
             req.birthday = birthday;
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
-            final TL_account.TL_birthday oldBirthday = userFull != null ? userFull.birthday : null;
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(UserConfig.getInstance(currentAccount).getClientUserId());
+            final TLGen_Birthday oldBirthday = userFull != null ? userFull.birthday : null;
             if (userFull != null) {
                 userFull.flags2 |= 32;
                 userFull.birthday = birthday;
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(res)) {
                     BulletinFactory.of(container, resourcesProvider)
                         .createSimpleBulletin(R.raw.contact_check, getString(R.string.PrivacyBirthdaySetDone))
                         .setDuration(Bulletin.DURATION_PROLONG)
@@ -1079,7 +1077,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             final SelectorUserCell cell = (SelectorUserCell) view;
-            cell.setUser((TLRPC.User) item.object);
+            cell.setUser((TLGen_User) item.object);
             if (item.subtext != null) {
                 cell.setSubtitle(item.subtext);
                 cell.setSubtitleColorKey(Theme.key_dialogTextGray3);
@@ -1088,7 +1086,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
             cell.setDivider(divider);
         }
 
-        public static UItem as(int sectionId, TLRPC.User user, CharSequence subtitle, View.OnClickListener options) {
+        public static UItem as(int sectionId, TLGen_User user, CharSequence subtitle, View.OnClickListener options) {
             final UItem item = UItem.ofFactory(UserFactory.class);
             item.id = sectionId;
             item.dialogId = user.id;
@@ -1141,12 +1139,12 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             final SelectorUserCell cell = (SelectorUserCell) view;
-            final TLRPC.Chat chat = (TLRPC.Chat) item.object;
+            final TLGen_Chat chat = (TLGen_Chat) item.object;
             cell.setChat(chat, chat.participants_count);
             cell.setDivider(divider);
         }
 
-        public static UItem as(TLRPC.Chat chat) {
+        public static UItem as(TLGen_Chat chat) {
             final UItem item = UItem.ofFactory(ChatFactory.class);
             item.id = SECTION_SEARCH;
             item.dialogId = -chat.id;
@@ -1169,12 +1167,12 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             final SelectorUserCell cell = (SelectorUserCell) view;
-            cell.setUser((TLRPC.User) item.object);
+            cell.setUser((TLGen_User) item.object);
             cell.setChecked(item.checked, false);
             cell.setDivider(divider);
         }
 
-        public static UItem as(int sectionId, TLRPC.User user, boolean checked) {
+        public static UItem as(int sectionId, TLGen_User user, boolean checked) {
             final UItem item = UItem.ofFactory(CheckUserFactory.class);
             item.id = sectionId;
             item.dialogId = user.id;

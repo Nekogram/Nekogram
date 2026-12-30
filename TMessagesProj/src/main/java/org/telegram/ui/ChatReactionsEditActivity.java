@@ -20,6 +20,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -42,8 +43,8 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
 
     public final static String KEY_CHAT_ID = "chat_id";
 
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
     private final long chatId;
 
     private List<String> chatReactions = new ArrayList<>();
@@ -52,7 +53,7 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
     private RecyclerListView listView;
     private RecyclerView.Adapter listAdapter;
 
-    private ArrayList<TLRPC.TL_availableReaction> availableReactions = new ArrayList();
+    private ArrayList<TLGen_AvailableReaction> availableReactions = new ArrayList();
     LinearLayout contorlsLayout;
 
     public final static int SELECT_TYPE_NONE = 2, SELECT_TYPE_SOME = 1, SELECT_TYPE_ALL = 0;
@@ -196,7 +197,7 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
                         break;
                     case TYPE_REACTION:
                         AvailableReactionCell reactionCell = (AvailableReactionCell) holder.itemView;
-                        TLRPC.TL_availableReaction react = availableReactions.get(position - (3));
+                        TLGen_AvailableReaction react = availableReactions.get(position - (3));
                         reactionCell.bind(react, chatReactions.contains(react.reaction), currentAccount);
                         break;
                 }
@@ -219,7 +220,7 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
             if (position <= (2)) return;
 
             AvailableReactionCell cell = (AvailableReactionCell) view;
-            TLRPC.TL_availableReaction react = availableReactions.get(position - (3));
+            TLGen_AvailableReaction react = availableReactions.get(position - (3));
             boolean nc = !chatReactions.contains(react.reaction);
             if (nc) {
                 chatReactions.add(react.reaction);
@@ -257,7 +258,7 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
         if (selectType == SELECT_TYPE_SOME) {
             if (animated) {
                 chatReactions.clear();
-                for (TLRPC.TL_availableReaction a : availableReactions) {
+                for (TLGen_AvailableReaction a : availableReactions) {
                     if (a.reaction.equals("\uD83D\uDC4D") || a.reaction.equals("\uD83D\uDC4E")) {
                         chatReactions.add(a.reaction);
                     }
@@ -300,19 +301,19 @@ public class ChatReactionsEditActivity extends BaseFragment implements Notificat
      *
      * @param info Info to use
      */
-    public void setInfo(TLRPC.ChatFull info) {
+    public void setInfo(TLGen_ChatFull info) {
         this.info = info;
         if (info != null) {
             if (currentChat == null) {
                 currentChat = getMessagesController().getChat(chatId);
             }
             chatReactions = new ArrayList<>();
-            if (info.available_reactions instanceof TLRPC.TL_chatReactionsAll) {
+            if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsAll) {
                 startFromType = SELECT_TYPE_ALL;
-            } else if (info.available_reactions instanceof TLRPC.TL_chatReactionsNone) {
+            } else if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsNone) {
                 startFromType = SELECT_TYPE_NONE;
-            } else if (info.available_reactions instanceof TLRPC.TL_chatReactionsSome) {
-                TLRPC.TL_chatReactionsSome reactionsSome = (TLRPC.TL_chatReactionsSome) info.available_reactions;
+            } else if (info.available_reactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+                TLGen_ChatReactions_chatReactionsSome reactionsSome = (TLGen_ChatReactions_chatReactionsSome) info.available_reactions;
                 for (int i = 0; i < reactionsSome.reactions.size(); i++) {
                     if (reactionsSome.reactions.get(i) instanceof TLRPC.TL_reactionEmoji) {
                         chatReactions.add(((TLRPC.TL_reactionEmoji) reactionsSome.reactions.get(i)).emoticon);

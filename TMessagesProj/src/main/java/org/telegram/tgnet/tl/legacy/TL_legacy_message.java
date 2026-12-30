@@ -6,6 +6,7 @@ import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 public class TL_legacy_message {
     private TL_legacy_message() {
@@ -35,7 +36,7 @@ public class TL_legacy_message {
             paid_suggested_post_ton = hasFlag(flags2, FLAG_9);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
@@ -43,12 +44,12 @@ public class TL_legacy_message {
             if (hasFlag(flags2, FLAG_12)) {
                 from_rank = stream.readString(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -57,7 +58,7 @@ public class TL_legacy_message {
                 via_business_bot_id = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_19)) {
-                guestchat_via_from = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                guestchat_via_from = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_3)) {
                 reply_to = TLRPC.MessageReplyHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
@@ -86,7 +87,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -98,10 +99,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -113,7 +114,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -122,7 +123,7 @@ public class TL_legacy_message {
                 paid_message_stars = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_7)) {
-                suggested_post = TLRPC.SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
+                suggested_post = TLGen_SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_10)) {
                 schedule_repeat_period = stream.readInt32(exception);
@@ -271,7 +272,7 @@ public class TL_legacy_message {
             paid_suggested_post_ton = hasFlag(flags2, FLAG_9);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
@@ -279,12 +280,12 @@ public class TL_legacy_message {
             if (hasFlag(flags2, FLAG_12)) {
                 from_rank = stream.readString(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -319,7 +320,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -331,10 +332,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -346,7 +347,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -355,7 +356,7 @@ public class TL_legacy_message {
                 paid_message_stars = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_7)) {
-                suggested_post = TLRPC.SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
+                suggested_post = TLGen_SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_10)) {
                 schedule_repeat_period = stream.readInt32(exception);
@@ -500,17 +501,17 @@ public class TL_legacy_message {
             paid_suggested_post_ton = hasFlag(flags2, FLAG_9);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -545,7 +546,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -557,10 +558,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -572,7 +573,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -581,7 +582,7 @@ public class TL_legacy_message {
                 paid_message_stars = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_7)) {
-                suggested_post = TLRPC.SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
+                suggested_post = TLGen_SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_10)) {
                 schedule_repeat_period = stream.readInt32(exception);
@@ -722,17 +723,17 @@ public class TL_legacy_message {
             paid_suggested_post_ton = hasFlag(flags2, FLAG_9);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -767,7 +768,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -779,10 +780,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -794,7 +795,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -803,7 +804,7 @@ public class TL_legacy_message {
                 paid_message_stars = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_7)) {
-                suggested_post = TLRPC.SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
+                suggested_post = TLGen_SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_10)) {
                 schedule_repeat_period = stream.readInt32(exception);
@@ -938,17 +939,17 @@ public class TL_legacy_message {
             paid_suggested_post_ton = hasFlag(flags2, FLAG_9);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -983,7 +984,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -995,10 +996,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -1010,7 +1011,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -1019,7 +1020,7 @@ public class TL_legacy_message {
                 paid_message_stars = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_7)) {
-                suggested_post = TLRPC.SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
+                suggested_post = TLGen_SuggestedPost.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -1146,17 +1147,17 @@ public class TL_legacy_message {
             video_processing_pending = hasFlag(flags2, FLAG_4);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -1191,7 +1192,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -1203,10 +1204,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -1218,7 +1219,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -1345,17 +1346,17 @@ public class TL_legacy_message {
             video_processing_pending = hasFlag(flags2, FLAG_4);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -1390,7 +1391,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -1402,10 +1403,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -1417,7 +1418,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags2, FLAG_5)) {
                 report_delivery_until_date = stream.readInt32(exception);
@@ -1538,17 +1539,17 @@ public class TL_legacy_message {
             video_processing_pending = hasFlag(flags2, FLAG_4);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -1583,7 +1584,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -1595,10 +1596,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -1610,7 +1611,7 @@ public class TL_legacy_message {
                 effect = stream.readInt64(exception);
             }
             if (hasFlag(flags2, FLAG_3)) {
-                factcheck = TLRPC.TL_factCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
+                factcheck = TLGen_FactCheck.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -1724,17 +1725,17 @@ public class TL_legacy_message {
             offline = hasFlag(flags2, FLAG_1);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -1769,7 +1770,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -1781,10 +1782,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -1903,17 +1904,17 @@ public class TL_legacy_message {
             offline = hasFlag(flags2, FLAG_1);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -1948,7 +1949,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -1960,10 +1961,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2074,17 +2075,17 @@ public class TL_legacy_message {
             invert_media = hasFlag(flags, FLAG_27);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -2116,7 +2117,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2128,10 +2129,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2237,17 +2238,17 @@ public class TL_legacy_message {
             invert_media = hasFlag(flags, FLAG_27);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_29)) {
                 from_boosts_applied = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -2279,7 +2280,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2291,10 +2292,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2394,14 +2395,14 @@ public class TL_legacy_message {
             invert_media = hasFlag(flags, FLAG_27);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_28)) {
-                saved_peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                saved_peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -2433,7 +2434,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2445,10 +2446,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2545,11 +2546,11 @@ public class TL_legacy_message {
             invert_media = hasFlag(flags, FLAG_27);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -2581,7 +2582,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2593,10 +2594,10 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_20)) {
-                reactions = TLRPC.MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
+                reactions = TLGen_MessageReactions.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2689,11 +2690,11 @@ public class TL_legacy_message {
             noforwards = hasFlag(flags, FLAG_26);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt64(exception);
@@ -2725,7 +2726,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2737,7 +2738,7 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2825,11 +2826,11 @@ public class TL_legacy_message {
             pinned = hasFlag(flags, FLAG_24);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt32(exception);
@@ -2861,7 +2862,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -2873,7 +2874,7 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
             if (hasFlag(flags, FLAG_25)) {
                 ttl_period = stream.readInt32(exception);
@@ -2960,11 +2961,11 @@ public class TL_legacy_message {
             pinned = hasFlag(flags, FLAG_24);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+                from_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt32(exception);
@@ -2996,7 +2997,7 @@ public class TL_legacy_message {
                 forwards = stream.readInt32(exception);
             }
             if (hasFlag(flags, FLAG_23)) {
-                replies = TLRPC.MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
+                replies = TLGen_MessageReplies.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_15)) {
                 edit_date = stream.readInt32(exception);
@@ -3008,7 +3009,7 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
         }
 
@@ -3088,12 +3089,12 @@ public class TL_legacy_message {
             edit_hide = hasFlag(flags, FLAG_21);
             id = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_8)) {
-                from_id = new TLRPC.TL_peerUser();
+                from_id = new TLGen_Peer_peerUser();
                 from_id.user_id = stream.readInt32(exception);
             }
-            peer_id = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer_id = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_2)) {
-                fwd_from = TLRPC.MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
+                fwd_from = TLGen_MessageFwdHeader.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_11)) {
                 via_bot_id = stream.readInt32(exception);
@@ -3136,7 +3137,7 @@ public class TL_legacy_message {
                 grouped_id = stream.readInt64(exception);
             }
             if (hasFlag(flags, FLAG_22)) {
-                restriction_reason = Vector.deserialize(stream, TLRPC.RestrictionReason::TLdeserialize, exception);
+                restriction_reason = Vector.deserialize(stream, TLGen_RestrictionReason::TLdeserialize, exception);
             }
         }
 

@@ -31,8 +31,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.utils.twidget.WidgetMedia;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -60,7 +59,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
     private final int currentAccount;
     private final long botId;
     private final String botName;
-    private final TLRPC.TL_messages_preparedInlineMessage message;
+    private final TLGen_messages_PreparedInlineMessage message;
 
     private UniversalAdapter adapter;
 
@@ -77,14 +76,14 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(500);
 
-        final TLRPC.TL_messages_getPreparedInlineMessage req = new TLRPC.TL_messages_getPreparedInlineMessage();
+        final TLMethod_messages_getPreparedInlineMessage req = new TLMethod_messages_getPreparedInlineMessage();
         req.bot = MessagesController.getInstance(currentAccount).getInputUser(botId);
         req.id = id;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.TL_messages_preparedInlineMessage) {
-                final TLRPC.TL_messages_preparedInlineMessage result = (TLRPC.TL_messages_preparedInlineMessage) res;
-                if (result.result.send_message instanceof TLRPC.TL_botInlineMessageMediaWebPage) {
-                    final TLRPC.TL_botInlineMessageMediaWebPage m = (TLRPC.TL_botInlineMessageMediaWebPage) result.result.send_message;
+            if (res instanceof TLGen_messages_PreparedInlineMessage) {
+                final TLGen_messages_PreparedInlineMessage result = (TLGen_messages_PreparedInlineMessage) res;
+                if (result.result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaWebPage) {
+                    final TLGen_BotInlineMessage_botInlineMessageMediaWebPage m = (TLGen_BotInlineMessage_botInlineMessageMediaWebPage) result.result.send_message;
                     if (!TextUtils.isEmpty(m.url)) {
                         final Runnable callback = loadWebPagePreview(currentAccount, m.url, webpage -> {
                             progressDialog.dismiss();
@@ -100,8 +99,8 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                     new BotShareSheet(context, currentAccount, botId, result, finalFile[0], null, resourcesProvider, whenOpened, whenDone).show();
                 };
                 if (result != null && result.result.content != null && !TextUtils.isEmpty(result.result.content.url) && (
-                    result.result.send_message instanceof TLRPC.TL_botInlineMessageMediaAuto ||
-                    result.result.send_message instanceof TLRPC.TL_botInlineMessageMediaWebPage
+                    result.result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaAuto ||
+                    result.result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaWebPage
                 )) {
                     final String url = result.result.content.url;
                     String ext = ImageLoader.getHttpUrlExtension(url, null);
@@ -136,34 +135,34 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         }));
     }
 
-    public static Runnable loadWebPagePreview(int currentAccount, String url, Utilities.Callback<TLRPC.WebPage> whenLoaded) {
+    public static Runnable loadWebPagePreview(int currentAccount, String url, Utilities.Callback<TLGen_WebPage> whenLoaded) {
         final int[] reqId = new int[1];
         final NotificationCenter.NotificationCenterDelegate[] delegateToRemove = new NotificationCenter.NotificationCenterDelegate[1];
 
-        final TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+        final TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
         req.message = url;
         reqId[0] = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             reqId[0] = -1;
-            if (res.media instanceof TLRPC.TL_messageMediaEmpty || res.media.webpage instanceof TLRPC.TL_webPageEmpty) {
+            if (res.media instanceof TLRPC.TL_messageMediaEmpty || res.media.webpage instanceof TLGen_WebPage_webPageEmpty) {
                 whenLoaded.run(null);
                 return;
             }
             if (res.media instanceof TLRPC.TL_messageMediaWebPage) {
-                final TLRPC.WebPage webPage = res.media.webpage;
-                if (webPage instanceof TLRPC.TL_webPagePending) {
+                final TLGen_WebPage webPage = res.media.webpage;
+                if (webPage instanceof TLGen_WebPage_webPagePending) {
                     final long pendingId = webPage.id;
                     final NotificationCenter.NotificationCenterDelegate delegate = new NotificationCenter.NotificationCenterDelegate() {
                         @Override
                         public void didReceivedNotification(int id, int account, Object... args) {
                             if (id == NotificationCenter.didReceivedWebpagesInUpdates) {
-                                final LongSparseArray<TLRPC.WebPage> webPages = (LongSparseArray<TLRPC.WebPage>) args[0];
+                                final LongSparseArray<TLGen_WebPage> webPages = (LongSparseArray<TLGen_WebPage>) args[0];
                                 if (webPages != null && webPages.containsKey(pendingId)) {
-                                    final TLRPC.WebPage webpage = webPages.get(pendingId);
+                                    final TLGen_WebPage webpage = webPages.get(pendingId);
                                     if (delegateToRemove[0] != null) {
                                         NotificationCenter.getInstance(currentAccount).removeObserver(delegateToRemove[0], NotificationCenter.didReceivedWebpagesInUpdates);
                                         delegateToRemove[0] = null;
                                     }
-                                    whenLoaded.run(webpage instanceof TLRPC.TL_webPage ? webpage : null);
+                                    whenLoaded.run(webpage instanceof TLGen_WebPage_webPage ? webpage : null);
                                 }
                             }
                         }
@@ -171,7 +170,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                     delegateToRemove[0] = delegate;
                     NotificationCenter.getInstance(currentAccount).addObserver(delegate, NotificationCenter.didReceivedWebpagesInUpdates);
                 } else {
-                    whenLoaded.run(webPage instanceof TLRPC.TL_webPage ? webPage : null);
+                    whenLoaded.run(webPage instanceof TLGen_WebPage_webPage ? webPage : null);
                 }
             } else {
                 whenLoaded.run(null);
@@ -197,9 +196,9 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         Context context,
         int currentAccount,
         long botId,
-        TLRPC.TL_messages_preparedInlineMessage message,
+        TLGen_messages_PreparedInlineMessage message,
         File file,
-        TLRPC.WebPage webPage,
+        TLGen_WebPage webPage,
         Theme.ResourcesProvider resourcesProvider,
         Runnable whenOpened,
         Utilities.Callback2<String, ArrayList<Long>> whenDone
@@ -279,16 +278,16 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 args.putBoolean("allowUsers", false);
                 args.putBoolean("allowChannels", false);
                 args.putBoolean("allowBots", false);
-                for (TLRPC.InlineQueryPeerType peerType : message.peer_types) {
-                    if (peerType instanceof TLRPC.TL_inlineQueryPeerTypePM) {
+                for (TLGen_InlineQueryPeerType peerType : message.peer_types) {
+                    if (peerType == TLGen_InlineQueryPeerType.inlineQueryPeerTypePM) {
                         args.putBoolean("allowUsers", true);
-                    } else if (peerType instanceof TLRPC.TL_inlineQueryPeerTypeBotPM) {
+                    } else if (peerType == TLGen_InlineQueryPeerType.inlineQueryPeerTypeBotPM) {
                         args.putBoolean("allowBots", true);
-                    } else if (peerType instanceof TLRPC.TL_inlineQueryPeerTypeBroadcast) {
+                    } else if (peerType == TLGen_InlineQueryPeerType.inlineQueryPeerTypeBroadcast) {
                         args.putBoolean("allowChannels", true);
-                    } else if (peerType instanceof TLRPC.TL_inlineQueryPeerTypeChat) {
+                    } else if (peerType == TLGen_InlineQueryPeerType.inlineQueryPeerTypeChat) {
                         args.putBoolean("allowLegacyGroups", true);
-                    } else if (peerType instanceof TLRPC.TL_inlineQueryPeerTypeMegagroup) {
+                    } else if (peerType == TLGen_InlineQueryPeerType.inlineQueryPeerTypeMegagroup) {
                         args.putBoolean("allowMegagroups", true);
                     }
                 }
@@ -404,7 +403,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         items.add(UItem.asShadow(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.BotShareMessageInfo, botName))));
     }
 
-    public static MessageObject convert(int currentAccount, long botId, TLRPC.BotInlineResult result, File file, TLRPC.WebPage webPage) {
+    public static MessageObject convert(int currentAccount, long botId, TLGen_BotInlineResult result, File file, TLGen_WebPage webPage) {
         if (file == null || !file.exists() || webPage != null)
             return convert(currentAccount, botId, result, null, null, webPage);
 
@@ -501,7 +500,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                     case "sticker": {
                         TLRPC.TL_documentAttributeSticker attributeSticker = new TLRPC.TL_documentAttributeSticker();
                         attributeSticker.alt = "";
-                        attributeSticker.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+                        attributeSticker.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
                         document.attributes.add(attributeSticker);
                         TLRPC.TL_documentAttributeImageSize attributeImageSize = new TLRPC.TL_documentAttributeImageSize();
                         int wh[] = MessageObject.getInlineResultWidthAndHeight(result);
@@ -571,7 +570,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         return convert(currentAccount, botId, result, photo, document, null);
     }
 
-    public static MessageObject convert(int currentAccount, long botId, TLRPC.BotInlineResult result, TLRPC.Photo photo, TLRPC.Document document, TLRPC.WebPage webPage) {
+    public static MessageObject convert(int currentAccount, long botId, TLGen_BotInlineResult result, TLRPC.Photo photo, TLRPC.Document document, TLGen_WebPage webPage) {
         if (photo == null) photo = result.photo;
         if (document == null) document = result.document;
 
@@ -586,13 +585,13 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
         msg.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
 
         if (result.send_message != null) {
-            final TLRPC.BotInlineMessage message = result.send_message;
-            if (message instanceof TLRPC.TL_botInlineMessageText) {
-                TLRPC.TL_botInlineMessageText m = (TLRPC.TL_botInlineMessageText) message;
+            final TLGen_BotInlineMessage message = result.send_message;
+            if (message instanceof TLGen_BotInlineMessage_botInlineMessageText) {
+                TLGen_BotInlineMessage_botInlineMessageText m = (TLGen_BotInlineMessage_botInlineMessageText) message;
                 msg.message = m.message;
                 msg.entities = m.entities;
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaContact) {
-                TLRPC.TL_botInlineMessageMediaContact m = (TLRPC.TL_botInlineMessageMediaContact) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaContact) {
+                TLGen_BotInlineMessage_botInlineMessageMediaContact m = (TLGen_BotInlineMessage_botInlineMessageMediaContact) message;
                 TLRPC.TL_messageMediaContact media = new TLRPC.TL_messageMediaContact();
                 media.phone_number = m.phone_number;
                 media.first_name = m.first_name;
@@ -600,14 +599,14 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 media.vcard = m.vcard;
                 msg.flags |= 512;
                 msg.media = media;
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaGeo) {
-                TLRPC.TL_botInlineMessageMediaGeo m = (TLRPC.TL_botInlineMessageMediaGeo) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaGeo) {
+                TLGen_BotInlineMessage_botInlineMessageMediaGeo m = (TLGen_BotInlineMessage_botInlineMessageMediaGeo) message;
                 TLRPC.TL_messageMediaGeo media = new TLRPC.TL_messageMediaGeo();
                 media.geo = m.geo;
                 msg.flags |= 512;
                 msg.media = media;
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaVenue) {
-                TLRPC.TL_botInlineMessageMediaVenue m = (TLRPC.TL_botInlineMessageMediaVenue) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaVenue) {
+                TLGen_BotInlineMessage_botInlineMessageMediaVenue m = (TLGen_BotInlineMessage_botInlineMessageMediaVenue) message;
                 TLRPC.TL_messageMediaVenue media = new TLRPC.TL_messageMediaVenue();
                 media.geo = m.geo;
                 media.title = m.title;
@@ -617,15 +616,15 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 media.provider = m.venue_type;
                 msg.flags |= 512;
                 msg.media = media;
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaAuto) {
-                final TLRPC.TL_botInlineMessageMediaAuto m = (TLRPC.TL_botInlineMessageMediaAuto) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaAuto) {
+                final TLGen_BotInlineMessage_botInlineMessageMediaAuto m = (TLGen_BotInlineMessage_botInlineMessageMediaAuto) message;
                 msg.message = m.message;
                 if (TLObject.hasFlag(m.flags, TLObject.FLAG_1)) {
                     msg.flags |= TLObject.FLAG_7;
                     msg.entities = m.entities;
                 }
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaInvoice) {
-                final TLRPC.TL_botInlineMessageMediaInvoice m = (TLRPC.TL_botInlineMessageMediaInvoice) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaInvoice) {
+                final TLGen_BotInlineMessage_botInlineMessageMediaInvoice m = (TLGen_BotInlineMessage_botInlineMessageMediaInvoice) message;
                 final TLRPC.TL_messageMediaInvoice media = new TLRPC.TL_messageMediaInvoice();
                 media.shipping_address_requested = m.shipping_address_requested;
                 media.test = m.test;
@@ -639,8 +638,8 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 media.total_amount = m.total_amount;
                 msg.flags |= 512;
                 msg.media = media;
-            } else if (message instanceof TLRPC.TL_botInlineMessageMediaWebPage) {
-                final TLRPC.TL_botInlineMessageMediaWebPage m = (TLRPC.TL_botInlineMessageMediaWebPage) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageMediaWebPage) {
+                final TLGen_BotInlineMessage_botInlineMessageMediaWebPage m = (TLGen_BotInlineMessage_botInlineMessageMediaWebPage) message;
                 final TLRPC.TL_messageMediaWebPage media = new TLRPC.TL_messageMediaWebPage();
                 media.force_large_media = m.force_large_media;
                 media.force_small_media = m.force_small_media;
@@ -651,7 +650,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 if (webPage != null) {
                     media.webpage = webPage;
                 } else {
-                    final TLRPC.TL_webPage webpage = new TLRPC.TL_webPage();
+                    final TLGen_WebPage_webPage webpage = new TLGen_WebPage_webPage();
                     if (TLObject.hasFlag(m.flags, TLObject.FLAG_1)) {
                         msg.flags |= TLObject.FLAG_7;
                         msg.entities = m.entities;
@@ -661,13 +660,13 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 }
                 msg.flags |= 512;
                 msg.media = media;
-            } else if (message instanceof TLRPC.TL_botInlineMessageRichMessage) {
-                final TLRPC.TL_botInlineMessageRichMessage m = (TLRPC.TL_botInlineMessageRichMessage) message;
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageRichMessage) {
+                final TLGen_BotInlineMessage_botInlineMessageRichMessage m = (TLGen_BotInlineMessage_botInlineMessageRichMessage) message;
                 msg.flags2 |= TLObject.FLAG_13;
                 msg.rich_message = m.rich_message;
-            } else if (message instanceof TLRPC.TL_botInlineMessageWidget) {
+            } else if (message instanceof TLGen_BotInlineMessage_botInlineMessageWidget) {
                 // Laid out as a widget message; the widget itself is the inline result's preview (getDisplayRichMessage below).
-                final TLRPC.TL_botInlineMessageWidget m = (TLRPC.TL_botInlineMessageWidget) message;
+                final TLGen_BotInlineMessage_botInlineMessageWidget m = (TLGen_BotInlineMessage_botInlineMessageWidget) message;
                 final TLRPC.TL_messageMediaWidget media = new TLRPC.TL_messageMediaWidget();
                 media.width = m.width;
                 media.height = m.height;
@@ -683,7 +682,7 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
                 msg.media = media;
             }
         }
-        final boolean widgetPreview = result.send_message instanceof TLRPC.TL_botInlineMessageWidget;
+        final boolean widgetPreview = result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageWidget;
 
         if (photo != null) {
             TLRPC.TL_messageMediaPhoto media = new TLRPC.TL_messageMediaPhoto();
@@ -707,10 +706,10 @@ public class BotShareSheet extends BottomSheetWithRecyclerListView {
 
         final MessageObject messageObject = new MessageObject(currentAccount, msg, true, true) {
             // No initializer: it may be set during the super constructor's layout.
-            private TL_iv.RichMessage widgetPreviewMessage;
+            private TLGen_RichMessage widgetPreviewMessage;
 
             @Override
-            public TL_iv.RichMessage getDisplayRichMessage() {
+            public TLGen_RichMessage getDisplayRichMessage() {
                 // Not a message of this chat yet: no widget of its own (state, storage, requests), only the preview.
                 if (widgetPreview) {
                     if (widgetPreviewMessage == null) {

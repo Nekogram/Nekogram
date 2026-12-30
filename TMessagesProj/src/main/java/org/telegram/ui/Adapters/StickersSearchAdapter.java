@@ -27,6 +27,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -54,9 +55,9 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
 
         void setAdapterVisible(boolean visible);
 
-        void onStickerSetAdd(TLRPC.StickerSetCovered stickerSet, boolean primary);
+        void onStickerSetAdd(TLGen_StickerSetCovered stickerSet, boolean primary);
 
-        void onStickerSetRemove(TLRPC.StickerSetCovered stickerSet);
+        void onStickerSetRemove(TLGen_StickerSetCovered stickerSet);
 
         int getStickersPerRow();
 
@@ -69,9 +70,9 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     private final Context context;
     private final Delegate delegate;
-    private final TLRPC.StickerSetCovered[] primaryInstallingStickerSets;
-    private final LongSparseArray<TLRPC.StickerSetCovered> installingStickerSets;
-    private final LongSparseArray<TLRPC.StickerSetCovered> removingStickerSets;
+    private final TLGen_StickerSetCovered[] primaryInstallingStickerSets;
+    private final LongSparseArray<TLGen_StickerSetCovered> installingStickerSets;
+    private final LongSparseArray<TLGen_StickerSetCovered> removingStickerSets;
 
     private SparseArray<Object> rowStartPack = new SparseArray<>();
     private SparseArray<Object> cache = new SparseArray<>();
@@ -80,13 +81,13 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     private SparseArray<String> positionToEmoji = new SparseArray<>();
     private int totalItems;
 
-    private ArrayList<TLRPC.StickerSetCovered> serverPacks = new ArrayList<>();
+    private ArrayList<TLGen_StickerSetCovered> serverPacks = new ArrayList<>();
     private ArrayList<TLRPC.TL_messages_stickerSet> localPacks = new ArrayList<>();
     private HashMap<TLRPC.TL_messages_stickerSet, Boolean> localPacksByShortName = new HashMap<>();
     private HashMap<TLRPC.TL_messages_stickerSet, Integer> localPacksByName = new HashMap<>();
     private HashMap<ArrayList<TLRPC.Document>, String> emojiStickers = new HashMap<>();
     private ArrayList<ArrayList<TLRPC.Document>> emojiArrays = new ArrayList<>();
-    private SparseArray<TLRPC.StickerSetCovered> positionsToSets = new SparseArray<>();
+    private SparseArray<TLGen_StickerSetCovered> positionsToSets = new SparseArray<>();
 
     private ImageView emptyImageView;
     private TextView emptyTextView;
@@ -216,17 +217,17 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
             if ((!localPacks.isEmpty() || !emojiStickers.isEmpty())) {
                 delegate.setAdapterVisible(true);
             }
-            final TLRPC.TL_messages_searchStickerSets req = new TLRPC.TL_messages_searchStickerSets();
+            final TLMethod_messages_searchStickerSets req = new TLMethod_messages_searchStickerSets();
             req.q = searchQuery;
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.TL_messages_foundStickerSets) {
+                if (response instanceof TLGen_messages_FoundStickerSets_foundStickerSets) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (req.q.equals(searchQuery)) {
                             clear();
                             delegate.onSearchStop();
                             reqId = 0;
                             delegate.setAdapterVisible(true);
-                            TLRPC.TL_messages_foundStickerSets res = (TLRPC.TL_messages_foundStickerSets) response;
+                            TLGen_messages_FoundStickerSets_foundStickerSets res = (TLGen_messages_FoundStickerSets_foundStickerSets) response;
                             serverPacks.addAll(res.sets);
                             notifyDataSetChanged();
                         }
@@ -234,16 +235,16 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                 }
             });
             if (Emoji.isValidEmoji(searchQuery)) {
-                final TLRPC.TL_messages_getStickers req2 = new TLRPC.TL_messages_getStickers();
+                final TLMethod_messages_getStickers req2 = new TLMethod_messages_getStickers();
                 req2.emoticon = searchQuery;
                 req2.hash = 0;
                 reqId2 = ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (req2.emoticon.equals(searchQuery)) {
                         reqId2 = 0;
-                        if (!(response instanceof TLRPC.TL_messages_stickers)) {
+                        if (!(response instanceof TLGen_messages_Stickers_stickers)) {
                             return;
                         }
-                        TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+                        TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
                         int oldCount = emojiStickersArray.size();
                         for (int a = 0, size = res.stickers.size(); a < size; a++) {
                             TLRPC.Document document = res.stickers.get(a);
@@ -268,7 +269,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     };
     private final Theme.ResourcesProvider resourcesProvider;
 
-    public StickersSearchAdapter(Context context, Delegate delegate, TLRPC.StickerSetCovered[] primaryInstallingStickerSets, LongSparseArray<TLRPC.StickerSetCovered> installingStickerSets, LongSparseArray<TLRPC.StickerSetCovered> removingStickerSets, Theme.ResourcesProvider resourcesProvider) {
+    public StickersSearchAdapter(Context context, Delegate delegate, TLGen_StickerSetCovered[] primaryInstallingStickerSets, LongSparseArray<TLGen_StickerSetCovered> installingStickerSets, LongSparseArray<TLGen_StickerSetCovered> removingStickerSets, Theme.ResourcesProvider resourcesProvider) {
         this.context = context;
         this.delegate = delegate;
         this.primaryInstallingStickerSets = primaryInstallingStickerSets;
@@ -325,7 +326,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (object != null) {
             if (object instanceof TLRPC.Document) {
                 return 0;
-            } else if (object instanceof TLRPC.StickerSetCovered) {
+            } else if (object instanceof TLGen_StickerSetCovered) {
                 return 3;
             } else {
                 return 2;
@@ -357,7 +358,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                 view = new FeaturedStickerSetInfoCell(context, 17, true, true, resourcesProvider);
                 ((FeaturedStickerSetInfoCell) view).setAddOnClickListener(v -> {
                     final FeaturedStickerSetInfoCell cell = (FeaturedStickerSetInfoCell) v.getParent();
-                    TLRPC.StickerSetCovered pack = cell.getStickerSet();
+                    TLGen_StickerSetCovered pack = cell.getStickerSet();
                     if (pack == null || installingStickerSets.indexOfKey(pack.set.id) >= 0 || removingStickerSets.indexOfKey(pack.set.id) >= 0) {
                         return;
                     }
@@ -454,9 +455,9 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         super.onBindViewHolder(holder, position, payloads);
     }
 
-    public void installStickerSet(TLRPC.InputStickerSet inputSet) {
+    public void installStickerSet(TLGen_InputStickerSet inputSet) {
         for (int i = 0; i < serverPacks.size(); i++) {
-            final TLRPC.StickerSetCovered setCovered = serverPacks.get(i);
+            final TLGen_StickerSetCovered setCovered = serverPacks.get(i);
             if (setCovered.set.id == inputSet.id) {
                 installStickerSet(setCovered, null);
                 break;
@@ -464,7 +465,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         }
     }
 
-    public void installStickerSet(TLRPC.StickerSetCovered pack, FeaturedStickerSetInfoCell cell) {
+    public void installStickerSet(TLGen_StickerSetCovered pack, FeaturedStickerSetInfoCell cell) {
         for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
             if (primaryInstallingStickerSets[i] != null) {
                 final TLRPC.TL_messages_stickerSet s = MediaDataController.getInstance(currentAccount).getStickerSetById(primaryInstallingStickerSets[i].set.id);
@@ -494,7 +495,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
             delegate.onStickerSetAdd(cell.getStickerSet(), primary);
         } else {
             for (int i = 0, size = positionsToSets.size(); i < size; i++) {
-                final TLRPC.StickerSetCovered item = positionsToSets.get(i);
+                final TLGen_StickerSetCovered item = positionsToSets.get(i);
                 if (item != null && item.set.id == pack.set.id) {
                     notifyItemChanged(i, PAYLOAD_ANIMATED);
                     break;
@@ -506,7 +507,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
     private void bindFeaturedStickerSetInfoCell(FeaturedStickerSetInfoCell cell, int position, boolean animated) {
         final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
         ArrayList<Long> unreadStickers = mediaDataController.getUnreadStickerSets();
-        TLRPC.StickerSetCovered stickerSetCovered = (TLRPC.StickerSetCovered) cache.get(position);
+        TLGen_StickerSetCovered stickerSetCovered = (TLGen_StickerSetCovered) cache.get(position);
         boolean unread = unreadStickers != null && unreadStickers.contains(stickerSetCovered.set.id);
         boolean forceInstalled = false;
         for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
@@ -593,8 +594,8 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                                 cacheParent.put(num, parent);
                             }
                             positionToRow.put(num, row);
-                            if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                                positionsToSets.put(num, (TLRPC.StickerSetCovered) pack);
+                            if (a >= localCount && pack instanceof TLGen_StickerSetCovered) {
+                                positionsToSets.put(num, (TLGen_StickerSetCovered) pack);
                             }
                             documentsCount++;
                         }
@@ -608,7 +609,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                     continue;
                 } else {
                     idx -= emojiCount;
-                    TLRPC.StickerSetCovered set = serverPacks.get(idx);
+                    TLGen_StickerSetCovered set = serverPacks.get(idx);
                     documents = set.covers;
                     pack = set;
                 }
@@ -618,8 +619,8 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
             }
             int count = (int) Math.ceil(documents.size() / (float) delegate.getStickersPerRow());
             cache.put(totalItems, pack);
-            if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                positionsToSets.put(totalItems, (TLRPC.StickerSetCovered) pack);
+            if (a >= localCount && pack instanceof TLGen_StickerSetCovered) {
+                positionsToSets.put(totalItems, (TLGen_StickerSetCovered) pack);
             }
             positionToRow.put(totalItems, startRow);
             for (int b = 0, size = documents.size(); b < size; b++) {
@@ -631,8 +632,8 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
                     cacheParent.put(num, pack);
                 }
                 positionToRow.put(num, row);
-                if (a >= localCount && pack instanceof TLRPC.StickerSetCovered) {
-                    positionsToSets.put(num, (TLRPC.StickerSetCovered) pack);
+                if (a >= localCount && pack instanceof TLGen_StickerSetCovered) {
+                    positionsToSets.put(num, (TLGen_StickerSetCovered) pack);
                 }
             }
             for (int b = 0, N = count + 1; b < N; b++) {
@@ -654,7 +655,7 @@ public class StickersSearchAdapter extends RecyclerListView.SelectionAdapter {
         return delegate.getStickersPerRow();
     }
 
-    public TLRPC.StickerSetCovered getSetForPosition(int position) {
+    public TLGen_StickerSetCovered getSetForPosition(int position) {
         return positionsToSets.get(position);
     }
 

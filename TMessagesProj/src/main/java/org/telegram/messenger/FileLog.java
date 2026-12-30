@@ -21,6 +21,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSerializer;
 import com.google.gson.TypeAdapter;
@@ -30,8 +31,11 @@ import com.google.gson.stream.JsonWriter;
 import org.telegram.messenger.time.FastDateFormat;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
 import org.telegram.tgnet.NativeByteBuffer;
+import org.telegram.tgnet.TLEnum;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.LaunchActivity;
 
@@ -40,8 +44,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -122,12 +128,11 @@ public class FileLog {
         }
     }
 
-    public static void dumpResponseAndRequest(int account, TLObject request, TLObject response, TLRPC.TL_error error, long requestMsgId, long startRequestTimeInMillis, int requestToken) {
+    public static void dumpResponseAndRequest(int account, TLMethod<?> request, TLObject response, TLRPC.TL_error error, long requestMsgId, long startRequestTimeInMillis, int requestToken) {
         if (!BuildVars.DEBUG_PRIVATE_VERSION || !BuildVars.LOGS_ENABLED || request == null) {
             return;
         }
-        String requestSimpleName = request.getClass().getSimpleName();
-        if (error == null && ("TL_upload_getFile".equals(requestSimpleName) || "TL_upload_getWebFile".equals(requestSimpleName))) {
+        if (error == null && (request instanceof TLMethod_upload_getFile || request instanceof TLMethod_upload_getWebFile)) {
             return;
         }
         long time = System.currentTimeMillis();
@@ -135,10 +140,10 @@ public class FileLog {
         boolean hasError = error != null;
         postProtocolDump(() -> {
             checkGson();
-            String req = "req -> " + requestSimpleName + " : " + gson.toJson(request);
+            String req = "req -> " + request.getName() + " : " + gson.toJson(request);
             String res = "null";
             if (response != null) {
-                res = "res -> " + response.getClass().getSimpleName() + " : " + gson.toJson(response);
+                res = "res -> " + response.getName() + " : " + gson.toJson(response);
             } else if (error != null) {
                 res = "err -> " + error.getClass().getSimpleName() + " : " + gson.toJson(error);
             }
@@ -172,7 +177,7 @@ public class FileLog {
         boolean skipGson = gsonDisabled;
         postProtocolDump(() -> {
             checkGson();
-            String messageStr = "receive message -> " + message.getClass().getSimpleName() + " : " + (skipGson ? message : gson.toJson(message));
+            String messageStr = "receive message -> " + message.getName() + " : " + (skipGson ? message : gson.toJson(message));
             try {
                 FileLog logger = getInstance();
                 String metadata = logger.dateFormat.format(time) + " msgId=" + messageId + " account=" + account;
@@ -241,6 +246,8 @@ public class FileLog {
                 .registerTypeAdapter(byte[].class, new ByteArrayHexAdapter())
                 .registerTypeAdapterFactory(RuntimeClassNameTypeAdapterFactory.of(TLObject.class, "type_", exclusionStrategy))
                 .registerTypeHierarchyAdapter(TLObject.class, new TLObjectDeserializer())
+                // the name of the scheme, as getName() of the generated objects
+                .registerTypeHierarchyAdapter(TLEnum.class, (JsonSerializer<TLEnum>) (src, type, context) -> new JsonPrimitive(src.name()))
                 .create();
         }
     }
@@ -279,14 +286,26 @@ public class FileLog {
         @Override
         public JsonElement serialize(TLObject src, Type typeOfSrc, JsonSerializationContext context) {
             JsonObject jsonObj = new JsonObject();
-            String className = src.getClass().getName();
             final String usualPrefix = "org.telegram.tgnet.";
-            if (className.startsWith(usualPrefix)) {
-                className = className.substring(usualPrefix.length());
+            final String className = src.getClass().getName();
+            final String name;
+            if (src instanceof TLMethod || !className.startsWith(usualPrefix)) {
+                name = src.getName();
+            } else {
+                name = className.substring(usualPrefix.length());
             }
-            jsonObj.addProperty("_", className);
+            jsonObj.addProperty("_", name);
             try {
-                Field[] fields = src.getClass().getFields();
+                final ArrayList<Field> fields = new ArrayList<>();
+                // getFields() returns only the public ones, and the flags of the generated classes are usually private
+                for (Class<?> c = src.getClass(); c != null && c != TLObject.class; c = c.getSuperclass()) {
+                    for (Field field : c.getDeclaredFields()) {
+                        if (Modifier.isPrivate(field.getModifiers()) && field.getName().startsWith("flags")) {
+                            fields.add(field);
+                        }
+                    }
+                }
+                Collections.addAll(fields, src.getClass().getFields());
                 for (Field field : fields) {
                     if (privateFields != null && privateFields.contains(field.getName())) continue;
                     field.setAccessible(true);

@@ -88,6 +88,8 @@
 -keep class io.nano.tex.** {*;}
 
 -keep class org.telegram.tgnet.** { *; }
+# Generated classes of all TL methods: the MTProto log writes the fields by their names, the method itself by getName()
+-keepclassmembers,allowshrinking class org.telegram.tlgen.** { !static <fields>; }
 
 # JLatexMath: macro/atom classes are loaded reflectively by Class.forName
 -keep class org.scilab.forge.jlatexmath.** { *; }

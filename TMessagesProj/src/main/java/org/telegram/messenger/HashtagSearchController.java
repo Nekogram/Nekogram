@@ -7,8 +7,10 @@ import android.text.TextUtils;
 import androidx.annotation.NonNull;
 
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -194,13 +196,13 @@ public class HashtagSearchController {
         }
 
         int limit = 21;
-        TLObject request;
+        TLMethod<?> request;
         if (searchType == ChatActivity.SEARCH_MY_MESSAGES) {
-            TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+            TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
             req.limit = limit;
             req.q = query;
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-            req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
+            req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             if (search.lastOffsetPeer != null) {
                 req.offset_rate = search.lastOffsetRate;
                 req.offset_id = search.lastOffsetId;
@@ -209,8 +211,8 @@ public class HashtagSearchController {
             request = req;
         } else {
             if (chat != null) {
-                TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
-                req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+                TLMethod_messages_search req = new TLMethod_messages_search();
+                req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
                 req.peer = MessagesController.getInputPeer(chat);
                 req.q = hashtag;
                 req.limit = limit;
@@ -219,11 +221,11 @@ public class HashtagSearchController {
                 }
                 request = req;
             } else {
-                TLRPC.TL_channels_searchPosts req = new TLRPC.TL_channels_searchPosts();
+                TLMethod_channels_searchPosts req = new TLMethod_channels_searchPosts();
                 req.flags |= 1;
                 req.hashtag = query;
                 req.limit = limit;
-                req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                 if (search.lastOffsetPeer != null) {
                     req.offset_rate = search.lastOffsetRate;
                     req.offset_id = search.lastOffsetId;
@@ -234,8 +236,8 @@ public class HashtagSearchController {
         }
         final int[] reqId = new int[1];
         reqId[0] = search.reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (res, err) -> {
-            if (res instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages messages = (TLRPC.messages_Messages) res;
+            if (res instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages messages = (TLGen_messages_Messages) res;
                 ArrayList<MessageObject> messageObjects = new ArrayList<>();
                 for (TLRPC.Message msg : messages.messages) {
                     MessageObject obj = new MessageObject(currentAccount, msg, null, null, null, null, null, true, true, 0, false, false, false, searchType);
@@ -346,7 +348,7 @@ public class HashtagSearchController {
         public boolean loading;
         public int lastOffsetRate;
         public int lastOffsetId;
-        public TLRPC.Peer lastOffsetPeer;
+        public TLGen_Peer lastOffsetPeer;
         public int lastGeneratedId = Integer.MAX_VALUE;
         public String lastHashtag;
         public int selectedIndex;

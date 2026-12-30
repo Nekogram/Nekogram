@@ -35,9 +35,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_forum;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -150,7 +149,7 @@ public class TopicCreateFragment extends BaseFragment {
                     progressDialog.showDelayed(500);
                     created = true;
 
-                    TL_forum.TL_messages_createForumTopic reqSend = new TL_forum.TL_messages_createForumTopic();
+                    TLMethod_messages_createForumTopic reqSend = new TLMethod_messages_createForumTopic();
 
                     reqSend.peer = getMessagesController().getInputPeer(dialogId);
                     reqSend.title = topicName;
@@ -165,11 +164,11 @@ public class TopicCreateFragment extends BaseFragment {
 
                     ConnectionsManager.getInstance(currentAccount).sendRequest(reqSend, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response != null) {
-                            TLRPC.Updates updates = (TLRPC.Updates) response;
+                            TLGen_Updates updates = (TLGen_Updates) response;
                             for (int i = 0; i < updates.updates.size(); i++) {
-                                if (updates.updates.get(i) instanceof TL_update.TL_updateMessageID) {
-                                    TL_update.TL_updateMessageID updateMessageID = (TL_update.TL_updateMessageID) updates.updates.get(i);
-                                    TLRPC.TL_messageActionTopicCreate actionMessage = new TLRPC.TL_messageActionTopicCreate();
+                                if (updates.updates.get(i) instanceof TLGen_Update_updateMessageID) {
+                                    TLGen_Update_updateMessageID updateMessageID = (TLGen_Update_updateMessageID) updates.updates.get(i);
+                                    TLGen_MessageAction_messageActionTopicCreate actionMessage = new TLGen_MessageAction_messageActionTopicCreate();
                                     actionMessage.title = topicName;
                                     TLRPC.TL_messageService message = new TLRPC.TL_messageService();
                                     message.action = actionMessage;
@@ -180,7 +179,7 @@ public class TopicCreateFragment extends BaseFragment {
 
                                     ArrayList<MessageObject> messageObjects = new ArrayList<>();
                                     messageObjects.add(new MessageObject(currentAccount, message, false, false));
-                                    TLRPC.Chat chatLocal = getMessagesController().getChat(-dialogId);
+                                    TLGen_Chat chatLocal = getMessagesController().getChat(-dialogId);
                                     TLRPC.TL_forumTopic forumTopic = new TLRPC.TL_forumTopic();
                                     forumTopic.id = updateMessageID.id;
                                     if (selectedEmojiDocumentId != 0) {
@@ -194,7 +193,7 @@ public class TopicCreateFragment extends BaseFragment {
                                     forumTopic.top_message = message.id;
                                     forumTopic.topMessage = message;
                                     forumTopic.from_id = getMessagesController().getPeer(getUserConfig().clientUserId);
-                                    forumTopic.notify_settings = new TLRPC.TL_peerNotifySettings();
+                                    forumTopic.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
                                     forumTopic.icon_color = iconColor;
 
                                     if (openInChatActivity != null) {
@@ -250,7 +249,7 @@ public class TopicCreateFragment extends BaseFragment {
                         return;
                     }
                     if (!topicForEdit.title.equals(topicName) || topicForEdit.icon_emoji_id != selectedEmojiDocumentId) {
-                        TL_forum.TL_messages_editForumTopic editForumRequest = new TL_forum.TL_messages_editForumTopic();
+                        TLMethod_messages_editForumTopic editForumRequest = new TLMethod_messages_editForumTopic();
                         editForumRequest.peer = getMessagesController().getInputPeer(dialogId);
                         editForumRequest.topic_id = topicForEdit.id;
                         if (!topicForEdit.title.equals(topicName)) {
@@ -270,7 +269,7 @@ public class TopicCreateFragment extends BaseFragment {
                         });
                     }
                     if (checkBoxCell != null && topicForEdit.id == 1 && !checkBoxCell.isChecked() != topicForEdit.hidden) {
-                        TL_forum.TL_messages_editForumTopic editForumRequest = new TL_forum.TL_messages_editForumTopic();
+                        TLMethod_messages_editForumTopic editForumRequest = new TLMethod_messages_editForumTopic();
                         editForumRequest.peer = getMessagesController().getInputPeer(dialogId);
                         editForumRequest.topic_id = topicForEdit.id;
                         editForumRequest.hidden = !checkBoxCell.isChecked();

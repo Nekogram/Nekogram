@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 
 import org.telegram.messenger.web.R;
-import org.telegram.tgnet.TL_smsjobs;
+import org.telegram.tlgen.*;
 import org.telegram.ui.LaunchActivity;
 
 public class SMSJobsNotification extends Service {
@@ -115,7 +115,7 @@ public class SMSJobsNotification extends Service {
             builder.setContentIntent(pendingIntent);
         }
         builder.setContentTitle(LocaleController.getString(R.string.SmsNotificationTitle));
-        TL_smsjobs.TL_smsjobs_status status = SMSJobController.getInstance(currentAccount).currentStatus;
+        TLGen_smsjobs_Status status = SMSJobController.getInstance(currentAccount).currentStatus;
         final int sent = status != null ? status.recent_sent : 0;
         final int all = status != null ? status.recent_sent + status.recent_remains : 100;
         builder.setContentText(LocaleController.formatString(R.string.SmsNotificationSubtitle, sent, all));
@@ -132,7 +132,7 @@ public class SMSJobsNotification extends Service {
     public void update() {
         if (builder != null) {
             builder.setContentTitle(LocaleController.getString(R.string.SmsNotificationTitle));
-            TL_smsjobs.TL_smsjobs_status status = SMSJobController.getInstance(currentAccount).currentStatus;
+            TLGen_smsjobs_Status status = SMSJobController.getInstance(currentAccount).currentStatus;
             final int sent = status != null ? status.recent_sent : 0;
             final int all = status != null ? status.recent_sent + status.recent_remains : 100;
             builder.setContentText(LocaleController.formatString(R.string.SmsNotificationSubtitle, sent, all));

@@ -1,7 +1,7 @@
 package org.telegram.ui.Components;
 
 import org.telegram.messenger.ChatObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -11,11 +11,11 @@ public interface ChatActivityInterface {
         return null;
     }
 
-    default TLRPC.Chat getCurrentChat() {
+    default TLGen_Chat getCurrentChat() {
         return null;
     }
 
-    default TLRPC.User getCurrentUser() {
+    default TLGen_User getCurrentUser() {
         return null;
     }
 

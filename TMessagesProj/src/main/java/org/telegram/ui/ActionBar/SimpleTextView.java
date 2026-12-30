@@ -172,6 +172,11 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return layoutY;
     }
 
+    /** Where the text starts from the top, known once measured, before it's drawn. */
+    public int getTextOffsetY() {
+        return offsetY;
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();

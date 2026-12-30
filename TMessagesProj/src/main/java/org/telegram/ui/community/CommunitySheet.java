@@ -44,6 +44,7 @@ import org.telegram.messenger.utils.FBool;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -117,8 +118,8 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
 
     private final long communityId;
 
-    private TLRPC.Chat currentCommunity;
-    private TLRPC.ChatFull communityInfo;
+    private TLGen_Chat currentCommunity;
+    private TLGen_ChatFull communityInfo;
     private boolean collapsedInDialogs;
     private ButtonWithCounterView addChatToCommunityButton;
     private ButtonWithCounterView closeChatToCommunityButton;
@@ -142,14 +143,14 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     private CommunityUtils.PendingRequests pendingRequestsList;
 
     private final boolean onlyChatsMode;
-    private final Utilities.Callback<TLRPC.Chat> chatsToAddCallback;
+    private final Utilities.Callback<TLGen_Chat> chatsToAddCallback;
 
     public CommunitySheet(BaseFragment fragment, long communityId) {
         this(fragment, communityId, null, null);
     }
 
     public CommunitySheet(BaseFragment fragment, long communityId,
-                          ArrayList<TLRPC.Chat> chatsToAddToCommunity, Utilities.Callback<TLRPC.Chat> chatsToAddCallback
+                          ArrayList<TLGen_Chat> chatsToAddToCommunity, Utilities.Callback<TLGen_Chat> chatsToAddCallback
     ) {
         super(fragment.getContext(), true, true, fragment.getResourceProvider());
         AndroidUtilities.enableEdgeToEdge(getWindow());
@@ -420,7 +421,7 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
             final String query = search && lastSearchChatsString != null ?
                 lastSearchChatsString.toLowerCase() : null;
 
-            for (TLRPC.Chat chat : chatsToAddToCommunity) {
+            for (TLGen_Chat chat : chatsToAddToCommunity) {
                 if (search && !TextUtils.isEmpty(query)) {
                     if (chat.title != null) {
                         String title = chat.title.toLowerCase();
@@ -436,8 +437,8 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     }
 
     private void onClickChatToAdd(UItem item, View view, int position, float x, float y) {
-        if (item.object instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) item.object;
+        if (item.object instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) item.object;
             if (onlyChatsMode) {
                 chatsToAddCallback.run(chat);
                 dismiss();
@@ -473,18 +474,18 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         }
 
 
-        final TLRPC.Chat chat;
-        final TLRPC.User user;
+        final TLGen_Chat chat;
+        final TLGen_User user;
         final boolean isChannel;
         final long dialogId;
 
-        if (item.object instanceof TLRPC.Chat) {
-            chat = (TLRPC.Chat) item.object;
+        if (item.object instanceof TLGen_Chat) {
+            chat = (TLGen_Chat) item.object;
             user = null;
             isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
             dialogId = -chat.id;
-        } else if (item.object instanceof TLRPC.User) {
-            user = (TLRPC.User) item.object;
+        } else if (item.object instanceof TLGen_User) {
+            user = (TLGen_User) item.object;
             chat = null;
             isChannel = false;
             dialogId = user.id;
@@ -496,8 +497,8 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         final CommunityChatType communityChatType = CommunityUtils.getCommunityChatType(currentAccount, dialogId);
         if (communityChatType == CommunityChatType.YouAreIn || communityChatType == CommunityChatType.YouCanView) {
             if (parentFragment instanceof ChatActivity) {
-                TLRPC.Chat parentChat = ((ChatActivity) parentFragment).getCurrentChat();
-                TLRPC.User parentUser = ((ChatActivity) parentFragment).getCurrentUser();
+                TLGen_Chat parentChat = ((ChatActivity) parentFragment).getCurrentChat();
+                TLGen_User parentUser = ((ChatActivity) parentFragment).getCurrentUser();
                 if (parentChat != null && parentChat.id == -dialogId || parentUser != null && parentUser.id == dialogId) {
                     dismiss();
                     return;
@@ -544,14 +545,14 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         final boolean isBot;
         final boolean canRemoveChatFromCommunity;
 
-        if (item.object instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) item.object;
+        if (item.object instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) item.object;
             dialogId = -chat.id;
             isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
             isBot = false;
             canRemoveChatFromCommunity = ChatObject.canRemoveChatFromCommunity(chat, currentCommunity);
-        } else if (item.object instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) item.object;
+        } else if (item.object instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) item.object;
             dialogId = user.id;
             isChannel = false;
             isBot = UserObject.isBot(user);
@@ -591,8 +592,8 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     private boolean checkPendingRequestClick(UItem item) {
         if (item.object instanceof CommunityPendingRequestCell.Data) {
             final CommunityPendingRequestCell.Data data = (CommunityPendingRequestCell.Data) item.object;
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-data.dialogToAdd);
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(data.dialogToAdd);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-data.dialogToAdd);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(data.dialogToAdd);
 
             if (user != null) {
                 parentFragment.presentFragment(ChatActivity.of(user.id));
@@ -612,7 +613,7 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == communityId) {
                 communityInfo = chatFull;
                 communityPage.listView.adapter.update(true);
@@ -823,7 +824,7 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     }
 
 
-    private ArrayList<TLRPC.Chat> chatsToAddToCommunity;
+    private ArrayList<TLGen_Chat> chatsToAddToCommunity;
 
     private void loadChatsToAddToCommunity() {
         if (addChatToCommunityButton.isLoading()) {
@@ -1187,7 +1188,7 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
 
 
 
-    private void linkToCommunity(TLRPC.Chat chat, long communityId, boolean isHidden) {
+    private void linkToCommunity(TLGen_Chat chat, long communityId, boolean isHidden) {
         final long dialogId = -chat.id;
         final boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
         if (!ChatObject.isChannel(chat)) {

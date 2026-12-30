@@ -14,7 +14,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.voip.Instance;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.GroupCallActivity;
 import org.telegram.utils.pip.PipAction;
 
@@ -79,7 +79,7 @@ final class CallPipActions {
         final ArrayList<Candidate> candidates = new ArrayList<>(3);
 
         if (group && service.mutedByAdmin()) {
-            final TLRPC.GroupCallParticipant self = service.groupCall != null ? service.groupCall.participants.get(service.getSelfId()) : null;
+            final TLGen_GroupCallParticipant self = service.groupCall != null ? service.groupCall.participants.get(service.getSelfId()) : null;
             final boolean raised = self != null && self.raise_hand_rating != 0;
             candidates.add(new Candidate(new PipAction(ACTION_MIC, R.drawable.msg_voice_muted, getString(raised ? R.string.VoipGroupCancelRaiseHand : R.string.VoipMutedTapForSpeak), !raised), PRIORITY_MIC, 0));
         } else if (service.isMicMute()) {

@@ -1,0 +1,3881 @@
+# Types whose constructors get a class during the build, see README.md. Every constructor of the actual layer has to be here:
+# `constructor` generates its class, `ignore` does not. A type with one constructor is one line without `type`.
+# `enum` is a type whose constructors have no params.
+
+type Update {
+    constructor updateAgentSettings#ba97db77
+    constructor updateAiComposeTones#8c0f91fb
+    constructor updateAttachMenuBots#17b7a20b
+    constructor updateBotCommands#4d712f2e
+    constructor updateBotMenuButton#14b85813
+    constructor updateBotProfileWidget#8ecbfbed
+    constructor updateBotProfileWidgetData#e8c61aa8
+    constructor updateBotProfileWidgetQuery#a9e0f526
+    constructor updateBotPurchasedPaidMedia#283bd312
+    constructor updateBotWidgetCopyQuery#fa89bef7
+    constructor updateBotWidgetQuery#b373fe68
+    constructor updateChannel#635b4c09
+    constructor updateChannelAvailableMessages#b23fc698
+    constructor updateChannelMessageForwards#d29a27f4
+    constructor updateChannelMessageViews#f226ac08
+    constructor updateChannelParticipant#985d3abb
+    constructor updateChannelReadMessagesContents#25f324f7
+    constructor updateChannelTooLong#54dec275
+    constructor updateChannelUserTyping#8c88c923
+    constructor updateChannelViewForumAsMessages#7b68920
+    constructor updateChannelWebPage#2f2ba99f
+    constructor updateChat#f89a6a4e
+    constructor updateChatDefaultBannedRights#54c01850
+    constructor updateChatParticipantAdd#3dda5451
+    constructor updateChatParticipantAdmin#d7ca61a2
+    constructor updateChatParticipantDelete#e32f3d77
+    constructor updateChatParticipantRank#bd8367b9
+    constructor updateChatParticipants#7761198
+    constructor updateChatUserTyping#83487af0
+    constructor updateConfig#a229dd06
+    constructor updateContactsReset#7084a7be
+    constructor updateDcOptions#8e5e9873
+    constructor updateDeleteChannelMessages#c32d5b12
+    constructor updateDeleteEphemeralMessages#56dbfcf8
+    constructor updateDeleteGroupCallMessages#3e85e92c
+    constructor updateDeleteMessages#a20db0e5
+    constructor updateDeleteMessagesUpTo#a1e909fc
+    constructor updateDeleteQuickReply#53e6f1ec
+    constructor updateDeleteQuickReplyMessages#566fe7cd
+    constructor updateDeleteScheduledMessages#f2a71983 {
+        init sent_messages = new ArrayList<>()
+    }
+    constructor updateDialogFilter#26ffde7d
+    constructor updateDialogFilterOrder#a5d72105
+    constructor updateDialogFilters#3504914f
+    constructor updateDialogPinned#6e6fe51c
+    constructor updateDialogUnreadMark#b658f23e
+    constructor updateDraftMessage#edfc111e
+    constructor updateEditChannelMessage#1b3f4df7
+    constructor updateEditEphemeralMessage#4bbb8f01
+    constructor updateEditForumTopic#2366665c {
+        public flags
+    }
+    constructor updateEditMessage#e40370a3
+    constructor updateEmojiGameInfo#fb9c547a
+    constructor updateEncryptedChatTyping#1710f156
+    constructor updateEncryptedMessagesRead#38fe25b7
+    constructor updateEncryption#b4a2e88d
+    constructor updateEphemeralBotCallbackQuery#7c1079d6
+    constructor updateFavedStickers#e511996d
+    constructor updateFolderPeers#19360dc0
+    constructor updateForYouSettings#b61725ae
+    constructor updateGeoLiveViewed#871fb939
+    constructor updateGroupCall#9d2216e0
+    constructor updateGroupCallChainBlocks#a477288f
+    constructor updateGroupCallConnection#b783982
+    constructor updateGroupCallEncryptedMessage#c957a766
+    constructor updateGroupCallMessage#d8326f0d
+    constructor updateGroupCallParticipants#f2ebdb4e
+    constructor updateInlineBotWidgetQuery#a5f07e08
+    constructor updateJoinChatWebViewDecision#bdac7e70
+    constructor updateLangPack#56022f4d
+    constructor updateLangPackTooLong#46560264
+    constructor updateLoginToken#564fe691
+    constructor updateManagedBot#4880ed9a
+    constructor updateMessageExtendedMedia#d5a41724
+    constructor updateMessageID#4e90bfd6
+    constructor updateMessagePoll#d64c522b
+    constructor updateMessagePollVote#7699f014
+    constructor updateMessageReactions#1e297bfa {
+        custom boolean updateUnreadState = true
+    }
+    constructor updateMessageWidgetData#bbb078dd
+    constructor updateMonoForumNoPaidException#9f812b08
+    constructor updateMoveStickerSetToTop#86fccf85
+    constructor updateNewAuthorization#8951abef
+    constructor updateNewBotConnection#b22083a6
+    constructor updateNewChannelMessage#62ba04d9
+    constructor updateNewEncryptedMessage#12bcbd9a
+    constructor updateNewEphemeralMessage#20bcbba1
+    constructor updateNewMessage#1f2b0afd
+    constructor updateNewQuickReply#f53da717
+    constructor updateNewScheduledMessage#39a51dfb
+    constructor updateNewStickerSet#688a30aa
+    constructor updateNewStoryReaction#1824e40b
+    constructor updateNotifySettings#bec268ef
+    constructor updatePaidReactionPrivacy#8b725fce {
+        rename private privacy
+    }
+    constructor updatePeerBlocked#ebe07752
+    constructor updatePeerHistoryTTL#bb9bb9a5
+    constructor updatePeerLocated#b4afcfb0
+    constructor updatePeerSettings#6a7e7366
+    constructor updatePeerWallpaper#ae3f101d
+    constructor updatePendingJoinRequests#7063c3db
+    constructor updatePhoneCall#ab0f6b1e
+    constructor updatePhoneCallSignalingData#2661bf09
+    constructor updatePinnedChannelMessages#5bb98608
+    constructor updatePinnedDialogs#fa0f3ca2
+    constructor updatePinnedForumTopic#683b2c52
+    constructor updatePinnedForumTopics#def143d0
+    constructor updatePinnedMessages#ed85eab5
+    constructor updatePinnedSavedDialogs#686c85a6 {
+        init order = new ArrayList<>()
+    }
+    constructor updatePrivacy#ee3b272a
+    constructor updateQuickReplies#f9470ab2
+    constructor updateQuickReplyMessage#3e050d0f
+    constructor updateReadChannelDiscussionInbox#d6b19546
+    constructor updateReadChannelDiscussionOutbox#695c9e7c
+    constructor updateReadChannelInbox#922e6e10
+    constructor updateReadChannelOutbox#b75f99a9
+    constructor updateReadFeaturedEmojiStickers#fb4c496c
+    constructor updateReadFeaturedStickers#571d2742
+    constructor updateReadFeed#74585fb1
+    constructor updateReadHistoryInbox#9e84bc99
+    constructor updateReadHistoryOutbox#2f2f21bf
+    constructor updateReadMessagesContents#f8227181
+    constructor updateReadMonoForumInbox#77b0e372
+    constructor updateReadMonoForumOutbox#a4a79376
+    constructor updateReadStories#f74e932b
+    constructor updateRecentEmojiStatuses#30f443db
+    constructor updateRecentReactions#6f7863f4
+    constructor updateRecentStickers#9a422c20
+    constructor updateSavedDialogPinned#aeaf9e74
+    constructor updateSavedGifs#9375341e
+    constructor updateSavedReactionTags#39c67432
+    constructor updateSavedRingtones#74d8be99
+    constructor updateSentPhoneCode#504aa18f
+    constructor updateSentStoryReaction#7d627683
+    constructor updateSentWalletTransaction#b1434d4a
+    constructor updateServiceNotification#ebe46819 {
+        public flags
+    }
+    constructor updateSimBindState#c5adbac5
+    constructor updateSmsJob#f16269d4
+    constructor updateStarGiftAuctionState#48e246c2
+    constructor updateStarGiftAuctionUserState#dc58f31e
+    constructor updateStarGiftCraftFail#ac072444
+    constructor updateStarsBalance#4e80a379
+    constructor updateStarsRevenueStatus#a584b019
+    constructor updateStickerSets#31c24808
+    constructor updateStickerSetsOrder#bb2d201
+    constructor updateStoriesStealthMode#2c084dc1
+    constructor updateStory#75b3b798
+    constructor updateStoryID#1bf335b9
+    constructor updateTheme#8216fba3
+    constructor updateTranscribedAudio#efbae50e
+    constructor updateTranscribedAudioFile#c989bb31
+    constructor updateUser#20529438
+    constructor updateUserEmojiStatus#28373599
+    constructor updateUserName#a7848924
+    constructor updateUserPhone#5492a13
+    constructor updateUserStatus#e5bdf8de
+    constructor updateUserTyping#2a17bf5c
+    constructor updateWalletGaslessInfo#a8ae1cac
+    constructor updateWalletState#6ac3f2aa
+    constructor updateWalletTonConnectPendingDisconnect#d1ee8199
+    constructor updateWalletTonConnectSession#50a38e0e
+    constructor updateWebBrowserException#140502d1 {
+        public flags
+    }
+    constructor updateWebBrowserSettings#c39a2ade
+    constructor updateWebPage#7f891213
+    constructor updateWebViewResultSent#1592b79d
+
+    # not parsed by the app
+    ignore updateAutoSaveSettings#ec05b097
+    ignore updateBotBusinessConnect#8ae5c97a
+    ignore updateBotCallbackQuery#b9cfc48d
+    ignore updateBotChatBoost#904dd49c
+    ignore updateBotChatInviteRequester#7cb34d79
+    ignore updateBotDeleteBusinessMessage#a02a982e
+    ignore updateBotEditBusinessMessage#7df587c
+    ignore updateBotGuestChatQuery#cdd4093d
+    ignore updateBotInlineQuery#496f379c
+    ignore updateBotInlineSend#12f12a07
+    ignore updateBotMessageReaction#ac21d3ce
+    ignore updateBotMessageReactions#9cb7759
+    ignore updateBotNewBusinessMessage#9ddb347c
+    ignore updateBotPrecheckoutQuery#8caa9a96
+    ignore updateBotShippingQuery#b5aefd7d
+    ignore updateBotStarsSubscription#6c0d8e23
+    ignore updateBotStopped#c4870a49
+    ignore updateBotWebhookJSON#8317c0c3
+    ignore updateBotWebhookJSONQuery#9b9240a6
+    ignore updateBusinessBotCallbackQuery#1ea2fda7
+    ignore updateChatParticipant#d087663a
+    ignore updateInlineBotCallbackQuery#691e9052
+    ignore updatePtsChanged#3354678f
+}
+
+type AiComposeTone {
+    shared title, emoji_id
+
+    constructor aiComposeTone#cff63ea9 {
+        manual prompt, example_english
+    }
+
+    constructor aiComposeToneDefault#9bad6414
+}
+
+type AttachMenuBot {
+    constructor attachMenuBot#d90d8dfe {
+        public flags
+        init peer_types = new ArrayList<>()
+        flag flags.3 = show_in_attach_menu
+        upgrade attachMenuBot#e93cb772
+        external org.telegram.tgnet.TLRPC.TL_attachMenuBot_layer162
+    }
+}
+
+type AttachMenuBots {
+    constructor attachMenuBots#3c4301c0
+    constructor attachMenuBotsNotModified#f1d88a5c
+}
+
+type BotApp {
+    shared id, access_hash, short_name, title
+    constructor botApp#95fcd1d6 {
+        manual document
+    }
+    constructor botAppNotModified#5da674b7
+}
+
+type BotCommand {
+    constructor botCommand#9852d6d2 {
+        upgrade botCommand#c27ac8c7
+    }
+}
+
+type BotInfo {
+    constructor botInfo#4d8a0299 {
+        public flags
+        init commands = new ArrayList<>()
+        manual description, description_photo, description_document, menu_button, privacy_policy_url, app_settings, verifier_settings
+        upgrade botInfo#36607333
+        upgrade botInfo#82437e74
+        upgrade botInfo#8f300b57
+        external org.telegram.tgnet.tl.TL_bots.TL_botInfo_layer140
+        external org.telegram.tgnet.tl.TL_bots.TL_botInfo_layer139
+        external org.telegram.tgnet.tl.TL_bots.TL_botInfo_layer131
+        external org.telegram.tgnet.tl.TL_bots.TL_botInfoEmpty_layer48
+        external org.telegram.tgnet.tl.TL_bots.TL_botInfo_layer48
+    }
+}
+
+type BotInlineMessage {
+    shared geo, title, address, provider, venue_id, venue_type, reply_markup, message, entities, phone_number, first_name
+    shared last_name, vcard, no_webpage, invert_media, period, heading, proximity_notification_radius, rich_message
+
+    constructor botInlineMessageMediaAuto#764cf810 {
+        public flags
+        init entities = new ArrayList<>()
+        manual invert_media, reply_markup
+        external org.telegram.tgnet.TLRPC.TL_botInlineMessageMediaAuto_layer74
+    }
+
+    constructor botInlineMessageMediaContact#18d1cdc2 {
+        public flags
+        manual reply_markup
+        external org.telegram.tgnet.TLRPC.TL_botInlineMessageMediaContact_layer81
+    }
+
+    constructor botInlineMessageMediaGeo#51846fd {
+        manual reply_markup
+        upgrade botInlineMessageMediaGeo#b722de65
+        upgrade botInlineMessageMediaGeo#3a8fd8b8
+    }
+
+    constructor botInlineMessageMediaInvoice#354a9b09 {
+        public flags
+        manual photo, reply_markup
+    }
+
+    constructor botInlineMessageMediaVenue#8a86659c {
+        public flags
+        manual reply_markup
+        external org.telegram.tgnet.TLRPC.TL_botInlineMessageMediaVenue_layer77
+    }
+
+    constructor botInlineMessageMediaWebPage#809ad9a6 {
+        public flags
+        init entities = new ArrayList<>()
+        manual reply_markup
+    }
+
+    constructor botInlineMessageRichMessage#a617e7b {
+        manual reply_markup
+    }
+
+    constructor botInlineMessageText#8c7f65e2 {
+        init entities = new ArrayList<>()
+        manual invert_media, reply_markup
+    }
+
+    constructor botInlineMessageWidget#baa17834 {
+        init entities = new ArrayList<>()
+        flag flags.0 = public_data != null
+        flag flags.3 = widget_id != 0
+    }
+}
+
+type BotInlineResult {
+    shared id, type, photo, document, title, description, url, thumb, content, send_message, query_id, transcribed
+    shared transcription_timestamps
+
+    constructor botInlineMediaResult#92c86cf3 {
+        manual photo, document, title, description
+        upgrade botInlineMediaResult#17db940b
+    }
+
+    constructor botInlineResult#11965f3a {
+        manual title, description, url, thumb, content
+        custom long query_id
+    }
+}
+
+type BotMenuButton {
+    constructor botMenuButton#c7b57ce6
+    constructor botMenuButtonCommands#4258c205
+    constructor botMenuButtonDefault#7533a588
+}
+
+type BotVerification {
+    constructor botVerification#f72e0ed9 {
+        external org.telegram.tgnet.tl.TL_bots.botVerification_layer229
+    }
+}
+
+type BusinessAwayMessageSchedule {
+    constructor businessAwayMessageScheduleAlways#c9b9e2b9
+    constructor businessAwayMessageScheduleCustom#cc4d9ecc
+    constructor businessAwayMessageScheduleOutsideWorkHours#c3f2f501
+}
+
+type ChannelAdminLogEventAction {
+    constructor channelAdminLogEventActionChangeAbout#55188a2e {
+        # an id that is in no scheme
+        external org.telegram.tgnet.TLRPC.TL_channelAdminLogEventActionChangeTheme
+    }
+
+    constructor channelAdminLogEventActionChangeAvailableReactions#be4e0ef8
+    constructor channelAdminLogEventActionChangeEmojiStatus#3ea9feb1
+    constructor channelAdminLogEventActionChangeEmojiStickerSet#46d840ab
+    constructor channelAdminLogEventActionChangeHistoryTTL#6e941a38
+    constructor channelAdminLogEventActionChangeLinkedChat#50c7ac8
+    constructor channelAdminLogEventActionChangeLocation#e6b76ae
+    constructor channelAdminLogEventActionChangePeerColor#5796e780
+    constructor channelAdminLogEventActionChangePhoto#434bd2af
+    constructor channelAdminLogEventActionChangeProfilePeerColor#5e477b25
+    constructor channelAdminLogEventActionChangeStickerSet#b1c3caa7
+    constructor channelAdminLogEventActionChangeTitle#e6dfb825
+    constructor channelAdminLogEventActionChangeUsername#6a4afc38
+    constructor channelAdminLogEventActionChangeUsernames#f04fb3a9
+    constructor channelAdminLogEventActionChangeWallpaper#31bb5d52
+    constructor channelAdminLogEventActionCreateTopic#58707d28
+    constructor channelAdminLogEventActionDefaultBannedRights#2df5fc0a
+    constructor channelAdminLogEventActionDeleteMessage#42e047bb
+    constructor channelAdminLogEventActionDeleteTopic#ae168909
+    constructor channelAdminLogEventActionDiscardGroupCall#db9f9140
+    constructor channelAdminLogEventActionEditMessage#709b2405
+    constructor channelAdminLogEventActionEditTopic#f06fe208
+    constructor channelAdminLogEventActionExportedInviteDelete#5a50fca4
+    constructor channelAdminLogEventActionExportedInviteEdit#e90ebb59
+    constructor channelAdminLogEventActionExportedInviteRevoke#410a134e
+    constructor channelAdminLogEventActionParticipantEditRank#5806b4ec
+    constructor channelAdminLogEventActionParticipantInvite#e31c34d8
+    constructor channelAdminLogEventActionParticipantJoin#183040d3
+    constructor channelAdminLogEventActionParticipantJoinByInvite#fe9fc158
+    constructor channelAdminLogEventActionParticipantJoinByRequest#afb6144a
+    constructor channelAdminLogEventActionParticipantLeave#f89777f2
+    constructor channelAdminLogEventActionParticipantMute#f92424d2
+    constructor channelAdminLogEventActionParticipantSubExtend#64642db3
+    constructor channelAdminLogEventActionParticipantToggleAdmin#d5676710
+    constructor channelAdminLogEventActionParticipantToggleBan#e6d83d7e
+    constructor channelAdminLogEventActionParticipantUnmute#e64429c0
+    constructor channelAdminLogEventActionParticipantVolume#3e7f6847
+
+    constructor channelAdminLogEventActionPinTopic#5d8d353b {
+        manual prev_topic, new_topic
+    }
+
+    constructor channelAdminLogEventActionSendMessage#278f2868
+    constructor channelAdminLogEventActionStartGroupCall#23209745
+    constructor channelAdminLogEventActionStopPoll#8f079643
+    constructor channelAdminLogEventActionToggleAntiSpam#64f36dfc
+    constructor channelAdminLogEventActionToggleAutotranslation#c517f77e
+    constructor channelAdminLogEventActionToggleForum#2cc6383
+    constructor channelAdminLogEventActionToggleGroupCallSetting#56d6a247
+    constructor channelAdminLogEventActionToggleInvites#1b7907ae
+    constructor channelAdminLogEventActionToggleNoForwards#cb2ac766
+    constructor channelAdminLogEventActionTogglePreHistoryHidden#5f5c95f1
+
+    constructor channelAdminLogEventActionToggleSignatureProfiles#60a79c79 {
+        rename new_value value
+    }
+
+    constructor channelAdminLogEventActionToggleSignatures#26ae0971
+    constructor channelAdminLogEventActionToggleSlowMode#53909779
+    constructor channelAdminLogEventActionUpdatePinned#e9e82c18
+
+    constructor deprecated channelAdminLogEventActionChangeBackgroundEmoji#445fc434
+    constructor deprecated channelAdminLogEventActionChangeColor#3c2b247b
+}
+
+type ChannelLocation {
+    constructor channelLocation#209b82db
+    constructor channelLocationEmpty#bfb5ad8b
+}
+
+type ChannelMessagesFilter {
+    constructor channelMessagesFilter#cd77d957
+    constructor channelMessagesFilterEmpty#94d42ee7
+}
+
+type ChannelParticipantsFilter {
+    shared q
+
+    constructor channelParticipantsAdmins#b4608969
+    constructor channelParticipantsBanned#1427a5e1
+    constructor channelParticipantsBots#b0d1865b
+    constructor channelParticipantsContacts#bb6ae88d
+    constructor channelParticipantsKicked#a3b54985
+
+    constructor channelParticipantsMentions#e04b5ceb {
+        public flags
+        manual q
+    }
+
+    constructor channelParticipantsRecent#de3f3c79
+    constructor channelParticipantsSearch#656ac4b
+}
+
+type Chat {
+    shared flags, flags2
+    shared creator, left, deactivated, call_active, call_not_empty, noforwards, broadcast, verified, megagroup, restricted
+    shared signatures, min, scam, has_link, has_geo, slowmode_enabled, fake, gigagroup, join_to_send, join_request, forum
+    shared stories_hidden, stories_hidden_min, stories_unavailable, signature_profiles, autotranslation
+    shared broadcast_messages_allowed, monoforum, forum_tabs, in_news, forum_sidebar, collapsed_in_dialogs
+    shared id, title, photo, participants_count, date, version, migrated_to, admin_rights, default_banned_rights, access_hash
+    shared username, restriction_reason, banned_rights, usernames, stories_max_id, color, profile_color, emoji_status, level
+    shared bot_verification_icon, send_paid_messages_stars, linked_monoforum_id, linked_community_id, pinned_msg_id
+    shared kicked, fromMessageDialogId, fromMessageId
+
+    constructor channel#7ad15240 {
+        public flags, flags2
+        init restriction_reason = new ArrayList<>()
+        init usernames = new ArrayList<>()
+        custom long fromMessageDialogId
+        custom int fromMessageId
+        manual username, admin_rights, banned_rights, default_banned_rights, stories_max_id, color, profile_color, emoji_status
+        flag flags.9 = restricted
+        upgrade channel#d49f34c6
+        upgrade channel#1c32b11c
+        upgrade channel#83259464
+        upgrade channel#8261ac61
+        external org.telegram.tgnet.TLRPC.TL_channel_layer216
+        external org.telegram.tgnet.TLRPC.TL_channel_layer203
+        external org.telegram.tgnet.TLRPC.TL_channel_layer199
+        external org.telegram.tgnet.TLRPC.TL_channel_layer195
+        external org.telegram.tgnet.TLRPC.TL_channel_layer185
+        external org.telegram.tgnet.TLRPC.TL_channel_layer167
+        external org.telegram.tgnet.TLRPC.TL_channel_layer166
+        external org.telegram.tgnet.TLRPC.TL_channel_layer165
+        external org.telegram.tgnet.TLRPC.TL_channel_layer131
+        external org.telegram.tgnet.TLRPC.TL_channel_layer104
+        external org.telegram.tgnet.TLRPC.TL_channel_layer92
+        external org.telegram.tgnet.TLRPC.TL_channel_layer77
+        external org.telegram.tgnet.TLRPC.TL_channel_layer72
+        external org.telegram.tgnet.TLRPC.TL_channel_layer67
+        external org.telegram.tgnet.TLRPC.TL_channel_layer48
+        external org.telegram.tgnet.TLRPC.TL_channel_old
+    }
+
+    constructor channelForbidden#17d493d5 {
+        public flags
+        upgrade channelForbidden#289da732
+        upgrade channelForbidden#8537784f
+        upgrade channelForbidden#2d85832c
+    }
+
+    constructor chat#41cbf256 {
+        public flags
+        custom boolean kicked
+        manual migrated_to, admin_rights, default_banned_rights
+        external org.telegram.tgnet.TLRPC.TL_chat_layer131
+        external org.telegram.tgnet.TLRPC.TL_chat_layer92
+        external org.telegram.tgnet.TLRPC.TL_chat_old
+        external org.telegram.tgnet.TLRPC.TL_chat_old2
+    }
+
+    constructor chatEmpty#29562865 {
+        custom String title = "DELETED"
+        upgrade chatEmpty#9ba2d800
+    }
+
+    constructor chatForbidden#6592a1a7 {
+        upgrade chatForbidden#7328bdb
+        external org.telegram.tgnet.TLRPC.TL_chatForbidden_old
+    }
+
+    constructor community#65efe954 {
+        public flags, flags2
+    }
+
+    constructor communityForbidden#fd3cdab8 {
+        public flags
+    }
+}
+
+type ChatFull {
+    shared flags, flags2
+    shared can_set_username, has_scheduled, translations_disabled, has_welcome_messages, can_view_participants, can_set_stickers
+    shared hidden_prehistory, can_set_location, can_view_stats, blocked, can_delete_channel, antispam, participants_hidden
+    shared stories_pinned_available, view_forum_as_messages, restricted_sponsored, can_view_revenue, paid_media_allowed
+    shared can_view_stars_revenue, paid_reactions_available, stargifts_available, paid_messages_available
+    shared id, about, participants, chat_photo, notify_settings, exported_invite, bot_info, pinned_msg_id, folder_id, call, ttl_period
+    shared groupcall_default_join_as, theme_emoticon, requests_pending, recent_requesters, available_reactions, reactions_limit
+    shared participants_count, admins_count, kicked_count, banned_count, online_count, read_inbox_max_id, read_outbox_max_id, unread_count
+    shared migrated_from_chat_id, migrated_from_max_id, stickerset, available_min_id, linked_chat_id, location, slowmode_seconds
+    shared slowmode_next_send_date, stats_dc, pts, pending_suggestions, default_send_as, stories, wallpaper, boosts_applied
+    shared boosts_unrestrict, emojiset, bot_verification, stargifts_count, send_paid_messages_stars, main_tab, guard_bot_id, share_theme
+    shared linked_peers
+    shared inviterId, invitesCount
+
+    constructor chatFull#2633421b {
+        public flags
+        init bot_info = new ArrayList<>()
+        init recent_requesters = new ArrayList<>()
+        init available_reactions = new TLGen_ChatReactions_chatReactionsNone()
+        custom long inviterId
+        custom int invitesCount
+        manual chat_photo, exported_invite, call, groupcall_default_join_as
+        upgrade chatFull#c9d31138
+        upgrade chatFull#46a6ffb4
+        upgrade chatFull#4dbdc099
+        upgrade chatFull#49a0a5d9
+        upgrade chatFull#8a1e2983
+        upgrade chatFull#f06c4018
+        upgrade chatFull#f3474af6
+        upgrade chatFull#dc8c181
+        upgrade chatFull#1b7c9db3
+        upgrade chatFull#22a235da
+        external org.telegram.tgnet.TLRPC.TL_chatFull_layer144
+        external org.telegram.tgnet.TLRPC.TL_chatFull_layer92
+        external org.telegram.tgnet.TLRPC.TL_chatFull_layer87
+    }
+
+    constructor channelFull#c4c4dd40 {
+        public flags, flags2
+        init pending_suggestions = new ArrayList<>()
+        init recent_requesters = new ArrayList<>()
+        init available_reactions = new TLGen_ChatReactions_chatReactionsNone()
+        custom long inviterId
+        custom int invitesCount
+        manual exported_invite, stickerset, location, call, groupcall_default_join_as, theme_emoticon, default_send_as
+        manual stories, wallpaper, emojiset, bot_verification
+        upgrade channelFull#a04e8d3a
+        upgrade channelFull#e4e0b29d
+        upgrade channelFull#e07429de
+        upgrade channelFull#52d6806b
+        upgrade channelFull#9ff3b858
+        upgrade channelFull#bbab348d
+        upgrade channelFull#44c054a7
+        upgrade channelFull#f2bcb6f
+        upgrade channelFull#723027bd
+        upgrade channelFull#f2355507
+        upgrade channelFull#56662e2e
+        upgrade channelFull#59cff963
+        upgrade channelFull#e9b27a17
+        upgrade channelFull#2f532f3c
+        upgrade channelFull#548c3f93
+        upgrade channelFull#2548c037
+        upgrade channelFull#7a7de4f7
+        upgrade channelFull#ef3a6acd
+        upgrade channelFull#f0e6672a
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer176
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer144
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer139
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer110
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer103
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer101
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer99
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer98
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer89
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer72
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer71
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer70
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer67
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer52
+        external org.telegram.tgnet.TLRPC.TL_channelFull_layer48
+        external org.telegram.tgnet.TLRPC.TL_channelFull_old
+    }
+
+    constructor communityFull#706702fb {
+        rename peer_link_requests_pending requests_pending
+        public flags
+        upgrade communityFull#cbb7a507
+    }
+}
+
+type ChatInvite {
+    shared channel, megagroup, request_needed, title, about, photo, participants_count, participants, chat, expires, verified
+    shared scam, fake, can_refulfill_subscription, color, subscription_pricing, subscription_form_id
+
+    constructor chatInvite#5c9d3702 {
+        public flags
+        init participants = new ArrayList<>()
+        manual subscription_pricing, bot_verification
+        upgrade chatInvite#fe65389d
+        upgrade chatInvite#cde0ec40
+        external org.telegram.tgnet.TLRPC.TL_chatInvite_layer165
+    }
+
+    constructor chatInviteAlready#5a686d7c
+    constructor chatInvitePeek#61695cb0
+}
+
+type ChatParticipants {
+    shared chat_id, self_participant, participants, version, admin_id
+
+    constructor chatParticipants#3cbc93f8 {
+        upgrade chatParticipants#3f460fed
+        external org.telegram.tgnet.TLRPC.TL_chatParticipants_old
+    }
+
+    constructor chatParticipantsForbidden#8763d3e1 {
+        public flags
+        manual self_participant
+        custom long admin_id
+        upgrade chatParticipantsForbidden#fc900c2b
+        external org.telegram.tgnet.TLRPC.TL_chatParticipantsForbidden_old
+    }
+}
+
+type ChatReactions {
+    constructor chatReactionsAll#52928bca
+    constructor chatReactionsNone#eafc32bc
+    constructor chatReactionsSome#661d4037
+}
+
+type ChatTheme {
+    constructor chatTheme#c3dffc04
+    constructor chatThemeUniqueGift#3458f9c8
+}
+
+type Dialog {
+    shared flags, pinned, unread_mark, view_forum_as_messages, spam, peer, top_message, read_inbox_max_id, read_outbox_max_id
+    shared unread_count, unread_mentions_count, unread_reactions_count, unread_poll_votes_count, notify_settings, pts, draft
+    shared folder_id, ttl_period, community_id, last_message_date, id, pinnedNum, isFolder
+
+    constructor dialog#fc89f7f3 {
+        public flags
+        manual draft
+        custom int last_message_date
+        custom long id
+        custom int pinnedNum
+        custom boolean isFolder
+        external org.telegram.tgnet.TLRPC.TL_dialog_layer223
+        external org.telegram.tgnet.TLRPC.TL_dialog_layer149
+    }
+
+    constructor dialogCommunity#f78a0973 {
+        public flags
+    }
+
+    constructor dialogFolder#71bd134c {
+        public flags
+        custom boolean isFolder = true
+    }
+}
+
+type DialogFilter {
+    shared flags, contacts, non_contacts, groups, broadcasts, bots, exclude_muted, exclude_read, exclude_archived
+    shared title_noanimate, id, title, pinned_peers, include_peers, exclude_peers, has_my_invites, color
+
+    constructor dialogFilter#aa472651 {
+        public flags
+        init title = new TLRPC.TL_textWithEntities()
+        manual emoticon
+        external org.telegram.tgnet.TLRPC.TL_dialogFilter_layer195
+        external org.telegram.tgnet.TLRPC.TL_dialogFilter_layer175
+    }
+
+    constructor dialogFilterChatlist#96537bd7 {
+        public flags
+        init title = new TLRPC.TL_textWithEntities()
+        manual emoticon
+        external org.telegram.tgnet.TLRPC.TL_dialogFilterChatlist_layer195
+        external org.telegram.tgnet.TLRPC.TL_dialogFilterChatlist_layer175
+    }
+
+    constructor dialogFilterDefault#363293ae
+}
+
+type DialogPeer {
+    constructor dialogPeer#e56dbf05
+    constructor dialogPeerCommunity#2f65c8e4
+    constructor dialogPeerFolder#514519e2
+}
+
+type DraftMessage {
+    shared flags, no_webpage, reply_to, message, entities, suggested_post, date, effect, rich_message, ai_style
+
+    constructor draftMessage#9cb1d4fa {
+        public flags
+        init entities = new ArrayList<>()
+        manual reply_to, media
+        upgrade draftMessage#60fe3294
+        upgrade draftMessage#96eaa5eb
+        upgrade draftMessage#2d65321f
+        upgrade draftMessage#3fccf7ef
+        external org.telegram.tgnet.TLRPC.TL_draftMessage_layer165
+    }
+
+    constructor draftMessageEmpty#22c44bc8 {
+        public flags
+        upgrade draftMessageEmpty#1b0c841a
+        upgrade draftMessageEmpty#ba4baec5
+    }
+}
+
+type EmailVerification {
+    constructor emailVerificationApple#96d074fd
+    constructor emailVerificationCode#922e55a9
+    constructor emailVerificationGoogle#db909ec2
+}
+
+type EmailVerifyPurpose {
+    constructor emailVerifyPurposeLoginChange#527d22eb
+    constructor emailVerifyPurposeLoginSetup#4345be73
+    constructor emailVerifyPurposePassport#bbf51685
+}
+
+type EmojiGroup {
+    shared title, icon_emoji_id, emoticons
+    constructor emojiGroup#7a9abda9
+    constructor emojiGroupGreeting#80d26cc7
+    constructor emojiGroupPremium#93bcf34
+}
+
+type EmojiKeyword {
+    constructor emojiKeyword#d5b3b9f9
+    constructor emojiKeywordDeleted#236df622
+}
+
+type EmojiList {
+    constructor emojiList#7a1e11d1
+    constructor emojiListNotModified#481eadfa
+}
+
+type EncryptedFile {
+    shared id, access_hash, size, dc_id, key_fingerprint
+
+    constructor encryptedFile#a8008cd8 {
+        upgrade encryptedFile#4a70994c
+    }
+
+    constructor encryptedFileEmpty#c21f497e
+}
+
+type EncryptedMessage {
+    shared chat_id, date, bytes, file
+    constructor encryptedMessage#ed18c118
+    constructor encryptedMessageService#23734b06
+}
+
+type EphemeralMessage {
+    constructor ephemeralMessage#fb9b5858 {
+        rename welcome_template welcome
+        custom long via_bot_id
+        public flags
+        upgrade ephemeralMessage#dd27bee9
+        upgrade ephemeralMessage#d9c6dc1a
+        external org.telegram.tgnet.tl.TL_ephemeral.TL_ephemeralMessage_layer229_old
+    }
+}
+
+type ExportedChatInvite {
+    shared flags, revoked, permanent, request_needed, link, admin_id, date, start_date, expire_date, usage_limit, usage, requested
+    shared subscription_expired, title, subscription_pricing, importers, expired
+
+    constructor chatInviteExported#a22cbd96 {
+        public flags
+        custom ArrayList<TLGen_User> importers
+        custom boolean expired
+        manual title, subscription_pricing
+        upgrade chatInviteExported#ab4a819
+        upgrade chatInviteExported#b18105e8
+        upgrade chatInviteExported#6e24fc9d
+        external org.telegram.tgnet.TLRPC.TL_chatInviteEmpty_layer122
+        external org.telegram.tgnet.TLRPC.TL_chatInviteExported_layer122
+    }
+
+    constructor chatInvitePublicJoinRequests#ed107ab7
+}
+
+type ExportedNoPaidMessagesToken {
+    constructor exportedNoPaidMessagesToken#695dd042 {
+        # expires: only for temporary codes
+        public flags
+        external org.telegram.tgnet.TLRPC.TL_exportedNoPaidMessagesToken_layer232
+        external org.telegram.tgnet.TLRPC.TL_exportedNoPaidMessagesToken_legacy
+    }
+}
+
+type FeedItem {
+    constructor feedItemInterestCategories#6be7187b
+    constructor feedItemMessage#7e73b3a5
+    constructor feedItemMessageGroup#652f4c71
+}
+
+type GeoPoint {
+    shared _long, lat, accuracy_radius, access_hash
+
+    constructor geoPoint#b2a2f663 {
+        rename long _long
+        public flags
+        upgrade geoPoint#296f104
+        external org.telegram.tgnet.TLRPC.TL_geoPoint_layer81
+    }
+
+    constructor geoPointEmpty#1117dd5f
+}
+
+type GlobalPrivacySettings {
+    constructor globalPrivacySettings#fe41b34f {
+        rename disallowed_gifts disallowed_stargifts
+        public flags
+        manual disallowed_stargifts
+        upgrade globalPrivacySettings#c9d8df1c
+    }
+}
+
+type GroupCall {
+    shared flags, join_muted, can_change_join_muted, join_date_asc, schedule_start_subscribed, can_start_video
+    shared record_video_active, rtmp_stream, creator, id, access_hash, participants_count, title, stream_dc_id
+    shared record_start_date, schedule_date, unmuted_video_count, unmuted_video_limit, version, invite_link, messages_enabled
+    shared can_change_messages_enabled, send_paid_messages_stars, default_send_as
+
+    constructor groupCall#efb2b617 {
+        public flags
+        manual title, invite_link, default_send_as
+        upgrade groupCall#553b0ba1
+        external org.telegram.tgnet.TLRPC.TL_groupCall_layer201
+        external org.telegram.tgnet.TLRPC.TL_groupCall_layer201_2
+    }
+
+    constructor groupCallDiscarded#7780bcb4
+}
+
+type GroupCallMessage {
+    constructor groupCallMessage#1a8afc7e {
+        external org.telegram.tgnet.TLRPC.TL_groupCallMessage_layer216
+    }
+}
+
+type GroupCallParticipant {
+    constructor groupCallParticipant#2a3dc7ac {
+        public flags
+        manual about, video, presentation
+        custom long lastSpeakTime
+        custom float amplitude
+        custom boolean hasVoice
+        custom boolean hasVoiceDelayed
+        custom long lastVoiceUpdateTime
+        custom long lastActiveDate
+        custom long lastVisibleDate
+        custom int lastTypingDate
+        custom long lastRaiseHandDate
+        custom String videoEndpoint
+        custom String presentationEndpoint
+        custom int videoIndex
+        custom int hasPresentationFrame
+        custom int hasCameraFrame
+        upgrade groupCallParticipant#eba636fe
+    }
+}
+
+type InputAiComposeTone {
+    constructor inputAiComposeToneDefault#1fe9a9bf
+    constructor inputAiComposeToneID#773c080
+    constructor inputAiComposeToneSingleUse#e0c35af
+    constructor inputAiComposeToneSlug#1fa01357
+}
+
+type InputBotApp {
+    constructor inputBotAppID#a920bd7a
+    constructor inputBotAppShortName#908c0407
+}
+
+type InputBotInlineMessageID {
+    constructor inputBotInlineMessageID#890c3d89
+
+    # not parsed by the app
+    ignore inputBotInlineMessageID64#b6d915d7
+}
+
+type InputChannel {
+    shared channel_id, access_hash
+
+    constructor inputChannel#f35aec28 {
+        upgrade inputChannel#afeb712e
+    }
+
+    constructor inputChannelEmpty#ee8c1e86
+
+    constructor inputChannelFromMessage#5b934f9d {
+        upgrade inputChannelFromMessage#2a286531
+    }
+}
+
+type InputChatPhoto {
+    constructor inputChatPhoto#8953ad37
+    constructor inputChatPhotoEmpty#1ca48f57
+
+    constructor inputChatUploadedPhoto#bdcdaec0 {
+        public flags
+        manual file, video, video_emoji_markup
+    }
+}
+
+type InputChatTheme {
+    constructor inputChatTheme#c93de95c
+    constructor inputChatThemeEmpty#83268483
+    constructor inputChatThemeUniqueGift#87e5dfe4
+}
+
+type InputCheckPasswordSRP {
+    constructor inputCheckPasswordEmpty#9880f658
+    constructor inputCheckPasswordSRP#d27ff082
+}
+
+type InputCollectible {
+    constructor inputCollectiblePhone#a2e214a4
+    constructor inputCollectibleUsername#e39460a9
+}
+
+type InputDialogPeer {
+    constructor inputDialogPeer#fcaafeb7
+    constructor inputDialogPeerCommunity#69ef72c4
+    constructor inputDialogPeerFolder#64600527
+}
+
+type InputDocument {
+    shared id, access_hash, file_reference
+
+    constructor inputDocument#1abfb575
+    constructor inputDocumentEmpty#72f0eaae
+}
+
+type InputEncryptedFile {
+    shared id, parts, key_fingerprint, md5_checksum
+    constructor inputEncryptedFile#5a17b5e5
+    constructor inputEncryptedFileBigUploaded#2dc173c8
+    constructor inputEncryptedFileEmpty#1837c364
+    constructor inputEncryptedFileUploaded#64bd0306
+}
+
+type InputFeedPost {
+    constructor inputFeedPost#86083459
+    constructor inputFeedPostText#ebbccfce
+}
+
+type InputFile {
+    shared id, parts, name, md5_checksum
+
+    constructor inputFile#f52ff27f
+    constructor inputFileBig#fa4f0bb5
+
+    constructor inputFileStoryDocument#62dc8b48 {
+        rename id doc
+    }
+}
+
+type InputFileLocation {
+    shared id, access_hash, file_reference, thumb_size, volume_id, local_id, secret
+
+    constructor inputDocumentFileLocation#bad07584
+    constructor inputEncryptedFileLocation#f5235d55
+    constructor inputFileLocation#dfdaabe1
+
+    constructor inputGroupCallStream#598a92a {
+        public flags
+    }
+
+    constructor inputPeerPhotoFileLocation#37257e99
+    constructor inputPhotoFileLocation#40181ffe
+    constructor inputSecureFileLocation#cbc7ee28
+    constructor inputStickerSetThumb#9d84f3db
+
+    # not parsed by the app
+    ignore inputPhotoLegacyFileLocation#d83466f3
+    ignore inputTakeoutFileLocation#29be5899
+}
+
+type InputGame {
+    shared bot_id, short_name
+    constructor inputGameID#32c3e77
+    constructor inputGameShortName#c331e80a
+}
+
+type InputGeoPoint {
+    shared flags, lat, _long, accuracy_radius
+
+    constructor inputGeoPoint#48222faf {
+        rename long _long
+        public flags
+    }
+
+    constructor inputGeoPointEmpty#e4c123d6
+}
+
+type InputGroupCall {
+    shared id, access_hash, slug, msg_id
+    constructor inputGroupCall#d8aa840f
+    constructor inputGroupCallInviteMessage#8c10603f
+    constructor inputGroupCallSlug#fe06823f
+}
+
+type InputInvoice {
+    constructor inputInvoiceChatInviteSubscription#34e793f1
+    constructor inputInvoiceMessage#c5b56859
+    constructor inputInvoicePremiumAuthCode#3e77f614
+    constructor inputInvoicePremiumGiftCode#98986c0d
+
+    constructor inputInvoicePremiumGiftStars#dabab2ef {
+        public flags
+        manual message
+    }
+
+    constructor inputInvoiceSlug#c326caef
+
+    constructor inputInvoiceStarGift#e8625e92 {
+        public flags
+        manual message
+    }
+
+    constructor inputInvoiceStarGiftAuctionBid#1ecafa10
+    constructor inputInvoiceStarGiftDropOriginalDetails#923d8d1
+    constructor inputInvoiceStarGiftPrepaidUpgrade#9a0b48b8
+    constructor inputInvoiceStarGiftResale#e9b0c658
+    constructor inputInvoiceStarGiftTransfer#4a5f5bd9
+    constructor inputInvoiceStarGiftUpgrade#4d818d5d
+    constructor inputInvoiceStars#65f00ce3
+
+    # not parsed by the app
+    ignore inputInvoiceBusinessBotTransferStars#f4997e42
+}
+
+type InputMessage {
+    constructor inputMessageCallbackQuery#acfa1a7e
+    constructor inputMessageID#a676a322
+    constructor inputMessagePinned#86872538
+    constructor inputMessageReplyTo#bad88395
+}
+
+type InputNotifyPeer {
+    constructor inputNotifyBroadcasts#b1db7c7e
+    constructor inputNotifyChats#4a95e84e
+    constructor inputNotifyCommunity#27bb1adc
+    constructor inputNotifyForumTopic#5c467992
+    constructor inputNotifyPeer#b8bc5b0c
+    constructor inputNotifyUsers#193b4417
+}
+
+type InputPasskeyResponse {
+    constructor inputPasskeyResponseLogin#c31fc14a
+    constructor inputPasskeyResponseRegister#3e63935c {
+        rename attestation_data attestation_object
+    }
+}
+
+type InputPaymentCredentials {
+    shared save, data, id, tmp_password
+
+    constructor inputPaymentCredentials#3417d728
+    constructor inputPaymentCredentialsGooglePay#8ac32801
+    constructor inputPaymentCredentialsSaved#c10eb2cf
+
+    # not parsed by the app
+    ignore inputPaymentCredentialsApplePay#aa1c39f
+}
+
+type InputPeer {
+    shared peer, msg_id, user_id, channel_id, chat_id, access_hash
+
+    constructor inputPeerChannel#27bcbbfc {
+        upgrade inputPeerChannel#20adaef8
+    }
+    constructor inputPeerChannelFromMessage#bd2a0840 {
+        upgrade inputPeerChannelFromMessage#9c95f7bb
+    }
+    constructor inputPeerChat#35a95cb9 {
+        upgrade inputPeerChat#179be863
+    }
+    constructor inputPeerEmpty#7f3b18ea
+    constructor inputPeerSelf#7da07ec9
+    constructor inputPeerUser#dde8a54c {
+        upgrade inputPeerUser#7b8e7de6
+    }
+    constructor inputPeerUserFromMessage#a87b0a1c {
+        upgrade inputPeerUserFromMessage#17bae2e6
+    }
+}
+
+type InputPhoto {
+    shared id, access_hash, file_reference
+
+    constructor inputPhoto#3bb3b94a
+    constructor inputPhotoEmpty#1cd7bf0d
+}
+
+type InputPrivacyRule {
+    constructor inputPrivacyValueAllowAll#184b35ce
+    constructor inputPrivacyValueAllowBots#5a4fcce5
+    constructor inputPrivacyValueAllowChatParticipants#840649cf
+    constructor inputPrivacyValueAllowCloseFriends#2f453e49
+    constructor inputPrivacyValueAllowContacts#d09e07b
+    constructor inputPrivacyValueAllowPremium#77cdc9f1
+    constructor inputPrivacyValueAllowUsers#131cc67f
+    constructor inputPrivacyValueDisallowAll#d66b66c9
+    constructor inputPrivacyValueDisallowBots#c4e57915
+    constructor inputPrivacyValueDisallowChatParticipants#e94f0f86
+    constructor inputPrivacyValueDisallowContacts#ba52007
+    constructor inputPrivacyValueDisallowUsers#90110467
+}
+
+type InputQuickReplyShortcut {
+    constructor inputQuickReplyShortcut#24596d41
+    constructor inputQuickReplyShortcutId#1190cf1
+}
+
+type InputReplyTo {
+    shared flags, reply_to_msg_id, reply_to_peer_id, quote_text, quote_entities, quote_offset, peer, monoforum_peer_id
+    shared story_id, quote_rich
+
+    constructor inputReplyToEphemeralMessage#4119b95e
+
+    constructor inputReplyToMessage#75c1ad70 {
+        public flags
+        init quote_entities = new ArrayList<>()
+        manual reply_to_peer_id, quote_text
+        upgrade inputReplyToMessage#3bd4b7c2
+        upgrade inputReplyToMessage#869fbe10
+        upgrade inputReplyToMessage#b07038b0
+        upgrade inputReplyToMessage#22c0f6d5
+        upgrade inputReplyToMessage#73ec805
+    }
+
+    constructor inputReplyToMonoForum#69d66c45
+
+    constructor inputReplyToStory#5881323a {
+        external org.telegram.tgnet.TLRPC.TL_inputReplyToStory_layer173
+    }
+}
+
+type InputRichMessage {
+    constructor inputRichMessage#e4c449fc {
+        public flags
+        init photos = new ArrayList<>()
+        init documents = new ArrayList<>()
+        init users = new ArrayList<>()
+    }
+
+    # not parsed by the app
+    ignore inputRichMessageHTML#dacb836a
+    ignore inputRichMessageMarkdown#4b572c
+}
+
+type InputSavedStarGift {
+    constructor inputSavedStarGiftChat#f101aa7f
+    constructor inputSavedStarGiftSlug#2085c238
+    constructor inputSavedStarGiftUser#69279795
+}
+
+type InputSecureFile {
+    constructor inputSecureFile#5367e5be
+    constructor inputSecureFileUploaded#3334b0f0
+}
+
+type InputStarGiftAuction {
+    constructor inputStarGiftAuction#2e16c98
+    constructor inputStarGiftAuctionSlug#7ab58308
+}
+
+type InputStickerSet {
+    shared id, access_hash, short_name
+
+    constructor inputStickerSetAnimatedEmoji#28703c8
+
+    constructor inputStickerSetDice#e67f520e {
+        external org.telegram.tgnet.TLRPC.TL_inputStickerSetDice_layer111
+    }
+
+    constructor inputStickerSetEmojiChannelDefaultStatuses#49748553
+    constructor inputStickerSetEmojiDefaultStatuses#29d0f5ee
+    constructor inputStickerSetEmojiDefaultTopicIcons#44c1f8e9
+    constructor inputStickerSetEmojiGenericAnimations#4c4d4ce
+    constructor inputStickerSetEmpty#ffb62b95
+    constructor inputStickerSetID#9de7a269
+    constructor inputStickerSetPremiumGifts#c88b3b02
+    constructor inputStickerSetShortName#861cc8a0
+    constructor inputStickerSetTonGifts#1cf671a0
+
+    # not parsed by the app
+    ignore inputStickerSetAnimatedEmojiAnimations#cde3739
+}
+
+type InputStickeredMedia {
+    constructor inputStickeredMediaDocument#438865b
+    constructor inputStickeredMediaPhoto#4a992157
+}
+
+type InputStorePaymentPurpose {
+    constructor inputStorePaymentAuthCode#3fc18057
+    constructor inputStorePaymentGiftPremium#616f7fe8
+
+    constructor inputStorePaymentPremiumGiftCode#fb790393 {
+        public flags
+        manual boost_peer, message
+    }
+
+    constructor inputStorePaymentPremiumGiveaway#160544ca {
+        public flags
+        init additional_peers = new ArrayList<>()
+        init countries_iso2 = new ArrayList<>()
+        manual prize_description
+    }
+
+    constructor inputStorePaymentPremiumSubscription#a6751e66
+    constructor inputStorePaymentStarsGift#1d741ef7
+
+    constructor inputStorePaymentStarsGiveaway#751f08fa {
+        public flags
+        init additional_peers = new ArrayList<>()
+        init countries_iso2 = new ArrayList<>()
+        manual prize_description
+    }
+
+    constructor inputStorePaymentStarsTopup#f9a2a6cb {
+        upgrade inputStorePaymentStarsTopup#dddd0f56
+    }
+}
+
+type InputTheme {
+    constructor inputTheme#3c5693e9
+    constructor inputThemeSlug#f5890df1
+}
+
+type InputUser {
+    shared user_id, access_hash
+
+    constructor inputUser#f21158c6 {
+        upgrade inputUser#d8292816
+    }
+
+    constructor inputUserEmpty#b98886cf
+
+    constructor inputUserFromMessage#1da448e2 {
+        upgrade inputUserFromMessage#2d117597
+    }
+
+    constructor inputUserSelf#f7c1b13f
+}
+
+type InputWallPaper {
+    constructor inputWallPaper#e630b979
+    constructor inputWallPaperNoFile#967a462e
+    constructor inputWallPaperSlug#72091c80
+}
+
+type InputWalletReplacement {
+    constructor inputWalletImported#66a66a3b
+    constructor inputWalletNew#63a440dc
+}
+
+type InputWebFileLocation {
+    constructor inputWebFileGeoPointLocation#9f2221c9
+    constructor inputWebFileLocation#c239d686
+
+    # not parsed by the app
+    ignore inputWebFileAudioAlbumThumbLocation#f46fe924
+}
+
+type Invoice {
+    constructor invoice#49ee584 {
+        public flags
+        init suggested_tip_amounts = new ArrayList<>()
+        manual terms_url
+        upgrade invoice#5db95a15
+        external org.telegram.tgnet.TLRPC.TL_invoice_layer163
+    }
+}
+
+type JSONValue {
+    constructor jsonArray#f7444763
+    constructor jsonBool#c7345e6a
+    constructor jsonNull#3f6d7b68
+    constructor jsonNumber#2be0dfa4
+    constructor jsonObject#99c1d49d
+    constructor jsonString#b71e767a
+}
+
+type JoinChatBotResult {
+    constructor joinChatBotResultApproved#ae152a69
+    constructor joinChatBotResultDeclined#efa0194
+    constructor joinChatBotResultQueued#98a3a840
+    constructor joinChatBotResultWebView#d6e3b813
+}
+
+type LangPackString {
+    shared key, zero_value, one_value, two_value, few_value, many_value, other_value, value
+    constructor langPackString#cad181f6
+    constructor langPackStringDeleted#2979eeb2
+    constructor langPackStringPluralized#6c47ac9f {
+        manual zero_value, one_value, two_value, few_value, many_value
+    }
+}
+
+type MediaArea {
+    shared coordinates, reaction, dark, flipped
+
+    constructor inputMediaAreaChannelPost#2271f2bf {
+        external org.telegram.tgnet.tl.TL_stories.TL_mediaAreaWeather2
+        external org.telegram.tgnet.tl.TL_stories.TL_mediaAreaWeatherOld
+    }
+
+    constructor inputMediaAreaVenue#b282217f
+    constructor mediaAreaChannelPost#770416af
+
+    constructor mediaAreaGeoPoint#cad5452d {
+        public flags
+        manual address
+        upgrade mediaAreaGeoPoint#df8b3b22
+    }
+
+    constructor mediaAreaStarGift#5787686d
+    constructor mediaAreaSuggestedReaction#14455871
+    constructor mediaAreaUrl#37381085
+    constructor mediaAreaVenue#be82db9c
+    constructor mediaAreaWeather#49a6549c
+}
+
+type MediaAreaCoordinates {
+    constructor mediaAreaCoordinates#cfc9e002 {
+        public flags
+        upgrade mediaAreaCoordinates#3d1ea4e
+    }
+}
+
+type MessageAction {
+    shared title, address, encryptedAction, users, call, channel_id, photo, chat_id, user_id, newUserPhoto, ttl
+    shared flags, reason, duration, recurring_init, currency, amount, total_amount, score, video, days
+    shared cryptoCurrency, cryptoAmount, wallpaper, subscription_until_date
+
+    constructor messageActionBoostApply#cc02aa6d
+
+    constructor messageActionBotAllowed#c516d679 {
+        public flags
+        manual domain, app
+        external org.telegram.tgnet.TLRPC.TL_messageActionBotAllowed_layer153
+    }
+
+    constructor messageActionBotInvite#e509b17b
+
+    constructor messageActionChangeCommunity#5d20bae8 {
+        public flags
+    }
+
+    constructor messageActionChangeCreator#e188503b
+    constructor messageActionChannelCreate#95d2ac92
+
+    constructor messageActionChannelMigrateFrom#ea3948e9 {
+        upgrade messageActionChannelMigrateFrom#b055eaee
+    }
+
+    constructor messageActionChatAddUser#15cefd00 {
+        upgrade messageActionChatAddUser#488a7337
+        external org.telegram.tgnet.TLRPC.TL_messageActionChatAddUser_old
+    }
+
+    constructor messageActionChatCreate#bd47cbad {
+        upgrade messageActionChatCreate#a6638b9a
+    }
+
+    constructor messageActionChatDeletePhoto#95e3fbef
+
+    constructor messageActionChatDeleteUser#a43f30cc {
+        upgrade messageActionChatDeleteUser#b2ae9b0c
+    }
+
+    constructor messageActionChatEditPhoto#7fcb13a8
+    constructor messageActionChatEditTitle#b5a1ce5a
+
+    constructor messageActionChatJoinedByLink#31224c3 {
+        upgrade messageActionChatJoinedByLink#f89cf5e8
+    }
+
+    constructor messageActionChatJoinedByRequest#ebbca3cb
+    constructor messageActionChatJoinedViaCommunity#4a8bfe80
+
+    constructor messageActionChatMigrateTo#e1037f92 {
+        upgrade messageActionChatMigrateTo#51bdb021
+    }
+
+    constructor messageActionConferenceCall#2ffe2f7a {
+        public flags
+        init other_participants = new ArrayList<>()
+    }
+
+    constructor messageActionContactSignUp#f3f25f76
+    constructor messageActionCustomAction#fae69f56
+
+    constructor messageActionEmpty#b6aef7b0 {
+        # ids that are in no scheme, and the fields that only they fill
+        custom String address
+        custom TLRPC.DecryptedMessageAction encryptedAction
+        custom TLRPC.UserProfilePhoto newUserPhoto
+        custom int ttl
+        external org.telegram.tgnet.TLRPC.TL_messageActionLoginUnknownLocation
+        external org.telegram.tgnet.TLRPC.TL_messageEncryptedAction
+        external org.telegram.tgnet.TLRPC.TL_messageActionPhoneNumberRequest
+        external org.telegram.tgnet.TLRPC.TL_messageActionCreatedBroadcastList
+        external org.telegram.tgnet.TLRPC.TL_messageActionUserJoined
+        external org.telegram.tgnet.TLRPC.TL_messageActionUserUpdatedPhoto
+        external org.telegram.tgnet.TLRPC.TL_messageActionTTLChange
+        # constructors that are not in the actual layer
+        external org.telegram.tgnet.TLRPC.TL_messageActionSetSameChatWallPaper
+        external org.telegram.tgnet.TLRPC.TL_messageActionAttachMenuBotAllowed
+    }
+
+    constructor messageActionGameScore#92a72876
+    constructor messageActionGeoProximityReached#98e0d697
+
+    constructor messageActionGiftCode#31c48347 {
+        rename crypto_currency cryptoCurrency
+        rename crypto_amount cryptoAmount
+        public flags
+        manual boost_peer, message
+        external org.telegram.tgnet.TLRPC.TL_messageActionGiftCode_layer216
+        external org.telegram.tgnet.TLRPC.TL_messageActionGiftCode_layer189
+        external org.telegram.tgnet.TLRPC.TL_messageActionGiftCode_layer167
+    }
+
+    constructor messageActionGiftPremium#48e91302 {
+        rename crypto_currency cryptoCurrency
+        rename crypto_amount cryptoAmount
+        public flags
+        manual message
+        external org.telegram.tgnet.TLRPC.TL_messageActionGiftPremium_layer216
+        external org.telegram.tgnet.TLRPC.TL_messageActionGiftPremium_layer189
+    }
+
+    constructor messageActionGiftStars#45d5b021 {
+        rename crypto_currency cryptoCurrency
+        rename crypto_amount cryptoAmount
+        public flags
+        manual transaction_id
+    }
+
+    constructor messageActionGiftTon#a8a3c699 {
+        rename crypto_currency cryptoCurrency
+        rename crypto_amount cryptoAmount
+        public flags
+        manual transaction_id
+    }
+
+    constructor messageActionGiveawayLaunch#a80f51e4 {
+        public flags
+        upgrade messageActionGiveawayLaunch#332ba9ed
+    }
+
+    constructor messageActionGiveawayResults#87e2f155 {
+        public flags
+        upgrade messageActionGiveawayResults#2a9fadc5
+    }
+
+    constructor messageActionGramTransfer#34f87469 {
+        public flags
+        custom boolean comment_encrypted_preparing
+        upgrade messageActionGramTransfer#9329ea33
+    }
+
+    constructor messageActionGroupCall#7a0d7f42 {
+        public flags
+    }
+
+    constructor messageActionGroupCallScheduled#b3a07661
+    constructor messageActionHistoryClear#9fbab604
+
+    constructor messageActionInviteToGroupCall#502f92f7 {
+        upgrade messageActionInviteToGroupCall#76b9f11a
+    }
+
+    constructor messageActionManagedBotCreated#16605e3e
+    constructor messageActionNewCreatorPending#b07ed085
+
+    constructor messageActionNoForwardsRequest#3e2793ba {
+        public flags
+    }
+
+    constructor messageActionNoForwardsToggle#bf7d6572
+    constructor messageActionNoPaidMessagesTokenUsed#c1d2f1c6
+
+    constructor messageActionPaidMessagesPrice#84b88578 {
+        public flags
+        upgrade messageActionPaidMessagesPrice#bcd71419
+    }
+
+    constructor messageActionPaidMessagesRefunded#ac1f1fcd
+
+    constructor messageActionPaymentRefunded#41b3e202 {
+        public flags
+        manual payload
+    }
+
+    constructor messageActionPaymentSent#c624b16e {
+        public flags
+        manual invoice_slug
+        upgrade messageActionPaymentSent#96163f56
+        upgrade messageActionPaymentSent#40699cd0
+    }
+
+    constructor messageActionPaymentSentMe#ffa00ccc {
+        public flags
+        manual info, shipping_option_id
+        upgrade messageActionPaymentSentMe#8f31b327
+    }
+
+    constructor messageActionPhoneCall#80e11a7f {
+        public flags
+        manual reason
+    }
+
+    constructor messageActionPinMessage#94bd38ed
+    constructor messageActionPollAppendAnswer#9da1cd6c
+    constructor messageActionPollDeleteAnswer#399674dc
+
+    constructor messageActionPrizeStars#b00c47a2 {
+        public flags
+    }
+
+    constructor messageActionRequestedPeer#31518e9b {
+        external org.telegram.tgnet.TLRPC.TL_messageActionRequestedPeer_layer168
+    }
+
+    constructor messageActionScreenshotTaken#4792929b
+    constructor messageActionSecureValuesSent#d95c6154
+
+    constructor messageActionSetChatTheme#b91bbd3a {
+        upgrade messageActionSetChatTheme#aa786345
+        convert theme = org.telegram.messenger.utils.tlutils.TLChatThemeHelper.ofEmoticon(emoticon:string)
+    }
+
+    constructor messageActionSetChatWallPaper#5060a3f4 {
+        public flags
+        upgrade messageActionSetChatWallPaper#bc44a927
+    }
+
+    constructor messageActionSetMessagesTTL#3c134d7b {
+        public flags
+        upgrade messageActionSetMessagesTTL#aa1afbfd
+    }
+
+    constructor messageActionStarGift#ea2c31d3 {
+        public flags
+        custom boolean forceIn
+        manual message, from_id, prepaid_upgrade_hash
+        flag flags.5 = upgraded
+        upgrade messageActionStarGift#db596550
+        upgrade messageActionStarGift#f24de7fa
+        upgrade messageActionStarGift#d8f4f0a7
+        upgrade messageActionStarGift#8557637
+        upgrade messageActionStarGift#9bb3ef44
+        external org.telegram.tgnet.TLRPC.TL_messageActionStarGift_layer211
+    }
+
+    constructor messageActionStarGiftOnchainOffer#444a6568 {
+        public flags
+    }
+
+    constructor messageActionStarGiftPurchaseOffer#774278d4 {
+        public flags
+    }
+
+    constructor messageActionStarGiftPurchaseOfferDeclined#73ada76b {
+        public flags
+    }
+
+    constructor messageActionStarGiftUnique#7e1c1187 {
+        public flags
+        flag flags.7 = peer != null
+        upgrade messageActionStarGiftUnique#e6c31522
+        upgrade messageActionStarGiftUnique#95728543
+        upgrade messageActionStarGiftUnique#34f762f3
+        upgrade messageActionStarGiftUnique#acdfcb81
+        upgrade messageActionStarGiftUnique#26077b99
+        external org.telegram.tgnet.TLRPC.TL_messageActionStarGiftUnique_layer210
+    }
+
+    constructor messageActionSuggestBirthday#2c8f2a25
+    constructor messageActionSuggestProfilePhoto#57de635e
+
+    constructor messageActionSuggestedPostApproval#ee7a1596 {
+        public flags
+    }
+
+    constructor messageActionSuggestedPostRefund#69f916f8 {
+        public flags
+    }
+
+    constructor messageActionSuggestedPostSuccess#95ddcf69
+    constructor messageActionTodoAppendTasks#c7edbc83
+    constructor messageActionTodoCompletions#cc7c5c89
+
+    constructor messageActionTopicCreate#d999256 {
+        public flags
+    }
+
+    constructor messageActionTopicEdit#c0944820 {
+        public flags
+        manual title
+        upgrade messageActionTopicEdit#b18a431c
+    }
+
+    constructor messageActionWalletTonConnectRequest#69b8c4bf {
+        public flags
+    }
+
+    constructor messageActionWebViewDataSent#b4c38cb5
+    constructor messageActionWebViewDataSentMe#47dd8079
+
+    # not parsed by the app
+    ignore messageActionRequestedPeerSentMe#93b31848
+    ignore messageActionSecureValuesSentMe#1b287353
+}
+
+type MessageExtendedMedia {
+    shared attachPath, downloadProgress, uploadProgress
+
+    constructor messageExtendedMedia#ee479c64
+
+    constructor messageExtendedMediaPreview#ad628cc8 {
+        public flags
+        manual thumb
+        custom String attachPath
+        custom float downloadProgress
+        custom float uploadProgress
+    }
+}
+
+type MessageFwdHeader {
+    constructor messageFwdHeader#4e4df4bb {
+        public flags
+        manual from_id, from_name, post_author, saved_from_id, saved_from_name, psa_type
+        upgrade messageFwdHeader#5f777dce
+        external org.telegram.tgnet.TLRPC.TL_messageFwdHeader_layer118
+        external org.telegram.tgnet.TLRPC.TL_messageFwdHeader_layer112
+        external org.telegram.tgnet.TLRPC.TL_messageFwdHeader_layer96
+        external org.telegram.tgnet.TLRPC.TL_messageFwdHeader_layer72
+        external org.telegram.tgnet.TLRPC.TL_messageFwdHeader_layer68
+    }
+}
+
+type MessagePeerReaction {
+    constructor messagePeerReaction#8c79b63c {
+        public flags
+        custom boolean dateIsSeen
+        external org.telegram.tgnet.TLRPC.TL_messagePeerReaction_layer154
+        external org.telegram.tgnet.TLRPC.TL_messagePeerReaction_layer144
+        external org.telegram.tgnet.TLRPC.TL_messagePeerReaction_layer137
+    }
+}
+
+type MessagePeerVote {
+    shared peer, date
+    constructor messagePeerVote#b6cc2d5c
+    constructor messagePeerVoteInputOption#74cda504
+    constructor messagePeerVoteMultiple#4628f6e6
+}
+
+type MessageReactions {
+    constructor messageReactions#a339f0b {
+        public flags
+        init recent_reactions = new ArrayList<>()
+        init top_reactors = new ArrayList<>()
+        upgrade messageReactions#4f2b9479
+        external org.telegram.tgnet.TLRPC.TL_messageReactionsOld
+        external org.telegram.tgnet.TLRPC.TL_messageReactions_layer137
+    }
+}
+
+type MessageReactor {
+    constructor messageReactor#4ba3a95a {
+        public flags
+        manual peer_id
+        external org.telegram.tgnet.TLRPC.TL_messageReactor_old
+    }
+}
+
+type MessageReplies {
+    constructor messageReplies#83d60fc2 {
+        public flags
+        init recent_repliers = new ArrayList<>()
+        flag flags.0 = comments
+        upgrade messageReplies#4128faac
+    }
+}
+
+type MessagesFilter {
+    constructor inputMessagesFilterChatPhotos#3a20ecb8 {
+        external org.telegram.tgnet.TLRPC.TL_inputMessagesFilterPhotoVideoDocuments
+    }
+
+    constructor inputMessagesFilterContacts#e062db83
+    constructor inputMessagesFilterDocument#9eddf188
+    constructor inputMessagesFilterEmpty#57e2f66c
+    constructor inputMessagesFilterGeo#e7026d0d
+    constructor inputMessagesFilterGif#ffc86587
+    constructor inputMessagesFilterMusic#3751b49e
+    constructor inputMessagesFilterMyMentions#c1f8e69a
+    constructor inputMessagesFilterPhoneCalls#80c99768
+    constructor inputMessagesFilterPhotoVideo#56e9f0e4
+    constructor inputMessagesFilterPhotos#9609a51c
+    constructor inputMessagesFilterPinned#1bb00451
+    constructor inputMessagesFilterPoll#fa2bc90a
+    constructor inputMessagesFilterRoundVideo#b549da53
+    constructor inputMessagesFilterRoundVoice#7a7c17a4
+    constructor inputMessagesFilterUrl#7ef0dd87
+    constructor inputMessagesFilterVideo#9fc00e65
+    constructor inputMessagesFilterVoice#50f5c392
+}
+
+type NotificationSound {
+    constructor notificationSoundDefault#97e8bebe
+    constructor notificationSoundLocal#830b9ae4
+    constructor notificationSoundNone#6f0c34df
+    constructor notificationSoundRingtone#ff6c8049
+}
+
+type NotifyPeer {
+    constructor notifyBroadcasts#d612e8ef
+    constructor notifyChats#c007cec3
+    constructor notifyCommunity#be376999
+    constructor notifyForumTopic#226e6308
+    constructor notifyPeer#9fd40bd8
+    constructor notifyUsers#b4c83b4c
+}
+
+type Page {
+    constructor page#98657f0d {
+        public flags
+        custom boolean web
+        custom java.io.File local
+        upgrade page#ae891bec
+        external org.telegram.tgnet.tl.TL_iv.TL_page_layer88
+        external org.telegram.tgnet.tl.TL_iv.TL_pagePart_layer82
+        external org.telegram.tgnet.tl.TL_iv.TL_pageFull_layer82
+        external org.telegram.tgnet.tl.TL_iv.TL_pagePart_layer67
+        external org.telegram.tgnet.tl.TL_iv.TL_pageFull_layer67
+    }
+}
+
+type PageListItem {
+    shared checkbox, checked
+
+    constructor pageListItemBlocks#63ca67aa {
+        upgrade pageListItemBlocks#25e073fc
+    }
+
+    constructor pageListItemText#2f58683c {
+        upgrade pageListItemText#b92fb6cd
+    }
+}
+
+type PageListOrderedItem {
+    shared flags, checkbox, checked, num, value
+
+    constructor pageListOrderedItemBlocks#8ff2d5f0 {
+        public flags
+        external org.telegram.tgnet.tl.TL_iv.TL_pageListOrderedItemBlocks_layer226
+    }
+
+    constructor pageListOrderedItemText#15031189 {
+        public flags
+        external org.telegram.tgnet.tl.TL_iv.TL_pageListOrderedItemText_layer226
+    }
+}
+
+type PasswordKdfAlgo {
+    constructor passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow#3a912d4a
+    constructor passwordKdfAlgoUnknown#d45ab096
+}
+
+type Peer {
+    shared user_id, chat_id, channel_id
+
+    constructor peerChannel#a2a5371e {
+        upgrade peerChannel#bddde532
+    }
+    constructor peerChat#36c6019a {
+        upgrade peerChat#bad0e5bb
+    }
+    constructor peerUser#59511722 {
+        upgrade peerUser#9db1bc6d
+    }
+}
+
+type PeerLocated {
+    constructor peerLocated#ca461b5d
+    constructor peerSelfLocated#f8ec284b
+}
+
+type PeerNotifySettings {
+    constructor peerNotifySettings#99622c0c {
+        public flags
+        manual ios_sound, android_sound, other_sound, stories_ios_sound, stories_android_sound, stories_other_sound
+        upgrade peerNotifySettings#a83b0426
+        external org.telegram.tgnet.TLRPC.TL_peerNotifySettings_layer139
+        external org.telegram.tgnet.TLRPC.TL_peerNotifySettings_layer77
+        external org.telegram.tgnet.TLRPC.TL_peerNotifySettings_layer47
+        external org.telegram.tgnet.TLRPC.TL_peerNotifySettingsEmpty_layer77
+    }
+}
+
+type PeerSettings {
+    constructor peerSettings#2441c84b {
+        public flags
+        manual registration_month, phone_country
+        upgrade peerSettings#f47741f7
+        upgrade peerSettings#acd66c5e
+        upgrade peerSettings#a518110d
+    }
+}
+
+type PeerStories {
+    constructor peerStories#9a35e999 {
+        public flags
+        custom boolean checkedExpired
+        external org.telegram.tgnet.tl.TL_stories.TL_peerStories_layer162
+    }
+}
+
+type PhoneCall {
+    shared p2p_allowed, id, access_hash, date, admin_id, participant_id, g_a_or_b, key_fingerprint, protocol, connections
+    shared need_rating, need_debug, video, conference_supported, reason, g_a_hash, g_b, receive_date, custom_parameters
+
+    constructor phoneCall#30535af5 {
+        manual custom_parameters
+        upgrade phoneCall#967f7c67
+    }
+
+    constructor phoneCallAccepted#3660c311
+
+    constructor phoneCallDiscarded#50ca4de1 {
+        manual reason
+    }
+
+    constructor phoneCallEmpty#5366c915
+    constructor phoneCallRequested#14b0ed0c
+    constructor phoneCallWaiting#c5226f17
+}
+
+type PhoneCallDiscardReason {
+    shared slug
+    constructor phoneCallDiscardReasonBusy#faf7e8c9
+    constructor phoneCallDiscardReasonDisconnect#e095c1a0
+    constructor phoneCallDiscardReasonHangup#57adc690
+    constructor phoneCallDiscardReasonMigrateConferenceCall#9fbbf1f7
+    constructor phoneCallDiscardReasonMissed#85e42301
+}
+
+type PhoneCallProtocol {
+    constructor phoneCallProtocol#fc878fc8 {
+        public flags
+        external org.telegram.tgnet.tl.TL_phone.TL_phoneCallProtocol_layer110
+    }
+}
+
+type PhoneConnection {
+    shared turn, stun, id, ip, ipv6, port, username, password, peer_tag, tcp
+
+    constructor phoneConnection#9cc123c7
+    constructor phoneConnectionWebrtc#635fe375
+}
+
+type Poll {
+    constructor poll#966e2dbf {
+        public flags
+        init question = new TLRPC.TL_textWithEntities()
+        init countries_iso2 = new ArrayList<>()
+        custom ArrayList<TLRPC.PollAnswer> shuffled_answers
+        upgrade poll#b8425be9
+        external org.telegram.tgnet.TLRPC.TL_poll_layer223
+        external org.telegram.tgnet.TLRPC.TL_poll_layer178
+        external org.telegram.tgnet.TLRPC.TL_poll_layer111
+        external org.telegram.tgnet.TLRPC.TL_poll_toDelete
+    }
+}
+
+type PollAnswerVoters {
+    constructor pollAnswerVoters#3645230a {
+        public flags
+        external org.telegram.tgnet.TLRPC.TL_pollAnswerVoters_layer223
+    }
+}
+
+type PollResults {
+    constructor pollResults#ba7bb15e {
+        public flags
+        init results = new ArrayList<>()
+        init recent_voters = new ArrayList<>()
+        init solution_entities = new ArrayList<>()
+        upgrade pollResults#7adf2420
+        upgrade pollResults#5755785a
+        external org.telegram.tgnet.TLRPC.TL_pollResults_layer158
+        external org.telegram.tgnet.TLRPC.TL_pollResults_layer131
+        external org.telegram.tgnet.TLRPC.TL_pollResults_layer111
+    }
+}
+
+type PostInteractionCounters {
+    constructor postInteractionCountersMessage#e7058e7f
+    constructor postInteractionCountersStory#8a480e27
+}
+
+type PremiumSubscriptionOption {
+    constructor premiumSubscriptionOption#5f2d1df2 {
+        manual transaction, store_product
+        upgrade premiumSubscriptionOption#b6f11ebe
+    }
+}
+
+type PrepaidGiveaway {
+    shared id, quantity
+    constructor prepaidGiveaway#b2539d54
+    constructor prepaidStarsGiveaway#9a9d77e0
+}
+
+type PrivacyRule {
+    constructor privacyValueAllowAll#65427b82
+    constructor privacyValueAllowBots#21461b5d
+    constructor privacyValueAllowChatParticipants#6b134e8e
+    constructor privacyValueAllowCloseFriends#f7e8d89b
+    constructor privacyValueAllowContacts#fffe1bac
+    constructor privacyValueAllowPremium#ece9814b
+    constructor privacyValueAllowUsers#b8905fb2
+    constructor privacyValueDisallowAll#8b73e763
+    constructor privacyValueDisallowBots#f6a5f82f
+    constructor privacyValueDisallowChatParticipants#41c87565
+    constructor privacyValueDisallowContacts#f888fa1a
+    constructor privacyValueDisallowUsers#e4621141
+}
+
+type PublicForward {
+    constructor publicForwardMessage#1f2bf4a
+    constructor publicForwardStory#edf3add0
+}
+
+type RecentMeUrl {
+    shared chat_id, url, chat_invite, user_id, set
+
+    constructor recentMeUrlChat#b2da71d2
+    constructor recentMeUrlChatInvite#eb49081d
+    constructor recentMeUrlStickerSet#bc0a57dc
+    constructor recentMeUrlUnknown#46e1d13d
+    constructor recentMeUrlUser#b92c09e2
+}
+
+type ReportResult {
+    constructor reportResultAddComment#6f09ac31
+    constructor reportResultChooseOption#f0e4e0b6
+    constructor reportResultReported#8db33c4b
+}
+
+type RequirementToContact {
+    constructor requirementToContactEmpty#50a9839
+    constructor requirementToContactPaidMessages#b4f67e93
+    constructor requirementToContactPremium#e581e4e9
+}
+
+type SavedDialog {
+    shared pinned, peer, top_message, read_inbox_max_id, read_outbox_max_id, unread_count, unread_reactions_count
+    constructor monoForumDialog#64407ea7
+    constructor savedDialog#bd87cb6c
+}
+
+type SavedStarGift {
+    constructor savedStarGift#41df43fc {
+        public flags
+        init collection_id = new ArrayList<>()
+        manual from_id, message, prepaid_upgrade_hash
+        upgrade savedStarGift#ead6805e
+        upgrade savedStarGift#8983a452
+        upgrade savedStarGift#19a9b572
+        upgrade savedStarGift#1ea646df
+        upgrade savedStarGift#dfda0499
+        upgrade savedStarGift#6056dba5
+        external org.telegram.tgnet.tl.TL_stars.TL_savedStarGift_layer221_2
+    }
+}
+
+type SecureFile {
+    constructor secureFile#7d09c27e {
+        upgrade secureFile#e0277a62
+    }
+
+    constructor secureFileEmpty#64199744
+}
+
+type SecurePasswordKdfAlgo {
+    constructor securePasswordKdfAlgoPBKDF2HMACSHA512iter100000#bbf2dda0
+    constructor securePasswordKdfAlgoSHA512#86471d92
+    constructor securePasswordKdfAlgoUnknown#4a8537
+}
+
+type SecurePlainData {
+    constructor securePlainEmail#21ec5a5f
+    constructor securePlainPhone#7d6099dd
+}
+
+type SecureRequiredType {
+    constructor secureRequiredType#829d99da
+    constructor secureRequiredTypeOneOf#27477b4
+}
+
+type SecureValueError {
+    constructor secureValueError#869d758f
+    constructor secureValueErrorData#e8a40bd9
+    constructor secureValueErrorFile#7a700873
+    constructor secureValueErrorFiles#666220e9
+    constructor secureValueErrorFrontSide#be3dfa
+    constructor secureValueErrorReverseSide#868a2aa5
+    constructor secureValueErrorSelfie#e537ced6
+    constructor secureValueErrorTranslationFile#a1144770
+    constructor secureValueErrorTranslationFiles#34636dd8
+}
+
+type SendMessageAction {
+    constructor sendMessageCancelAction#fd5ec8f5
+    constructor sendMessageChooseContactAction#628cbc6f
+    constructor sendMessageChooseStickerAction#b05ac6b1
+    constructor sendMessageEmojiInteraction#25972bcb
+    constructor sendMessageEmojiInteractionSeen#b665902e
+    constructor sendMessageGamePlayAction#dd6a8f48
+    constructor sendMessageGeoLocationAction#176f8ba1
+    constructor sendMessageHistoryImportAction#dbda9246
+    constructor sendMessageRecordAudioAction#d52f73f7
+    constructor sendMessageRecordRoundAction#88f27fbc
+    constructor sendMessageRecordVideoAction#a187d66f
+    constructor sendMessageRichMessageDraftAction#52564893
+    constructor sendMessageStopDraftAction#fbf902b0
+    constructor sendMessageTextDraftAction#3630b85a
+    constructor sendMessageTypingAction#16bf744e
+
+    constructor sendMessageUploadAudioAction#f351d7ab {
+        external org.telegram.tgnet.TLRPC.TL_sendMessageUploadAudioAction_old
+    }
+
+    constructor sendMessageUploadDocumentAction#aa0cd9e4 {
+        external org.telegram.tgnet.TLRPC.TL_sendMessageUploadDocumentAction_old
+    }
+
+    constructor sendMessageUploadPhotoAction#d1d34a26 {
+        external org.telegram.tgnet.TLRPC.TL_sendMessageUploadPhotoAction_old
+    }
+
+    constructor sendMessageUploadRoundAction#243e1c66 {
+        external org.telegram.tgnet.TLRPC.TL_sendMessageUploadRoundAction_layer66
+    }
+
+    constructor sendMessageUploadVideoAction#e9763aec {
+        external org.telegram.tgnet.TLRPC.TL_sendMessageUploadVideoAction_old
+    }
+
+    constructor speakingInGroupCallAction#d92c2285
+
+    # not parsed by the app
+    ignore inputSendMessageRichMessageDraftAction#a937c7be
+}
+
+type ShareTheme {
+    constructor inputShareThemeGift#3fb92b5b
+    constructor shareThemeDefault#95ace84f
+    constructor shareThemeEmojiBackdrop#64b334e1 {
+        public flags
+        init emojis = new ArrayList<>()
+    }
+    constructor shareThemeGift#ebece66d
+}
+
+type ShareThemeBackdrops {
+    constructor shareThemeBackdrops#aaeadce0
+    constructor shareThemeBackdropsNotModified#7a3f6dff
+}
+
+type StarGiftAttribute {
+    shared name, rarity
+
+    constructor starGiftAttributeBackdrop#9f2504e4 {
+        upgrade starGiftAttributeBackdrop#d93d859c
+        convert rarity = org.telegram.messenger.utils.tlutils.TLStarGiftAttributeHelper.ofPermille(rarity_permille:int)
+        external org.telegram.tgnet.tl.TL_stars.starGiftAttributeBackdrop_layer202
+    }
+
+    constructor starGiftAttributeModel#565251e2 {
+        upgrade starGiftAttributeModel#39d99013
+        convert rarity = org.telegram.messenger.utils.tlutils.TLStarGiftAttributeHelper.ofPermille(rarity_permille:int)
+    }
+
+    constructor starGiftAttributeOriginalDetails#e0bff26c {
+        public flags
+        upgrade starGiftAttributeOriginalDetails#c02c4f4b
+        convert sender_id = org.telegram.messenger.utils.tlutils.TLPeerHelper.ofUser(sender_id:long)
+        convert recipient_id = org.telegram.messenger.utils.tlutils.TLPeerHelper.ofUser(recipient_id:long)
+    }
+
+    constructor starGiftAttributePattern#4e7085ea {
+        upgrade starGiftAttributePattern#13acff19
+        convert rarity = org.telegram.messenger.utils.tlutils.TLStarGiftAttributeHelper.ofPermille(rarity_permille:int)
+    }
+}
+
+type StarGiftAttributeId {
+    shared document_id, backdrop_id
+    constructor starGiftAttributeIdBackdrop#1f01c757
+    constructor starGiftAttributeIdModel#48aaae3c
+    constructor starGiftAttributeIdPattern#4a162433
+}
+
+type StarGiftAttributeRarity {
+    constructor starGiftAttributeRarity#36437737
+    constructor starGiftAttributeRarityEpic#78fbf3a8
+    constructor starGiftAttributeRarityLegendary#cef7e7a8
+    constructor starGiftAttributeRarityRare#f08d516b
+    constructor starGiftAttributeRarityUncommon#dbce6389
+}
+
+type StarGiftAuctionRound {
+    shared num, duration, extend_top, current_window
+
+    constructor starGiftAuctionRound#3aae0528
+
+    constructor starGiftAuctionRoundExtendable#aa021e5 {
+        rename extend_window current_window
+    }
+}
+
+type StarGiftAuctionState {
+    constructor starGiftAuctionState#771a4e66
+    constructor starGiftAuctionStateFinished#972dabbf
+    constructor starGiftAuctionStateNotModified#fe333952
+}
+
+type StarsSubscription {
+    constructor starsSubscription#2e6eab1a {
+        public flags
+        manual chat_invite_hash, title, photo, invoice_slug
+        upgrade starsSubscription#538ecf18
+        external org.telegram.tgnet.tl.TL_stars.TL_starsSubscription_old
+    }
+}
+
+type StarsTransactionPeer {
+    shared peer
+    constructor starsTransactionPeer#d80da15d
+    constructor starsTransactionPeerAPI#f9677aad
+    constructor starsTransactionPeerAds#60682812
+    constructor starsTransactionPeerAppStore#b457b375
+    constructor starsTransactionPeerFragment#e92fd902
+    constructor starsTransactionPeerPlayMarket#7b560a0b
+    constructor starsTransactionPeerPremiumBot#250dbaf8
+    constructor starsTransactionPeerUnsupported#95f2bfe4
+}
+
+type StatsGraph {
+    shared rate
+
+    constructor statsGraph#8ea464b6 {
+        manual zoom_token
+        custom float rate
+    }
+
+    constructor statsGraphAsync#4a27eb2d
+    constructor statsGraphError#bedc9822
+}
+
+type StickerSetCovered {
+    shared set, covers, cover
+
+    constructor stickerSetCovered#6410a5d2
+
+    constructor stickerSetFullCovered#40d13c0e {
+        external org.telegram.tgnet.TLRPC.TL_stickerSetFullCovered_layer146
+    }
+
+    constructor stickerSetMultiCovered#3407e51b
+    constructor stickerSetNoCovered#77b15d1c
+}
+
+type StoryView {
+    shared blocked, blocked_my_stories_from, user_id, date, reaction, message, peer_id, story
+
+    constructor storyView#b0bdeac5 {
+        manual reaction
+    }
+
+    constructor storyViewPublicForward#9083670b
+    constructor storyViewPublicRepost#bd74cf49
+}
+
+type StoryViews {
+    constructor storyViews#8d595cd6 {
+        init reactions = new ArrayList<>()
+        init recent_viewers = new ArrayList<>()
+        upgrade storyViews#c64c0b97
+        upgrade storyViews#d36760cf
+    }
+}
+
+type ThemeSettings {
+    constructor themeSettings#fa58b6d4 {
+        public flags
+        init message_colors = new ArrayList<>()
+        manual wallpaper
+        upgrade themeSettings#8db4e76c
+        external org.telegram.tgnet.TLRPC.TL_themeSettings_layer131
+    }
+}
+
+type TodoCompletion {
+    constructor todoCompletion#221bb5e4 {
+        external org.telegram.tgnet.TLRPC.TL_todoCompletion_layer216
+    }
+}
+
+type Updates {
+    shared updates, users, chats, date, seq, flags, out, mentioned, media_unread, silent, id, user_id, message, pts
+    shared pts_count, fwd_from, via_bot_id, reply_to, entities, update, from_id, chat_id, seq_start, ttl_period
+
+    constructor updateShort#78d4dec1
+
+    constructor updateShortChatMessage#4d6deea5 {
+        public flags
+        init entities = new ArrayList<>()
+        manual out, mentioned, media_unread, silent, fwd_from, reply_to
+    }
+
+    constructor updateShortMessage#313bc7f8 {
+        public flags
+        init entities = new ArrayList<>()
+        manual out, mentioned, media_unread, silent, fwd_from, reply_to
+    }
+
+    constructor updateShortSentMessage#9015e101 {
+        public flags
+        init entities = new ArrayList<>()
+        manual out, media
+    }
+
+    constructor updates#74ae4240
+    constructor updatesCombined#725b04c3
+    constructor updatesTooLong#e317af7e
+}
+
+type UrlAuthResult {
+    constructor urlAuthResultAccepted#623a8fa0 {
+        manual url
+    }
+
+    constructor urlAuthResultDefault#a9d6db1f
+
+    constructor urlAuthResultRequest#bdca6167 {
+        public flags
+        init match_codes = new ArrayList<>()
+        manual verified_app_name, tc_client_id
+    }
+}
+
+type User {
+    shared flags, flags2
+    shared self, contact, mutual_contact, deleted, bot, bot_chat_history, bot_nochats, verified, min, bot_inline_geo, support
+    shared scam, apply_min_photo, fake, bot_attach_menu, premium, bot_can_edit, close_friend, stories_hidden
+    shared stories_unavailable, contact_require_premium, bot_business, bot_has_main_app, bot_forum_view
+    shared bot_forum_can_manage_topics, bot_can_manage_bots, bot_guard, bot_forum_sidebar
+    shared id, access_hash, first_name, last_name, username, phone, photo, status, bot_info_version, restriction_reason
+    shared bot_inline_placeholder, emoji_status, usernames, stories_max_id, color, profile_color, bot_active_users
+    shared bot_verification_icon, send_paid_messages_stars, linked_community_id
+    shared bot_menu_webview, fromMessageDialogId, fromMessageId
+
+    constructor user#b1b8cc83 {
+        public flags, flags2
+        init restriction_reason = new ArrayList<>()
+        init usernames = new ArrayList<>()
+        custom boolean bot_menu_webview
+        custom long fromMessageDialogId
+        custom int fromMessageId
+        manual first_name, last_name, phone, photo, status, emoji_status, stories_max_id
+        flag flags.14 = bot
+        flag flags.18 = restricted
+        upgrade user#31774388
+        upgrade user#8f97c628
+        upgrade user#5d99adee
+        upgrade user#3ff6ecb0
+        upgrade user#938458c1
+        external org.telegram.tgnet.TLRPC.TL_user_layer216
+        external org.telegram.tgnet.TLRPC.TL_user_layer199
+        external org.telegram.tgnet.TLRPC.TL_user_layer195
+        external org.telegram.tgnet.TLRPC.TL_user_layer185
+        external org.telegram.tgnet.TLRPC.TL_user_layer184
+        external org.telegram.tgnet.TLRPC.TL_user_layer166
+        external org.telegram.tgnet.TLRPC.TL_user_layer165
+        external org.telegram.tgnet.TLRPC.TL_user_layer104
+        external org.telegram.tgnet.TLRPC.TL_user_layer65
+        external org.telegram.tgnet.TLRPC.TL_user_old
+        external org.telegram.tgnet.TLRPC.TL_userContact_old
+        external org.telegram.tgnet.TLRPC.TL_userContact_old2
+        external org.telegram.tgnet.TLRPC.TL_userDeleted_old
+        external org.telegram.tgnet.TLRPC.TL_userDeleted_old2
+        external org.telegram.tgnet.TLRPC.TL_userForeign_old
+        external org.telegram.tgnet.TLRPC.TL_userForeign_old2
+        external org.telegram.tgnet.TLRPC.TL_userRequest_old
+        external org.telegram.tgnet.TLRPC.TL_userRequest_old2
+        external org.telegram.tgnet.TLRPC.TL_userSelf_old
+        external org.telegram.tgnet.TLRPC.TL_userSelf_old2
+        external org.telegram.tgnet.TLRPC.TL_userSelf_old3
+    }
+
+    constructor userEmpty#d3bc4b7a {
+        upgrade userEmpty#200250ba
+    }
+}
+
+type UserFull {
+    constructor userFull#12c774ad {
+        rename disallowed_gifts disallowed_stargifts
+        custom TLGen_User user
+        public flags, flags2
+        manual about, personal_photo, profile_photo, fallback_photo, bot_info, private_forward_name, bot_group_admin_rights, bot_broadcast_admin_rights, wallpaper, stories
+        manual business_work_hours, business_location, business_greeting_message, business_away_message, business_intro, birthday
+        manual starref_program, bot_verification, disallowed_stargifts, saved_music, note
+        flag flags2.18 = stars_my_pending_rating != null
+        upgrade userFull#b90c2afd
+        upgrade userFull#6cbe645
+        upgrade userFull#a02bc13e
+        upgrade userFull#c577b5ad
+        upgrade userFull#3fd81e28
+        upgrade userFull#7e63ce1f
+        upgrade userFull#29de80be
+        upgrade userFull#99e78045
+        upgrade userFull#d2234ea0
+        upgrade userFull#4d975bbc
+        upgrade userFull#979d2376
+        upgrade userFull#1f58e369
+        upgrade userFull#cc997720
+        upgrade userFull#22ff3e85
+        upgrade userFull#b9b12c6c
+        upgrade userFull#93eadb53
+        upgrade userFull#f8d32aed
+        upgrade userFull#c4b1fc3f
+        upgrade userFull#8c72ea81
+        upgrade userFull#cf366521
+        convert theme = org.telegram.messenger.utils.tlutils.TLChatThemeHelper.ofEmoticon(theme_emoticon:string)
+        drop premium_gifts
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer162
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer134
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer131
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer123
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer101
+        external org.telegram.tgnet.TLRPC.TL_userFull_layer98
+    }
+}
+
+type UserStatus {
+    shared expires, by_me
+
+    constructor userStatusEmpty#9d05049 {
+        external org.telegram.tgnet.TLRPC.TL_userStatusHidden
+    }
+
+    constructor userStatusLastMonth#65899777 {
+        upgrade userStatusLastMonth#77ebc742
+    }
+
+    constructor userStatusLastWeek#541a1d1a {
+        upgrade userStatusLastWeek#7bf09fc
+    }
+
+    constructor userStatusOffline#8c703f {
+        rename was_online expires
+    }
+
+    constructor userStatusOnline#edb93949
+
+    constructor userStatusRecently#7b197dc8 {
+        upgrade userStatusRecently#e26f42f1
+    }
+}
+
+type VideoMessageTrackEventData {
+    constructor videoMessageTrackEventDataLayout#5617ad8a
+    constructor videoMessageTrackEventDataPipCorner#2423aeb9
+    constructor videoMessageTrackEventDataPipMove#d0f23e7c
+    constructor videoMessageTrackEventDataShape#1792bf72
+    constructor videoMessageTrackEventDataTrackMap#eca706e7
+}
+
+type WallPaper {
+    shared id, flags, creator, isDefault, pattern, dark, access_hash, slug, document, settings, uploadingImage, stripedThumb
+    shared thumbDrawable
+
+    constructor wallPaper#a437c3ed {
+        public flags
+        manual settings
+        custom String uploadingImage
+        custom android.graphics.Bitmap stripedThumb
+        custom android.graphics.drawable.Drawable thumbDrawable
+        external org.telegram.tgnet.TLRPC.TL_wallPaper_layer94
+    }
+
+    constructor wallPaperNoFile#e0804116 {
+        public flags
+        manual settings
+        external org.telegram.tgnet.TLRPC.TL_wallPaperNoFile_layer128
+    }
+}
+
+type WallPaperSettings {
+    constructor wallPaperSettings#372efcd0 {
+        public flags
+        manual emoticon
+        upgrade wallPaperSettings#1dc1bca4
+        upgrade wallPaperSettings#5086cf8
+        upgrade wallPaperSettings#a12f40b8
+    }
+}
+
+type WalletState {
+    constructor walletState#95c5346b
+    constructor walletStateEmpty#9cb9b2ec
+}
+
+type WebDocument {
+    shared url, size, mime_type, attributes, access_hash
+
+    constructor webDocument#1c570ed1 {
+        external org.telegram.tgnet.TLRPC.TL_webDocument_layer81
+    }
+
+    constructor webDocumentNoProxy#f9c8bcc6
+}
+
+type WebPage {
+    shared flags, video_cover_photo, id, url, display_url, hash, type, site_name, title, description, photo, embed_url
+    shared embed_width, embed_height, author, document, cached_page, date, attributes, displayedText
+
+    constructor webPage#e89c45b2 {
+        public flags
+        init attributes = new ArrayList<>()
+        manual type, site_name, title, description, photo, author, document, cached_page
+        custom String displayedText
+        upgrade webPage#5f07b4bc
+        external org.telegram.tgnet.TLRPC.TL_webPage_layer107
+        external org.telegram.tgnet.TLRPC.TL_webPage_layer58
+        external org.telegram.tgnet.TLRPC.TL_webPage_old
+        external org.telegram.tgnet.TLRPC.TL_webPageUrlPending
+    }
+
+    constructor webPageEmpty#211a1788 {
+        public flags
+        manual url
+        upgrade webPageEmpty#eb1477e8
+    }
+
+    constructor webPageNotModified#7311ca11 {
+        public flags
+        upgrade webPageNotModified#85849473
+    }
+
+    constructor webPagePending#b0d13e47 {
+        public flags
+        manual url
+        upgrade webPagePending#c586da1c
+    }
+}
+
+type WidgetQueryType {
+    constructor widgetQueryTypeData#16d8cf0b
+    constructor widgetQueryTypeSentTransaction#ff3b33b4
+    constructor widgetQueryTypeSignData#192047dc
+}
+
+type account.ChatThemes {
+    constructor account.chatThemes#be098173
+    constructor account.chatThemesNotModified#e011e1c4
+}
+
+type account.EmailVerified {
+    constructor account.emailVerified#2b96cd1b
+    constructor account.emailVerifiedLogin#e1bb0d61
+}
+
+type account.EmojiStatuses {
+    shared hash, statuses
+    constructor account.emojiStatuses#90c467d1
+    constructor account.emojiStatusesNotModified#d08ce645
+}
+
+type account.Password {
+    constructor account.password#957b50fb {
+        manual hint, email_unconfirmed_pattern, login_email_pattern
+        flag flags.2 = has_password
+        upgrade account.password#185b184f
+    }
+}
+
+type account.ResetPasswordResult {
+    constructor account.resetPasswordFailedWait#e3779861
+    constructor account.resetPasswordOk#e926d63e
+    constructor account.resetPasswordRequestedWait#e9effc7d
+}
+
+type account.SavedMusicIds {
+    constructor account.savedMusicIds#998d6636
+    constructor account.savedMusicIdsNotModified#4fc81d6e
+}
+
+type account.SavedRingtone {
+    constructor account.savedRingtone#b7263f6d
+    constructor account.savedRingtoneConverted#1f307eb7
+}
+
+type account.SavedRingtones {
+    constructor account.savedRingtones#c1e92cc5
+    constructor account.savedRingtonesNotModified#fbf6e8b1
+}
+
+type account.Themes {
+    constructor account.themes#9a3d8c6d
+    constructor account.themesNotModified#f41eb622
+}
+
+type account.WallPapers {
+    constructor account.wallPapers#cdc3858c
+    constructor account.wallPapersNotModified#1c199183
+}
+
+type account.WebBrowserSettings {
+    constructor account.webBrowserSettings#79eb8cb3
+    constructor account.webBrowserSettingsNotModified#c31c8f4e
+}
+
+type agent.Providers {
+    constructor agent.providers#872297f2
+    constructor agent.providersNotModified#43f756ad
+}
+
+type aicompose.Tones {
+    shared users
+    constructor aicompose.tones#6c9d0efe
+    constructor aicompose.tonesNotModified#c1f46103
+}
+
+type auth.Authorization {
+    constructor auth.authorization#2ea2c0d4 {
+        manual future_auth_token
+        flag flags.1 = setup_password_required
+        upgrade auth.authorization#33fb7bb8
+    }
+
+    constructor auth.authorizationSignUpRequired#44747e9a {
+        manual terms_of_service
+    }
+}
+
+type auth.LoginToken {
+    constructor auth.loginToken#629f1980
+    constructor auth.loginTokenMigrateTo#68e9916
+    constructor auth.loginTokenSuccess#390d5c5e
+}
+
+type auth.SentCode {
+    shared type, phone_code_hash, next_type, timeout
+
+    constructor auth.sentCode#5e002502 {
+        manual next_type
+    }
+
+    constructor auth.sentCodePaymentRequired#f8827ebf
+    constructor auth.sentCodeSuccess#2390fe44
+}
+
+type auth.SentCodeType {
+    shared url, length, pattern, prefix, google_signin_allowed, email_pattern, next_phone_login_date, nonce
+    shared reset_available_period, reset_pending_date, beginning, verifiedFirebase
+
+    constructor auth.sentCodeTypeApp#3dbb5986 {
+        custom int next_phone_login_date
+    }
+
+    constructor auth.sentCodeTypeCall#5353e5a7
+    constructor auth.sentCodeTypeEmailCode#f450f59b
+
+    constructor auth.sentCodeTypeFirebaseSms#9fd736 {
+        custom boolean verifiedFirebase
+        manual nonce
+    }
+
+    constructor auth.sentCodeTypeFlashCall#ab03c6d9
+    constructor auth.sentCodeTypeFragmentSms#d9565c39
+    constructor auth.sentCodeTypeMissedCall#82006484
+    constructor auth.sentCodeTypeSetUpEmailRequired#a5491dea
+    constructor auth.sentCodeTypeSms#c000bba2
+
+    constructor auth.sentCodeTypeSmsPhrase#b37794af {
+        manual beginning
+    }
+
+    constructor auth.sentCodeTypeSmsWord#a416ac81 {
+        manual beginning
+    }
+}
+
+type channels.ChannelParticipants {
+    shared count, participants, users, chats
+    constructor channels.channelParticipants#9ab0feaf
+    constructor channels.channelParticipantsNotModified#f0173fe9
+}
+
+type channels.SponsoredMessageReportResult {
+    constructor channels.sponsoredMessageReportResultAdsHidden#3e3bcf2f
+    constructor channels.sponsoredMessageReportResultChooseOption#846f9e42
+    constructor channels.sponsoredMessageReportResultReported#ad798849
+}
+
+type chatlists.ChatlistInvite {
+    constructor chatlists.chatlistInvite#f10ece2f {
+        public flags
+        init title = new TLRPC.TL_textWithEntities()
+        manual emoticon
+        external org.telegram.tgnet.tl.TL_chatlists.TL_chatlists_chatlistInvite_layer195
+    }
+
+    constructor chatlists.chatlistInviteAlready#fa87f659
+}
+
+type contacts.Blocked {
+    shared blocked, chats, users, count
+    constructor contacts.blocked#ade1591
+    constructor contacts.blockedSlice#e1664194
+}
+
+type contacts.Contacts {
+    shared contacts, saved_count, users
+    constructor contacts.contacts#eae87e42
+    constructor contacts.contactsNotModified#b74ba9d2
+}
+
+type contacts.SponsoredPeers {
+    constructor contacts.sponsoredPeers#eb032884
+    constructor contacts.sponsoredPeersEmpty#ea32b4b1
+}
+
+type contacts.TopPeers {
+    constructor contacts.topPeers#70b772a8
+    constructor contacts.topPeersDisabled#b52c939d
+    constructor contacts.topPeersNotModified#de266ef5
+}
+
+type ephemeral.WelcomeMessages {
+    shared hash, messages
+    constructor ephemeral.welcomeMessages#104fc872
+    constructor ephemeral.welcomeMessagesNotModified#59ffdb31
+}
+
+type feed.FeedMessages {
+    constructor feed.feedMessages#b5704d14
+    constructor feed.feedMessagesNotModified#c7a196e2
+}
+
+type feed.InterestCategories {
+    constructor feed.interestCategories#ecb62fa0
+    constructor feed.interestCategoriesNotModified#79cf2195
+}
+
+type fragment.AssignUsernameResult {
+    constructor fragment.assignUsernameResultAssigned#5097fa34
+    constructor fragment.assignUsernameResultWallet#f70de2b1
+}
+
+type help.AppConfig {
+    constructor help.appConfig#dd18782e
+    constructor help.appConfigNotModified#7cde641d
+}
+
+type help.AppUpdate {
+    constructor help.appUpdate#ccbbce30 {
+        manual document, url, sticker
+    }
+
+    constructor help.noAppUpdate#c45a6536
+}
+
+type help.CountriesList {
+    constructor help.countriesList#87d0759e
+    constructor help.countriesListNotModified#93cc1f32
+}
+
+type help.DeepLinkInfo {
+    constructor help.deepLinkInfo#6a4ee832 {
+        init entities = new ArrayList<>()
+    }
+    constructor help.deepLinkInfoEmpty#66afa166
+}
+
+type help.PassportConfig {
+    constructor help.passportConfig#a098d6af
+    constructor help.passportConfigNotModified#bfb9f457
+}
+
+type help.PeerColorSet {
+    constructor help.peerColorProfileSet#767d61eb
+    constructor help.peerColorSet#26219a58
+}
+
+type help.PeerColors {
+    constructor help.peerColors#f8ed08
+    constructor help.peerColorsNotModified#2ba1f5ce
+}
+
+type help.PromoData {
+    constructor help.promoData#8a4d87a {
+        public flags
+        manual peer, psa_type, psa_message, custom_pending_suggestion
+        external org.telegram.tgnet.TLRPC.TL_help_promoData_layer202
+    }
+
+    constructor help.promoDataEmpty#98f6ac75
+}
+
+type help.TermsOfServiceUpdate {
+    constructor help.termsOfServiceUpdate#28ecf961
+    constructor help.termsOfServiceUpdateEmpty#e3309f7f
+}
+
+type help.TimezonesList {
+    shared timezones, hash
+    constructor help.timezonesList#7b74ed71
+    constructor help.timezonesListNotModified#970708cc
+}
+
+type help.UserInfo {
+    constructor help.userInfo#1eb3758
+    constructor help.userInfoEmpty#f3ae2eed
+}
+
+type messages.AllStickers {
+    constructor messages.allStickers#cdbbcebb {
+        rename hash hash2
+    }
+
+    constructor messages.allStickersNotModified#e86602c3
+}
+
+type messages.AvailableEffects {
+    shared effects, documents
+    constructor messages.availableEffects#bddb616e
+    constructor messages.availableEffectsNotModified#d1ed9a5b
+}
+
+type messages.AvailableReactions {
+    constructor messages.availableReactions#768e3aad
+    constructor messages.availableReactionsNotModified#9f071957
+}
+
+type messages.BotResults {
+    constructor messages.botResults#e021f2f6 {
+        public flags
+        manual next_offset, switch_pm, switch_webview
+        upgrade messages.botResults#947ca848
+        external org.telegram.tgnet.TLRPC.TL_messages_botResults_layer71
+    }
+}
+
+type messages.ChatInviteJoinResult {
+    constructor messages.chatInviteJoinResultOk#445663a7
+    constructor messages.chatInviteJoinResultWebView#61ca29d3
+}
+
+type messages.Chats {
+    shared chats, count
+    constructor messages.chats#64ff9fd5
+    constructor messages.chatsSlice#9cd81144
+}
+
+type messages.DhConfig {
+    shared random, g, p, version
+    constructor messages.dhConfig#2c221edd
+    constructor messages.dhConfigNotModified#c0e24635
+}
+
+type messages.Dialogs {
+    shared dialogs, messages, chats, users, count
+
+    constructor messages.dialogs#2dfdd993
+    constructor messages.dialogsNotModified#f0e3e596
+    constructor messages.dialogsSlice#d1747044
+}
+
+type messages.EmojiGameInfo {
+    constructor messages.emojiGameDiceInfo#44e56023
+    constructor messages.emojiGameUnavailable#59e65335
+}
+
+type messages.EmojiGroups {
+    constructor messages.emojiGroups#881fb94b
+    constructor messages.emojiGroupsNotModified#6fb4ad87
+}
+
+type messages.ExportedChatInvite {
+    constructor messages.exportedChatInvite#1871be50
+    constructor messages.exportedChatInviteReplaced#222600ef
+}
+
+type messages.FavedStickers {
+    constructor messages.favedStickers#2cb51097
+    constructor messages.favedStickersNotModified#9e8fa6d3
+}
+
+type messages.FeaturedStickers {
+    constructor messages.featuredStickers#be382906
+    constructor messages.featuredStickersNotModified#c6dc0c66
+}
+
+type messages.FoundStickerSets {
+    constructor messages.foundStickerSets#8af09dd2
+    constructor messages.foundStickerSetsNotModified#d54b65d
+}
+
+type messages.FoundStickers {
+    constructor messages.foundStickers#82c9e290 {
+        public flags
+    }
+    constructor messages.foundStickersNotModified#6010c534
+}
+
+type messages.Messages {
+    shared messages, chats, users, flags, pts, count, next_rate, offset_id_offset, animatedEmoji, search_flood
+
+    constructor messages.channelMessages#c776ba4e {
+        type topics ArrayList<TLRPC.TL_forumTopic>
+        public flags
+    }
+
+    constructor messages.messages#1d73e7ea {
+        type topics ArrayList<TLRPC.TL_forumTopic>
+        external org.telegram.tgnet.TLRPC.TL_messages_messages_layer215
+    }
+
+    constructor messages.messagesNotModified#74535f21
+
+    constructor messages.messagesSlice#5f206716 {
+        type topics ArrayList<TLRPC.TL_forumTopic>
+        public flags
+        manual search_flood
+        custom ArrayList<TLRPC.Document> animatedEmoji
+        external org.telegram.tgnet.TLRPC.TL_messages_messagesSlice_layer215
+        external org.telegram.tgnet.TLRPC.TL_messages_messagesSlice_layer210
+    }
+}
+
+type messages.QuickReplies {
+    constructor messages.quickReplies#c68d6695
+    constructor messages.quickRepliesNotModified#5f91eb5b
+}
+
+type messages.Reactions {
+    constructor messages.reactions#eafdf716
+    constructor messages.reactionsNotModified#b06fdbdf
+}
+
+type messages.RecentStickers {
+    constructor messages.recentStickers#88d37c56
+    constructor messages.recentStickersNotModified#b17f890
+}
+
+type messages.SavedDialogs {
+    constructor messages.savedDialogs#f83ae221
+    constructor messages.savedDialogsNotModified#c01f6fe8
+    constructor messages.savedDialogsSlice#44ba9dd9
+}
+
+type messages.SavedGifs {
+    constructor messages.savedGifs#84a02a0d
+    constructor messages.savedGifsNotModified#e8025ca2
+}
+
+type messages.SavedReactionTags {
+    shared hash
+    constructor messages.savedReactionTags#3259950a
+    constructor messages.savedReactionTagsNotModified#889b59ef
+}
+
+type messages.SentEncryptedMessage {
+    shared date, file
+    constructor messages.sentEncryptedFile#9493ff32
+    constructor messages.sentEncryptedMessage#560f8935
+}
+
+type messages.SponsoredMessages {
+    shared flags, posts_between, first_after_posts, messages, chats, users
+
+    constructor messages.sponsoredMessages#9aa4ce9f {
+        public flags
+        upgrade messages.sponsoredMessages#ffda656d
+    }
+
+    constructor messages.sponsoredMessagesEmpty#1839490f
+}
+
+type messages.StickerSetInstallResult {
+    constructor messages.stickerSetInstallResultArchive#35e410a8
+    constructor messages.stickerSetInstallResultSuccess#38641628
+}
+
+type messages.Stickers {
+    constructor messages.stickers#30a6ec7e
+    constructor messages.stickersNotModified#f1749a22
+}
+
+type messages.WidgetPublicData {
+    shared period
+    constructor messages.widgetPublicData#4493bff
+    constructor messages.widgetPublicDataNotModified#b9196e57
+}
+
+type payments.CheckCanSendGiftResult {
+    constructor payments.checkCanSendGiftResultFail#d5e58274
+    constructor payments.checkCanSendGiftResultOk#374fa7ad
+}
+
+type payments.GiveawayInfo {
+    constructor payments.giveawayInfo#4367daa0 {
+        manual disallowed_country
+    }
+
+    constructor payments.giveawayInfoResults#e175e66f {
+        public flags
+        manual gift_code_slug
+        external org.telegram.tgnet.TLRPC.TL_payments_giveawayInfoResults_layer186
+    }
+}
+
+type payments.PaymentForm {
+    shared can_save_credentials, password_missing, form_id, bot_id, title, description, photo, invoice, provider_id, url
+    shared native_provider, native_params, additional_methods, saved_info, saved_credentials, users
+
+    constructor payments.paymentForm#a0058751 {
+        init additional_methods = new ArrayList<>()
+        init saved_credentials = new ArrayList<>()
+        manual photo, saved_info
+    }
+
+    constructor payments.paymentFormStarGift#b425cfe1
+
+    constructor payments.paymentFormStars#7bf6b15c {
+        manual photo
+        flag flags.2 = can_save_credentials
+        flag flags.3 = password_missing
+    }
+}
+
+type payments.PaymentReceipt {
+    shared date, bot_id, provider_id, title, description, photo, invoice, info, shipping, tip_amount, currency
+    shared total_amount, credentials_title, users, transaction_id
+    constructor payments.paymentReceipt#70c4fe03
+    constructor payments.paymentReceiptStars#dabbf83a
+}
+
+type payments.PaymentResult {
+    constructor payments.paymentResult#4e5f810d
+    constructor payments.paymentVerificationNeeded#d8411139
+}
+
+type payments.StarGiftActiveAuctions {
+    constructor payments.starGiftActiveAuctions#aef6abbc
+    constructor payments.starGiftActiveAuctionsNotModified#db33dad0
+}
+
+type payments.StarGiftCollections {
+    constructor payments.starGiftCollections#8a2932f3
+    constructor payments.starGiftCollectionsNotModified#a0ba4f17
+}
+
+type payments.StarGiftOnchainSalePayload {
+    constructor payments.starGiftOnchainFixedSalePayload#82f9c2b7
+    constructor payments.starGiftOnchainSalePayload#3d1356f0
+}
+
+type payments.StarGifts {
+    constructor payments.starGifts#2ed82995
+    constructor payments.starGiftsNotModified#a388a368
+}
+
+type payments.StarsStatus {
+    constructor payments.starsStatus#6c9ce8ed {
+        public flags
+        init balance = TL_stars.StarsAmount.ofStars(0)
+        init subscriptions = new ArrayList<>()
+        init history = new ArrayList<>()
+        manual subscriptions_next_offset, next_offset
+        external org.telegram.tgnet.tl.TL_stars.TL_payments_starsStatus_layer194
+    }
+}
+
+type photos.Photos {
+    shared photos, users, count
+    constructor photos.photos#8dca6aa5
+    constructor photos.photosSlice#15051f54
+}
+
+type stories.Albums {
+    constructor stories.albums#c3987a3a
+    constructor stories.albumsNotModified#564edaeb
+}
+
+type stories.AllStories {
+    constructor stories.allStories#6efc5e81
+    constructor stories.allStoriesNotModified#1158fe3e
+}
+
+type stories.StoryViewsList {
+    constructor stories.storyViewsList#59d78fc5 {
+        public flags
+        init next_offset = ""
+        external org.telegram.tgnet.tl.TL_stories.TL_storyViewsList_layer167
+    }
+}
+
+type updates.ChannelDifference {
+    shared flags, isFinal, pts, timeout, new_messages, other_updates, chats, users, messages
+
+    constructor updates.channelDifference#d29de13d {
+        public flags
+    }
+
+    constructor updates.channelDifferenceEmpty#3e11affb {
+        public flags
+    }
+
+    constructor updates.channelDifferenceTooLong#15b37781 {
+        public flags
+    }
+}
+
+type updates.Difference {
+    shared topics, new_messages, new_encrypted_messages, other_updates, chats, users, state, intermediate_state
+    shared pts, date, seq
+    constructor updates.difference#b78fca40
+    constructor updates.differenceEmpty#5d75a138
+    constructor updates.differenceSlice#7c52f53
+    constructor updates.differenceTooLong#4afe8f6d
+}
+
+type upload.CdnFile {
+    constructor upload.cdnFile#a99fca4f {
+        type bytes NativeByteBuffer
+    }
+
+    constructor upload.cdnFileReuploadNeeded#eea8e46e
+}
+
+type upload.File {
+    constructor upload.file#96a18d5 {
+        type bytes NativeByteBuffer
+    }
+
+    constructor upload.fileCdnRedirect#f18cda44
+}
+
+type users.SavedMusic {
+    constructor users.savedMusic#34a2f297
+    constructor users.savedMusicNotModified#e3878aa4
+}
+
+type users.Users {
+    shared count, users
+    constructor users.users#62d706b8
+    constructor users.usersSlice#315a4974
+}
+
+enum AttachMenuPeerType {
+    constructor attachMenuPeerTypeBotPM#c32bfa1a
+    constructor attachMenuPeerTypeBroadcast#7bfbdefc
+    constructor attachMenuPeerTypeChat#509113f
+    constructor attachMenuPeerTypePM#f146d31f
+    constructor attachMenuPeerTypeSameBotPM#7d6be90e
+}
+
+enum auth.CodeType {
+    constructor auth.codeTypeCall#741cd3e3
+    constructor auth.codeTypeFlashCall#226ccefb
+    constructor auth.codeTypeFragmentSms#6ed998c
+    constructor auth.codeTypeMissedCall#d61ad6ee
+    constructor auth.codeTypeSms#72a3158c
+}
+
+enum BaseTheme {
+    constructor baseThemeArctic#5b11125a
+    constructor baseThemeClassic#c3a12462
+    constructor baseThemeDay#fbd81688
+    constructor baseThemeNight#b7b31ea8
+    constructor baseThemeTinted#6d5f77ee
+}
+
+enum Bool {
+    constructor boolFalse#bc799737
+    constructor boolTrue#997275b5
+}
+
+enum InlineQueryPeerType {
+    constructor inlineQueryPeerTypeBotPM#e3b2d0c
+    constructor inlineQueryPeerTypeBroadcast#6334ee9a
+    constructor inlineQueryPeerTypeChat#d766c50a
+    constructor inlineQueryPeerTypeMegagroup#5ec4be43
+    constructor inlineQueryPeerTypePM#833c0fac
+    constructor inlineQueryPeerTypeSameBotPM#3081ed9d
+}
+
+enum InputPrivacyKey {
+    constructor inputPrivacyKeyAbout#3823cc40
+    constructor inputPrivacyKeyAddedByPhone#d1219bdd
+    constructor inputPrivacyKeyBirthday#d65a11cc
+    constructor inputPrivacyKeyChatInvite#bdfb0426
+    constructor inputPrivacyKeyForwards#a4dd4c08
+    constructor inputPrivacyKeyNoPaidMessages#bdc597b4
+    constructor inputPrivacyKeyPhoneCall#fabadc5f
+    constructor inputPrivacyKeyPhoneNumber#352dafa
+    constructor inputPrivacyKeyPhoneP2P#db9e70d2
+    constructor inputPrivacyKeyProfilePhoto#5719bacc
+    constructor inputPrivacyKeySavedMusic#4dbe9226
+    constructor inputPrivacyKeyStarGiftsAutoSave#e1732341
+    constructor inputPrivacyKeyStatusTimestamp#4f96cb18
+    constructor inputPrivacyKeyVoiceMessages#aee69d68
+}
+
+enum PrivacyKey {
+    constructor privacyKeyAbout#a486b761
+    constructor privacyKeyAddedByPhone#42ffd42b
+    constructor privacyKeyBirthday#2000a518
+    constructor privacyKeyChatInvite#500e6dfa
+    constructor privacyKeyForwards#69ec56a3
+    constructor privacyKeyNoPaidMessages#17d348d2
+    constructor privacyKeyPhoneCall#3d662b7b
+    constructor privacyKeyPhoneNumber#d19ae46d
+    constructor privacyKeyPhoneP2P#39491cc8
+    constructor privacyKeyProfilePhoto#96151fed
+    constructor privacyKeySavedMusic#ff7a571b
+    constructor privacyKeyStarGiftsAutoSave#2ca4fdf8
+    constructor privacyKeyStatusTimestamp#bc2eab30
+    constructor privacyKeyVoiceMessages#697f414
+}
+
+enum ProfileTab {
+    constructor profileTabFiles#ab339c00
+    constructor profileTabGifs#a2c0f695
+    constructor profileTabGifts#4d4bd46a
+    constructor profileTabLinks#d3656499
+    constructor profileTabMedia#72c64955
+    constructor profileTabMusic#9f27d26e
+    constructor profileTabPosts#b98cd696
+    constructor profileTabVoice#e477092e
+}
+
+enum ReactionNotificationsFrom {
+    constructor reactionNotificationsFromAll#4b9e22a0
+    constructor reactionNotificationsFromContacts#bac3a61a
+}
+
+enum ReportReason {
+    constructor inputReportReasonChildAbuse#adf44ee3
+    constructor inputReportReasonCopyright#9b89f93a
+    constructor inputReportReasonFake#f5ddd6e7
+    constructor inputReportReasonGeoIrrelevant#dbd4feed
+    constructor inputReportReasonIllegalDrugs#a8eb2be
+    constructor inputReportReasonOther#c1e4a2b1
+    constructor inputReportReasonPersonalDetails#9ec7863d
+    constructor inputReportReasonPornography#2e59d922
+    constructor inputReportReasonSpam#58dbcab8
+    constructor inputReportReasonViolence#1e22c78d
+}
+
+enum SecureValueType {
+    constructor secureValueTypeAddress#cbe31e26
+    constructor secureValueTypeBankStatement#89137c0d
+    constructor secureValueTypeDriverLicense#6e425c4
+    constructor secureValueTypeEmail#8e3ca7ee
+    constructor secureValueTypeIdentityCard#a0d0744b
+    constructor secureValueTypeInternalPassport#99a48f23
+    constructor secureValueTypePassport#3dac6a00
+    constructor secureValueTypePassportRegistration#99e3806a
+    constructor secureValueTypePersonalDetails#9d2a81e3
+    constructor secureValueTypePhone#b320aadb
+    constructor secureValueTypeRentalAgreement#8b883488
+    constructor secureValueTypeTemporaryRegistration#ea02ec33
+    constructor secureValueTypeUtilityBill#fc36954e
+}
+
+enum SimBindPrompt {
+    constructor simBindPromptBind#6c329f87
+    constructor simBindPromptPermission#22e0aff0
+    constructor simBindPromptWarning#dd3bb089
+}
+
+enum SimMatchStatus {
+    constructor simMatchStatusMatched#52a9fe38
+    constructor simMatchStatusNoNumberOnSim#2f20488
+    constructor simMatchStatusNoPermission#bdca781
+    constructor simMatchStatusNumberMismatch#6441a024
+    constructor simMatchStatusSimMissing#82b28db6
+    constructor simMatchStatusUnsupported#371baa0c
+}
+
+enum storage.FileType {
+    constructor storage.fileGif#cae1aadf
+    constructor storage.fileJpeg#7efe0e
+    constructor storage.fileMov#4b09ebbc
+    constructor storage.fileMp3#528a0677
+    constructor storage.fileMp4#b3cea0e4
+    constructor storage.filePartial#40bc6f52
+    constructor storage.filePdf#ae1e508d
+    constructor storage.filePng#a4f63c0
+    constructor storage.fileUnknown#aa963b05
+    constructor storage.fileWebp#1081464c
+}
+
+enum TopPeerCategory {
+    constructor topPeerCategoryBotsApp#fd9e7bec
+    constructor topPeerCategoryBotsGuestChat#6c24f3dd
+    constructor topPeerCategoryBotsInline#148677e2
+    constructor topPeerCategoryBotsPM#ab661b5b
+    constructor topPeerCategoryChannels#161d9628
+    constructor topPeerCategoryCorrespondents#637b7ed
+    constructor topPeerCategoryForwardChats#fbeec0f0
+    constructor topPeerCategoryForwardUsers#a8406ca9
+    constructor topPeerCategoryGroups#bd17a14a
+    constructor topPeerCategoryPhoneCalls#1e76a78c
+}
+
+enum VideoMessageShape {
+    constructor videoMessageShapeCircle#eb155c78
+    constructor videoMessageShapeHeart#db716a17
+    constructor videoMessageShapeHexagon#3f7eac83
+    constructor videoMessageShapeSquircle#e7d6141a
+}
+
+enum WalletStakingAction {
+    constructor walletStakingActionDeposit#55b9ed3b
+    constructor walletStakingActionWithdraw#f18bd73
+    constructor walletStakingActionWithdrawPending#34e46ca8
+}
+
+constructor account.authorizationForm#ad2e1cd8 {
+    manual privacy_policy_url
+}
+constructor account.authorizations#4bff8ea0
+constructor account.autoDownloadSettings#63cacf26
+constructor account.businessChatLinks#ec43a2d1
+constructor account.connectedBots#17d7f87b
+constructor account.contentSettings#57e28221
+constructor account.paidMessagesRevenue#1e109708
+constructor account.passkeyRegistrationOptions#e16b5ce1
+constructor account.passkeys#f8e0aa1c
+constructor account.passwordInputSettings#c23727c9 {
+    public flags
+    manual email, new_secure_settings
+}
+constructor account.passwordSettings#9a5c33e5 {
+    manual email, secure_settings
+}
+constructor account.privacyRules#50a04e45
+constructor account.resolvedBusinessChatLinks#9a23af21 {
+    init entities = new ArrayList<>()
+}
+constructor account.sentEmailCode#811f854f
+constructor account.simBindChallenge#7a0a14f5
+constructor account.simBindNonce#e051a698
+constructor account.simBindState#61636c5 {
+    public flags
+}
+constructor account.tmpPassword#db64fd34
+constructor account.webAuthorizations#ed56c9fc
+constructor accountDaysTTL#b8d0afdf
+constructor agent.models#32d50b38
+constructor agent.providerKey#784d7e10
+constructor agent.settings#41ff3dd7
+constructor agentModel#d5d43c2a
+constructor agentProvider#47327c87
+constructor aiComposeToneExample#f1d628ec
+constructor attachMenuBotIcon#b2a7386b {
+    init colors = new ArrayList<>()
+}
+constructor attachMenuBotIconColor#4576f3f0
+constructor attachMenuBotsBot#93bf667f
+constructor auctionBidLevel#310240cc
+constructor auth.exportedAuthorization#b434e2b8
+constructor auth.firebasePnvIntent#df5ac00c
+constructor auth.loggedOut#c3a2835f {
+    manual future_auth_token
+}
+constructor auth.passkeyLoginOptions#e2037789
+constructor auth.passwordRecovery#137948a5
+constructor authorization#ad01d61d {
+    public flags
+}
+constructor autoDownloadSettings#baa57628
+constructor availableEffect#93c3e27e {
+    public flags
+}
+constructor availableReaction#c077ec01 {
+    custom int positionInList
+}
+constructor bankCardOpenUrl#f568028a
+constructor birthday#6c8e1e06 {
+    public flags
+}
+constructor botPreviewMedia#23e91ba3
+constructor botProfileWidget#7c1a8022 {
+    flag flags.2 = public_data != null
+}
+constructor bots.exportedBotToken#3c60b621
+constructor bots.popularAppBots#1991b13b
+constructor bots.previewInfo#ca71d64
+constructor bots.requestedButton#f13bbcd7
+constructor businessAwayMessage#ef156a5c
+constructor businessBotRecipients#b88cf373 {
+    public flags
+    init users = new ArrayList<>()
+    init exclude_users = new ArrayList<>()
+}
+constructor businessChatLink#b4ae666f {
+    init entities = new ArrayList<>()
+    manual title
+}
+constructor businessGreetingMessage#e519abab
+constructor businessIntro#5a0a066d {
+    public flags
+    manual sticker
+}
+constructor businessLocation#ac5c1af7 {
+    public flags
+    manual geo_point
+}
+constructor businessRecipients#21108ff7 {
+    public flags
+    init users = new ArrayList<>()
+}
+constructor businessWeeklyOpen#120b1ab9
+constructor businessWorkHours#8c92b098
+constructor channelAdminLogEvent#1fad68cd
+constructor channelAdminLogEventsFilter#ea107ae4
+constructor channels.adminLogResults#ed8af74d
+constructor channels.channelParticipant#dfb80317
+constructor channels.sendAsPeers#f496b0c6
+constructor chatAdminWithInvites#f2ecef23
+constructor chatInviteImporter#8c5adfd9 {
+    manual about
+}
+constructor chatOnlines#f041e250
+constructor chatlists.chatlistUpdates#93bd878d
+constructor chatlists.exportedChatlistInvite#10e6e3a6
+constructor chatlists.exportedInvites#10ab6dc7
+constructor codeSettings#f1313709 {
+    public flags
+    init logout_tokens = new ArrayList<>()
+}
+constructor communities.participantJoinedChats#8d78512a
+constructor communities.peerLinkRequests#2244afad
+constructor communityPeer#76141ebd {
+    public flags
+}
+constructor communityPeerRequest#7beafa85
+constructor config#cc1a241e {
+    manual autoupdate_url_prefix, gif_search_username, venue_search_username, img_search_username, static_maps_provider, reactions_default, autologin_token
+}
+constructor connectedBot#33ed001 {
+    public flags
+    manual device, location
+}
+constructor connectedBotStarRef#19a13f71
+open constructor contact#145ade0b
+constructor contactBirthday#1d998733
+constructor contactStatus#16d9703b
+constructor contacts.contactBirthdays#114ff30d
+constructor contacts.found#b3134d9d
+constructor contacts.importedContacts#77d01c3b
+constructor contacts.resolvedPeer#7f077ad9
+constructor currencyRate#30d9743c {
+    custom String symbol
+    custom String title
+    custom String translatedTitle
+    custom String thousandsSeparator
+    custom String decimalSeparator
+    custom boolean symbolLeft
+    custom boolean spaceBetween
+    custom boolean dropZeros
+    custom int exp
+}
+constructor dataJSON#7d748d04
+constructor dcOption#18b7a10d {
+    manual secret
+}
+constructor defaultHistoryTTL#43b46b20
+constructor dialogFilterSuggested#77744d4a
+constructor disallowedGiftsSettings#71f276c4
+constructor emojiKeywordsDifference#5cc761bd
+constructor emojiLanguage#b3fb5361
+constructor emojiURL#a575739d
+constructor exportedContactToken#41bf109b
+constructor exportedMessageLink#5dab1af4
+constructor exportedStoryLink#3fc9053b
+constructor factCheck#b89bfccf
+constructor feed.forYouFeed#bea16ebd {
+    public flags
+}
+constructor feed.hiddenChannel#b1e5b0c4
+constructor feed.hiddenChannels#a5c48fa
+constructor feed.interestCategory#6c4666e3 {
+    flag flags.1 = emoji_document_id != 0
+}
+constructor feedPosition#5059dc73
+constructor feedSettings#721251fe
+constructor feedSourcesSettings#13e71cbc
+constructor fileHash#f39b035c
+constructor folder#ff544e65 {
+    manual photo
+}
+constructor folderPeer#e9baa668
+constructor foundStory#e87acbc0 {
+    rename story storyItem
+}
+constructor fragment.collectibleInfo#6269af9f
+constructor game#bdf9653b {
+    public flags
+    manual document
+}
+constructor groupCallParticipantVideo#67753ac8 {
+    public flags
+}
+constructor groupCallParticipantVideoSourceGroup#dcb118b7
+constructor groupCallStreamChannel#80eb48af
+constructor help.country#c3878e23 {
+    manual name
+}
+constructor help.countryCode#4203c5ef {
+    init prefixes = new ArrayList<>()
+    init patterns = new ArrayList<>()
+}
+constructor help.inviteText#18cb9f78
+constructor help.peerColorOption#adec6ebe {
+    public flags
+    manual colors, dark_colors
+}
+constructor help.recentMeUrls#e0310d7
+constructor help.support#17c6b5f6
+constructor help.supportName#8c05f1c9
+constructor help.termsOfService#780a0310
+constructor highScore#73a379eb
+constructor importedContact#c13e3c50
+constructor inlineBotSwitchPM#3c20629f
+constructor inlineBotWebView#b57295d5
+constructor inputAiComposeStyle#a82101f0
+constructor inputAppEvent#1d1b1245
+constructor inputBusinessBotRecipients#c4e5921e {
+    public flags
+    init users = new ArrayList<>()
+    init exclude_users = new ArrayList<>()
+}
+constructor inputBusinessChatLink#11679fa7 {
+    public flags
+    init entities = new ArrayList<>()
+    manual title
+}
+constructor inputBusinessGreetingMessage#194cb3b
+constructor inputBusinessIntro#9c469cd {
+    public flags
+    manual sticker
+}
+constructor inputBusinessRecipients#6f8b32aa {
+    public flags
+    init users = new ArrayList<>()
+}
+constructor inputChatlistDialogFilter#f3e0da33
+constructor inputEncryptedChat#f141b5e1
+constructor inputFeedEvent#6f89170e {
+    public flags
+    manual recommendation_role, kind
+}
+constructor inputFolderPeer#fbd2c296
+constructor inputMessageReadMetric#ea8fc40d {
+    public flags
+    manual recommendation_role, surface
+}
+constructor inputPasskeyCredentialPublicKey#3c27b78f
+constructor inputPeerNotifySettings#cacb6ae2 {
+    public flags
+    manual sound, stories_sound
+}
+constructor inputPhoneCall#1e36fded
+constructor inputPhoneContact#6a1dc4be {
+    public flags
+    manual note
+}
+constructor inputSecureValue#db21d0a7 {
+    public flags
+    init translation = new ArrayList<>()
+    init files = new ArrayList<>()
+    manual data, front_side, reverse_side, selfie, plain_data
+}
+constructor inputSimBindDiagnosticEvent#ca57b6f6 {
+    public flags
+}
+constructor inputSimBindDiagnosticSubscription#24ece61c {
+    public flags
+}
+constructor inputSimEnvironment#6b3c7f34
+constructor inputSimInfo#aa73cfff {
+    public flags
+}
+constructor inputSimSlot#7af0f2ff {
+    public flags
+}
+constructor inputSimStatus#becc02d8 {
+    public flags
+}
+constructor inputSingleMedia#1cc6e91f {
+    public flags
+    init entities = new ArrayList<>()
+}
+constructor inputThemeSettings#8fde504f {
+    public flags
+    init message_colors = new ArrayList<>()
+}
+constructor inputTonConnectOauthSession#629f66ce
+constructor inputWalletCardSticker#57df45a7
+constructor inputWebDocument#9bed434d
+constructor jsonObjectValue#c0de1bd9
+constructor keyboardButtonRow#77608b83
+constructor keyboardButtonStyle#4fdd3430
+constructor labeledPrice#cb296bf8
+constructor langPackDifference#f385c1f6
+constructor langPackLanguage#eeca5ce3 {
+    manual base_lang_code
+}
+constructor maskCoords#aed6dbb2
+constructor messageRange#ae30253
+constructor messageReportOption#7903e3d9
+constructor messageViews#455b853d {
+    public flags
+    manual replies
+}
+constructor messages.affectedFoundMessages#ef8d3e6c
+constructor messages.affectedHistory#b45c69d1
+constructor messages.affectedMessages#84d19185
+constructor messages.archivedStickers#4fcba9c8
+constructor messages.botApp#eb50adf5
+constructor messages.botCallbackAnswer#36585ea4 {
+    manual message, url
+}
+constructor messages.botWidgetQueryAnswer#95b73023
+constructor messages.chatAdminsWithInvites#b69b72d7
+constructor messages.chatFull#e5d7d19c
+constructor messages.chatInviteImporters#81b6b00a
+constructor messages.checkedHistoryImportPeer#a24de717
+constructor messages.composedMessageWithAI#90d7adfa
+constructor messages.composedRichMessageWithAI#4c4537c8
+constructor messages.dialogFilters#2ad93719
+constructor messages.discussionMessage#a6341782
+constructor messages.emojiGameOutcome#da2ad647
+constructor messages.exportedChatInvites#bdc62dcc
+constructor messages.forumTopics#a9ce6e95 {
+    type topics ArrayList<TLRPC.TL_forumTopic>
+}
+constructor messages.highScores#9a3bfd99
+constructor messages.historyImport#1662af0b
+constructor messages.historyImportParsed#5e0fb7b9
+constructor messages.inactiveChats#a927fec5
+constructor messages.invitedUsers#7f5defa6
+constructor messages.messageEditData#26b5dde6
+constructor messages.messageReactionsList#31bd492d {
+    manual next_offset
+}
+constructor messages.messageViews#b6c4f543
+constructor messages.myStickers#faff629d
+constructor messages.peerDialogs#a749f3e5
+constructor messages.peerSettings#6880b94d
+constructor messages.preparedInlineMessage#ff57708d
+constructor messages.searchCounter#e844ebff
+constructor messages.searchResultsCalendar#147ee23c
+constructor messages.searchResultsPositions#53b22baf
+constructor messages.transcribedAudio#1f38da69 {
+    public flags
+}
+constructor messages.translateResult#33db32f8
+constructor messages.translatedRichMessage#4203998f
+constructor messages.votesList#4899484e {
+    manual next_offset
+}
+constructor messages.webPage#fd5e12bd
+constructor messages.webPagePreview#8c9a88ac
+constructor missingInvitee#628c9224
+constructor myBoost#c448415c {
+    manual peer
+}
+constructor nearestDc#8e1a1775
+constructor null#56730bcc
+constructor onrampAvailability#f9c84973
+constructor onrampLimits#7be2677e
+constructor onrampMethodAvailability#9ec8c6a8
+constructor onrampProviderInfo#dc27582
+constructor onrampQuote#7a8011e9
+constructor onrampSession#d1e42e24
+constructor outboxReadDate#3bb842ac
+constructor pageCaption#6f747657
+constructor pageRelatedArticle#b390dc08 {
+    manual title, description, author
+}
+constructor pageTableCell#34566b6a {
+    public flags
+    manual text
+}
+constructor pageTableRow#e0c0c5e5
+constructor passkey#98613ebf
+constructor paymentCharge#ea02c27e
+constructor paymentFormMethod#88f8f21b
+constructor paymentRequestedInfo#909c3f94 {
+    public flags
+    manual name, phone, email, shipping_address
+}
+constructor paymentSavedCredentialsCard#cdc27a1f
+constructor payments.bankCardData#3e24e573
+constructor payments.connectedStarRefBots#98d5ea1d
+constructor payments.currencyRates#bbcce4c2
+constructor payments.exportedInvoice#aed0cbd9
+constructor payments.savedInfo#fb8fe43c
+constructor payments.savedStarGifts#95f389b1 {
+    public flags
+    manual next_offset
+}
+constructor payments.starGiftAuctionAcquiredGifts#7d5bd1f0
+constructor payments.starGiftAuctionState#6b39f4ec
+constructor payments.starGiftDepositPayload#725bb4eb
+constructor payments.starGiftOnchainOfferTx#fe5681cf
+constructor payments.starGiftOnchainOfferTxInitState#8d6e475
+constructor payments.starGiftOnchainOfferTxMessage#889c8615
+constructor payments.starGiftUpgradePreview#3de1dfed
+constructor payments.starGiftWithdrawalUrl#84aa3a9c
+constructor payments.starsRevenueAdsAccountUrl#394e7f21
+constructor payments.starsRevenueStats#6c207376
+constructor payments.starsRevenueWithdrawalUrl#1dab80b7
+constructor payments.suggestedStarRefBots#b4d5d859
+constructor payments.uniqueStarGift#416c56e8
+constructor payments.uniqueStarGiftValueInfo#512fe446 {
+    public flags
+}
+constructor payments.unlistedStarGifts#ff089caa
+constructor payments.validatedRequestedInfo#d1451883 {
+    init shipping_options = new ArrayList<>()
+    manual id
+}
+constructor peerBlocked#e8fd8014
+constructor pendingSuggestion#e7e82e12
+constructor phone.exportedGroupCallInvite#204bd158
+constructor phone.groupCall#9e727aad
+constructor phone.groupCallStars#9d1dbd26
+constructor phone.groupCallStreamChannels#d0e482b2
+constructor phone.groupCallStreamRtmpUrl#2dbf3432
+constructor phone.groupParticipants#f47751b6
+constructor phone.joinAsPeers#afe5623f
+constructor phone.phoneCall#ec82e140
+constructor photos.photo#20212ca8
+constructor popularContact#5ce14175
+constructor postAddress#1e8caaeb
+constructor premium.boostsList#86f8613c
+constructor premium.boostsStatus#4959427a {
+    init prepaid_giveaways = new ArrayList<>()
+}
+constructor premium.myBoosts#9ae228e2
+constructor premiumGiftCodeOption#257e962b {
+    manual store_product
+}
+constructor quickReply#697102b
+constructor reactionsNotifySettings#71e4ea58 {
+    public flags
+    manual messages_notify_from, stories_notify_from, poll_votes_notify_from
+}
+constructor readParticipantDate#4a4ff172
+constructor receivedNotifyMessage#a384b779
+constructor recentStory#711d692d {
+    public flags
+}
+constructor rect#2dc04837
+constructor restrictionReason#d072acb4
+constructor richButtonStyle#3c610bd {
+    public flags
+}
+constructor richMessage#baf39d8b
+constructor savedReactionTag#cb6ff828 {
+    public flags
+    manual title
+    custom long hash
+}
+constructor searchPostsFlood#3e0b5b6a {
+    public flags
+}
+constructor searchResultPosition#7f648b67
+constructor searchResultsCalendarPeriod#c9b0539f
+constructor secureCredentialsEncrypted#33f0ea47
+constructor secureData#8aeabec3
+constructor secureSecretSettings#1527bcac
+constructor secureValue#187fa0ca {
+    init translation = new ArrayList<>()
+    init files = new ArrayList<>()
+    manual data, front_side, reverse_side, selfie, plain_data
+}
+constructor secureValueHash#ed1ecdb0
+constructor sendAsPeer#b81c7034
+constructor shareThemeBackdropOption#45c1d652
+constructor shippingOption#b6213cdf
+constructor sponsoredMessage#7dbf8673 {
+    init entities = new ArrayList<>()
+    manual photo, media, color, sponsor_info, additional_info
+}
+constructor sponsoredMessageReportOption#430d3150
+constructor sponsoredPeer#c69708d3 {
+    manual sponsor_info, additional_info
+}
+constructor starGiftActiveAuctionState#d31bc45d
+constructor starGiftAttributeCounter#2eb1b658
+constructor starGiftAuctionAcquiredGift#42b00348
+constructor starGiftAuctionUserState#2eeed1c4 {
+    rename bid_peer peer
+}
+constructor starGiftBackground#aff56398
+constructor starGiftCollection#9d6b13b0 {
+    public flags
+    manual icon
+}
+constructor starGiftUpgradePrice#99ea331d
+constructor starRefProgram#dd0c66f2 {
+    public flags
+    init daily_revenue_per_user = TL_stars.StarsAmount.ofStars(0)
+}
+constructor starsGiftOption#5e0589f1 {
+    manual store_product
+    custom boolean loadingStorePrice
+    custom boolean missingStorePrice
+}
+constructor starsGiveawayOption#94ce852a {
+    rename default isDefault
+    manual store_product
+    custom boolean loadingStorePrice
+    custom boolean missingStorePrice
+}
+constructor starsGiveawayWinnersOption#54236209
+constructor starsRating#1b0e4f07
+constructor starsRevenueStatus#febe5491 {
+    init current_balance = new TL_stars.TL_starsAmount()
+    init available_balance = new TL_stars.TL_starsAmount()
+    init overall_revenue = new TL_stars.TL_starsAmount()
+}
+constructor starsSubscriptionPricing#5416d58
+constructor starsTopupOption#bd915c0 {
+    manual store_product
+    custom boolean loadingStorePrice
+    custom boolean missingStorePrice
+}
+constructor stats.broadcastStats#396ca5fc
+constructor stats.megagroupStats#ef7ff916
+constructor stats.messageStats#7fe91c14
+constructor stats.pollStats#2999beed
+constructor stats.publicForwards#93037e20
+constructor stats.storyStats#50cd067c
+constructor statsAbsValueAndPrev#cb43acde
+constructor statsDateRangeDays#b637edaf
+constructor statsGroupTopAdmin#d7584c87
+constructor statsGroupTopInviter#535f779d
+constructor statsGroupTopPoster#9d04af9b
+constructor statsPercentValue#cbce2fe0
+constructor statsURL#47a971e0
+constructor stickerKeyword#fcfeb29c
+constructor stickerPack#12b299d4
+constructor stickers.suggestedShortName#85fea03f
+constructor stories.canSendStoryCount#c387c04e
+constructor stories.foundStories#e2de7737
+constructor stories.peerStories#cae68768
+constructor stories.stories#63c3dd0a {
+    init pinned_to_top = new ArrayList<>()
+}
+constructor stories.storyReactionsList#aa5f789c {
+    manual next_offset
+}
+constructor stories.storyViews#de9eed1d
+constructor storiesStealthMode#712e27fd {
+    public flags
+}
+constructor storyAlbum#9325705a
+constructor storyFwdHeader#b826e150 {
+    public flags
+    manual from, from_name
+}
+constructor suggestedPost#e8e37e5 {
+    public flags
+}
+constructor timezone#ff9289f5
+constructor todoItem#cba9a52f
+constructor todoList#49b92a26
+constructor tonConnectManifest#12229264
+constructor tonConnectNextEventId#582464e3
+constructor tonConnectRequest#a15f8513
+constructor tonConnectSession#126556c6 {
+    boxed manifest_error
+}
+constructor toncenter.apiResponse#ac8dfe19
+constructor toncenter.streamingUrl#19887601
+constructor topPeer#edcdc05b
+constructor topPeerCategoryPeers#fb834291
+constructor transcriptionModel#c16f15
+constructor transcriptionTimestamp#c1032f2
+constructor updates.state#a56c2a3e
+constructor upload.webFile#21e753bc {
+    type bytes NativeByteBuffer
+}
+constructor userWallet#454d2737 {
+    flag flags.0 = public_key != null
+}
+constructor username#b4073647
+constructor users.userFull#3b6d152e
+constructor videoMessageDisplayMetadata#d42e08eb
+constructor videoMessageMappedTrack#c5f46c2a
+constructor videoMessageTrackEvent#bf7291fb
+constructor voipModel#1736aece
+constructor wallet.cardSticker#f3010cba
+constructor wallet.encryptedSecretPhrasePart#18e82537
+constructor wallet.existingBalance#bde90a8d
+constructor wallet.holderDc#f9d612ef
+constructor wallet.nftAttribute#4c1ef10e
+constructor wallet.nftItems#794d486f
+constructor wallet.proofChallenge#99e41707
+constructor wallet.secretPhraseParts#e6d0ef01
+constructor wallet.tonConnectChallenge#4bc89693
+constructor wallet.tonConnectPending#85c0f124
+constructor wallet.tonConnectSessions#e1f6896
+constructor wallet.transactions#4322d5a5
+constructor wallet.userAddresses#928e7b55
+constructor walletOwnershipProof#60bccb0d
+constructor walletStakingPrepared#3ea23faf
+constructor walletUserAddress#fe78eecc {
+    flag flags.0 = user_id != 0
+}
+constructor webAuthorization#a6f8f452
+constructor webDomainException#933ca597
+constructor webViewMessageSent#c94511c
+constructor webViewResultUrl#4d22ff98

@@ -44,6 +44,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.StaticLayoutEx;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -760,12 +761,12 @@ public class QrShareView extends View {
         p.type = PAT_GIFT;
         p.giftIndex = i;
         p.symbolSeed = (int) (g.id ^ (g.id >>> 32));
-        for (TL_stars.StarGiftAttribute a : g.attributes) {
-            if (a instanceof TL_stars.starGiftAttributePattern && ((TL_stars.starGiftAttributePattern) a).document != null) {
-                p.symbolDoc = ((TL_stars.starGiftAttributePattern) a).document;
+        for (TLGen_StarGiftAttribute a : g.attributes) {
+            if (a instanceof TLGen_StarGiftAttribute_starGiftAttributePattern && ((TLGen_StarGiftAttribute_starGiftAttributePattern) a).document != null) {
+                p.symbolDoc = ((TLGen_StarGiftAttribute_starGiftAttributePattern) a).document;
                 p.symbol = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_EMOJI_STATUS, p.symbolDoc); // as the gift sheet draws patterns: crisp
-            } else if (a instanceof TL_stars.starGiftAttributeModel && ((TL_stars.starGiftAttributeModel) a).document != null) {
-                p.modelDoc = ((TL_stars.starGiftAttributeModel) a).document;
+            } else if (a instanceof TLGen_StarGiftAttribute_starGiftAttributeModel && ((TLGen_StarGiftAttribute_starGiftAttributeModel) a).document != null) {
+                p.modelDoc = ((TLGen_StarGiftAttribute_starGiftAttributeModel) a).document;
                 p.model = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, p.modelDoc); // same instance as the tile; sharp
             }
         }
@@ -1134,7 +1135,7 @@ public class QrShareView extends View {
      * A fresher server palette has come while the screen is open: it replaces the table at once. The colour shown keeps
      * its name (the indices change), else it becomes the default; no wave, nothing is saved.
      */
-    public void replacePalette(java.util.List<TLRPC.TL_shareThemeBackdropOption> list) {
+    public void replacePalette(java.util.List<TLGen_ShareThemeBackdropOption> list) {
         final String shown = scene != null && scene.type == SCENE_COLOR ? backdropName(scene.index) : null;
         final String last = backdropName(lastColorIndex);
         if (!Backdrops.apply(list)) return;
@@ -1405,9 +1406,9 @@ public class QrShareView extends View {
         out[0] = 0xFF888888;
         out[1] = 0xFF555555;
         out[2] = 0xFF333333;
-        for (TL_stars.StarGiftAttribute a : gifts.get(i).attributes) {
-            if (a instanceof TL_stars.starGiftAttributeBackdrop) {
-                final TL_stars.starGiftAttributeBackdrop b = (TL_stars.starGiftAttributeBackdrop) a;
+        for (TLGen_StarGiftAttribute a : gifts.get(i).attributes) {
+            if (a instanceof TLGen_StarGiftAttribute_starGiftAttributeBackdrop) {
+                final TLGen_StarGiftAttribute_starGiftAttributeBackdrop b = (TLGen_StarGiftAttribute_starGiftAttributeBackdrop) a;
                 out[0] = b.center_color | 0xFF000000;
                 out[1] = b.edge_color | 0xFF000000;
                 out[2] = b.pattern_color | 0xFF000000;
@@ -1460,9 +1461,9 @@ public class QrShareView extends View {
     private void prewarmGiftDrawables() {
         for (int i = 0; i < Math.min(gifts.size(), 9); i++) { // the first visible rows only
             final TL_stars.TL_starGiftUnique g = gifts.get(i);
-            for (TL_stars.StarGiftAttribute a : g.attributes) {
-                if (a instanceof TL_stars.starGiftAttributeModel && ((TL_stars.starGiftAttributeModel) a).document != null) {
-                    giftThumb(g.id, ((TL_stars.starGiftAttributeModel) a).document);
+            for (TLGen_StarGiftAttribute a : g.attributes) {
+                if (a instanceof TLGen_StarGiftAttribute_starGiftAttributeModel && ((TLGen_StarGiftAttribute_starGiftAttributeModel) a).document != null) {
+                    giftThumb(g.id, ((TLGen_StarGiftAttribute_starGiftAttributeModel) a).document);
                 }
             }
             tilePattern(g);
@@ -1479,7 +1480,7 @@ public class QrShareView extends View {
         final TL_stars.TL_starGiftUnique selected = selectedId != 0 ? gifts.get(pattern.giftIndex) : null;
         gifts.clear();
         giftSavedIds.clear();
-        for (TL_stars.SavedStarGift sg : list.gifts) {
+        for (TLGen_SavedStarGift sg : list.gifts) {
             // the server takes only a unique gift that is neither refunded nor burned (COLLECTIBLE_INVALID)
             if (sg.gift instanceof TL_stars.TL_starGiftUnique && !sg.refunded && !((TL_stars.TL_starGiftUnique) sg.gift).burned) {
                 gifts.add((TL_stars.TL_starGiftUnique) sg.gift);
@@ -1838,10 +1839,30 @@ public class QrShareView extends View {
             return;
         }
         toastIcon = icon;
-        toastText = message;
+        toastText = fitToastText(message, action);
         toastAction = action;
         toastUntil = System.currentTimeMillis() + (action != null ? 4000 : 2800);
         invalidate();
+    }
+
+    /**
+     * A one-line toast with an action that doesn't fit next to it even at the smallest text (narrow screens, large
+     * display size): two lines, broken at the space nearest the middle, so the action never overlaps the text.
+     */
+    private String fitToastText(String message, String action) {
+        if (action == null || message == null || message.indexOf('\n') >= 0 || getWidth() <= 0) return message;
+        final float size = text.getTextSize();
+        text.setTextSize(dp(15));
+        toastMedium.setTextSize(dp(15));
+        final float avail = getWidth() - dp(32) - dp(66) - toastMedium.measureText(action) - dp(16);
+        final float tw = text.measureText(message);
+        text.setTextSize(size);
+        if (tw * 0.8f <= avail) return message;
+        int split = -1;
+        for (int i = message.indexOf(' '); i >= 0; i = message.indexOf(' ', i + 1)) {
+            if (split < 0 || Math.abs(i - message.length() / 2) < Math.abs(split - message.length() / 2)) split = i;
+        }
+        return split < 0 ? message : message.substring(0, split) + "\n" + message.substring(split + 1);
     }
 
     private String lastChip;
@@ -3618,7 +3639,7 @@ public class QrShareView extends View {
 
     /**
      * v: open = linear time over 600 ms, close = 1 → 0 over 200 ms. One value x drives the rise (64dp), the shared
-     * scale (0.92 → 1 around the QR card centre; close 1 → 0.95), the fade (x / 0.35) and the halftone build.
+     * scale (0.92 → 1 around the QR card centre; close 1 → 0.95), the fade (open x / 0.35, close x) and the halftone build.
      * Open: an iOS "smooth"-like spring (response 0.42 s, ζ 0.9); close: ease-in.
      */
     public void setReveal(float v) {
@@ -3641,7 +3662,9 @@ public class QrShareView extends View {
         setTranslationY(active ? Math.round(dp(64) * (1f - x)) : 0f); // whole pixels: the layer is composited unfiltered (one GPU program)
         // rounded screen corners while it moves: the backdrop is drawn as a rounded rect (no outline clip: one more GPU
         // program on the open); the card and the controls scale inside
-        setAlpha(active ? Utilities.clamp01(x / 0.35f) : 1f); // opaque at 35% of the way, the open and the close alike
+        // open: opaque at 35% of the way; close: fades over the whole way (x / 0.35 kept it opaque for 80% of the
+        // ease-in, then it vanished in a frame or two)
+        setAlpha(active ? revealOpening ? Utilities.clamp01(x / 0.35f) : Utilities.clamp01(x) : 1f);
         if (getParent() instanceof View)
             ((View) getParent()).setBackgroundColor(active ? Theme_multAlpha(0x40000000, x) : 0); // the profile dims
         if (!active) revealCorner = -1f; // asked again on the next open / close (see revealCorner())
@@ -5588,9 +5611,9 @@ public class QrShareView extends View {
         if (tp == null) {
             tp = new TilePattern();
             TLRPC.Document doc = null;
-            for (TL_stars.StarGiftAttribute a : g.attributes) {
-                if (a instanceof TL_stars.starGiftAttributePattern)
-                    doc = ((TL_stars.starGiftAttributePattern) a).document;
+            for (TLGen_StarGiftAttribute a : g.attributes) {
+                if (a instanceof TLGen_StarGiftAttribute_starGiftAttributePattern)
+                    doc = ((TLGen_StarGiftAttribute_starGiftAttributePattern) a).document;
             }
             if (doc != null) {
                 tp.d = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, dp(28));
@@ -5726,7 +5749,7 @@ public class QrShareView extends View {
 
     private static final String DOG_SET = "Redo_edc21keMa";
     private boolean dogSetRequested;
-    private TLRPC.TL_inputStickerSetShortName dogInput;
+    private TLGen_InputStickerSet_inputStickerSetShortName dogInput;
     private TLRPC.Document dogDoc;
     private long dogFadeStart;
     private long giftOpenAt; // the gifts layer's opening (the empty-state dog's pop-in) // when the real dog first had a frame (crossfade from the bundled fallback)
@@ -5735,7 +5758,7 @@ public class QrShareView extends View {
     private TLRPC.Document emptyDogDocument() {
         if (dogDoc != null) return dogDoc;
         if (dogInput == null) {
-            dogInput = new TLRPC.TL_inputStickerSetShortName();
+            dogInput = new TLGen_InputStickerSet_inputStickerSetShortName();
             dogInput.short_name = DOG_SET;
         }
         if (dogSetRequested) return null; // one request; the callback fills dogDoc (offline: the Lottie fallback stays)
@@ -5889,9 +5912,9 @@ public class QrShareView extends View {
         giftColors(index, giftCol);
         final int center = giftCol[0], edge = giftCol[1];
         TLRPC.Document model = null;
-        for (TL_stars.StarGiftAttribute a : g.attributes) {
-            if (a instanceof TL_stars.starGiftAttributeModel) {
-                model = ((TL_stars.starGiftAttributeModel) a).document;
+        for (TLGen_StarGiftAttribute a : g.attributes) {
+            if (a instanceof TLGen_StarGiftAttribute_starGiftAttributeModel) {
+                model = ((TLGen_StarGiftAttribute_starGiftAttributeModel) a).document;
             }
         }
         rect.set(x, y, x + tw, y + s);

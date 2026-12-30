@@ -112,12 +112,14 @@ public class WalletStakingUI {
         final BottomSheet sheet = new BottomSheet(context, false, resourcesProvider);
         sheet.fixNavigationBar();
         final TL_wallet.walletStakingInfo info = GramWalletStaking.getInstance(currentAccount).getInfo();
-        final String apr = formatApr(info != null ? info.apr : 0);
 
         final LinearLayout layout = sheetLayout(context, R.string.WalletStakingTitle, resourcesProvider);
-        layout.addView(featureRow(context, R.drawable.outline_gram_24, getString(R.string.WalletStakingIntroEarn),
-                LocaleController.formatString(R.string.WalletStakingIntroEarnInfo, apr), resourcesProvider),
-                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
+        // the row quotes the pool's rate: it is left out until the rate has come
+        if (info != null) {
+            layout.addView(featureRow(context, R.drawable.outline_gram_24, getString(R.string.WalletStakingIntroEarn),
+                    LocaleController.formatString(R.string.WalletStakingIntroEarnInfo, formatApr(info.apr)), resourcesProvider),
+                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
+        }
         layout.addView(featureRow(context, R.drawable.menu_feature_withdrawals, getString(R.string.WalletStakingIntroWithdraw),
                 getString(R.string.WalletStakingIntroWithdrawInfo), resourcesProvider),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 8));
@@ -146,15 +148,22 @@ public class WalletStakingUI {
         root.addView(layout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         final TableView table = new TableView(context, resourcesProvider);
-        final SpannableStringBuilder staked = new SpannableStringBuilder(gramAmount(formatGrouped(info.staked), false));
-        final CharSequence usd = GramWallet.getInstance(currentAccount).formatCurrency(info.staked);
-        if (!TextUtils.isEmpty(usd)) {
-            final int from = staked.length();
-            staked.append(" ≈").append(usd);
-            staked.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), from, staked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        table.addRow(getString(R.string.WalletStakingRowStaked), withCurrency(currentAccount, gramAmount(formatGrouped(info.staked), false), info.staked, resourcesProvider));
+        if (info.hasEarnedTotal()) {
+            final SpannableStringBuilder earned = new SpannableStringBuilder(gramAmount(formatProfit(info.earned_total, true), false));
+            if (info.earned_total > 0) {
+                earned.setSpan(new ForegroundColorSpanThemable(Theme.key_color_green, resourcesProvider), 1, earned.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            table.addRow(getString(R.string.WalletStakingRowEarned), withCurrency(currentAccount, earned, info.earned_total, resourcesProvider));
         }
-        table.addRow(getString(R.string.WalletStakingRowStaked), staked);
         table.addRow(getString(R.string.WalletStakingRowRate), LocaleController.formatString(R.string.WalletStakingRatePerYear, formatApr(info.apr)));
+        // forecasts for the current position at the current rate
+        if (info.hasDailyProfit() && info.daily_profit > 0) {
+            table.addRow(getString(R.string.WalletStakingRowPerDay), forecast(currentAccount, info.daily_profit, resourcesProvider));
+        }
+        if (info.hasMonthlyProfit() && info.monthly_profit > 0) {
+            table.addRow(getString(R.string.WalletStakingRowPerMonth), forecast(currentAccount, info.monthly_profit, resourcesProvider));
+        }
         layout.addView(table, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 8, 0, 8, 0));
 
         final String note = info.halted ? getString(R.string.WalletStakingHalted) : info.deposits_closed ? getString(R.string.WalletStakingDepositsClosed) : null;
@@ -205,6 +214,36 @@ public class WalletStakingUI {
 
         sheet.setCustomView(root);
         sheet.show();
+    }
+
+    /** "💎 1,000 ≈$1,600": the amount and, in gray, its value in the local currency when it's known. */
+    private static CharSequence withCurrency(int currentAccount, CharSequence amount, long nanos, Theme.ResourcesProvider resourcesProvider) {
+        return withCurrency(currentAccount, amount, nanos, false, resourcesProvider);
+    }
+
+    /** With manyZeros a small value keeps its significant digits ("≈$0.000632") instead of rounding to zero. */
+    private static CharSequence withCurrency(int currentAccount, CharSequence amount, long nanos, boolean manyZeros, Theme.ResourcesProvider resourcesProvider) {
+        final SpannableStringBuilder sb = new SpannableStringBuilder(amount);
+        final CharSequence usd = GramWallet.getInstance(currentAccount).formatCurrency(Math.abs(nanos), manyZeros);
+        if (!TextUtils.isEmpty(usd)) {
+            final int from = sb.length();
+            sb.append(" ≈").append(usd);
+            sb.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
+    /** "💎 0.95 ≈$0.74": a forecast, small ones in the local currency with their significant digits. */
+    private static CharSequence forecast(int currentAccount, long nanos, Theme.ResourcesProvider resourcesProvider) {
+        return withCurrency(currentAccount, gramAmount(formatProfit(nanos, false), false), nanos, true, resourcesProvider);
+    }
+
+    /** Profits are small: two decimals from 0.01 on, below that as many as the amount needs, so a small one isn't shown as 0. */
+    public static String formatProfit(long nanos, boolean signed) {
+        final long abs = Math.abs(nanos);
+        final String value = abs >= 10_000_000L ? formatGrouped(abs) : GramWallet.formatGrams(abs);
+        if (nanos < 0) return "−" + value;
+        return signed && nanos > 0 ? "+" + value : value;
     }
 
     /** The diamond and the title on top of the staking sheets. */

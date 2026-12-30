@@ -3,6 +3,7 @@ package org.telegram.ui.Components.poll;
 import android.text.TextUtils;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -22,7 +23,7 @@ public class PollSendParams {
         this.entities = entities;
 
         TLRPC.TL_inputMediaPoll inputMediaPoll = new TLRPC.TL_inputMediaPoll();
-        inputMediaPoll.poll = new TLRPC.TL_poll();
+        inputMediaPoll.poll = new TLGen_Poll_poll();
         inputMediaPoll.poll.id = poll.poll.id;
         inputMediaPoll.poll.flags = poll.poll.flags;
 

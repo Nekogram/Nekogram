@@ -27,7 +27,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -57,11 +57,11 @@ import java.util.Map;
 public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
 
     public interface SelectedObjectsListener {
-        void onChatsSelected(List<TLRPC.Chat> chats, boolean animated);
+        void onChatsSelected(List<TLGen_Chat> chats, boolean animated);
 
-        void onUsersSelected(List<TLRPC.User> users);
+        void onUsersSelected(List<TLGen_User> users);
 
-        void onCountrySelected(List<TLRPC.TL_help_country> countries);
+        void onCountrySelected(List<TLGen_help_Country> countries);
 
         default void onShowToast(String text) {
 
@@ -84,17 +84,17 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
     private final ArrayList<Item> items = new ArrayList<>();
     private final HashSet<Long> selectedIds = new HashSet<>();
     private final HashSet<Long> openedIds = new HashSet<>();
-    private final ArrayList<TLRPC.InputPeer> peers = new ArrayList<>();
-    private final ArrayList<TLRPC.InputPeer> users = new ArrayList<>();
-    private final Map<String, List<TLRPC.TL_help_country>> countriesMap = new HashMap<>();
+    private final ArrayList<TLGen_InputPeer> peers = new ArrayList<>();
+    private final ArrayList<TLGen_InputPeer> users = new ArrayList<>();
+    private final Map<String, List<TLGen_help_Country>> countriesMap = new HashMap<>();
     private final List<String> countriesLetters = new ArrayList<>();
-    private final List<TLRPC.TL_help_country> countriesList = new ArrayList<>();
+    private final List<TLGen_help_Country> countriesList = new ArrayList<>();
     private final HashMap<Long, TLObject> allSelectedObjects = new LinkedHashMap<>();
     private final AnimatedFloat statusBarT;
     private String query;
     private SelectorAdapter selectorAdapter;
     private int listPaddingTop = AndroidUtilities.dp(56 + 78);
-    private final TLRPC.Chat currentChat;
+    private final TLGen_Chat currentChat;
     private int type;
     private Runnable onCloseClick;
     private int top;
@@ -167,8 +167,8 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
                 allSelectedObjects.clear();
                 save(true);
             } else if (view instanceof SelectorUserCell) {
-                TLRPC.User user = ((SelectorUserCell) view).getUser();
-                TLRPC.Chat chat = ((SelectorUserCell) view).getChat();
+                TLGen_User user = ((SelectorUserCell) view).getUser();
+                TLGen_Chat chat = ((SelectorUserCell) view).getChat();
                 long id = user != null ? user.id : -chat.id;
                 if (selectedIds.contains(id)) {
                     selectedIds.remove(id);
@@ -259,10 +259,10 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
         }
         switch (type) {
             case TYPE_CHANNEL:
-                List<TLRPC.Chat> selectedChats = new ArrayList<>();
+                List<TLGen_Chat> selectedChats = new ArrayList<>();
                 for (TLObject object : allSelectedObjects.values()) {
-                    if (object instanceof TLRPC.Chat && selectedIds.contains(-((TLRPC.Chat) object).id)) {
-                        selectedChats.add((TLRPC.Chat) object);
+                    if (object instanceof TLGen_Chat && selectedIds.contains(-((TLGen_Chat) object).id)) {
+                        selectedChats.add((TLGen_Chat) object);
                     }
                 }
                 if (selectedObjectsListener != null) {
@@ -270,10 +270,10 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
                 }
                 break;
             case TYPE_USER:
-                List<TLRPC.User> selectedUsers = new ArrayList<>();
+                List<TLGen_User> selectedUsers = new ArrayList<>();
                 for (TLObject object : allSelectedObjects.values()) {
-                    if (object instanceof TLRPC.User && selectedIds.contains(((TLRPC.User) object).id)) {
-                        selectedUsers.add((TLRPC.User) object);
+                    if (object instanceof TLGen_User && selectedIds.contains(((TLGen_User) object).id)) {
+                        selectedUsers.add((TLGen_User) object);
                     }
                 }
                 if (selectedObjectsListener != null) {
@@ -281,8 +281,8 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
                 }
                 break;
             case TYPE_COUNTRY:
-                List<TLRPC.TL_help_country> selectedCountries = new ArrayList<>();
-                for (TLRPC.TL_help_country country : countriesList) {
+                List<TLGen_help_Country> selectedCountries = new ArrayList<>();
+                for (TLGen_help_Country country : countriesList) {
                     long id = country.default_name.hashCode();
                     if (selectedIds.contains(id)) {
                         selectedCountries.add(country);
@@ -408,20 +408,20 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
         if (selectedObjects != null) {
             for (TLObject selectedItem : selectedObjects) {
                 long id = 0;
-                if (selectedItem instanceof TLRPC.TL_inputPeerChat) {
-                    id = -((TLRPC.TL_inputPeerChat) selectedItem).chat_id;
+                if (selectedItem instanceof TLGen_InputPeer_inputPeerChat) {
+                    id = -((TLGen_InputPeer_inputPeerChat) selectedItem).chat_id;
                 }
-                if (selectedItem instanceof TLRPC.TL_inputPeerChannel) {
-                    id = -((TLRPC.TL_inputPeerChannel) selectedItem).channel_id;
+                if (selectedItem instanceof TLGen_InputPeer_inputPeerChannel) {
+                    id = -((TLGen_InputPeer_inputPeerChannel) selectedItem).channel_id;
                 }
-                if (selectedItem instanceof TLRPC.Chat) {
-                    id = -((TLRPC.Chat) selectedItem).id;
+                if (selectedItem instanceof TLGen_Chat) {
+                    id = -((TLGen_Chat) selectedItem).id;
                 }
-                if (selectedItem instanceof TLRPC.User) {
-                    id = ((TLRPC.User) selectedItem).id;
+                if (selectedItem instanceof TLGen_User) {
+                    id = ((TLGen_User) selectedItem).id;
                 }
-                if (selectedItem instanceof TLRPC.TL_help_country) {
-                    id = ((TLRPC.TL_help_country) selectedItem).default_name.hashCode();
+                if (selectedItem instanceof TLGen_help_Country) {
+                    id = ((TLGen_help_Country) selectedItem).default_name.hashCode();
                 }
                 selectedIds.add(id);
                 allSelectedObjects.put(id, selectedItem);
@@ -614,7 +614,7 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
         if (type == TYPE_COUNTRY) {
             for (String countriesLetter : countriesLetters) {
                 List<Item> countryItems = new ArrayList<>();
-                for (TLRPC.TL_help_country country : countriesMap.get(countriesLetter)) {
+                for (TLGen_help_Country country : countriesMap.get(countriesLetter)) {
                     if (isSearching()) {
                         String q = translitSafe(query).toLowerCase();
                         if (!matchLocal(country, q)) {
@@ -634,7 +634,7 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
             }
         }
 
-        for (TLRPC.InputPeer peer : peers) {
+        for (TLGen_InputPeer peer : peers) {
             h += dp(56);
             items.add(Item.asPeer(peer, selectedIds.contains(DialogObject.getPeerDialogId(peer))));
         }
@@ -660,8 +660,8 @@ public class SelectorBottomSheet extends BottomSheetWithRecyclerListView {
         if (TextUtils.isEmpty(q)) {
             return true;
         }
-        if (obj instanceof TLRPC.TL_help_country) {
-            TLRPC.TL_help_country chat = (TLRPC.TL_help_country) obj;
+        if (obj instanceof TLGen_help_Country) {
+            TLGen_help_Country chat = (TLGen_help_Country) obj;
             String name = translitSafe(chat.default_name).toLowerCase();
             if (name.startsWith(q) || name.contains(" " + q)) {
                 return true;

@@ -1,0 +1,30 @@
+Subject: Read the Exif metadata of a HEIF item once
+
+Not upstream as of master f2cd33c924. mov_parse_heif_items() and
+mov_parse_tiles() read and parsed the Exif item again for every cdsc
+reference to it, and a reference takes two bytes, so the time grew with
+the size of the Exif data times the number of references.
+Adapted to release/9.1, where both loops are the one in
+mov_parse_heif_item_references().
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index e9ae454..cbdf538 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -11526,12 +11526,15 @@ static int mov_parse_heif_item_references(AVFormatContext *s, HEIFItem *item,
+     MOVContext *mov = s->priv_data;
+     int err;
+ 
+-    for (int j = 0; j < item->nb_iref_from_list; j++) {
++    for (int j = 0, exif = 0; j < item->nb_iref_from_list; j++) {
+         HEIFItem *ref = get_heif_item(mov, item->iref_from_list[j].item_id);
+ 
+         av_assert0(ref);
+         switch(ref->type) {
+         case MKTAG('E','x','i','f'):
++            // the same item may be referenced any number of times
++            if (exif++)
++                break;
+             err = mov_parse_exif_item(s, item, ref);
+             if (err < 0 && (s->error_recognition & AV_EF_EXPLODE))
+                 return err;

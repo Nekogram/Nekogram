@@ -16,6 +16,9 @@ import org.telegram.utils.pip.PipContent;
 import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
 import org.telegram.utils.pip.PipTextureView;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
+import org.telegram.utils.roundvideo.RoundVideoTimebase;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
 
 /**
  * The round video played by {@link MediaController} while its message is not on screen:
@@ -26,6 +29,7 @@ public final class RoundVideoPip implements PipContent {
 
     private final PipSession session;
     private @Nullable PipTextureView target;
+    private @Nullable RoundVideoRenderer shapeRenderer;
 
     public RoundVideoPip() {
         session = PipCoordinator.getInstance().register(this);
@@ -69,6 +73,41 @@ public final class RoundVideoPip implements PipContent {
     @Override
     public int getFloatingShape() {
         return SHAPE_ROUND;
+    }
+
+    @Override
+    public boolean isMaskedByContent() {
+        final MessageObject message = getMessage();
+        return message != null && message.hasRoundVideoDisplay();
+    }
+
+    @Override
+    public @Nullable RoundVideoRenderer getRoundShape() {
+        final MessageObject message = getMessage();
+        final RoundVideoTimeline timeline = getTimeline(message);
+        if (timeline == null) {
+            return null;
+        }
+        if (shapeRenderer == null) {
+            shapeRenderer = new RoundVideoRenderer();
+        }
+        shapeRenderer.setTime(timeline, Math.max(0, MediaController.getInstance().getShownFrameMs(message)));
+        return shapeRenderer;
+    }
+
+    @Override
+    public boolean isRoundShapeChanging() {
+        final MessageObject message = getMessage();
+        final RoundVideoTimeline timeline = getTimeline(message);
+        // A frame past the end of the last transition, so its final state gets drawn.
+        return timeline != null && MediaController.getInstance().getShownFrameMs(message) <= timeline.getLastEventMs() + 100;
+    }
+
+    private static @Nullable RoundVideoTimeline getTimeline(@Nullable MessageObject message) {
+        if (message == null || !message.isRoundVideo() || message.getDocument() == null) {
+            return null;
+        }
+        return message.getRoundVideoTimeline(RoundVideoTimebase.get(message.getDocument().id));
     }
 
     @Override

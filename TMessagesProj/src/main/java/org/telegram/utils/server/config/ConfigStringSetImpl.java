@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -30,16 +30,16 @@ final class ConfigStringSetImpl extends ConfigEntry implements ConfigStringSet {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonArray)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonArray)) {
             return false;
         }
-        final TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) json;
+        final TLGen_JSONValue_jsonArray array = (TLGen_JSONValue_jsonArray) json;
         final HashSet<String> newValue = new HashSet<>();
         for (int a = 0, N = array.value.size(); a < N; a++) {
-            final TLRPC.JSONValue item = array.value.get(a);
-            if (item instanceof TLRPC.TL_jsonString && ((TLRPC.TL_jsonString) item).value != null) {
-                newValue.add(((TLRPC.TL_jsonString) item).value);
+            final TLGen_JSONValue item = array.value.get(a);
+            if (item instanceof TLGen_JSONValue_jsonString && ((TLGen_JSONValue_jsonString) item).value != null) {
+                newValue.add(((TLGen_JSONValue_jsonString) item).value);
             }
         }
         if (newValue.equals(value)) {

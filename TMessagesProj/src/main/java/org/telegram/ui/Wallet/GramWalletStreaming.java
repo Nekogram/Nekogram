@@ -19,7 +19,8 @@ import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_toncenter;
+import org.telegram.tlgen.*;
+import org.telegram.utils.json.SafeJson;
 
 import java.util.List;
 import java.util.Map;
@@ -129,7 +130,7 @@ public class GramWalletStreaming {
         final long requestedAt = SystemClock.elapsedRealtime();
         log("requesting streaming URL; retry=" + reconnectAttempt);
         AndroidUtilities.runOnUIThread(timeout, TIMEOUT_MS);
-        requestId = connections().sendRequestTyped(new TL_toncenter.getStreamingUrl(),
+        requestId = connections().sendRequestTyped(new TLMethod_toncenter_getStreamingUrl(),
             AndroidUtilities::runOnUIThread, (result, error) -> {
                 if (!running || generation != attempt) {
                     log("ignoring stale URL response; attempt=" + attempt);
@@ -181,7 +182,7 @@ public class GramWalletStreaming {
                         + " generation=" + attempt + " receive <- " + text);
                     final JSONObject event;
                     try {
-                        event = new JSONObject(text);
+                        event = SafeJson.parseObject(text);
                     } catch (JSONException e) {
                         AndroidUtilities.runOnUIThread(() -> {
                             if (isCurrent(ws, attempt)) retry("invalid streaming JSON");

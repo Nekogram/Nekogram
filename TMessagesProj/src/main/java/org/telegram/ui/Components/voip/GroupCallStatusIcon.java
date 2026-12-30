@@ -9,7 +9,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
 
@@ -25,7 +25,7 @@ public class GroupCallStatusIcon {
     boolean lastMuted;
     boolean lastRaisedHand;
     Callback callback;
-    TLRPC.GroupCallParticipant participant;
+    TLGen_GroupCallParticipant participant;
 
     private Runnable shakeHandCallback = () -> {
         shakeHandDrawable.setOnFinishCallback(null, 0);
@@ -106,7 +106,7 @@ public class GroupCallStatusIcon {
         updateIcon(false);
     }
 
-    public void setParticipant(TLRPC.GroupCallParticipant participant, boolean animated) {
+    public void setParticipant(TLGen_GroupCallParticipant participant, boolean animated) {
         this.participant = participant;
         updateIcon(animated);
     }

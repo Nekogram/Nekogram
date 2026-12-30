@@ -3,9 +3,9 @@ package org.telegram.ui.iv;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -286,15 +286,15 @@ public class RichEditorHistory {
             if (m.source == null) m.source = "";
         } else if (b instanceof TL_iv.pageBlockMap) {
             TL_iv.pageBlockMap m = (TL_iv.pageBlockMap) b;
-            if (m.geo == null) m.geo = new TLRPC.TL_geoPointEmpty();
+            if (m.geo == null) m.geo = new TLGen_GeoPoint_geoPointEmpty();
         } else if (b instanceof TL_iv.pageBlockTable) {
             TL_iv.pageBlockTable t = (TL_iv.pageBlockTable) b;
             if (t.title == null) t.title = emptyRichText();
             if (t.rows == null) t.rows = new ArrayList<>();
-            for (TL_iv.pageTableRow row : t.rows) {
+            for (TLGen_PageTableRow row : t.rows) {
                 if (row == null) continue;
                 if (row.cells == null) row.cells = new ArrayList<>();
-                for (TL_iv.pageTableCell cell : row.cells) {
+                for (TLGen_PageTableCell cell : row.cells) {
                     if (cell != null && cell.text == null) cell.text = emptyRichText();
                 }
             }
@@ -319,8 +319,8 @@ public class RichEditorHistory {
         return new TL_iv.textEmpty();
     }
 
-    private static TL_iv.PageCaption emptyCaption() {
-        TL_iv.PageCaption c = new TL_iv.PageCaption();
+    private static TLGen_PageCaption emptyCaption() {
+        TLGen_PageCaption c = new TLGen_PageCaption();
         c.text = emptyRichText();
         c.credit = emptyRichText();
         return c;

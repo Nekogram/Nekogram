@@ -1,0 +1,510 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "tlgen",
+  "scopeName": "source.tlgen",
+  "fileTypes": [
+    "tlgen"
+  ],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#typeMapping"
+    },
+    {
+      "include": "#typeBlock"
+    },
+    {
+      "include": "#methodEntry"
+    },
+    {
+      "include": "#constructorEntry"
+    },
+    {
+      "include": "#block"
+    },
+    {
+      "include": "#unknown"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.tlgen",
+      "match": "(?<!\\S)#.*$|//.*$"
+    },
+    "typeMapping": {
+      "begin": "^\\s*(type)\\s+([A-Za-z0-9_.]+)\\s*(=)",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.declaration.tlgen"
+        },
+        "2": {
+          "name": "entity.name.function.tlgen"
+        },
+        "3": {
+          "name": "keyword.operator.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#javaType"
+        }
+      ]
+    },
+    "typeBlock": {
+      "begin": "^\\s*(type|enum)\\s+([A-Za-z0-9_.]+)\\s*(\\{)(?=\\s*(?:$|\\s#|//))",
+      "end": "^\\s*(\\})(?=\\s*(?:$|\\s#|//))",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.declaration.tlgen"
+        },
+        "2": {
+          "name": "entity.name.type.tlgen"
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.tlgen"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.block.end.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#constructorEntry"
+        },
+        {
+          "include": "#ignoreEntry"
+        },
+        {
+          "include": "#shared"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#unknown"
+        }
+      ]
+    },
+    "constructorEntry": {
+      "match": "^\\s*(?:(open)\\s+)?(constructor)\\s+(?:(deprecated)\\s+)?((?:[A-Za-z0-9_]+\\.)*[A-Za-z0-9_]+)(#[0-9a-f]{1,8})(?=\\s*(?:\\{|$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.open.tlgen"
+        },
+        "2": {
+          "name": "keyword.other.declaration.tlgen"
+        },
+        "3": {
+          "name": "storage.modifier.deprecated.tlgen"
+        },
+        "4": {
+          "name": "entity.name.function.tlgen"
+        },
+        "5": {
+          "name": "constant.numeric.hex.tlgen"
+        }
+      }
+    },
+    "ignoreEntry": {
+      "match": "^\\s*(ignore)\\s+((?:[A-Za-z0-9_]+\\.)*[A-Za-z0-9_]+)(#[0-9a-f]{1,8})(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.other.declaration.tlgen"
+        },
+        "2": {
+          "name": "entity.name.function.tlgen"
+        },
+        "3": {
+          "name": "constant.numeric.hex.tlgen"
+        }
+      }
+    },
+    "shared": {
+      "begin": "^\\s*(shared)\\s+",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "name": "variable.parameter.tlgen",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "punctuation.separator.tlgen",
+          "match": ","
+        }
+      ]
+    },
+    "methodEntry": {
+      "match": "^\\s*(?:(open)\\s+)?(method)\\s+(?:(deprecated)\\s+)?((?:[A-Za-z0-9_]+\\.)*[A-Za-z0-9_]+)(#[0-9a-f]{1,8})(?=\\s*(?:\\{|$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.open.tlgen"
+        },
+        "2": {
+          "name": "keyword.other.declaration.tlgen"
+        },
+        "3": {
+          "name": "storage.modifier.deprecated.tlgen"
+        },
+        "4": {
+          "name": "entity.name.function.tlgen"
+        },
+        "5": {
+          "name": "constant.numeric.hex.tlgen"
+        }
+      }
+    },
+    "block": {
+      "begin": "\\{(?=\\s*(?:$|\\s#|//))",
+      "end": "^\\s*(\\})(?=\\s*(?:$|\\s#|//))",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.block.begin.tlgen"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.block.end.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#custom"
+        },
+        {
+          "include": "#init"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#rename"
+        },
+        {
+          "include": "#names"
+        },
+        {
+          "include": "#flag"
+        },
+        {
+          "include": "#toggle"
+        },
+        {
+          "include": "#upgrade"
+        },
+        {
+          "include": "#external"
+        },
+        {
+          "include": "#convert"
+        },
+        {
+          "include": "#unknown"
+        }
+      ]
+    },
+    "custom": {
+      "begin": "^\\s*(custom)\\s+",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#initializer"
+        },
+        {
+          "name": "variable.parameter.tlgen",
+          "match": "(?<=\\s)[A-Za-z_][A-Za-z0-9_]*(?=\\s*(?:=|$|\\s#|//))"
+        },
+        {
+          "include": "#javaType"
+        }
+      ]
+    },
+    "initializer": {
+      "begin": "=",
+      "end": "(?=$)",
+      "beginCaptures": {
+        "0": {
+          "name": "keyword.operator.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "init": {
+      "begin": "^\\s*(init)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?==)",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "variable.parameter.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#initializer"
+        }
+      ]
+    },
+    "type": {
+      "begin": "^\\s*(type)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "variable.parameter.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#javaType"
+        }
+      ]
+    },
+    "rename": {
+      "match": "^\\s*(rename)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "variable.parameter.tlgen"
+        },
+        "3": {
+          "name": "variable.parameter.tlgen"
+        }
+      }
+    },
+    "names": {
+      "begin": "^\\s*(boxed|manual|public|drop)\\s+",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "name": "variable.parameter.tlgen",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "punctuation.separator.tlgen",
+          "match": ","
+        }
+      ]
+    },
+    "flag": {
+      "begin": "^\\s*(flag)\\s+([A-Za-z_][A-Za-z0-9_]*)\\.([0-9]+)\\s*(?==)",
+      "end": "$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "variable.parameter.tlgen"
+        },
+        "3": {
+          "name": "constant.numeric.bit.tlgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#initializer"
+        }
+      ]
+    },
+    "toggle": {
+      "match": "^\\s*(deserializer|noread|read|nowrite|keep)(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        }
+      }
+    },
+    "upgrade": {
+      "match": "^\\s*(upgrade)\\s+((?:[A-Za-z0-9_]+\\.)*[A-Za-z0-9_]+)(#[0-9a-f]{1,8})(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "entity.name.function.tlgen"
+        },
+        "3": {
+          "name": "constant.numeric.hex.tlgen"
+        }
+      }
+    },
+    "external": {
+      "match": "^\\s*(external)\\s+((?:[a-z][A-Za-z0-9_]*\\.)+[A-Z]\\w*(?:\\.\\w+)*)(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "entity.name.type.tlgen"
+        }
+      }
+    },
+    "convert": {
+      "match": "^\\s*(convert)\\s+(\\w+)\\s*(=)\\s*((?:[a-z][A-Za-z0-9_]*\\.)+[A-Z]\\w*(?:\\.\\w+)*)\\.(\\w+)\\((\\w+)\\s*:\\s*([A-Za-z0-9_.<>]+)\\)(?=\\s*(?:$|\\s#|//))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.tlgen"
+        },
+        "2": {
+          "name": "variable.parameter.tlgen"
+        },
+        "3": {
+          "name": "keyword.operator.tlgen"
+        },
+        "4": {
+          "name": "entity.name.type.tlgen"
+        },
+        "5": {
+          "name": "support.function.tlgen"
+        },
+        "6": {
+          "name": "variable.parameter.tlgen"
+        },
+        "7": {
+          "name": "storage.type.tlgen"
+        }
+      }
+    },
+    "unknown": {
+      "match": "^\\s*((?!#|//)[^\\s{}]+)",
+      "captures": {
+        "1": {
+          "name": "invalid.illegal.tlgen"
+        }
+      }
+    },
+    "javaType": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.tlgen",
+          "match": "\\b(?:int|long|double|float|boolean|byte|short|char)\\b"
+        },
+        {
+          "name": "storage.modifier.tlgen",
+          "match": "\\b(?:extends|super)\\b"
+        },
+        {
+          "name": "entity.name.type.tlgen",
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*"
+        },
+        {
+          "name": "punctuation.definition.type.tlgen",
+          "match": "[<>\\[\\],?]"
+        }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.tlgen",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.tlgen",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.tlgen",
+          "match": "'(?:\\\\.|[^'\\\\])*'"
+        },
+        {
+          "name": "constant.language.tlgen",
+          "match": "\\b(?:true|false|null)\\b"
+        },
+        {
+          "name": "keyword.other.java.tlgen",
+          "match": "\\b(?:new|instanceof|this)\\b"
+        },
+        {
+          "name": "storage.type.primitive.tlgen",
+          "match": "\\b(?:int|long|double|float|boolean|byte|short|char)\\b"
+        },
+        {
+          "name": "constant.numeric.tlgen",
+          "match": "\\b(?:0[xX][0-9a-fA-F]+|[0-9]+(?:\\.[0-9]+)?)[LlFfDd]?\\b"
+        },
+        {
+          "name": "constant.other.tlgen",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b(?!\\.)"
+        },
+        {
+          "name": "entity.name.type.tlgen",
+          "match": "\\b[A-Z][A-Za-z0-9_]*(?:\\.[A-Z][A-Za-z0-9_]*)*"
+        },
+        {
+          "name": "support.function.tlgen",
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        },
+        {
+          "name": "variable.parameter.tlgen",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "keyword.operator.tlgen",
+          "match": "&&|\\|\\||[=!<>]=|[-+*/%&|^!~<>?:=]"
+        }
+      ]
+    }
+  }
+}

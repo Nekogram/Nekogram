@@ -52,6 +52,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.CountdownTimer;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -142,7 +143,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         fixNavigationBar();
         AuctionJoinSheet.initActionBar(actionBar, context, resourcesProvider, currentAccount, auction.gift);
 
-        TLRPC.User userSelf = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User userSelf = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
 
         LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
@@ -486,7 +487,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
                 for (int a = 0; a < topBidders; a++) {
                     final int place = a + 1;
                     final long userId = auction.auctionStateActive.top_bidders.get(a);
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
                     if (user != null) {
                         topBidderCells[a].setUser(user, animated);
                     }
@@ -968,7 +969,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
 
         private final ColoredImageSpan[] ref = new ColoredImageSpan[1];
 
-        public void setUser(TLRPC.User user, boolean animated) {
+        public void setUser(TLGen_User user, boolean animated) {
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             avatarDrawable.setInfo(user);
             backupImageView.setForUserOrChat(user, avatarDrawable);

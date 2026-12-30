@@ -50,63 +50,8 @@ function loadLocalLanguage(path, code, title, alias) {
     }
 }
 
-// Spell out the constructs whose meaning differs between regex engines, so one table can
-// serve all of them. java.util.regex reads a [ inside a character class as the start of a
-// nested class, requires a { outside one to open a quantifier, reads \0 as the start of an
-// octal escape, and reads \v as the whole vertical whitespace class rather than as U+000B.
-// All four rewrites are no-ops for ECMAScript and for Boost, which is what libprisma
-// compiles the patterns with.
-const QUANTIFIER = /^\{\d+(?:,\d*)?\}/
-
-function normalizeEscapes(pattern) {
-    let result = ''
-    let inClass = false
-
-    for (let i = 0; i < pattern.length; i++) {
-        const c = pattern[i]
-
-        if (c === '\\') {
-            if (pattern[i + 1] === '0' && !/[0-7]/.test(pattern[i + 2] || '')) {
-                result += '\\x00'
-            } else if (pattern[i + 1] === 'v') {
-                result += '\\x0B'
-            } else {
-                result += pattern.substr(i, 2)
-            }
-            i++
-            continue
-        }
-
-        if (inClass) {
-            if (c === '[') {
-                result += '\\['
-                continue
-            }
-            // && is set intersection in java.util.regex
-            if (c === '&' && pattern[i + 1] === '&') {
-                result += '\\&\\&'
-                i++
-                continue
-            }
-            if (c === ']') {
-                inClass = false
-            }
-        } else if (c === '[') {
-            inClass = true
-        } else if (c === '{' && !QUANTIFIER.test(pattern.substr(i))) {
-            result += '\\{'
-            continue
-        }
-
-        result += c
-    }
-
-    return result
-}
-
-// A character written literally in a grammar - BQN's •, APL's ⍵ - has to reach the readers as
-// an escape rather than as itself: they disagree about what the bytes of a pattern mean, and
-// \uXXXX is the one spelling all of them read as a code point. An astral character is two code
+// A character written literally in a grammar - BQN's •, APL's ⍵ - has to reach the C++ engine as
+// an escape, the only spelling UnicodeEscapes.h widens to bytes. An astral character is two code
 // units here, so it becomes a surrogate pair, which UnicodeEscapes.h puts back together.
 function escapeNonAscii(pattern) {
     if (!/[^\x00-\x7F]/.test(pattern)) {
@@ -224,7 +169,62 @@ const EXTENSIONS = {
     htaccess: 'apacheconf',
 }
 
-async function generate() {
+// What Boost cannot compile, with the patterns rewritten as they are for them.
+const UNSUPPORTED = [
+    "bsl",
+    "coq",
+    "gherkin",
+    "jexl",
+    "kumir",
+    "pure",
+    "purescript",
+    "turtle",
+    "sparql" // requires turtle
+]
+
+function sanitize(pattern) {
+    // Unsupported:
+    // UTF-16 ranges
+    // [^]    => [\s\S] <- matches any character, including new line
+    // []     =>   ??   <- matches _empty_ string
+
+    // All the whitelisted languages have 0xFFFF as maximum range
+    // This is not the case for all the grammars supported by Prisma.
+
+    pattern = pattern.replaceAll("\\uFFFF", "\\xFF");
+    pattern = pattern.replaceAll("[^]", "[\\s\\S]");
+
+    // TODO: This just bruteforces the regex to work, but of course
+    // result may vary from the original one.
+    //static const boost::regex hex(R"(\\u([0-9a-fA-F]{4}))");
+    //pattern = boost::regex_replace(pattern, hex, R"(\\xFF)");
+
+    // TODO: Again, none of the whitelisted languages use [], but others do.
+    // Howhever, it is unclear to me how [] is supposed to work.
+    pattern = pattern.replaceAll("|[])", ")");
+    pattern = pattern.replaceAll(":[]", ":");
+
+    return escapeNonAscii(pattern)
+}
+
+async function load() {
+    await loadLanguages(Object.keys(components.languages))
+    console.log(`\nLoaded all ${langNumber} languages`)
+
+    // Manually add local definitions
+    loadLocalLanguage('./components/prism-tl.js', 'typelanguage', 'TypeLanguage', 'tl')
+    loadLocalLanguage('./components/prism-tlb.js', 'tlb', 'TypeLanguage-Binary', 'tlb')
+    loadLocalLanguage('./components/prism-fift.js', 'fift', 'Fift', 'fift')
+    loadLocalLanguage('./components/prism-func.js', 'func', 'FunC', ['func', 'fc'])
+    loadLocalLanguage('./components/prism-tact.js', 'tact', 'Tact', 'tact')
+    loadLocalLanguage('./components/prism-tolk.js', 'tolk', 'Tolk', 'tolk')
+
+    // Changes to Prism's own grammars
+    include(fs.readFileSync('./components/prism-diff-embedded.js'))
+    include(fs.readFileSync('./components/prism-kotlin.js'))
+}
+
+function generate(rewrite, unsupported) {
 
     var tempPatterns = []
     var tempLanguages = {}
@@ -258,31 +258,6 @@ async function generate() {
             delete copy.rest;
         }
 
-        function sanitize(pattern) {
-            // Unsupported:
-            // UTF-16 ranges
-            // [^]    => [\s\S] <- matches any character, including new line
-            // []     =>   ??   <- matches _empty_ string
-
-            // All the whitelisted languages have 0xFFFF as maximum range
-            // This is not the case for all the grammars supported by Prisma.
-
-            pattern = pattern.replaceAll("\\uFFFF", "\\xFF");
-            pattern = pattern.replaceAll("[^]", "[\\s\\S]");
-
-            // TODO: This just bruteforces the regex to work, but of course
-            // result may vary from the original one.
-            //static const boost::regex hex(R"(\\u([0-9a-fA-F]{4}))");
-            //pattern = boost::regex_replace(pattern, hex, R"(\\xFF)");
-
-            // TODO: Again, none of the whitelisted languages use [], but others do.
-            // Howhever, it is unclear to me how [] is supposed to work.
-            pattern = pattern.replaceAll("|[])", ")");
-            pattern = pattern.replaceAll(":[]", ":");
-
-            return escapeNonAscii(normalizeEscapes(pattern))
-        }
-
         for (var token in copy) {
             if (!copy.hasOwnProperty(token) || !copy[token]) {
                 continue;
@@ -300,11 +275,13 @@ async function generate() {
                 var greedy = !!patternObj.greedy;
                 var alias = patternObj.alias;
 
-                // Preserve every Prism CSS class in the existing alias string field.
+                //alias = Array.isArray(alias) ? alias : [alias];
+                //alias = alias.join('/')
+                // Every Prism CSS class, space-separated: PrismaTokenStyles styles a token by any of them.
                 alias = Array.isArray(alias) ? alias.join(' ') : alias;
 
                 var pattern = patternObj.pattern || patternObj;
-                var patternStr = sanitize(pattern.toString())
+                var patternStr = rewrite(pattern.toString())
 
                 if (lookbehind) {
                     patternStr += "l"
@@ -344,34 +321,6 @@ async function generate() {
         tempGrammars.push(keys)
         return keys
     }
-
-    var unsupported = [
-        "bsl",
-        "coq",
-        "gherkin",
-        "jexl",
-        "kumir",
-        "pure",
-        "purescript",
-        "turtle",
-        "sparql" // requires turtle
-    ]
-
-    await loadLanguages(Object.keys(components.languages))
-    console.log(`\nLoaded all ${langNumber} languages`)
-    console.log("Processing...")
-
-    // Manually add local definitions
-    loadLocalLanguage('./components/prism-tl.js', 'typelanguage', 'TypeLanguage', 'tl')
-    loadLocalLanguage('./components/prism-tlb.js', 'tlb', 'TypeLanguage-Binary', 'tlb')
-    loadLocalLanguage('./components/prism-fift.js', 'fift', 'Fift', 'fift')
-    loadLocalLanguage('./components/prism-func.js', 'func', 'FunC', ['func', 'fc'])
-    loadLocalLanguage('./components/prism-tact.js', 'tact', 'Tact', 'tact')
-    loadLocalLanguage('./components/prism-tolk.js', 'tolk', 'Tolk', 'tolk')
-
-    // Changes to Prism's own grammars
-    include(fs.readFileSync('./components/prism-diff-embedded.js'))
-    include(fs.readFileSync('./components/prism-kotlin.js'))
 
     Object.keys(Prism.languages).forEach(lng => {
         if (unsupported.includes(lng) || !components.languages[lng]) {
@@ -458,7 +407,7 @@ async function generate() {
                 patternStr += allPatterns[i].alias
             }
             patternStr += ","
-            if (allPatterns[i].inside) {
+            if (allPatterns[i].inside !== undefined) {
                 patternStr += allPatterns[i].inside
             }
 
@@ -581,10 +530,16 @@ async function saveBlob(blob, filename) {
     fs.writeFileSync(filename, buffer)
 }
 
-const filepath = "libprisma/grammars.dat";
+async function main() {
+    await load()
 
-generate().then(blob => {
-    saveBlob(blob, filepath).then(() => {
-        console.log("Done! Saved to " + filepath)
-    })
-})
+    console.log("Processing...")
+    // Only the table of the Rust engine, which takes Prism's patterns as they are.
+    await saveBlob(generate(pattern => pattern, []), "rust/grammars.dat")
+}
+
+module.exports = { load }
+
+if (require.main === module) {
+    main()
+}

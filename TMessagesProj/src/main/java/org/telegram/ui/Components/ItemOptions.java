@@ -66,6 +66,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -318,7 +319,7 @@ public class ItemOptions {
         }
 
         this.container = container;
-        this.resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+        this.resourcesProvider = resourcesProvider;
         this.context = container.getContext();
         this.scrimView = scrimView;
         this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x66 : 0x33;
@@ -339,7 +340,7 @@ public class ItemOptions {
         this.context = parentLayout.getContext();
         this.linearLayout = new LinearLayout(context);
         this.linearLayout.setOrientation(LinearLayout.VERTICAL);
-        this.resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+        this.resourcesProvider = resourcesProvider;
     }
 
     private void init() {
@@ -659,7 +660,7 @@ public class ItemOptions {
         return this;
     }
 
-    public ItemOptions addBot(TLRPC.TL_attachMenuBot bot, Runnable onClickListener, Runnable onLongClickRunnable) {
+    public ItemOptions addBot(TLGen_AttachMenuBot bot, Runnable onClickListener, Runnable onLongClickRunnable) {
         if (context == null) {
             return this;
         }
@@ -677,7 +678,7 @@ public class ItemOptions {
             text = bot.short_name;
         }
 
-        TLRPC.TL_attachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
+        TLGen_AttachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
         if (botIcon != null) {
             Drawable svgThumb = DocumentObject.getSvgThumb(botIcon.icon,  Theme.key_emptyListPlaceholder, 1);
             if (svgThumb != null) {
@@ -739,12 +740,12 @@ public class ItemOptions {
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
-        if (obj instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) obj;
             subItem.setText(chat == null ? "" : chat.title);
             subItem.setSubtext(ChatObject.isChannelAndNotMegaGroup(chat) ? getString(R.string.DiscussChannel) : getString(R.string.AccDescrGroup).toLowerCase());
-        } else if (obj instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) obj;
+        } else if (obj instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) obj;
             subItem.setText(UserObject.getUserName(user));
             if (user.id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId()) {
                 subItem.setSubtext(getString(R.string.VoipGroupPersonalAccount));
@@ -812,7 +813,7 @@ public class ItemOptions {
         final int textColorKey = Theme.key_actionBarDefaultSubmenuItem;
         final int iconColorKey = Theme.key_actionBarDefaultSubmenuItemIcon;
 
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
@@ -1068,8 +1069,8 @@ public class ItemOptions {
 
     public ItemOptions addDialog(int currentAccount, long dialogId, Runnable onClickListener) {
         final TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(dialogId);
-        final boolean isUser = object instanceof TLRPC.User;
-        final boolean isChannel = object instanceof TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) object);
+        final boolean isUser = object instanceof TLGen_User;
+        final boolean isChannel = object instanceof TLGen_Chat && ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) object);
         return addProfile(object, getString(isUser ? R.string.ViewProfile : (isChannel ? R.string.ViewChannelProfile : R.string.ViewGroupProfile)), onClickListener);
     }
 
@@ -1089,10 +1090,10 @@ public class ItemOptions {
         titleText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleText.setEllipsize(TextUtils.TruncateAt.END);
         titleText.setSingleLine(true);
-        if (obj instanceof TLRPC.User) {
-            titleText.setText(UserObject.getUserName((TLRPC.User) obj));
-        } else if (obj instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_User) {
+            titleText.setText(UserObject.getUserName((TLGen_User) obj));
+        } else if (obj instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) obj;
             titleText.setText(chat.title);
         }
         userButton.addView(titleText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 59, 6, 16, 0));
@@ -2388,6 +2389,21 @@ public class ItemOptions {
             scrimView.setOnTouchListener(null);
         }
         hoverReleaseListener = null;
+    }
+
+    /**
+     * The rest of the long press that opened the menu in an overlay, handed over by the screen: the item under the finger
+     * is highlighted and chosen on release.
+     */
+    public void onLongPressTouchEvent(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (!isShown() || action == MotionEvent.ACTION_CANCEL) {
+            cancelHover();
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            updateHover((int) event.getRawX(), (int) event.getRawY());
+        } else if (action == MotionEvent.ACTION_UP) {
+            releaseHover((int) event.getRawX(), (int) event.getRawY());
+        }
     }
 
     private void updateHover(int rawX, int rawY) {

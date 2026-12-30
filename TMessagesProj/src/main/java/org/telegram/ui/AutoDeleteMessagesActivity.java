@@ -19,6 +19,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -340,7 +341,7 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
             if (arrayList.get(i).isChecked()) {
                 if (arrayList.get(i).time != startFromTtl) {
                     startFromTtl = arrayList.get(i).time;
-                    TLRPC.TL_messages_setDefaultHistoryTTL setDefaultHistoryTTL = new TLRPC.TL_messages_setDefaultHistoryTTL();
+                    TLMethod_messages_setDefaultHistoryTTL setDefaultHistoryTTL = new TLMethod_messages_setDefaultHistoryTTL();
                     setDefaultHistoryTTL.period = arrayList.get(i).time * 60;
                     getConnectionsManager().sendRequest(setDefaultHistoryTTL, new RequestDelegate() {
                         @Override

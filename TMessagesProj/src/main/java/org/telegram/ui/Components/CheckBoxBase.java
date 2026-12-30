@@ -90,6 +90,13 @@ public class CheckBoxBase {
     private boolean useDefaultCheck;
 
     private boolean drawUnchecked = true;
+    private int uncheckedOutlineKey = -1;
+    private int uncheckedOutlineColor;
+
+    /** Unchecked as an empty ring in this theme colour (-1: the default filled disc); checked fills the ring's whole outer circle. */
+    public void setUncheckedOutlineKey(int key) {
+        uncheckedOutlineKey = key;
+    }
     private int backgroundType;
 
     private float size;
@@ -394,6 +401,7 @@ public class CheckBoxBase {
     }
 
     public void draw(Canvas canvas) {
+        uncheckedOutlineColor = uncheckedOutlineKey >= 0 ? getThemedColor(uncheckedOutlineKey) | 0x01000000 : 0;
         float rad = dp(size / 2);
         float outerRad = rad;
         if (backgroundType == 12 || backgroundType == 13) {
@@ -412,7 +420,7 @@ public class CheckBoxBase {
 
         final boolean cutCheck = this.cutCheck && roundProgress > 0 && progress >= 0.5f && !forbidden && checkedText == null;
         if (cutCheck) {
-            canvas.saveLayerAlpha(cx - rad, cy - rad, cx + rad, cy + rad, 255, Canvas.ALL_SAVE_FLAG);
+            canvas.saveLayerAlpha(cx - rad - dp(1), cy - rad - dp(1), cx + rad + dp(1), cy + rad + dp(1), 255, Canvas.ALL_SAVE_FLAG);
         }
 
         if (backgroundColorKey >= 0) {
@@ -426,6 +434,9 @@ public class CheckBoxBase {
                     backgroundPaint.setColor(getThemedColor(checkColorKey));
                 } else if (backgroundType == 10 || backgroundType == 14) {
                     backgroundPaint.setColor(getThemedColor(background2ColorKey));
+                } else if (uncheckedOutlineColor != 0) {
+                    paint.setColor(0);
+                    backgroundPaint.setColor(Theme.multAlpha(uncheckedOutlineColor, 1f - (progress >= 0.5f ? 1.0f : progress / 0.5f)));
                 } else {
                     paint.setColor((Theme.getServiceMessageColor() & 0x00ffffff) | 0x28000000);
                     backgroundPaint.setColor(getThemedColor(checkColorKey));
@@ -551,7 +562,7 @@ public class CheckBoxBase {
 
                 final boolean needSaveLayer = roundProgress < 1;
                 if (needSaveLayer) {
-                    canvas.saveLayerAlpha(0, 0, dp(size), dp(size), 255, Canvas.ALL_SAVE_FLAG);
+                    canvas.saveLayerAlpha(-dp(1), -dp(1), dp(size + 1), dp(size + 1), 255, Canvas.ALL_SAVE_FLAG);
                 }
                 Paint circlePaint = circlePaintProvider.provide(null);
                 if (backgroundType == 12 || backgroundType == 13) {
@@ -571,7 +582,7 @@ public class CheckBoxBase {
                         canvas.drawRoundRect(sizeHalf - r, sizeHalf - r, sizeHalf + r, sizeHalf + r, rr, rr, Theme.PAINT_CLEAR);
                     }
                 } else {
-                    rad -= dp(0.5f);
+                    rad += uncheckedOutlineColor != 0 ? backgroundPaint.getStrokeWidth() / 2f : -dp(0.5f);
                     canvas.drawCircle(sizeHalf, sizeHalf, rad, circlePaint);
                     final float r = rad * (1.0f - roundProgress);
                     if (needSaveLayer && r > 0) {

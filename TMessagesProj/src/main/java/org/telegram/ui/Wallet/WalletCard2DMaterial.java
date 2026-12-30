@@ -325,6 +325,13 @@ final class WalletCard2DMaterial {
         screenPaint.setColorFilter(null); screenPaint.setShader(null); screenPaint.setAlpha(255);
     }
 
+    /** A stop of the face's dark-to-light ramp as last drawn, both palettes mixed by the reveal. */
+    int faceTone(float[] style, int stop) {
+        if (faceColors[0] == null) return STOCK_FACE_COLORS[stop];
+        if (style == null || faceColors[1] == null) return faceColors[0][stop];
+        return ColorUtils.blendARGB(faceColors[0][stop], faceColors[1][stop], clamp(style[8]));
+    }
+
     private static int materialReflectionTint(int dark, int light) {
         float r = (linearChannel(Color.red(dark)) + linearChannel(Color.red(light))) * .5f;
         float g = (linearChannel(Color.green(dark)) + linearChannel(Color.green(light))) * .5f;

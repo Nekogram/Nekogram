@@ -16,8 +16,8 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.broadcast.RtmpStreamPlayer;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.voip.PipEglRenderer;
 import org.telegram.ui.LaunchActivity;
@@ -207,7 +207,7 @@ public class LiveStoryPipContent implements PipContent {
      * The viewer opens the live story {@code call}: if it is shown in the floating window, the
      * player moves back to the viewer (the window closes), otherwise null.
      */
-    public static @Nullable LivePlayer takePlayer(@NonNull TLRPC.InputGroupCall call) {
+    public static @Nullable LivePlayer takePlayer(@NonNull TLGen_InputGroupCall call) {
         final LiveStoryPipContent content = instance;
         if (content == null || content.player == null || content.session == null || !content.session.isFloating() || !content.player.equals(call)) {
             return null;

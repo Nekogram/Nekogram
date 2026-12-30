@@ -30,7 +30,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -49,8 +49,8 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
     private final PopularBots popular;
 
-    public final ArrayList<TLRPC.User> searchMine = new ArrayList<>();
-    public final ArrayList<TLRPC.User> searchGlobal = new ArrayList<>();
+    public final ArrayList<TLGen_User> searchMine = new ArrayList<>();
+    public final ArrayList<TLGen_User> searchGlobal = new ArrayList<>();
     public final ArrayList<MessageObject> searchMessages = new ArrayList<>();
 
     public boolean expandedMyBots;
@@ -107,7 +107,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
         HashSet<Long> uids = new HashSet<>();
 
         if (!TextUtils.isEmpty(query)) {
-            ArrayList<TLRPC.User> foundBots = new ArrayList<>();
+            ArrayList<TLGen_User> foundBots = new ArrayList<>();
             foundBots.addAll(searchMine);
             foundBots.addAll(searchGlobal);
             if (!foundBots.isEmpty()) {
@@ -133,13 +133,13 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                 }
             }
         } else {
-            ArrayList<TLRPC.TL_topPeer> top_peers = MediaDataController.getInstance(currentAccount).webapps;
-            ArrayList<TLRPC.User> top_peers_bots = new ArrayList<>();
+            ArrayList<TLGen_TopPeer> top_peers = MediaDataController.getInstance(currentAccount).webapps;
+            ArrayList<TLGen_User> top_peers_bots = new ArrayList<>();
             if (top_peers != null) {
                 for (int i = 0; i < top_peers.size(); ++i) {
-                    TLRPC.TL_topPeer peer = top_peers.get(i);
+                    TLGen_TopPeer peer = top_peers.get(i);
                     long dialogId = DialogObject.getPeerDialogId(peer.peer);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     if (user == null || !user.bot) continue;
                     top_peers_bots.add(user);
                 }
@@ -154,7 +154,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                 }
                 for (int i = 0; i < top_peers_bots.size(); ++i) {
                     if (i >= 5 && !expandedMyBots) break;
-                    final TLRPC.User user = top_peers_bots.get(i);
+                    final TLGen_User user = top_peers_bots.get(i);
                     if (uids.contains(user.id)) continue;
                     uids.add(user.id);
                     items.add(UItem.asProfileCell(user).accent().withOpenButton(openBotCallback));
@@ -165,7 +165,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
             if (!popular.bots.isEmpty()) {
                 if (!showOnlyPopular) items.add(UItem.asGraySection(getString(R.string.SearchAppsPopular)));
                 for (int i = 0; i < popular.bots.size(); ++i) {
-                    final TLRPC.User user = popular.bots.get(i);
+                    final TLGen_User user = popular.bots.get(i);
                     if (uids.contains(user.id)) continue;
                     uids.add(user.id);
                     items.add(UItem.asProfileCell(user).accent().red().withOpenButton(openBotCallback));
@@ -227,7 +227,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
     private void searchMessages(boolean next) {
         loadingMessages = true;
         final int searchId = ++searchBotsId;
-        TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+        TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
         req.broadcasts_only = false;
         if (folderId != 0) {
             req.flags |= 1;
@@ -235,20 +235,20 @@ public class DialogsBotsAdapter extends UniversalAdapter {
         }
         req.q = this.query;
         req.limit = 25;
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         if (next && !searchMessages.isEmpty()) {
             MessageObject lastMessage = searchMessages.get(searchMessages.size() - 1);
             req.offset_rate = nextRate;
             req.offset_id = lastMessage.getId();
             if (lastMessage.messageOwner.peer_id == null) {
-                req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             } else {
                 req.offset_peer = MessagesController.getInstance(currentAccount).getInputPeer(lastMessage.messageOwner.peer_id);
             }
         } else {
             req.offset_rate = 0;
             req.offset_id = 0;
-            req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         }
         AndroidUtilities.runOnUIThread(() -> {
             if (searchId != searchBotsId || !TextUtils.equals(req.q, this.query)) return;
@@ -258,8 +258,8 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                 if (!next) {
                     searchMessages.clear();
                 }
-                if (res instanceof TLRPC.messages_Messages) {
-                    TLRPC.messages_Messages response = (TLRPC.messages_Messages) res;
+                if (res instanceof TLGen_messages_Messages) {
+                    TLGen_messages_Messages response = (TLGen_messages_Messages) res;
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(response.users, response.chats, true, true);
                     MessagesController.getInstance(currentAccount).putUsers(response.users, false);
                     MessagesController.getInstance(currentAccount).putChats(response.chats, false);
@@ -270,7 +270,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                         searchMessages.add(messageObject);
                     }
 
-                    hasMore = response instanceof TLRPC.TL_messages_messagesSlice;
+                    hasMore = response instanceof TLGen_messages_Messages_messagesSlice;
                     allCount = Math.max(searchMessages.size(), response.count);
                     nextRate = response.next_rate;
                 }
@@ -280,7 +280,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
         if (!next) {
             loadingBots = true;
-            TLRPC.TL_contacts_search req2 = new TLRPC.TL_contacts_search();
+            TLMethod_contacts_search req2 = new TLMethod_contacts_search();
             req2.limit = 30;
             req2.bots = true;
             req2.q = this.query;
@@ -288,7 +288,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                 if (!TextUtils.equals(req2.q, this.query) || TextUtils.isEmpty(this.query)) return;
 
                 loadingBots = false;
-                TLRPC.TL_contacts_found response = null;
+                TLGen_contacts_Found response = null;
                 if (res != null) {
                     response = res;
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(response.users, response.chats, true, true);
@@ -300,9 +300,9 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
                 searchMine.clear();
                 if (response != null) {
-                    for (TLRPC.Peer peer : response.my_results) {
-                        if (!(peer instanceof TLRPC.TL_peerUser)) continue;
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
+                    for (TLGen_Peer peer : response.my_results) {
+                        if (!(peer instanceof TLGen_Peer_peerUser)) continue;
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
                         if (user == null || !user.bot) continue;
                         if (userIds.contains(user.id))
                             continue;
@@ -315,12 +315,12 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 //                String q = this.query.toLowerCase(), qT = AndroidUtilities.translitSafe(q);
 //                MessagesController.ChannelRecommendations recommendations = MessagesController.getInstance(currentAccount).getCachedChannelRecommendations(0);
 //                if (recommendations != null && !recommendations.chats.isEmpty()) {
-//                    for (TLRPC.Chat chat : recommendations.chats) {
+//                    for (TLGen_Chat chat : recommendations.chats) {
 //                        if (chat == null)
 //                            continue;
 //                        if (!ChatObject.isChannelAndNotMegaGroup(chat))
 //                            continue;
-//                        TLRPC.Chat localChat = MessagesController.getInstance(currentAccount).getChat(chat.id);
+//                        TLGen_Chat localChat = MessagesController.getInstance(currentAccount).getChat(chat.id);
 //                        if (!(ChatObject.isNotInChat(chat) && (localChat == null || ChatObject.isNotInChat(localChat))))
 //                            continue;
 //                        String t = chat.title.toLowerCase(), tT = AndroidUtilities.translitSafe(t);
@@ -338,9 +338,9 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
                 searchGlobal.clear();
                 if (response != null) {
-                    for (TLRPC.Peer peer : response.results) {
-                        if (!(peer instanceof TLRPC.TL_peerUser)) continue;
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
+                    for (TLGen_Peer peer : response.results) {
+                        if (!(peer instanceof TLGen_Peer_peerUser)) continue;
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
                         if (user == null || !user.bot) continue;
                         if (userIds.contains(user.id))
                             continue;
@@ -446,14 +446,14 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
         private long cacheTime;
         private String lastOffset;
-        public final ArrayList<TLRPC.User> bots = new ArrayList<>();
+        public final ArrayList<TLGen_User> bots = new ArrayList<>();
 
         private void loadCache(Runnable whenDone) {
             final MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             storage.getStorageQueue().postRunnable(() -> {
                 long time = 0;
                 String offset = null;
-                final ArrayList<TLRPC.User> users = new ArrayList<>();
+                final ArrayList<TLGen_User> users = new ArrayList<>();
                 final ArrayList<Long> userIds = new ArrayList<>();
 
                 final SQLiteDatabase db = storage.getDatabase();
@@ -466,11 +466,11 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                         offset = cursor.stringValue(2);
                     }
                     cursor.dispose();
-                    ArrayList<TLRPC.User> usersByIds = storage.getUsers(userIds);
+                    ArrayList<TLGen_User> usersByIds = storage.getUsers(userIds);
                     if (usersByIds != null) {
                         for (long userId : userIds) {
-                            TLRPC.User user = null;
-                            for (TLRPC.User u : usersByIds) {
+                            TLGen_User user = null;
+                            for (TLGen_User u : usersByIds) {
                                 if (u != null && u.id == userId) {
                                     user = u;
                                     break;
@@ -565,12 +565,12 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                 return;
             }
 
-            final TL_bots.getPopularAppBots req = new TL_bots.getPopularAppBots();
+            final TLMethod_bots_getPopularAppBots req = new TLMethod_bots_getPopularAppBots();
             req.limit = 20;
             req.offset = lastOffset == null ? "" : lastOffset;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_bots.popularAppBots) {
-                    TL_bots.popularAppBots r = (TL_bots.popularAppBots) res;
+                if (res instanceof TLGen_bots_PopularAppBots) {
+                    TLGen_bots_PopularAppBots r = (TLGen_bots_PopularAppBots) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, null, false, true);
                     bots.addAll(r.users);
@@ -590,8 +590,8 @@ public class DialogsBotsAdapter extends UniversalAdapter {
         }
     }
 
-    private final Utilities.Callback<TLRPC.User> openBotCallback = this::openBot;
-    public void openBot(TLRPC.User user) {
+    private final Utilities.Callback<TLGen_User> openBotCallback = this::openBot;
+    public void openBot(TLGen_User user) {
         MessagesController.getInstance(currentAccount).openApp(user, 0);
     }
 

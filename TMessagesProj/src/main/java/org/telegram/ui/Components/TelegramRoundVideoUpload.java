@@ -6,7 +6,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
 import java.io.File;
@@ -22,16 +22,16 @@ final class TelegramRoundVideoUpload implements
     static final class UploadInfo {
         final File file;
         final long size;
-        final TLRPC.InputFile inputFile;
-        final TLRPC.InputEncryptedFile encryptedFile;
+        final TLGen_InputFile inputFile;
+        final TLGen_InputEncryptedFile encryptedFile;
         final byte[] key;
         final byte[] iv;
 
         UploadInfo(
                 File file,
                 long size,
-                TLRPC.InputFile inputFile,
-                TLRPC.InputEncryptedFile encryptedFile,
+                TLGen_InputFile inputFile,
+                TLGen_InputEncryptedFile encryptedFile,
                 byte[] key,
                 byte[] iv
         ) {
@@ -51,8 +51,8 @@ final class TelegramRoundVideoUpload implements
         long finalSize;
         boolean uploadStarted;
         boolean invalidated;
-        TLRPC.InputFile inputFile;
-        TLRPC.InputEncryptedFile encryptedFile;
+        TLGen_InputFile inputFile;
+        TLGen_InputEncryptedFile encryptedFile;
         byte[] key;
         byte[] iv;
 
@@ -150,8 +150,8 @@ final class TelegramRoundVideoUpload implements
         for (Generation generation : generations.values()) {
             if (!generation.invalidated
                     && generation.file.getAbsolutePath().equals(location)) {
-                generation.inputFile = (TLRPC.InputFile) args[1];
-                generation.encryptedFile = (TLRPC.InputEncryptedFile) args[2];
+                generation.inputFile = (TLGen_InputFile) args[1];
+                generation.encryptedFile = (TLGen_InputEncryptedFile) args[2];
                 generation.key = (byte[]) args[3];
                 generation.iv = (byte[]) args[4];
                 generation.finalSize = Math.max(generation.finalSize, (Long) args[5]);

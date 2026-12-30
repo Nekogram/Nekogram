@@ -1,0 +1,23 @@
+Subject: Reset bits_per_raw_sample when an mpegvideo decoder opens
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 06:00:10 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/add11652a7780ead2eebb53f0117e8604eb0436f
+Backport to release/8.1, which does not have it as of fc652537fd; the
+change is the same. The field selects 16 bit IDCTs and may still hold a
+depth that did not come from this stream, so the 8 bit decoders wrote
+past their blocks. With 10 or 12 in it the MPEG-1/2 and MS-MPEG-4
+decoders of this branch overflow the heap under AddressSanitizer.
+
+diff --git a/libavcodec/mpegvideo_dec.c b/libavcodec/mpegvideo_dec.c
+index 6018e53..619e6a4 100644
+--- a/libavcodec/mpegvideo_dec.c
++++ b/libavcodec/mpegvideo_dec.c
+@@ -98,6 +98,7 @@ av_cold int ff_mpv_decode_init(MpegEncContext *s, AVCodecContext *avctx)
+     /* convert fourcc to upper case */
+     s->codec_tag       = ff_toupper4(avctx->codec_tag);
+ 
++    avctx->bits_per_raw_sample = 0;
+     ff_mpv_idct_init(s);
+ 
+     ff_h264chroma_init(&s->h264chroma, 8); //for lowres

@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -161,7 +162,7 @@ public class StickersDialogs {
                 .setMessage(LocaleController.getString(R.string.StickersDeleteStickerSetDescription))
                 .setPositiveButton(LocaleController.getString(R.string.Delete), (di, w) -> {
                     callback.run();
-                    TLRPC.TL_stickers_deleteStickerSet req = new TLRPC.TL_stickers_deleteStickerSet();
+                    TLMethod_stickers_deleteStickerSet req = new TLMethod_stickers_deleteStickerSet();
                     req.stickerset = MediaDataController.getInputStickerSet(set);
                     ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
 
@@ -199,7 +200,7 @@ public class StickersDialogs {
                 emoji = "\uD83D\uDE00";
             }
             AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
-            TLRPC.TL_stickers_addStickerToSet req = new TLRPC.TL_stickers_addStickerToSet();
+            TLMethod_stickers_addStickerToSet req = new TLMethod_stickers_addStickerToSet();
             req.stickerset = MediaDataController.getInputStickerSet(stickerSet.set);
             req.sticker = MediaDataController.getInputStickerSetItem(document, emoji);
             ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {

@@ -52,7 +52,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -442,8 +442,8 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
             if (chatActivity == null || maxSelectedPhotos == 1) {
                 return false;
             }
-            TLRPC.Chat chat = chatActivity.getCurrentChat();
-            TLRPC.User user = chatActivity.getCurrentUser();
+            TLGen_Chat chat = chatActivity.getCurrentChat();
+            TLGen_User user = chatActivity.getCurrentUser();
 
             if (sendPopupLayout == null) {
                 sendPopupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity());

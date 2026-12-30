@@ -38,8 +38,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -73,7 +73,7 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
 
     public AuctionWearingSheet(Context context, Theme.ResourcesProvider resourcesProvider,
                                 long dialogId, TL_stars.StarGift starGift,
-                                ArrayList<TL_stars.StarGiftAttribute> previewAttributes,
+                                ArrayList<TLGen_StarGiftAttribute> previewAttributes,
                                 Runnable closeParentSheet, boolean isInfo) {
         super(context, null, false, false, false, false, ActionBarType.FADING, resourcesProvider);
         this.starGift = starGift;
@@ -194,15 +194,15 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         TLObject userOrChat;
         AvatarDrawable avatarDrawable;
         if (dialogId == 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
             userOrChat = user;
             avatarDrawable = new AvatarDrawable(user);
         } else if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             userOrChat = user;
             avatarDrawable = new AvatarDrawable(user);
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             userOrChat = chat;
             avatarDrawable = new AvatarDrawable(chat);
         }

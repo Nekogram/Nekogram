@@ -42,7 +42,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
@@ -376,13 +376,13 @@ public class MessagesSearchAdapter extends RecyclerListView.SelectionAdapter imp
                     avatarsDrawable.setObject(actualCount, list.currentAccount, msg.storyItem);
                     actualCount++;
                 } else if (dialogId >= 0) {
-                    TLRPC.User user = MessagesController.getInstance(list.currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(list.currentAccount).getUser(dialogId);
                     if (user != null) {
                         avatarsDrawable.setObject(actualCount, list.currentAccount, user);
                         actualCount++;
                     }
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(list.currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(list.currentAccount).getChat(-dialogId);
                     if (chat != null) {
                         avatarsDrawable.setObject(actualCount, list.currentAccount, chat);
                         actualCount++;

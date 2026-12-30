@@ -43,7 +43,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -72,28 +72,28 @@ public class OAuthSheet {
 
     private static BottomSheet showing;
 
-    public static void handle(boolean external, int currentAccount, TLRPC.TL_messages_requestUrlAuth request, TLRPC.UrlAuthResult result) {
+    public static void handle(boolean external, int currentAccount, TLMethod_messages_requestUrlAuth request, TLGen_UrlAuthResult result) {
         handle(external, currentAccount, request, result, null, null, null, false, null);
     }
 
-    public static void handle(boolean external, int currentAccount, TLRPC.TL_messages_requestUrlAuth request, TLRPC.UrlAuthResult result, String originUrl, TLRPC.UrlAuthResult prevResult, String matchCode, boolean sentPhoneNumber, BotWebViewContainer webView) {
-        if (result instanceof TLRPC.TL_urlAuthResultAccepted) {
-            final TLRPC.TL_urlAuthResultAccepted r = (TLRPC.TL_urlAuthResultAccepted) result;
+    public static void handle(boolean external, int currentAccount, TLMethod_messages_requestUrlAuth request, TLGen_UrlAuthResult result, String originUrl, TLGen_UrlAuthResult prevResult, String matchCode, boolean sentPhoneNumber, BotWebViewContainer webView) {
+        if (result instanceof TLGen_UrlAuthResult_urlAuthResultAccepted) {
+            final TLGen_UrlAuthResult_urlAuthResultAccepted r = (TLGen_UrlAuthResult_urlAuthResultAccepted) result;
             if (webView != null) {
                 if (TextUtils.isEmpty(request.in_app_origin)) return;
                 if (!TextUtils.equals(webView.getOriginHost(), request.in_app_origin)) return;
             }
             if (TextUtils.isEmpty(r.url)) {
                 String domain = null;
-                if (prevResult instanceof TLRPC.TL_urlAuthResultRequest) {
-                    final TLRPC.TL_urlAuthResultRequest req = (TLRPC.TL_urlAuthResultRequest) prevResult;
+                if (prevResult instanceof TLGen_UrlAuthResult_urlAuthResultRequest) {
+                    final TLGen_UrlAuthResult_urlAuthResultRequest req = (TLGen_UrlAuthResult_urlAuthResultRequest) prevResult;
                     if (req.is_app)
                         domain = !TextUtils.isEmpty(req.verified_app_name) ? req.verified_app_name : getString(R.string.UnverifiedApp);
                     else
                         domain = req.domain;
                 }
                 if (!TextUtils.isEmpty(domain)) {
-                    final boolean withoutPhoneNumber = prevResult instanceof TLRPC.TL_urlAuthResultRequest && ((TLRPC.TL_urlAuthResultRequest) prevResult).request_phone_number && !sentPhoneNumber;
+                    final boolean withoutPhoneNumber = prevResult instanceof TLGen_UrlAuthResult_urlAuthResultRequest && ((TLGen_UrlAuthResult_urlAuthResultRequest) prevResult).request_phone_number && !sentPhoneNumber;
                     getBulletinFactory()
                         .createSimpleBulletin(R.raw.contact_check, getString(R.string.BotAuthLoggedInSuccessTitle), replaceSingleLinkBold(formatString(withoutPhoneNumber ? R.string.BotAuthLoggedInSuccessWithoutPhoneNumber : R.string.BotAuthLoggedInSuccess, domain), Theme.getColor(Theme.key_undo_cancelColor)))
                         .show();
@@ -121,7 +121,7 @@ public class OAuthSheet {
                 Browser.openUrlInSystemBrowser(fragment.getContext(), r.url, true);
             }
             return;
-        } else if (result instanceof TLRPC.TL_urlAuthResultDefault) {
+        } else if (result instanceof TLGen_UrlAuthResult_urlAuthResultDefault) {
             if (webView != null) return;
             if (!TextUtils.isEmpty(request.url)) {
                 final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
@@ -135,9 +135,9 @@ public class OAuthSheet {
             return;
         }
 
-        if (!(result instanceof TLRPC.TL_urlAuthResultRequest))
+        if (!(result instanceof TLGen_UrlAuthResult_urlAuthResultRequest))
             return;
-        final TLRPC.TL_urlAuthResultRequest r = (TLRPC.TL_urlAuthResultRequest) result;
+        final TLGen_UrlAuthResult_urlAuthResultRequest r = (TLGen_UrlAuthResult_urlAuthResultRequest) result;
 
         final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
         if (fragment == null) return;
@@ -181,7 +181,7 @@ public class OAuthSheet {
         final AvatarDrawable accountAvatarDrawable = new AvatarDrawable();
 
         final int[] selectedAccount = new int[] { currentAccount };
-        final TLRPC.User self = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
+        final TLGen_User self = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
         accountAvatarDrawable.setInfo(self);
         accountImageView.setForUserOrChat(self, accountAvatarDrawable);
 
@@ -332,7 +332,7 @@ public class OAuthSheet {
         });
         final boolean[] dismissed = {false};
         final BottomSheet[] walletSheet = {null};
-        final TL_wallet.inputTonConnectOauthSession[] walletGrant = {null};
+        final TLGen_InputTonConnectOauthSession[] walletGrant = {null};
         sheet.setBackgroundColorKey(Theme.key_windowBackgroundGray);
 
         final String[] selectedMatchCode = new String[] { matchCode };
@@ -371,7 +371,7 @@ public class OAuthSheet {
         accountSelectorLayout.setOnClickListener(v -> {
             ItemOptions i = ItemOptions.makeOptions(sheet.container, sheet.getResourcesProvider(), accountSelectorInnerLayout);
             for (int account : accountNumbers) {
-                final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
                 if (user == null) continue;
                 i.addAccount(account, selectedAccount[0] == account, () -> switchAccount.run(account));
             }
@@ -399,7 +399,7 @@ public class OAuthSheet {
                 webView.notifyEvent("oauth_result_failed", obj());
             }
 
-            final TLRPC.TL_messages_declineUrlAuth req = new TLRPC.TL_messages_declineUrlAuth();
+            final TLMethod_messages_declineUrlAuth req = new TLMethod_messages_declineUrlAuth();
             req.url = request.url;
             ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
                 processed[0] = true;
@@ -415,7 +415,7 @@ public class OAuthSheet {
 
             login.setLoading(true);
 
-            final TLRPC.TL_messages_acceptUrlAuth req = new TLRPC.TL_messages_acceptUrlAuth();
+            final TLMethod_messages_acceptUrlAuth req = new TLMethod_messages_acceptUrlAuth();
             if (TLObject.hasFlag(request.flags, TLObject.FLAG_1)) {
                 req.flags |= TLObject.FLAG_1;
                 req.peer = request.peer;
@@ -477,7 +477,7 @@ public class OAuthSheet {
         login.setOnClickListener(v -> {
             if (login.isLoading() || cancel.isLoading()) return;
             if (r.request_phone_number) {
-                final TLRPC.User selectedSelf = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
+                final TLGen_User selectedSelf = UserConfig.getInstance(selectedAccount[0]).getCurrentUser();
                 new AlertDialog.Builder(context, fragment.getResourceProvider())
                     .setTitle(getString(R.string.BotAuthPhoneNumber))
                     .setMessage(AndroidUtilities.replaceTags(formatString(R.string.BotAuthPhoneNumberText, bot && !is_app ? UserObject.getUserName(r.bot) : domain, PhoneFormat.getInstance().format("+" + selectedSelf.phone).replaceAll(" ", " "))))
@@ -554,12 +554,12 @@ public class OAuthSheet {
                 final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
                 progressDialog.showDelayed(200);
 
-                final TLRPC.TL_messages_checkUrlAuthMatchCode req = new TLRPC.TL_messages_checkUrlAuthMatchCode();
+                final TLMethod_messages_checkUrlAuthMatchCode req = new TLMethod_messages_checkUrlAuthMatchCode();
                 req.match_code = selectedMatchCode[0] = code;
                 req.url = request.url;
                 ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
                     progressDialog.dismiss();
-                    if (res instanceof TLRPC.TL_boolTrue) {
+                    if (TLGen_Bool.boolTrue.is(res)) {
                         showConfirmation.run();
                     } else {
                         if (showing != null) {
@@ -581,7 +581,7 @@ public class OAuthSheet {
                     }
 
                     if (request != null && !TextUtils.isEmpty(request.url)) {
-                        final TLRPC.TL_messages_declineUrlAuth req = new TLRPC.TL_messages_declineUrlAuth();
+                        final TLMethod_messages_declineUrlAuth req = new TLMethod_messages_declineUrlAuth();
                         req.url = request.url;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
                     }
@@ -671,7 +671,7 @@ public class OAuthSheet {
                 }
             });
         }
-        final TLRPC.TL_inputStickerSetShortName inputStickerSetShortName = new TLRPC.TL_inputStickerSetShortName();
+        final TLGen_InputStickerSet_inputStickerSetShortName inputStickerSetShortName = new TLGen_InputStickerSet_inputStickerSetShortName();
         inputStickerSetShortName.short_name = "RestrictedEmoji";
         MediaDataController.getInstance(accountForEmoji).getStickerSet(inputStickerSetShortName, null, false, set -> {
             if (set == null || set.set == null) return;

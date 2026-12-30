@@ -21,6 +21,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -61,15 +62,15 @@ public class HighlightMessageSheet {
         };
     }
 
-    public static int[] parseTiers(TLRPC.TL_jsonArray arr) {
+    public static int[] parseTiers(TLGen_JSONValue_jsonArray arr) {
         final int[] tiers = new int[arr.value.size() * 7];
         for (int i = 0; i < arr.value.size(); ++i) {
-            final TLRPC.JSONValue value = arr.value.get(i);
-            if (!(value instanceof TLRPC.TL_jsonObject)) continue;
-            final TLRPC.TL_jsonObject obj = (TLRPC.TL_jsonObject) value;
-            for (TLRPC.TL_jsonObjectValue kv : obj.value) {
-                if (kv.value instanceof TLRPC.TL_jsonNumber) {
-                    final int num = (int) ((TLRPC.TL_jsonNumber) kv.value).value;
+            final TLGen_JSONValue value = arr.value.get(i);
+            if (!(value instanceof TLGen_JSONValue_jsonObject)) continue;
+            final TLGen_JSONValue_jsonObject obj = (TLGen_JSONValue_jsonObject) value;
+            for (TLGen_JSONObjectValue kv : obj.value) {
+                if (kv.value instanceof TLGen_JSONValue_jsonNumber) {
+                    final int num = (int) ((TLGen_JSONValue_jsonNumber) kv.value).value;
                     int option = -1;
                     switch (kv.key) {
                         case "stars":           option = 0; break;
@@ -80,8 +81,8 @@ public class HighlightMessageSheet {
                     if (option >= 0) {
                         tiers[i * 7 + option] = num;
                     }
-                } else if (kv.value instanceof TLRPC.TL_jsonString) {
-                    final String str = ((TLRPC.TL_jsonString) kv.value).value;
+                } else if (kv.value instanceof TLGen_JSONValue_jsonString) {
+                    final String str = ((TLGen_JSONValue_jsonString) kv.value).value;
                     int option = -1;
                     switch (kv.key) {
                         case "color1":   option = 4; break;

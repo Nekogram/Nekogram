@@ -18,8 +18,8 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -102,7 +102,7 @@ public class AwayMessagesActivity extends BaseFragment implements NotificationCe
         if (valueSet) return;
 
         final long selfId = getUserConfig().getClientUserId();
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(selfId);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(selfId);
         if (userFull == null) {
             getMessagesController().loadUserInfo(getUserConfig().getCurrentUser(), true, getClassGuid());
             return;
@@ -117,16 +117,16 @@ public class AwayMessagesActivity extends BaseFragment implements NotificationCe
         if (recipientsHelper != null) {
             recipientsHelper.setValue(currentValue == null ? null : currentValue.recipients);
         }
-        if (currentValue != null && currentValue.schedule instanceof TL_account.TL_businessAwayMessageScheduleCustom) {
+        if (currentValue != null && currentValue.schedule instanceof TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleCustom) {
             schedule = currentValueScheduleType = SCHEDULE_CUSTOM;
-            scheduleCustomStart = currentScheduleCustomStart = ((TL_account.TL_businessAwayMessageScheduleCustom) currentValue.schedule).start_date;
-            scheduleCustomEnd =currentScheduleCustomEnd = ((TL_account.TL_businessAwayMessageScheduleCustom) currentValue.schedule).end_date;
+            scheduleCustomStart = currentScheduleCustomStart = ((TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleCustom) currentValue.schedule).start_date;
+            scheduleCustomEnd =currentScheduleCustomEnd = ((TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleCustom) currentValue.schedule).end_date;
         } else {
             scheduleCustomStart = getConnectionsManager().getCurrentTime();
             scheduleCustomEnd = getConnectionsManager().getCurrentTime() + 60 * 60 * 24;
-            if (currentValue != null && currentValue.schedule instanceof TL_account.TL_businessAwayMessageScheduleAlways) {
+            if (currentValue != null && currentValue.schedule instanceof TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleAlways) {
                 schedule = currentValueScheduleType = SCHEDULE_ALWAYS;
-            } else if (currentValue != null && currentValue.schedule instanceof TL_account.TL_businessAwayMessageScheduleOutsideWorkHours) {
+            } else if (currentValue != null && currentValue.schedule instanceof TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleOutsideWorkHours) {
                 schedule = currentValueScheduleType = SCHEDULE_OUTSIDE_HOURS;
             } else {
                 schedule = currentValueScheduleType = SCHEDULE_ALWAYS;
@@ -193,28 +193,27 @@ public class AwayMessagesActivity extends BaseFragment implements NotificationCe
         }
 
         doneButton.setLoading(true, true);
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
-        TL_account.updateBusinessAwayMessage req = new TL_account.updateBusinessAwayMessage();
+        TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+        TLMethod_account_updateBusinessAwayMessage req = new TLMethod_account_updateBusinessAwayMessage();
         if (enabled) {
             req.message = new TL_account.TL_inputBusinessAwayMessage();
             req.message.offline_only = offline_only;
             req.message.shortcut_id = reply.id;
             req.message.recipients = recipientsHelper.getInputValue();
             if (schedule == SCHEDULE_ALWAYS) {
-                req.message.schedule = new TL_account.TL_businessAwayMessageScheduleAlways();
+                req.message.schedule = new TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleAlways();
             } else if (schedule == SCHEDULE_OUTSIDE_HOURS) {
-                req.message.schedule = new TL_account.TL_businessAwayMessageScheduleOutsideWorkHours();
+                req.message.schedule = new TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleOutsideWorkHours();
             } else if (schedule == SCHEDULE_CUSTOM) {
-                TL_account.TL_businessAwayMessageScheduleCustom custom = new TL_account.TL_businessAwayMessageScheduleCustom();
+                TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleCustom custom = new TLGen_BusinessAwayMessageSchedule_businessAwayMessageScheduleCustom();
                 custom.start_date = scheduleCustomStart;
                 custom.end_date = scheduleCustomEnd;
                 req.message.schedule = custom;
             }
-            req.flags |= 1;
 
             if (userFull != null) {
                 userFull.flags2 |= 8;
-                userFull.business_away_message = new TL_account.TL_businessAwayMessage();
+                userFull.business_away_message = new TLGen_BusinessAwayMessage();
                 userFull.business_away_message.offline_only = offline_only;
                 userFull.business_away_message.shortcut_id = reply.id;
                 userFull.business_away_message.recipients = recipientsHelper.getValue();
@@ -231,7 +230,7 @@ public class AwayMessagesActivity extends BaseFragment implements NotificationCe
             if (err != null) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.showError(err);
-            } else if (res instanceof TLRPC.TL_boolFalse) {
+            } else if (TLGen_Bool.boolFalse.is(res)) {
                 doneButton.setLoading(false, true);
                 BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
             } else {
@@ -261,7 +260,7 @@ public class AwayMessagesActivity extends BaseFragment implements NotificationCe
         return super.onBackPressed(invoked);
     }
 
-    public TL_account.TL_businessAwayMessage currentValue;
+    public TLGen_BusinessAwayMessage currentValue;
     public int currentValueScheduleType;
 
     public boolean enabled;

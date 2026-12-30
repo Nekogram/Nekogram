@@ -1,0 +1,30 @@
+Subject: Keep the stored AAC layout map in coded order
+From: Michael Niedermayer <michael@niedermayer.cc>
+Date: Sat, 28 Nov 2026 10:31:41 +0100
+
+Upstream: https://github.com/FFmpeg/FFmpeg/commit/2ae0be46423b5de6593d81ccb14d0cd49dda4d23
+Backport to release/8.1, which does not have it as of aa9f7a5289; applies
+unchanged. Every USAC frame sorted the stored map again in place, so the
+layout could gain channels after the frame had been allocated, with the
+same copies over missing planes as without 0076.
+
+diff --git a/libavcodec/aac/aacdec.c b/libavcodec/aac/aacdec.c
+index a69e26d..e9775a4 100644
+--- a/libavcodec/aac/aacdec.c
++++ b/libavcodec/aac/aacdec.c
+@@ -494,6 +494,7 @@ int ff_aac_output_configure(AACDecContext *ac,
+     uint64_t layout = 0;
+     uint8_t id_map[TYPE_END][MAX_ELEM_ID] = {{ 0 }};
+     uint8_t type_counts[TYPE_END] = { 0 };
++    uint8_t sorted_map[MAX_ELEM_ID * 4][3];
+ 
+     if (get_new_frame && !ac->frame)
+         return AVERROR_INVALIDDATA;
+@@ -502,6 +503,7 @@ int ff_aac_output_configure(AACDecContext *ac,
+         memcpy(ac->oc[1].layout_map, layout_map, tags * sizeof(layout_map[0]));
+         ac->oc[1].layout_map_tags = tags;
+     }
++    layout_map = memcpy(sorted_map, layout_map, tags * sizeof(layout_map[0]));
+     for (i = 0; i < tags; i++) {
+         int type =         layout_map[i][0];
+         int id =           layout_map[i][1];

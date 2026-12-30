@@ -32,8 +32,7 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MenuDrawable;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -311,14 +310,14 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             return newResult.size();
         }
 
-        public void setBotInfo(LongSparseArray<TL_bots.BotInfo> botInfo) {
+        public void setBotInfo(LongSparseArray<TLGen_BotInfo> botInfo) {
             newResult.clear();
             newResultHelp.clear();
             newResultEphemeral.clear();
             for (int b = 0; b < botInfo.size(); b++) {
-                TL_bots.BotInfo info = botInfo.valueAt(b);
+                TLGen_BotInfo info = botInfo.valueAt(b);
                 for (int a = 0; a < info.commands.size(); a++) {
-                    TLRPC.BotCommand botCommand = info.commands.get(a);
+                    TLGen_BotCommand botCommand = info.commands.get(a);
                     if (botCommand != null && botCommand.command != null) {
                         newResult.add("/" + botCommand.command);
                         newResultHelp.add(botCommand.description);

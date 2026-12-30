@@ -31,7 +31,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -114,17 +114,17 @@ public class ClearHistoryAlert extends BottomSheet {
         }
     }
 
-    public ClearHistoryAlert(final Context context, TLRPC.User user, TLRPC.Chat chat, boolean full, Theme.ResourcesProvider resourcesProvider) {
+    public ClearHistoryAlert(final Context context, TLGen_User user, TLGen_Chat chat, boolean full, Theme.ResourcesProvider resourcesProvider) {
         super(context, false, resourcesProvider);
         autoDeleteOnly = !full;
         setApplyBottomPadding(false);
 
         int ttl;
         if (user != null) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
             ttl = userFull != null ? userFull.ttl_period : 0;
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
             ttl = chatFull != null ? chatFull.ttl_period : 0;
         }
         if (ttl == 0) {

@@ -41,6 +41,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.MentionsAdapter;
@@ -115,8 +116,8 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
                 size.width = 0;
                 size.height = 0;
                 Object object = adapter.getItem(i);
-                if (object instanceof TLRPC.BotInlineResult) {
-                    TLRPC.BotInlineResult inlineResult = (TLRPC.BotInlineResult) object;
+                if (object instanceof TLGen_BotInlineResult) {
+                    TLGen_BotInlineResult inlineResult = (TLGen_BotInlineResult) object;
                     if (inlineResult.document != null) {
                         TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(inlineResult.document.thumbs, 90);
                         size.width = thumb != null ? thumb.w : 100;
@@ -175,7 +176,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
                     position--;
                 }
                 Object object = adapter.getItem(position);
-                if (object instanceof TLRPC.TL_inlineBotSwitchPM) {
+                if (object instanceof TLGen_InlineBotSwitchPM) {
                     return 100;
                 } else if (object instanceof TLRPC.Document) {
                     return 20;
@@ -234,7 +235,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
             }
 
             @Override
-            public void onContextClick(TLRPC.BotInlineResult result) {
+            public void onContextClick(TLGen_BotInlineResult result) {
                 MentionsContainerView.this.onContextClick(result);
             }
 
@@ -253,7 +254,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
     protected void onOpen() {}
     protected void onClose() {}
     protected void onContextSearch(boolean searching) {}
-    protected void onContextClick(TLRPC.BotInlineResult result) {}
+    protected void onContextClick(TLGen_BotInlineResult result) {}
 
     private boolean shouldLiftMentions = false;
 
@@ -597,7 +598,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
             if (index < 0 || index >= botContextResults.size()) {
                 return;
             }
-            delegate.sendBotInlineResult((TLRPC.BotInlineResult) botContextResults.get(index), notify, scheduleDate);
+            delegate.sendBotInlineResult((TLGen_BotInlineResult) botContextResults.get(index), notify, scheduleDate);
         }
     };
 
@@ -612,7 +613,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
             int start = getAdapter().getResultStartPosition();
             int len = getAdapter().getResultLength();
             if (getAdapter().isLocalHashtagHint(position)) {
-                TLRPC.Chat currentChat = getAdapter().chat;
+                TLGen_Chat currentChat = getAdapter().chat;
                 if (currentChat == null && getAdapter().parentFragment != null) {
                     currentChat = getAdapter().parentFragment.getCurrentChat();
                 }
@@ -631,14 +632,14 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
                 Object parent = getAdapter().getItemParent(position);
                 String query = MessageObject.findAnimatedEmojiEmoticon(document);
                 delegate.onStickerSelected(document, query, parent);
-            } else if (object instanceof TLRPC.Chat) {
-                TLRPC.Chat chat = (TLRPC.Chat) object;
+            } else if (object instanceof TLGen_Chat) {
+                TLGen_Chat chat = (TLGen_Chat) object;
                 String username = ChatObject.getPublicUsername(chat);
                 if (username != null) {
                     delegate.replaceText(start, len, "@" + username + " " , false);
                 }
-            } else if (object instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) object;
+            } else if (object instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) object;
 
                 if (UserObject.getPublicUsername(user) != null) {
                     delegate.replaceText(start, len, "@" + UserObject.getPublicUsername(user) + " ", false);
@@ -680,8 +681,8 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
                     delegate.replaceText(start, len, code, true);
                 }
                 updateVisibility(false);
-            } if (object instanceof TLRPC.BotInlineResult) {
-                TLRPC.BotInlineResult result = (TLRPC.BotInlineResult) object;
+            } if (object instanceof TLGen_BotInlineResult) {
+                TLGen_BotInlineResult result = (TLGen_BotInlineResult) object;
                 if ((result.type.equals("photo") && (result.photo != null || result.content != null) ||
                         result.type.equals("gif") && (result.document != null || result.content != null) ||
                         result.type.equals("video") && (result.document != null/* || result.content_url != null*/))) {
@@ -885,7 +886,7 @@ public class MentionsContainerView extends FrameLayout implements NotificationCe
 
         }
 
-        default void sendBotInlineResult(TLRPC.BotInlineResult botInlineResult, boolean notify, int scheduleDate) {}
+        default void sendBotInlineResult(TLGen_BotInlineResult botInlineResult, boolean notify, int scheduleDate) {}
 
     }
 

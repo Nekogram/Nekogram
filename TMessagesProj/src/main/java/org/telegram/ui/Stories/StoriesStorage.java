@@ -23,6 +23,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,11 +43,11 @@ public class StoriesStorage {
 
     }
 
-    public void getAllStories(Utilities.Callback<TL_stories.TL_stories_allStories> consumer) {
+    public void getAllStories(Utilities.Callback<TLGen_stories_AllStories_allStories> consumer) {
         storage.getStorageQueue().postRunnable(() -> {
             SQLiteDatabase database = storage.getDatabase();
             SQLiteCursor cursor = null;
-            ArrayList<TL_stories.PeerStories> userStoriesArray = new ArrayList<>();
+            ArrayList<TLGen_PeerStories> userStoriesArray = new ArrayList<>();
             ArrayList<Long> usersToLoad = new ArrayList<>();
             ArrayList<Long> chatsToLoad = new ArrayList<>();
             final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -83,8 +84,8 @@ public class StoriesStorage {
                                 MessagesStorage.addLoadPeerInfo(storyItem.fwd_from.from, usersToLoad, chatsToLoad);
                             }
                             for (int j = 0; j < storyItem.media_areas.size(); ++j) {
-                                if (storyItem.media_areas.get(j) instanceof TL_stories.TL_mediaAreaChannelPost) {
-                                    long channel_id = ((TL_stories.TL_mediaAreaChannelPost) storyItem.media_areas.get(j)).channel_id;
+                                if (storyItem.media_areas.get(j) instanceof TLGen_MediaArea_mediaAreaChannelPost) {
+                                    long channel_id = ((TLGen_MediaArea_mediaAreaChannelPost) storyItem.media_areas.get(j)).channel_id;
                                     if (!chatsToLoad.contains(channel_id))
                                         chatsToLoad.add(channel_id);
                                 }
@@ -102,8 +103,8 @@ public class StoriesStorage {
                     }
                     cursor.dispose();
                     cursor = null;
-                    TL_stories.PeerStories userStories;
-                    userStories = new TL_stories.TL_peerStories();
+                    TLGen_PeerStories userStories;
+                    userStories = new TLGen_PeerStories_peerStories();
                     userStories.stories = storyItems;
                     userStories.max_read_id = maxReadId;
                     userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -121,12 +122,12 @@ public class StoriesStorage {
                 AndroidUtilities.runOnUIThread(() -> consumer.run(null));
                 return;
             }
-            TL_stories.TL_stories_allStories storiesResponse = new TL_stories.TL_stories_allStories();
+            TLGen_stories_AllStories_allStories storiesResponse = new TLGen_stories_AllStories_allStories();
             storiesResponse.peer_stories = userStoriesArray;
             storiesResponse.users = storage.getUsers(usersToLoad);
             storiesResponse.chats = storage.getChats(chatsToLoad);
             for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
-                TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
+                TLGen_PeerStories userStories = storiesResponse.peer_stories.get(i);
                 long dialogId = DialogObject.getPeerDialogId(userStories.peer);
                 checkExpiredStories(dialogId, userStories.stories);
                 if (userStories.stories.isEmpty()) {
@@ -173,7 +174,7 @@ public class StoriesStorage {
 
     }
 
-    public void putStoriesInternal(long dialogId, TL_stories.PeerStories userStories) {
+    public void putStoriesInternal(long dialogId, TLGen_PeerStories userStories) {
         SQLiteDatabase database = storage.getDatabase();
         try {
             if (userStories != null) {
@@ -243,11 +244,11 @@ public class StoriesStorage {
         }
     }
 
-    public void saveAllStories(ArrayList<TL_stories.PeerStories> user_stories, boolean isNext, boolean hidden, Runnable callback) {
+    public void saveAllStories(ArrayList<TLGen_PeerStories> user_stories, boolean isNext, boolean hidden, Runnable callback) {
         storage.getStorageQueue().postRunnable(() -> {
             SQLiteDatabase database = storage.getDatabase();
             for (int i = 0; i < user_stories.size(); i++) {
-                TL_stories.PeerStories stories = user_stories.get(i);
+                TLGen_PeerStories stories = user_stories.get(i);
                 fillSkippedStories(DialogObject.getPeerDialogId(stories.peer), stories);
             }
             if (!isNext) {
@@ -258,7 +259,7 @@ public class StoriesStorage {
                     while (cursor.next()) {
                         long dialogId = cursor.longValue(0);
                         if (dialogId > 0) {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                             if (user == null) {
                                 user = MessagesStorage.getInstance(currentAccount).getUser(dialogId);
                             }
@@ -266,7 +267,7 @@ public class StoriesStorage {
                                 dialogsToDelete.add(dialogId);
                             }
                         } else {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                             if (chat == null) {
                                 chat = MessagesStorage.getInstance(currentAccount).getChat(-dialogId);
                             }
@@ -284,7 +285,7 @@ public class StoriesStorage {
                 }
             }
             for (int i = 0; i < user_stories.size(); i++) {
-                TL_stories.PeerStories stories = user_stories.get(i);
+                TLGen_PeerStories stories = user_stories.get(i);
                 putStoriesInternal(DialogObject.getPeerDialogId(stories.peer), stories);
             }
             if (callback != null) {
@@ -293,7 +294,7 @@ public class StoriesStorage {
         });
     }
 
-    private void fillSkippedStories(long user_id, TL_stories.PeerStories userStories) {
+    private void fillSkippedStories(long user_id, TLGen_PeerStories userStories) {
         try {
             if (userStories != null) {
                 ArrayList<TL_stories.StoryItem> storyItems = userStories.stories;
@@ -342,17 +343,17 @@ public class StoriesStorage {
     }
 
 
-    public void getStories(long dialogId, Utilities.Callback<TL_stories.PeerStories> consumer) {
+    public void getStories(long dialogId, Utilities.Callback<TLGen_PeerStories> consumer) {
         storage.getStorageQueue().postRunnable(() -> {
-            TL_stories.PeerStories finalUserStories = getStoriesInternal(dialogId);
+            TLGen_PeerStories finalUserStories = getStoriesInternal(dialogId);
             AndroidUtilities.runOnUIThread(() -> consumer.run(finalUserStories));
         });
     }
 
-    private TL_stories.PeerStories getStoriesInternal(long dialogId) {
+    private TLGen_PeerStories getStoriesInternal(long dialogId) {
         SQLiteDatabase database = storage.getDatabase();
         SQLiteCursor cursor = null;
-        TL_stories.PeerStories userStories = null;
+        TLGen_PeerStories userStories = null;
         try {
             cursor = database.queryFinalized(String.format(Locale.US, "SELECT count, max_read FROM stories_counter WHERE dialog_id = %d", dialogId));
             int count = 0;
@@ -381,7 +382,7 @@ public class StoriesStorage {
             }
             cursor.dispose();
             cursor = null;
-            userStories = new TL_stories.TL_peerStories();
+            userStories = new TLGen_PeerStories_peerStories();
             userStories.max_read_id = maxReadId;
             userStories.stories = storyItems;
             userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -445,13 +446,13 @@ public class StoriesStorage {
 
     public void updateMaxReadId(long dialogId, int max_read_id) {
         if (dialogId > 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null && userFull.stories != null) {
                 userFull.stories.max_read_id = max_read_id;
                 storage.updateUserInfo(userFull, false);
             }
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null && chatFull.stories != null) {
                 chatFull.stories.max_read_id = max_read_id;
                 storage.updateChatInfo(chatFull, false);
@@ -467,7 +468,7 @@ public class StoriesStorage {
         });
     }
 
-    public void processUpdate(TL_stories.TL_updateStory updateStory) {
+    public void processUpdate(TLGen_Update_updateStory updateStory) {
         storage.getStorageQueue().postRunnable(() -> {
             SQLiteDatabase database = storage.getDatabase();
             SQLiteCursor cursor = null;
@@ -524,7 +525,7 @@ public class StoriesStorage {
         });
     }
 
-    public void updateStories(TL_stories.PeerStories currentStories) {
+    public void updateStories(TLGen_PeerStories currentStories) {
         storage.getStorageQueue().postRunnable(() -> {
             for (int i = 0; i < currentStories.stories.size(); i++) {
                 updateStoryItemInternal(DialogObject.getPeerDialogId(currentStories.peer), currentStories.stories.get(i));
@@ -600,7 +601,7 @@ public class StoriesStorage {
             for (int i = 0; i < messagesWithUnknownStories.size(); i++) {
                 long dialogId = messagesWithUnknownStories.keyAt(i);
                 ArrayList<MessageObject> messageObjects = messagesWithUnknownStories.valueAt(i);
-                TL_stories.TL_stories_getStoriesByID request = new TL_stories.TL_stories_getStoriesByID();
+                TLMethod_stories_getStoriesByID request = new TLMethod_stories_getStoriesByID();
                 request.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 for (int j = 0; j < messageObjects.size(); j++) {
                     request.id.add(getStoryId(messageObjects.get(j)));
@@ -609,7 +610,7 @@ public class StoriesStorage {
                 int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> {
                     Timer.done(t2);
                     if (response != null) {
-                        TL_stories.TL_stories_stories stories = (TL_stories.TL_stories_stories) response;
+                        TLGen_stories_Stories stories = (TLGen_stories_Stories) response;
                         for (int j = 0; j < messageObjects.size(); j++) {
                             MessageObject messageObject = messageObjects.get(j);
                             boolean found = false;
@@ -784,7 +785,7 @@ public class StoriesStorage {
         });
     }
 
-    public void putPeerStories(TL_stories.PeerStories userStories) {
+    public void putPeerStories(TLGen_PeerStories userStories) {
         storage.getStorageQueue().postRunnable(() -> {
             putStoriesInternal(DialogObject.getPeerDialogId(userStories.peer), userStories);
         });

@@ -73,7 +73,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_PARAGRAPHS = 13; // tinypar: long on-device transcriptions in paragraphs
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
-    private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
+    private static final int ID_LANGUAGE = 100; // + the row in rowLanguages (the user's languages first)
+    private String[] serverLanguages; // DictationAsr.languages() the rows were made from
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
@@ -170,14 +171,41 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
     private boolean deleteShown;
 
+    /** The user's languages first (phone country, app, system, keyboard: DictationLanguages.preferred), then the rest
+     *  in the server's order; each language once. */
+    private String[] orderLanguages(Context context, String[] server) {
+        final ArrayList<String> out = new ArrayList<>(server.length);
+        for (String pref : DictationLanguages.preferred(context, currentAccount)) {
+            for (String l : server) {
+                if (DictationLanguages.sameLanguage(l, pref) && !containsLanguage(out, l)) {
+                    out.add(l);
+                    break;
+                }
+            }
+        }
+        for (String l : server) {
+            if (!containsLanguage(out, l)) out.add(l);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private static boolean containsLanguage(ArrayList<String> list, String lang) {
+        for (String s : list) {
+            if (s.equalsIgnoreCase(lang) || DictationLanguages.sameLanguage(s, lang)) return true;
+        }
+        return false;
+    }
+
     /** A row per language of the server's models (they change when its list arrives). */
     private void createLanguageRows(Context context) {
-        final String[] langs = DictationAsr.languages();
+        serverLanguages = DictationAsr.languages();
+        final String[] langs = orderLanguages(context, serverLanguages);
         rowLanguages = langs;
         languageRows = new Row[langs.length];
+        final java.util.HashSet<DictationAsr.Model> sized = new java.util.HashSet<>();
         for (int i = 0; i < langs.length; i++) {
             final DictationAsr.Model m = DictationAsr.modelOf(langs[i]);
-            final boolean firstOfModel = i == 0 || DictationAsr.modelOf(langs[i - 1]) != m;
+            final boolean firstOfModel = sized.add(m); // the size on the model's first language in the list
             // [LANG-TWO-LINE] user 11-27: two-line rows, a divider between all (the pack is told in the second line);
             // the last language gets one too while Delete All Languages closes the block under it (see fillItems)
             final boolean lastOfModel = i < langs.length - 1;
@@ -226,7 +254,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     }
 
     private void onModelsChanged() {
-        if (!java.util.Arrays.equals(rowLanguages, DictationAsr.languages()) && getContext() != null && listView != null) {
+        if (!java.util.Arrays.equals(serverLanguages, DictationAsr.languages()) && getContext() != null && listView != null) {
             createLanguageRows(getContext());
             listView.adapter.update(true);
             highlightLanguageRow();
@@ -344,19 +372,6 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
-        adapter.whiteSectionStart();
-        items.add(UItem.asHeader(ID_LANGUAGES_HEADER, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
-        if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
-        for (int i = 0; i < languageRows.length; i++) {
-            if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
-        }
-        final boolean beta = BuildVars.DEBUG_VERSION || BuildVars.isBetaApp();
-        deleteShown = showDelete();
-        if (languageRows.length > 0 && languageRows[languageRows.length - 1] != null) languageRows[languageRows.length - 1].setDivider(deleteShown || beta);
-        if (deleteShown) items.add(UItem.asButton(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)).red());
-        if (beta) items.add(UItem.asButton(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)).red());
-        adapter.whiteSectionEnd();
-        items.add(UItem.asShadow(null));
         final boolean local = DictationAsr.isLocalTranscription(currentAccount);
         adapter.whiteSectionStart();
         items.add(UItem.asHeader(ID_TRANSCRIPTION_HEADER, LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
@@ -371,6 +386,19 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!local));
         adapter.whiteSectionEnd();
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextTranscriptionInfo)));
+        adapter.whiteSectionStart();
+        items.add(UItem.asHeader(ID_LANGUAGES_HEADER, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
+        if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
+        for (int i = 0; i < languageRows.length; i++) {
+            if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
+        }
+        final boolean beta = BuildVars.DEBUG_VERSION || BuildVars.isBetaApp();
+        deleteShown = showDelete();
+        if (languageRows.length > 0 && languageRows[languageRows.length - 1] != null) languageRows[languageRows.length - 1].setDivider(deleteShown || beta);
+        if (deleteShown) items.add(UItem.asButton(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)).red());
+        if (beta) items.add(UItem.asButton(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)).red());
+        adapter.whiteSectionEnd();
+        items.add(UItem.asShadow(null));
         if (BuildVars.DEBUG_VERSION || BuildVars.isBetaApp()) {
             items.add(UItem.asCheck(ID_SHOW_DETECTED, "Show Detected Languages").setChecked(DictationAsr.isShowDetected())); // debugging: not translated
             items.add(UItem.asShadow(null));
@@ -428,6 +456,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 DictationAsr.deleteAll();
                 break; // the row leaves with the models
             case ID_DELETE_TRANSCRIPTIONS:
+                org.telegram.ui.Components.VideoPlayerCaptions.forgetHeard(); // and what was heard in videos
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (!UserConfig.getInstance(a).isClientActivated()) continue;
                     final boolean current = a == currentAccount;
@@ -463,6 +492,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private String name; // a language with variants: with the one in use, "Uzbek (Latin)"
         private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG); // the ⌄ after it: a tap opens the variants
         private android.graphics.drawable.Drawable arrowDrawable; // [LANG-ARROW]
+        private String flag; // the language's (its variant's) country flag, drawn from the app's emoji set
+        private org.telegram.messenger.Emoji.EmojiDrawable oldFlag; // shrinking away while the new one grows (as an emoji status swap)
+        private final AnimatedFloat flagSwapT = new AnimatedFloat(this, 0, 400, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private org.telegram.messenger.Emoji.EmojiDrawable flagDrawable, pendingFlag; // pending: the new variant's, shown once loaded
+        private final TextPaint metricsPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG); // the name's at its full size
+        private int subLayoutBaseline = -1, nameCap;
+        private float nameCy, nameBaseline, subBaseline; // [LANG-TWO-LINE] the two lines, centred by their font metrics
         private final boolean showSize; // the first language of its model
         private String size; // of the model, after the name until it's downloaded
         private boolean divider;
@@ -527,6 +563,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 arrowPaint.setStrokeJoin(Paint.Join.ROUND);
             }
             namePaint.setTextSize(dp(16));
+            updateFlag();
             ringPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStrokeCap(Paint.Cap.ROUND);
             ringPaint.setStrokeWidth(dpf2(2));
@@ -568,7 +605,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 final String n = DictationController.variantFullName(DictationAsr.variant(model, lang));
                 if (!n.equals(name)) {
                     name = n;
+                    updateFlag();
                     requestLayout();
+                    invalidate();
                 }
             }
             final boolean wasDownloading = downloading, wasDownloaded = downloaded;
@@ -736,6 +775,60 @@ public class SpeechSettingsActivity extends UniversalFragment {
          * The name's width, after scaling it down to fit beside the widest pill (Download / Update) — pill or not, so it
          * keeps its scale once the model is in. The pack's size is on the second line: it takes no room here.
          */
+        private void updateFlag() {
+            final String f = model == null ? null : DictationController.languageFlag(anchor != null ? DictationAsr.variant(model, lang) : lang);
+            if (f != null && f.equals(flag)) return;
+            flag = f;
+            final org.telegram.messenger.Emoji.EmojiDrawable d = f != null ? org.telegram.messenger.Emoji.getEmojiDrawable(f) : null;
+            if (f != null) org.telegram.messenger.Emoji.preloadEmoji(f); // the rows are all made up front: every flag's sheet loads before it scrolls in
+            if (flagDrawable == null || d == null || d.isLoaded()) {
+                if (flagDrawable != null && d != null && isAttachedToWindow()) { // a variant picked: swap animated
+                    oldFlag = flagDrawable;
+                    flagSwapT.set(0, true);
+                }
+                flagDrawable = d;
+                pendingFlag = null;
+            } else { // keep the old flag until the new one's sheet is in (no placeholder frame)
+                pendingFlag = d;
+                org.telegram.messenger.Emoji.preloadEmoji(f);
+                invalidate();
+            }
+        }
+
+        /** Before the name: the flag and its gap. */
+        private int lead() {
+            return flagDrawable != null ? dp(26) : 0; // the flag (20 dp) and a space, like an emoji span in the title
+        }
+
+        /** [LANG-TWO-LINE] the name and the state line as one block, centred by their real font metrics (whole-dp
+         *  guesses drifted apart at higher densities: more room above than below). */
+        private void measureLines() {
+            final float rowH = dp(model == null ? 50 : 64);
+            metricsPaint.setTextSize(dp(16));
+            final Paint.FontMetrics fn = metricsPaint.getFontMetrics();
+            if (model == null) {
+                nameBaseline = (rowH - (fn.descent - fn.ascent)) / 2f - fn.ascent;
+                nameCy = rowH / 2f;
+                return;
+            }
+            final Paint.FontMetricsInt fs = subText.getPaint().getFontMetricsInt();
+            // the baselines as far apart as before (the name at 27 dp, the state line's padded top at 31 dp)
+            // the state line's box starts where it always did relative to the name (old: name baseline dp(21.5) +
+            // dp(5.5), box top dp(43) - dp(12)); its text is drawn by the layout as before, only the block moves
+            final int subOff = (dp(43) - dp(12)) - (dp(21.5f) + dp(5.5f));
+            if (subLayoutBaseline < 0) { // where the layout puts the state line's baseline in its box (font padding, fallbacks)
+                subLayoutBaseline = new android.text.StaticLayout("0", subText.getPaint(), dp(100), android.text.Layout.Alignment.ALIGN_NORMAL, 1, 0, true).getLineBaseline(0);
+                final android.graphics.Rect cap = new android.graphics.Rect();
+                metricsPaint.getTextBounds("H", 0, 1, cap);
+                nameCap = -cap.top;
+            }
+            // centred by what shows: the name's capitals' top to the state line's baseline
+            final float visible = nameCap + subOff + subLayoutBaseline;
+            nameBaseline = (rowH - visible) / 2f + nameCap;
+            nameCy = nameBaseline + (fn.ascent + fn.descent) / 2f;
+            subBaseline = nameBaseline + subOff; // here: the top of the state line's box
+        }
+
         private float fitName() {
             namePaint.setTextSize(dp(16));
             sizePaint.setTextSize(dp(14));
@@ -743,7 +836,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             if (getWidth() <= 0) return nameW;
             final float pillW = Math.max(Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)), pillTextPaint.measureText(SELECT)) + dp(28);
             // between the name (its arrow) and the pill: as much as left of the name
-            final float avail = getWidth() - dp(21) - (anchor != null ? dp(18) : 0) - dp(21) - pillW - dp(17);
+            final float avail = getWidth() - dp(21) - lead() - (anchor != null ? dp(18) : 0) - dp(21) - pillW - dp(17);
             if (nameW > avail && avail > 0) {
                 namePaint.setTextSize(dp(16) * Math.max(.6f, avail / nameW));
                 nameW = namePaint.measureText(name);
@@ -761,8 +854,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
         protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
             if (anchor != null) {
-                final int w = (int) (fitName() + dp(6 + 12)), h = dp(34), y = Math.round((model == null ? dp(25) : dp(21.5f)) - h / 2f); // [LANG-TWO-LINE] on the name's line
-                final int x = LocaleController.isRTL ? getWidth() - dp(21) - w : dp(21);
+                measureLines();
+                final int w = (int) (fitName() + dp(6 + 12)), h = dp(34), y = Math.round(nameCy - h / 2f); // [LANG-TWO-LINE] on the name's line
+                final int x = LocaleController.isRTL ? getWidth() - dp(21) - lead() - w : dp(21) + lead();
                 anchor.layout(x - dp(6), y, x + w + dp(6), y + h);
             }
         }
@@ -811,18 +905,53 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final boolean rtl = LocaleController.isRTL;
             final int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
             final float cy = model == null ? dp(25) : dp(32); // the pill / tick: centred on the row
-            final float nameCy = model == null ? dp(25) : dp(21.5f); // [LANG-TWO-LINE] the name on the first line, its state under it
+            measureLines(); // [LANG-TWO-LINE] the name on the first line, its state under it
             namePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             sizePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
             float nameW = fitName();
-            final float baseline = nameCy + dp(5.5f) * namePaint.getTextSize() / dp(16);
-            canvas.drawText(name, rtl ? getWidth() - dp(21) - nameW : dp(21), baseline, namePaint);
+            // a shrunk name keeps its line's centre
+            final float baseline = nameCy + (nameBaseline - nameCy) * namePaint.getTextSize() / dp(16);
+            final int lead = lead();
+            if (pendingFlag != null) {
+                if (pendingFlag.isLoaded()) {
+                    oldFlag = flagDrawable;
+                    flagSwapT.set(0, true);
+                    flagDrawable = pendingFlag;
+                    pendingFlag = null;
+                } else {
+                    postInvalidateDelayed(50);
+                }
+            }
+            if (flagDrawable != null) {
+                final int fs = dp(20), fx = rtl ? getWidth() - dp(21) - fs : dp(21), fy = Math.round(nameCy - fs / 2f); // on the title's line, before the name
+                final float t = oldFlag != null ? flagSwapT.set(1) : 1f;
+                if (oldFlag != null && t < 1f) {
+                    canvas.save();
+                    canvas.scale(1f - t, 1f - t, fx + fs / 2f, fy + fs / 2f);
+                    oldFlag.setBounds(fx, fy, fx + fs, fy + fs);
+                    oldFlag.setAlpha((int) (255 * (1f - t)));
+                    oldFlag.draw(canvas);
+                    oldFlag.setAlpha(255);
+                    canvas.restore();
+                } else {
+                    oldFlag = null;
+                }
+                canvas.save();
+                canvas.scale(t, t, fx + fs / 2f, fy + fs / 2f);
+                flagDrawable.setBounds(fx, fy, fx + fs, fy + fs);
+                flagDrawable.setAlpha((int) (255 * t));
+                flagDrawable.draw(canvas);
+                flagDrawable.setAlpha(255);
+                canvas.restore();
+                if (!flagDrawable.isLoaded()) postInvalidateDelayed(100); // the emoji sheet still loading
+            }
+            canvas.drawText(name, rtl ? getWidth() - dp(21) - lead - nameW : dp(21) + lead, baseline, namePaint);
             if (anchor != null) { // a small ⌄ after the name: it opens the variants
                 // [LANG-ARROW] user 11-25: the permissions' arrow (arrow_more, 16 dp) in the text colour — two stroked lines
                 // with their own joint read crooked
                 if (arrowDrawable == null) arrowDrawable = getContext().getResources().getDrawable(R.drawable.arrow_more).mutate();
                 arrowDrawable.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), android.graphics.PorterDuff.Mode.MULTIPLY));
-                final float ax = rtl ? getWidth() - dp(21) - nameW - dp(11) : dp(21) + nameW + dp(11); // user 11-25: 1 dp closer to the name
+                final float ax = rtl ? getWidth() - dp(21) - lead - nameW - dp(11) : dp(21) + lead + nameW + dp(11); // user 11-25: 1 dp closer to the name
                 final int as = dp(16);
                 arrowDrawable.setBounds(Math.round(ax - as / 2f), Math.round(nameCy - as / 2f), Math.round(ax - as / 2f) + as, Math.round(nameCy - as / 2f) + as);
                 arrowDrawable.draw(canvas);
@@ -831,8 +960,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
             // [LANG-TWO-LINE] the second line: what the row's state is
             final float subRoom = pill() ? dp(130) : dp(64);
             subText.setTextColor(sizePaint.getColor());
-            subText.setBounds(rtl ? subRoom : dp(21), dp(43) - dp(12), rtl ? getWidth() - dp(21) : getWidth() - subRoom, dp(43) + dp(12));
+            final int subTop = (int) Math.floor(subBaseline);
+            subText.setBounds(rtl ? subRoom : dp(21), subTop, rtl ? getWidth() - dp(21) : getWidth() - subRoom, subTop + dp(24));
+            canvas.save();
+            canvas.translate(0, subBaseline - subTop); // the fraction a whole-pixel top would lose
             subText.draw(canvas);
+            canvas.restore();
 
             final float done = downloadedT.set(!pill());
             // the spinner stays on while the pill fades out after the download (a row without the pill never shows the text)

@@ -70,10 +70,11 @@ import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.Stories.StoryWidgetsImageDecorator;
 import org.telegram.ui.Stories.recorder.DominantColors;
 import org.telegram.ui.Stories.recorder.StoryPrivacyBottomSheet;
+import org.telegram.utils.grid.GridZoomCell;
 
 import java.util.HashMap;
 
-public class SharedPhotoVideoCell2 extends FrameLayout {
+public class SharedPhotoVideoCell2 extends FrameLayout implements GridZoomCell {
 
     public int imageReceiverColor = 0;
     public ImageReceiver imageReceiverFullSize = new ImageReceiver();
@@ -86,9 +87,13 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
     MessageObject currentMessageObject;
     int currentParentColumnsCount;
     FlickerLoadingView globalGradientView;
-    SharedPhotoVideoCell2 crossfadeView;
     float imageAlpha = 1f;
-    float imageScale = 1f;
+
+    /* The list's gaps are around the cell (GridSpacingDecoration): the picture fills it */
+    private boolean spaced;
+    /* The scale a zoom draws the cell at, and its check mark's for the column count it shows (see setZoomScale) */
+    private float zoomScale = 1f, markScale = 1f;
+    private final RectF markBounds = new RectF();
 
     boolean showVideoLayout;
     boolean showLivePhoto;
@@ -109,8 +114,6 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
     CheckBoxBase checkBoxBase;
     SharedResources sharedResources;
     private boolean attached;
-    float crossfadeProgress;
-    float crossfadeToColumnsCount;
     float highlightProgress;
     public boolean isFirst, isLast;
     public boolean isTop;
@@ -282,6 +285,9 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         ) {
             return;
         }
+        // the same media at another count (its image's size): the picture shown stays until the new size's is loaded
+        final boolean resized = !fullSize && oldParentColumnsCount != parentColumnsCount && currentMessageObject != null && messageObject != null
+            && currentMessageObject.getId() == messageObject.getId() && currentMessageObject.getDialogId() == messageObject.getDialogId();
         currentMessageObject = messageObject;
         isStory = currentMessageObject != null && currentMessageObject.isStory();
         isStoryUploading = currentMessageObject != null && currentMessageObject.uploadingStory != null;
@@ -313,6 +319,9 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         }
 
         final ImageReceiver imageReceiver = fullSize ? imageReceiverFullSize : this.imageReceiver;
+        imageReceiver.setCrossfadeWithOldImage(resized);
+        // a thumb that loads first would fade the kept picture in from nothing: it stays opaque until the image is loaded
+        imageReceiver.setCrossfadeAlpha(resized ? (byte) 2 : (byte) 1);
 
         String restrictionReason = MessagesController.getInstance(currentAccount).getRestrictionReason(messageObject.messageOwner.restriction_reason);
         String imageFilter;
@@ -435,6 +444,10 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
 
         if (showImageStub) {
             imageReceiver.setImageBitmap(ContextCompat.getDrawable(getContext(), R.drawable.photo_placeholder_in));
+        }
+        imageReceiver.setCrossfadeWithOldImage(false);
+        if (resized) {
+            imageReceiver.releaseOldImageIfReplaced();
         }
 
         if (blurImageReceiver.getBitmap() != null) {
@@ -562,14 +575,30 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
     }
 
     private float getPadding() {
-        if (crossfadeProgress != 0 && (crossfadeToColumnsCount == 9 || currentParentColumnsCount == 9)) {
-            if (crossfadeToColumnsCount == 9) {
-                return dpf2(1) * crossfadeProgress + dpf2(2) * (1f - crossfadeProgress);
-            } else {
-                return dpf2(2) * crossfadeProgress + dpf2(1) * (1f - crossfadeProgress);
-            }
-        } else {
-            return currentParentColumnsCount == 9 ? dpf2(1) : dpf2(2);
+        if (spaced) {
+            return 0;
+        }
+        return currentParentColumnsCount == 9 ? dpf2(1) : dpf2(2);
+    }
+
+    /** The cell sits in a grid whose gaps are the list's (GridSpacingDecoration): no gap of its own, the picture fills it. */
+    public void setSpaced(boolean spaced) {
+        if (this.spaced != spaced) {
+            this.spaced = spaced;
+            invalidate();
+        }
+    }
+
+    /**
+     * The scale a zoom draws the cell at: the picture follows it, the marks (duration, views, privacy, check box) keep
+     * their size and their distance from the picture's corners; the check box at {@code markScale}.
+     */
+    @Override
+    public void setZoomScale(float scale, float markScale) {
+        if (scale > 0f && (zoomScale != scale || this.markScale != markScale)) {
+            zoomScale = scale;
+            this.markScale = markScale;
+            invalidate();
         }
     }
 
@@ -589,27 +618,18 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         final float bottompadding = padding;
         final float reorderingF = animatedReordering.set(reordering);
 
-        float imageWidth = (getMeasuredWidth() - leftpadding - rightpadding) * imageScale;
-        float imageHeight = (getMeasuredHeight() - toppadding - bottompadding) * imageScale;
+        final float imageWidth = getMeasuredWidth() - leftpadding - rightpadding;
+        final float imageHeight = getMeasuredHeight() - toppadding - bottompadding;
 
         final ImageReceiver imageReceiver = useFullSize ? imageReceiverFullSize : this.imageReceiver;
         imageReceiver.setAlpha(receiverAlpha);
-
-        if (crossfadeProgress > 0.5f && crossfadeToColumnsCount != 9 && currentParentColumnsCount != 9) {
-            imageWidth -= 2 * (sizeProgress);
-            imageHeight -= 2 * (sizeProgress);
-        }
 
         if ((currentMessageObject == null && style != STYLE_CACHE) || !imageReceiver.hasBitmapImage() || imageReceiver.getCurrentAlpha() != 1.0f || imageAlpha != 1f) {
             if (SharedPhotoVideoCell2.this.getParent() != null && globalGradientView != null) {
                 globalGradientView.setParentSize(((View) SharedPhotoVideoCell2.this.getParent()).getMeasuredWidth(), SharedPhotoVideoCell2.this.getMeasuredHeight(), -getX());
                 globalGradientView.updateColors();
                 globalGradientView.updateGradient();
-                float padPlus = 0;
-                if (crossfadeProgress > 0.5f && crossfadeToColumnsCount != 9 && currentParentColumnsCount != 9) {
-                    padPlus += 1;
-                }
-                canvas.drawRect(leftpadding + padPlus, padding + padPlus, leftpadding + padPlus + imageWidth, padding + padPlus + imageHeight, globalGradientView.getPaint());
+                canvas.drawRect(leftpadding, padding, leftpadding + imageWidth, padding + imageHeight, globalGradientView.getPaint());
             }
             invalidate();
         }
@@ -648,18 +668,16 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
             imageReceiver.setImageCoords(leftpadding + offset, padding + offset, imageWidth - offset * 2, imageHeight - offset * 2);
             blurImageReceiver.setImageCoords(leftpadding + offset, padding + offset, imageWidth - offset * 2, imageHeight - offset * 2);
         } else {
-            float padPlus = 0;
-            if (crossfadeProgress > 0.5f && crossfadeToColumnsCount != 9 && currentParentColumnsCount != 9) {
-                padPlus = 1;
-            }
-            imageReceiver.setImageCoords(leftpadding + padPlus, padding + padPlus, imageWidth, imageHeight);
-            blurImageReceiver.setImageCoords(leftpadding + padPlus, padding + padPlus, imageWidth, imageHeight);
+            imageReceiver.setImageCoords(leftpadding, padding, imageWidth, imageHeight);
+            blurImageReceiver.setImageCoords(leftpadding, padding, imageWidth, imageHeight);
         }
+        // the radii as drawn: at a zoom's scale the cell is drawn smaller or larger
+        final float corner = dp(18) / zoomScale, small = dp(1) / zoomScale, checked = dp(8) / zoomScale;
         imageReceiver.setRoundRadius(
-            lerp(isFirst && isTop ? dp(18) : dp(1), dp(8), checkBoxProgress),
-            lerp(isLast  && isTop ? dp(18) : dp(1), dp(8), checkBoxProgress),
-            lerp(dp(1), dp(8), checkBoxProgress),
-            lerp(dp(1), dp(8), checkBoxProgress)
+            (int) lerp(isFirst && isTop ? corner : small, checked, checkBoxProgress),
+            (int) lerp(isLast  && isTop ? corner : small, checked, checkBoxProgress),
+            (int) lerp(small, checked, checkBoxProgress),
+            (int) lerp(small, checked, checkBoxProgress)
         );
         if (check2) {
             canvas.save();
@@ -783,21 +801,25 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         }
 
         bounds.set(imageReceiver.getImageX(), imageReceiver.getImageY(), imageReceiver.getImageX2(), imageReceiver.getImageY2());
+        final RectF marks = scaleMarks(canvas, bounds);
         if (showLivePhoto && Theme.chat_livePhoto != null) {
             Theme.chat_livePhoto.setBounds(
-                (int) (bounds.left + dp(8)),
-                (int) (bounds.top  + dp(8)),
-                (int) (bounds.left + dp(8) + Theme.chat_livePhoto.getIntrinsicWidth() * 0.75f),
-                (int) (bounds.top  + dp(8) + Theme.chat_livePhoto.getIntrinsicHeight() * 0.75f)
+                (int) (marks.left + dp(8)),
+                (int) (marks.top  + dp(8)),
+                (int) (marks.left + dp(8) + Theme.chat_livePhoto.getIntrinsicWidth() * 0.75f),
+                (int) (marks.top  + dp(8) + Theme.chat_livePhoto.getIntrinsicHeight() * 0.75f)
             );
             Theme.chat_livePhoto.draw(canvas);
         }
-        drawDuration(canvas, bounds, customsAlpha);
-        drawViews(canvas, bounds, customsAlpha);
+        drawDuration(canvas, marks, customsAlpha);
+        drawViews(canvas, marks, customsAlpha);
         if (!isSearchingHashtag) {
-            drawPrivacy(canvas, bounds, customsAlpha);
+            drawPrivacy(canvas, marks, customsAlpha);
         } else {
-            drawAuthor(canvas, bounds, customsAlpha);
+            drawAuthor(canvas, marks, customsAlpha);
+        }
+        if (marks != bounds) {
+            canvas.restore();
         }
         if (check2) {
             canvas.restore();
@@ -812,16 +834,24 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
                 canvas.scale(1f - reorderingF * 0.075f, 1f - reorderingF * 0.075f);
                 canvas.translate(-imageReceiver.getCenterX(), -imageReceiver.getCenterY());
             }
+            // at the zoom's scale the box keeps its size and its place at the picture's top right (see setZoomScale)
+            final float width = imageWidth * zoomScale;
+            if (zoomScale != 1f) {
+                canvas.scale(1f / zoomScale, 1f / zoomScale);
+            }
             float x, y;
             if (style == STYLE_CACHE) {
-                x = imageWidth + dp(2) - dp(25) - dp(4);
+                x = width + dp(2) - dp(25) - dp(4);
                 y = dp(4);
             } else if (check2) {
-                x = imageWidth + dp(2) - dp(22 + 5 * checkBoxProgress);
+                x = width + dp(2) - dp(22 + 5 * checkBoxProgress);
                 y = dp(-2) + dp(5) * checkBoxProgress;
             } else {
-                x = imageWidth + dp(2) - dp(25);
+                x = width + dp(2) - dp(25);
                 y = 0;
+            }
+            if (markScale != 1f) {
+                canvas.scale(markScale, markScale, x + checkBoxBase.bounds.width(), y);
             }
             canvas.translate(x, y);
             checkBoxBase.draw(canvas);
@@ -833,6 +863,20 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         }
 
         canvas.restore();
+    }
+
+    /**
+     * The picture's bounds to draw its marks by: at the zoom's scale the canvas is scaled back about the picture's top
+     * left (restore it after the marks) and the bounds are the picture's as drawn, so the marks keep their own size.
+     */
+    private RectF scaleMarks(Canvas canvas, RectF bounds) {
+        if (zoomScale == 1f) {
+            return bounds;
+        }
+        canvas.save();
+        canvas.scale(1f / zoomScale, 1f / zoomScale, bounds.left, bounds.top);
+        markBounds.set(bounds.left, bounds.top, bounds.left + bounds.width() * zoomScale, bounds.top + bounds.height() * zoomScale);
+        return markBounds;
     }
 
     private Path clipPath;
@@ -1122,36 +1166,6 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
                 invalidate();
             }
         }
-    }
-
-    public void setImageScale(float scale, boolean invalidate) {
-        if (this.imageScale != scale) {
-            this.imageScale = scale;
-            if (invalidate) {
-                invalidate();
-            }
-        }
-    }
-
-    public void setCrossfadeView(SharedPhotoVideoCell2 cell, float crossfadeProgress, int crossfadeToColumnsCount) {
-        crossfadeView = cell;
-        this.crossfadeProgress = crossfadeProgress;
-        this.crossfadeToColumnsCount = crossfadeToColumnsCount;
-    }
-
-    public void drawCrossafadeImage(Canvas canvas) {
-        if (crossfadeView != null) {
-            canvas.save();
-            canvas.translate(getX(), getY());
-            float scale = ((getMeasuredWidth() - dp(2)) * imageScale) / (float) (crossfadeView.getMeasuredWidth() - dp(2));
-            crossfadeView.setImageScale(scale, false);
-            crossfadeView.draw(canvas);
-            canvas.restore();
-        }
-    }
-
-    public View getCrossfadeView() {
-        return crossfadeView;
     }
 
     ValueAnimator animator;

@@ -37,6 +37,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.FileLog;
@@ -1198,7 +1199,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         t.title = new TL_iv.textEmpty();
         t.rows = new java.util.ArrayList<>();
         for (int r = 0; r < rowsN; r++) {
-            TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+            TLGen_PageTableRow row = new TLGen_PageTableRow();
             row.cells = new java.util.ArrayList<>();
             for (int c = 0; c < colsN; c++) {
                 row.cells.add(TableModel.newEmptyCell());

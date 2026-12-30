@@ -1,0 +1,35 @@
+Subject: Ignore MOV fragment runs of a track that is not set up
+
+Not upstream as of master f2cd33c924. mov_read_trun() counts the samples
+of a fragment in stts_count and ctts_count. When it ran before
+mov_build_index(), for a traf inside a trak or for a HEIF item with the
+id of the run, the index was then built by those counts over the real,
+shorter stts and ctts arrays. A trak that failed the sanity checks got
+index entries over tables that were never validated, and with no data
+source its sample count had no bound. A track has its data source only
+once it is set up, and no sample is read without one, so such runs are
+ignored. An item is not a track: its stream no longer takes the item id
+as a track id, so a fragment goes to the track that has that id.
+
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+index f3ce637..2b7e729 100644
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -5924,7 +5924,6 @@ static int heif_add_stream(MOVContext *c, HEIFItem *item)
+     st->priv_data = sc;
+     st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
+     st->codecpar->codec_id = mov_codec_id(st, item->type);
+-    sc->id = st->id;
+     sc->ffindex = st->index;
+     st->avg_frame_rate.num = st->avg_frame_rate.den = 1;
+     st->time_base.num = st->time_base.den = 1;
+@@ -6266,6 +6265,9 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+         return 0;
+     }
+     sc = st->priv_data;
++    // its sample tables are not final and no sample of it is ever read
++    if (!sc->pb)
++        return 0;
+     if (sc->pseudo_stream_id+1 != frag->stsd_id && sc->pseudo_stream_id != -1)
+         return 0;
+ 

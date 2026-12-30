@@ -34,6 +34,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -88,12 +89,12 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
         private CheckBox2 checkBox;
 
         private AvatarDrawable avatarDrawable;
-        private TLRPC.User currentUser;
+        private TLGen_User currentUser;
         private int currentId;
 
         private CharSequence currentName;
         private CharSequence currentStatus;
-        private TLRPC.User formattedPhoneNumberUser;
+        private TLGen_User formattedPhoneNumberUser;
         private CharSequence formattedPhoneNumber;
 
         private String lastName;
@@ -145,7 +146,7 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
             currentId = id;
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequence status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequence status, boolean divider) {
             if (user == null && name == null && status == null) {
                 currentStatus = null;
                 currentName = null;
@@ -166,7 +167,7 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
             CharSequence run();
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequenceCallback status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequenceCallback status, boolean divider) {
             setData(user, name, (CharSequence) null, divider);
             Utilities.globalQueue.postRunnable(() -> {
                 final CharSequence newCurrentStatus = status.run();
