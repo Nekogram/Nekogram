@@ -21,6 +21,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.TLGen_Peer_peerUser;
@@ -40,6 +41,7 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
 
     private BackgroundGradientDrawable.Disposable backgroundGradientDisposable;
 
+    private ColorDrawable compactBackground;
     private FrameLayout fragmentView;
     private final ChatMessageCell[] cells = new ChatMessageCell[2];
     private final MessageObject[] messageObjects = new MessageObject[2];
@@ -180,13 +182,17 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         }
     }
 
+    private Drawable getCompactBackground() {
+        final int color = Theme.getColor(Theme.key_chat_compact_background);
+        if (compactBackground == null || compactBackground.getColor() != color) {
+            compactBackground = new ColorDrawable(color);
+        }
+        return compactBackground;
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        Drawable drawable = Theme.getCachedWallpaperNonBlocking();
-        if (drawable == null) {
-            return;
-        }
-        drawable.setAlpha(255);
+        Drawable drawable = SharedConfig.compactMode ? getCompactBackground() : Theme.getCachedWallpaperNonBlocking();
         if (drawable instanceof ColorDrawable || drawable instanceof GradientDrawable || drawable instanceof MotionBackgroundDrawable) {
             drawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
             if (drawable instanceof BackgroundGradientDrawable backgroundGradientDrawable) {
@@ -195,6 +201,7 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
                 drawable.draw(canvas);
             }
         } else if (drawable instanceof BitmapDrawable bitmapDrawable) {
+            bitmapDrawable.setFilterBitmap(true);
             if (bitmapDrawable.getTileModeX() == Shader.TileMode.REPEAT) {
                 canvas.save();
                 float scale = 2.0f / AndroidUtilities.density;
