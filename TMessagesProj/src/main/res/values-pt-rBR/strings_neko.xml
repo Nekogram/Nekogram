@@ -274,10 +274,16 @@
     <string name="NavigationAnimationSpring">Natural</string>
     <string name="CloudConfig">Configurações da Nuvem</string>
     <string name="CloudConfigDesc">Salve as suas configurações Neko na nuvem do Telegram.</string>
+    <string name="CloudConfigLastSyncDate">Última sincronização: %1$s</string>
+    <string name="CloudConfigCloudDate">Nuvem: %1$s</string>
     <string name="CloudConfigSyncDateNever">nunca</string>
+    <string name="CloudConfigSync">Sincronizar com a nuvem</string>
     <string name="CloudConfigSyncShort">Sincronizar</string>
+    <string name="CloudConfigRestore">Restaurar da nuvem</string>
     <string name="CloudConfigRestoreShort">Restaurar</string>
     <string name="CloudConfigSyncing">Sincronizando...</string>
+    <string name="CloudConfigAutoSync">Sincronização automática</string>
+    <string name="CloudConfigAutoSyncDesc">Sincronize após modificar as configurações do Neko.</string>
     <string name="CloudConfigSyncFailed">Falha ao sincronizar as configurações com a nuvem.</string>
     <string name="CloudConfigRestoreFailed">Falha ao restaurar as configurações da nuvem.</string>
     <string name="ReducedColors">Reduzir cores</string>
@@ -320,6 +326,7 @@
     <string name="AskCamera">Pergunte sempre</string>
     <string name="FrontCamera">Câmera frontal</string>
     <string name="RearCamera">Câmera traseira</string>
+    <string name="LastUsedCamera">Último uso</string>
     <string name="GooeyAvatarAnimation">animação de avatar \"Gooey\"</string>
     <string name="JsonCopyKey">Copiar chave</string>
     <string name="JsonCopyValue">Copiar valor</string>
@@ -339,6 +346,8 @@
     <string name="PassQRAbout">Salva sua senha como um código QR criptografado. Você pode escaneá-lo para fazer login em outro dispositivo.</string>
     <string name="PassQREncryption">Escaneie o código Qr com o Nekogram para fazer login.</string>
     <string name="InvalidPassQr">QR Code de senha inválido</string>
+    <string name="HideNewsFromNav">Ocultar da navegação inferior</string>
+    <string name="HideNewsForYou">Esconda para você</string>
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Opções de acessibilidade</string>
 </resources>

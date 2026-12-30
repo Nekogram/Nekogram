@@ -277,6 +277,7 @@
     <string name="CloudConfigSyncShort">Sinkronisasi</string>
     <string name="CloudConfigRestoreShort">Pulihkan</string>
     <string name="CloudConfigSyncing">Menyinkronkan...</string>
+    <string name="CloudConfigAutoSyncDesc">Sinkronkan setelah memodifikasi Neko Settings.</string>
     <string name="CloudConfigSyncFailed">Gagal menyinkronkan pengaturan ke cloud.</string>
     <string name="CloudConfigRestoreFailed">Gagal memulihkan pengaturan dari cloud.</string>
     <string name="ReducedColors">Kurangi warna</string>
@@ -319,11 +320,27 @@
     <string name="AskCamera">Tanyakan Selalu</string>
     <string name="FrontCamera">Kamera Depan</string>
     <string name="RearCamera">Kamera Belakang</string>
+    <string name="LastUsedCamera">Terakhir Digunakan</string>
     <string name="GooeyAvatarAnimation">Animasi avatar \"Gooey\"</string>
     <string name="JsonCopyKey">Salin kunci</string>
     <string name="JsonCopyValue">Salin nilai</string>
     <string name="LocalCustomEmoji">Emoji kustom lokal</string>
     <string name="MiniSenderAvatar">Foto mini pengirim</string>
+    <string name="ExternalStreamingProtocol">Protokol streaming eksternal</string>
+    <string name="ExternalStreamingProtocolDescription">Pilih cara video yang belum selesai diputar di pemutar eksternal. Pemutaran native paling cocok dengan sebagian besar pemutar modern, beralihlah ke HTTP jika video macet atau gagal diputar.</string>
+    <string name="ExternalStreamingProtocolContentProvider">Native</string>
+    <string name="ExternalStreamingProtocolHttp">HTTP</string>
+    <string name="ExportSession">Ekspor Sesi</string>
+    <string name="SessionQR">Sesi QR</string>
+    <string name="CreateSessionQR">Buat Sesi QR</string>
+    <string name="PassQR">Passkey QR</string>
+    <string name="CreatePassQR">Buat Passkey QR</string>
+    <string name="PassQRNewPassword">Lindungi kode QR ini dengan kata sandi</string>
+    <string name="ConfirmNewPassword">Konfirmasi Kata Sandi</string>
+    <string name="PassQRAbout">Menyimpan kata sandi mu sebagai kode QR terenkripsi. Kamu dapat memindainya untuk masuk di perangkat lain.</string>
+    <string name="PassQREncryption">Scan dengan Nekogram untuk log in.</string>
+    <string name="InvalidPassQr">QR Kunci Sandi tidak valid</string>
+    <string name="HideNewsFromNav">Sembunyikan dari navigasi bawah</string>
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Pengaturan Aksesibilitas</string>
 </resources>

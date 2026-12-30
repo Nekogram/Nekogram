@@ -325,6 +325,7 @@
     <string name="AskCamera">Запитувати кожного разу</string>
     <string name="FrontCamera">Фронтальна камера</string>
     <string name="RearCamera">Основна камера</string>
+    <string name="LastUsedCamera">Остання використана</string>
     <string name="GooeyAvatarAnimation">Анімація аватара \"Gooey\"</string>
     <string name="JsonCopyKey">Скопіювати ключ</string>
     <string name="JsonCopyValue">Скопіювати значення</string>
@@ -344,6 +345,7 @@
     <string name="PassQRAbout">Зберігає ваш Passkey як зашифрований QR-код. Ви можете зісканувати його для входу на іншому пристрої.</string>
     <string name="PassQREncryption">Зіскануйте через Nekogram, щоб увійти.</string>
     <string name="InvalidPassQr">Недійсний QR-код Passkey</string>
+    <string name="HideNewsFromNav">Приховати з нижньої навігації</string>
     <string name="HideNewsForYou">Приховати Для вас</string>
     <!-- Accessibility -->
     <string name="AccessibilitySettings">Налаштування спеціальних можливостей</string>
