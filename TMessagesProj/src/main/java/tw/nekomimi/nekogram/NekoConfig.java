@@ -56,6 +56,7 @@ public class NekoConfig {
     public static final int TRANSCRIBE_AUTO = 0;
     public static final int TRANSCRIBE_PREMIUM = 1;
     public static final int TRANSCRIBE_WORKERSAI = 2;
+    public static final int TRANSCRIBE_LOCAL = 3;
 
     public static final int CAMERA_FRONT = 0;
     public static final int CAMERA_REAR = 1;
@@ -73,7 +74,7 @@ public class NekoConfig {
     public static int nameOrder = 1;
     public static int tabletMode = TABLET_AUTO;
     public static int tabsTitleType = TITLE_TYPE_MIX;
-    public static int transcribeProvider = TRANSCRIBE_PREMIUM;
+    public static int transcribeProvider = TRANSCRIBE_AUTO;
     public static int transType = TRANS_TYPE_NEKO;
 
     public static float stickerSize = 14.0f;
@@ -182,7 +183,7 @@ public class NekoConfig {
             nameOrder = preferences.getInt("nameOrder", 1);
             tabletMode = preferences.getInt("tabletMode", TABLET_AUTO);
             tabsTitleType = preferences.getInt("tabsTitleType2", TITLE_TYPE_MIX);
-            transcribeProvider = preferences.getInt("transcribeProvider", TRANSCRIBE_PREMIUM);
+            transcribeProvider = preferences.getInt("transcribeProvider", TRANSCRIBE_AUTO);
             transType = preferences.getInt("transType", TRANS_TYPE_NEKO);
             stickerSize = preferences.getFloat("stickerSize", 14.0f);
             accentAsNotificationColor = preferences.getBoolean("accentAsNotificationColor", false);
@@ -293,7 +294,7 @@ public class NekoConfig {
             object.addProperty("tabsTitleType2", preferences.getInt("tabsTitleType2", TITLE_TYPE_MIX));
         }
         if (preferences.contains("transcribeProvider")) {
-            object.addProperty("transcribeProvider", preferences.getInt("transcribeProvider", TRANSCRIBE_PREMIUM));
+            object.addProperty("transcribeProvider", preferences.getInt("transcribeProvider", TRANSCRIBE_AUTO));
         }
         if (preferences.contains("transType")) {
             object.addProperty("transType", preferences.getInt("transType", TRANS_TYPE_NEKO));

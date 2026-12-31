@@ -42,7 +42,6 @@ import java.util.ArrayList;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.EntitiesHelper;
 import tw.nekomimi.nekogram.helpers.VoiceEnhancementsHelper;
-import tw.nekomimi.nekogram.helpers.WhisperHelper;
 
 public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
 
@@ -61,9 +60,6 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
     private final int hideChannelBottomButtonsRow = rowId++;
     private final int doubleTapActionRow = rowId++;
     private final int maxRecentStickersRow = rowId++;
-
-    private final int transcribeProviderRow = rowId++;
-    private final int cfCredentialsRow = rowId++;
 
     private final int markdownEnableRow = rowId++;
     private final int markdownParserRow = rowId++;
@@ -121,17 +117,6 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
                 getDoubleTapActionText(NekoConfig.doubleTapInAction) + ", " + getDoubleTapActionText(NekoConfig.doubleTapOutAction)).slug("doubleTapAction"));
         items.add(TextSettingsCellFactory.of(maxRecentStickersRow, LocaleController.getString(R.string.MaxRecentStickers), String.valueOf(NekoConfig.maxRecentStickers)).slug("maxRecentStickers"));
         items.add(UItem.asShadow(null));
-
-        items.add(UItem.asHeader(LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
-        items.add(TextSettingsCellFactory.of(transcribeProviderRow, LocaleController.getString(R.string.TranscribeProviderShort), switch (NekoConfig.transcribeProvider) {
-            case NekoConfig.TRANSCRIBE_AUTO ->
-                    LocaleController.getString(R.string.TranscribeProviderAuto);
-            case NekoConfig.TRANSCRIBE_WORKERSAI ->
-                    LocaleController.getString(R.string.TranscribeProviderWorkersAI);
-            default -> "Telegram";
-        }).slug("transcribeProvider"));
-        items.add(TextSettingsCellFactory.of(cfCredentialsRow, LocaleController.getString(R.string.CloudflareCredentials), "").slug("cfCredentials"));
-        items.add(UItem.asShadow(LocaleController.formatString(R.string.TranscribeProviderDesc, LocaleController.getString(R.string.TranscribeProviderWorkersAI))));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.Markdown)));
         items.add(UItem.asCheck(markdownEnableRow, LocaleController.getString(R.string.MarkdownEnableByDefault)).slug("markdownEnable").setChecked(!NekoConfig.disableMarkdownByDefault));
@@ -426,21 +411,6 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(NekoConfig.showTimeHint);
             }
-        } else if (id == transcribeProviderRow) {
-            ArrayList<String> arrayList = new ArrayList<>();
-            ArrayList<Integer> types = new ArrayList<>();
-            arrayList.add(LocaleController.getString(R.string.TranscribeProviderAuto));
-            types.add(NekoConfig.TRANSCRIBE_AUTO);
-            arrayList.add("Telegram");
-            types.add(NekoConfig.TRANSCRIBE_PREMIUM);
-            arrayList.add(LocaleController.getString(R.string.TranscribeProviderWorkersAI));
-            types.add(NekoConfig.TRANSCRIBE_WORKERSAI);
-            showPopup(arrayList, types.indexOf(NekoConfig.transcribeProvider), item, view, i -> {
-                NekoConfig.setTranscribeProvider(types.get(i));
-                listView.adapter.notifyItemChanged(position, PARTIAL);
-            });
-        } else if (id == cfCredentialsRow) {
-            WhisperHelper.showCfCredentialsDialog(this);
         } else if (id == preferOriginalQualityRow) {
             NekoConfig.togglePreferOriginalQuality();
             if (view instanceof TextCheckCell) {

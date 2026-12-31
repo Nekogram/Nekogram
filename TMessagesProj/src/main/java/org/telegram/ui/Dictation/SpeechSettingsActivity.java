@@ -35,6 +35,9 @@ import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
 
+import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.helpers.WhisperHelper;
+
 public class SpeechSettingsActivity extends UniversalFragment {
 
     // [NIGHT-ONE-ACCENT] user 11-25: Night — one accent from the filled buttons for the switch, the Hero demo and the blue
@@ -75,6 +78,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
     public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in rowLanguages (the user's languages first)
     private String[] serverLanguages; // DictationAsr.languages() the rows were made from
+    private static final int ID_TRANSCRIBE_AUTO = 20, ID_TRANSCRIBE_WORKERSAI = 21;
+    private static final int ID_CREDENTIAL = 22;
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
@@ -372,10 +377,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
-        final boolean local = DictationAsr.isLocalTranscription(currentAccount);
         adapter.whiteSectionStart();
         items.add(UItem.asHeader(ID_TRANSCRIPTION_HEADER, LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
-        items.add(UItem.asRadio(ID_TRANSCRIBE_DEVICE, LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice)).setChecked(local));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_AUTO, LocaleController.getString(R.string.TranscribeProviderAuto)).setChecked(NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_AUTO));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_DEVICE, LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice)).setChecked(NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_LOCAL));
         final android.text.SpannableStringBuilder cloud = new android.text.SpannableStringBuilder(LocaleController.getString(R.string.SpeechToTextTranscriptionCloud)).append("  *");
         final android.graphics.drawable.Drawable star = org.telegram.ui.Components.Premium.PremiumGradient.getInstance().premiumStarMenuDrawable;
         if (star != null) {
@@ -383,7 +388,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
             s.setBounds(0, 0, dp(18), dp(18));
             cloud.setSpan(new android.text.style.ImageSpan(s, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), cloud.length() - 1, cloud.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!local));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_PREMIUM));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_WORKERSAI, LocaleController.getString(R.string.TranscribeProviderWorkersAI)).setChecked(NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_WORKERSAI));
+        items.add(UItem.asButton(ID_CREDENTIAL, LocaleController.getString(R.string.CloudflareCredentials)));
         adapter.whiteSectionEnd();
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextTranscriptionInfo)));
         adapter.whiteSectionStart();
@@ -418,10 +425,11 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
+            case ID_TRANSCRIBE_AUTO:
             case ID_TRANSCRIBE_DEVICE:
-            case ID_TRANSCRIBE_CLOUD: {
-                final boolean local = item.id == ID_TRANSCRIBE_DEVICE;
-                if (!local && !UserConfig.getInstance(currentAccount).isPremium()) {
+            case ID_TRANSCRIBE_CLOUD:
+            case ID_TRANSCRIBE_WORKERSAI: {
+                if (item.id == ID_TRANSCRIBE_CLOUD && !UserConfig.getInstance(currentAccount).isPremium()) {
                     // [SPEECH-SETTINGS-WHERE] Premium only: the usual Premium toast, View opens the Premium sheet
                     final org.telegram.ui.Components.Bulletin bulletin = org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.star_premium_2,
                         AndroidUtilities.replaceTags(LocaleController.getString(R.string.SpeechToTextTranscriptionCloudPremium)),
@@ -433,8 +441,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
                     bulletin.show();
                     return;
                 }
-                if (local == DictationAsr.isLocalTranscription(currentAccount)) return;
-                DictationAsr.setLocalTranscription(currentAccount, local);
+                var provider = switch (item.id) {
+                    case ID_TRANSCRIBE_DEVICE -> NekoConfig.TRANSCRIBE_LOCAL;
+                    case ID_TRANSCRIBE_CLOUD -> NekoConfig.TRANSCRIBE_PREMIUM;
+                    case ID_TRANSCRIBE_WORKERSAI -> NekoConfig.TRANSCRIBE_WORKERSAI;
+                    default -> NekoConfig.TRANSCRIBE_AUTO;
+                };
+                NekoConfig.setTranscribeProvider(provider);
                 // open transcriptions made the other way close; opening one again makes it the new way
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (UserConfig.getInstance(a).isClientActivated()) {
@@ -443,6 +456,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 }
                 break;
             }
+            case ID_CREDENTIAL:
+                WhisperHelper.showCfCredentialsDialog(this);
+                return;
             case ID_LIVE_TEXT:
                 org.telegram.ui.VoiceLive.VoiceLive.setEnabled(!org.telegram.ui.VoiceLive.VoiceLive.isEnabled());
                 break;

@@ -31,6 +31,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import tw.nekomimi.nekogram.helpers.WhisperHelper;
+
 public final class DictationAsr {
 
     private static final String VAD_FILE = "silero_vad.onnx";
@@ -435,7 +437,7 @@ public final class DictationAsr {
      *  Premium's), so buying or losing Premium switches to the other's. */
     public static boolean isLocalTranscription(int account) {
         if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium()) return true;
-        return prefs().getBoolean("asr_local_premium", false);
+        return WhisperHelper.useLocal(account);
     }
 
     public static void setLocalTranscription(int account, boolean on) {

@@ -68,11 +68,35 @@ object WhisperHelper {
         }
     }
 
+    fun chooseTranscribeProvider(account: Int): Int {
+        if (NekoConfig.transcribeProvider != NekoConfig.TRANSCRIBE_AUTO) {
+            return NekoConfig.transcribeProvider
+        }
+        // 1. Premium
+        if (UserConfig.getInstance(account).isPremium()) {
+            return NekoConfig.TRANSCRIBE_PREMIUM
+        }
+        // 2. Workers AI
+        if (hasCloudflareCredentials()) {
+            return NekoConfig.TRANSCRIBE_WORKERSAI
+        }
+        // 3. Local
+        return NekoConfig.TRANSCRIBE_LOCAL
+    }
+
     @JvmStatic
     fun useWorkersAi(account: Int): Boolean {
-        return NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_WORKERSAI ||
-                (!UserConfig.getInstance(account).isPremium() &&
-                        NekoConfig.transcribeProvider == NekoConfig.TRANSCRIBE_AUTO)
+        return chooseTranscribeProvider(account) == NekoConfig.TRANSCRIBE_WORKERSAI
+    }
+
+    @JvmStatic
+    fun useLocal(account: Int): Boolean {
+        return chooseTranscribeProvider(account) == NekoConfig.TRANSCRIBE_LOCAL
+    }
+
+    @JvmStatic
+    fun hasCloudflareCredentials(): Boolean {
+        return NekoConfig.cfAccountID.isNotBlank() && NekoConfig.cfApiToken.isNotBlank()
     }
 
     @JvmStatic
