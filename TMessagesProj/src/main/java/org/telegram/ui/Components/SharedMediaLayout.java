@@ -1913,7 +1913,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                 if (NekoConfig.showNoQuoteForward) {
                     forwardNoQuoteItem = createActionModeItem(context, forward_noquote, R.drawable.msg_forward, getString(R.string.NoQuoteForward));
-                    forwardNoQuoteItem.setIcon(new ForwardDrawable(ForwardItem.ID_FORWARD_NOQUOTE, false));
+                    forwardNoQuoteItem.setIcon(ForwardDrawable.create(ForwardItem.ID_FORWARD_NOQUOTE, false));
                 }
             }
 

@@ -21239,7 +21239,7 @@ public class ChatActivity extends BaseFragment implements
                     forwardItem.setBlurredBackgroundFactory(scrimBlur3Factory, BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider));
                 }
                 if (forwardNoQuoteItem != null) {
-                    forwardNoQuoteItem.setIcon(new ForwardDrawable(ForwardItem.ID_FORWARD_NOQUOTE, false));
+                    forwardNoQuoteItem.setIcon(ForwardDrawable.create(ForwardItem.ID_FORWARD_NOQUOTE, false));
                 }
                 ActionBarMenuItem tagItem = actionBar.createActionMode().getItem(tag_message);
                 ActionBarMenuItem shareItem = actionBar.createActionMode().getItem(share);
@@ -34507,14 +34507,14 @@ public class ChatActivity extends BaseFragment implements
                     if (option == OPTION_FORWARD || (option == OPTION_FORWARD_NOQUOTE && !NekoConfig.showNoQuoteForward) || option == OPTION_FORWARD_NOCAPTION) {
                         var forwardPopupWrapper = new ForwardPopupWrapper(this, selectedObject, selectedObjectGroup, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
                         int swipeBackIndex = popupLayout.addViewToSwipeBack(forwardPopupWrapper.windowLayout);
-                        cell.setIcon(new ForwardDrawable(option, false));
+                        cell.setIcon(ForwardDrawable.create(option, false));
                         cell.setRightIcon(R.drawable.msg_arrowright, v12 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
                         cell.setOnLongClickListener(view -> {
                             popupLayout.getSwipeBack().openForeground(swipeBackIndex);
                             return true;
                         });
                     } else if (option == OPTION_FORWARD_NOQUOTE) {
-                        cell.setIcon(new ForwardDrawable(option, false));
+                        cell.setIcon(ForwardDrawable.create(option, false));
                     }
                     if (option == OPTION_TRANSLATE) {
                         MessageObject messageObject = getMessageHelper().getMessageForTranslate(selectedObject, selectedObjectGroup);
